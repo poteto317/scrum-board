@@ -146,6 +146,13 @@ func TestOriginGuardBlocksCrossOriginStateChanges(t *testing.T) {
 	if w := request(h, "GET", "/api/auth/me", ""); w.Code != 200 {
 		t.Fatalf("session must survive cross-origin logout, me=%d", w.Code)
 	}
+	pwBody := `{"currentPassword":"test-password","newPassword":"csrf-new1"}`
+	if w := send("POST", "/api/auth/change-password", pwBody, "https://evil.example"); w.Code != 403 {
+		t.Fatalf("cross-origin change-password=%d", w.Code)
+	}
+	if w := request(h, "GET", "/api/auth/me", ""); w.Code != 200 {
+		t.Fatalf("session must survive cross-origin change-password, me=%d", w.Code)
+	}
 
 	if w := send("POST", "/api/users", body, testPublicOrigin); w.Code != 201 {
 		t.Fatalf("same-origin create user=%d %s", w.Code, w.Body)
