@@ -24,7 +24,7 @@ The HTTP API is **not** open. Behavior depends on the layer:
 | CSRF | State-changing requests (not GET/HEAD/OPTIONS) must carry an `Origin` equal to `PUBLIC_ORIGIN` (or, when unset, the request's own origin); without `Origin`, `Sec-Fetch-Site: cross-site`/`same-site` is rejected and non-browser clients (no fetch metadata) pass. JSON bodies require `Content-Type: application/json`. SameSite=Lax cookies remain as a second layer (#172) |
 | Production nginx Basic (`AUTH_USER` / `AUTH_PASSWORD`) | Edge gate on the **UI** (`location /`) in the Cloud Run image; `/api/` is app session / app Basic only (mobile browsers often omit `Authorization` on XHR). **Not** the same secret as the app admin password |
 
-`AUTH_USER` is also the login name for the empty-DB admin seed (Compose and Cloud Run). When `users` is empty, `AUTH_USER` and `ADMIN_INITIAL_PASSWORD` are required; when users already exist, seed is a no-op and those env vars may be omitted. **`ADMIN_INITIAL_PASSWORD` must differ from `AUTH_PASSWORD` when both are set** so shared edge Basic cannot log in as admin (L-1001).
+`AUTH_USER` is also the login name for the empty-DB admin seed (Compose and Cloud Run). When `users` is empty, `AUTH_USER` and `ADMIN_INITIAL_PASSWORD` are required; when users already exist, seed is a no-op and those env vars may be omitted. **`ADMIN_INITIAL_PASSWORD` must differ from `AUTH_PASSWORD` when both are set** so shared edge Basic cannot log in as admin (L-1001). Create/Update also reject any user password equal to `AUTH_PASSWORD` (when set) with HTTP 400; seed still fails with `ErrAuthSeed`.
 
 Session-exempt and optional routes are documented in [docs/openapi.yaml](docs/openapi.yaml) (implementation: `auth_middleware.go`).
 

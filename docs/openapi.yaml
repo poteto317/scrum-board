@@ -3813,7 +3813,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/JsonValue'
         '400':
-          description: 不正な入力（パスワード 8 文字未満を含む。応答 message は他の不正入力と同一文言）
+          description: 不正な入力（パスワード 8 文字未満を含む。AUTH_PASSWORD と同値の拒否は message「入口の Basic 認証と同じパスワードは使えません。」）
           content:
             application/json:
               schema:
@@ -3838,7 +3838,7 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/JsonValue'
-      description: ' requestBody は暫定 JsonValue。変更時に具体化する。パスワードは 8 文字以上（短い場合も 400 の一般メッセージ）。'
+      description: ' requestBody は暫定 JsonValue。変更時に具体化する。パスワードは 8 文字以上（短い場合は 400 の一般メッセージ）。AUTH_PASSWORD と同値の場合は 400 で「入口の Basic 認証と同じパスワードは使えません。」（実装 const msgPasswordEqualsEdgeBasic と一致させる）。'
   /api/users/{id}:
     patch:
       summary: ユーザー更新
@@ -3851,7 +3851,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/JsonValue'
         '400':
-          description: 不正な入力（パスワード変更時の 8 文字未満を含む。応答 message は他の不正入力と同一文言）
+          description: 不正な入力（パスワード変更時の 8 文字未満を含む。AUTH_PASSWORD と同値の拒否は message「入口の Basic 認証と同じパスワードは使えません。」）
           content:
             application/json:
               schema:
@@ -3894,7 +3894,7 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/JsonValue'
-      description: ' requestBody は暫定 JsonValue。変更時に具体化する。'
+      description: ' requestBody は暫定 JsonValue。変更時に具体化する。パスワード変更時は 8 文字以上（短い場合は 400 の一般メッセージ）。AUTH_PASSWORD と同値の場合は 400 で「入口の Basic 認証と同じパスワードは使えません。」（実装 const msgPasswordEqualsEdgeBasic と一致させる）。'
 components:
   securitySchemes:
     cookieAuth:
