@@ -81,6 +81,10 @@ func invalid(w http.ResponseWriter, message string) {
 	reply(w, 400, map[string]string{"message": message})
 }
 func decode(w http.ResponseWriter, r *http.Request, v any) bool {
+	// JSON bodies only: text/plain etc. are CORS "simple requests" a browser can send cross-site (#172).
+	if !requireJSONContentType(w, r) {
+		return false
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, 128*1024)
 	d := json.NewDecoder(r.Body)
 	d.DisallowUnknownFields()
