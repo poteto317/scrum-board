@@ -351,6 +351,14 @@ func (r MySQLRepository) DeleteSessionsForUser(ctx context.Context, userID int64
 	return err
 }
 
+func (r MySQLRepository) PurgeExpiredSessions(ctx context.Context, now time.Time) (int64, error) {
+	res, err := r.DB.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at <= ?`, now)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
 func (r MySQLRepository) UserBySessionID(ctx context.Context, sessionID string, now time.Time) (User, error) {
 	row := r.DB.QueryRowContext(ctx, `
 SELECT u.id, u.login_name, u.display_name, u.password_hash, u.role, u.disabled, u.created_at, u.updated_at

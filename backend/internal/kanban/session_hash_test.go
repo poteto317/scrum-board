@@ -37,6 +37,26 @@ func TestSessionIDHashRoundTripMemory(t *testing.T) {
 	}
 }
 
+func TestPurgeExpiredSessionsBoundary(t *testing.T) {
+	repo := fresh()
+	now := time.Now().UTC()
+	repo.putSession(Session{ID: "alive", UserID: 1, ExpiresAt: now.Add(time.Hour), CreatedAt: now})
+	repo.putSession(Session{ID: "edge", UserID: 1, ExpiresAt: now, CreatedAt: now})
+	repo.putSession(Session{ID: "dead", UserID: 1, ExpiresAt: now.Add(-time.Minute), CreatedAt: now})
+	n, err := repo.PurgeExpiredSessions(t.Context(), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 2 {
+		t.Fatalf("purged=%d want 2", n)
+	}
+	if _, err := repo.UserBySessionID(t.Context(), "alive", now); err != nil {
+		t.Fatalf("alive: %v", err)
+	}
+	if _, err := repo.UserBySessionID(t.Context(), "edge", now); err == nil {
+		t.Fatal("expires_at == now must be purged")
+	}
+}
 
 func TestDeleteSessionsForUserIgnoresHash(t *testing.T) {
 	repo := fresh()

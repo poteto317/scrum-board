@@ -101,6 +101,39 @@ func TestEnsureSessionIDsHashedClearsOnceMySQL(t *testing.T) {
 	}
 }
 
+func TestPurgeExpiredSessionsMySQL(t *testing.T) {
+	db := mysqlTestDB(t, "")
+	ctx := context.Background()
+	r := MySQLRepository{DB: db}
+	dropUsersTables(t, db)
+	if err := r.InitializeUsers(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.InitializeSessions(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.EnsureSessionIDsHashed(ctx); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, db, `INSERT INTO users (login_name, display_name, password_hash, role, disabled) VALUES ('u','u','x','admin',0)`)
+	now := time.Now().UTC()
+	alive, err := r.CreateSession(ctx, 1, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, db, `INSERT INTO sessions (id, user_id, expires_at) VALUES (?, 1, ?)`, sessionIDHash("edge"), now)
+	mustExec(t, db, `INSERT INTO sessions (id, user_id, expires_at) VALUES (?, 1, ?)`, sessionIDHash("dead"), now.Add(-time.Minute))
+	n, err := r.PurgeExpiredSessions(ctx, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 2 {
+		t.Fatalf("purged=%d want 2", n)
+	}
+	if _, err := r.UserBySessionID(ctx, alive.ID, now); err != nil {
+		t.Fatalf("alive: %v", err)
+	}
+}
 
 func TestSeedAdminFromEnvMySQL(t *testing.T) {
 	db := mysqlTestDB(t, "")

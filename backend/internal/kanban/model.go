@@ -346,6 +346,7 @@ type Repository interface {
 	CreateSession(context.Context, int64, time.Time) (Session, error)
 	DeleteSession(context.Context, string) error
 	DeleteSessionsForUser(context.Context, int64) error
+	PurgeExpiredSessions(context.Context, time.Time) (int64, error)
 	UserBySessionID(context.Context, string, time.Time) (User, error)
 	ListACLEntriesForItems(context.Context, []int64) (map[int64]ItemACL, error)
 	ReplaceItemACL(context.Context, int64, string, string, []int64, []int64) (Item, error)
