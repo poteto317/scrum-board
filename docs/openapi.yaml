@@ -122,6 +122,56 @@ paths:
           description: ログアウト成功（本文なし。sessionExempt）
       security: []
       description: セッション Cookie 不要（sessionExempt）。
+  /api/auth/change-password:
+    post:
+      summary: 本人のパスワード変更（Cookie セッション必須）
+      operationId: post_api_auth_change_password
+      responses:
+        '200':
+          description: '変更成功（Set-Cookie: 新 sb_session。他端末のセッションは無効）'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JsonValue'
+        '400':
+          description: 入力不正（空・長さ・AUTH_PASSWORD 同値など）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Cookie 無し／無効、HTTP Basic のみ、または現パスワード誤り（有効な sb_session 必須）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: 連続失敗による一時ロック（ログインと共有）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+      description: >-
+        セッション Cookie 必須（HTTP Basic のみでは不可）。`Content-Type: application/json` 必須。
+        成功時は当該ユーザーの全セッションを削除し、新しい Cookie を発行する。
+        現パスワード失敗の試行はログイン用レート制限とキー規則を共有する。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - currentPassword
+              - newPassword
+              properties:
+                currentPassword:
+                  type: string
+                newPassword:
+                  type: string
+              additionalProperties: false
   /api/auth/me:
     get:
       summary: 現在のユーザー
@@ -3886,7 +3936,9 @@ paths:
       operationId: patch_api_users_id
       responses:
         '200':
-          description: 成功
+          description: >-
+            成功。本人が password を変えた場合は Set-Cookie で新 sb_session（他フィールドとの混在は 400）。
+            管理者が他ユーザーの password を変えた場合はセッション削除のみで Cookie 再発行なし。
           content:
             application/json:
               schema:
@@ -3898,13 +3950,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '401':
-          description: 未認証
+          description: 未認証、または本人がパスワードを変えるとき currentPassword が無い／誤り
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
         '403':
-          description: 管理者以外
+          description: 管理者以外（他ユーザー更新）
           content:
             application/json:
               schema:
@@ -3917,6 +3969,12 @@ paths:
                 $ref: '#/components/schemas/Error'
         '409':
           description: 衝突
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: 本人パスワード変更時の連続失敗ロック（ログインと共有）
           content:
             application/json:
               schema:
@@ -3935,7 +3993,12 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/JsonValue'
-      description: ' requestBody は暫定 JsonValue。変更時に具体化する。パスワード変更時は 8 文字以上（短い場合は 400 の一般メッセージ）。AUTH_PASSWORD と同値の場合は 400 で「入口の Basic 認証と同じパスワードは使えません。」（実装 const msgPasswordEqualsEdgeBasic と一致させる）。'
+      description: >-
+        requestBody は暫定 JsonValue。変更時に具体化する。パスワード変更時は 8 文字以上（短い場合は 400 の一般メッセージ）。
+        AUTH_PASSWORD と同値の場合は 400 で「入口の Basic 認証と同じパスワードは使えません。」（実装 const msgPasswordEqualsEdgeBasic と一致させる）。
+        本人が自分のパスワードを変える場合は `currentPassword` 必須（無い／誤りは 401）。成功時は全セッション削除＋新 Cookie。
+        管理者が他ユーザーのパスワードを変える場合は `currentPassword` 不要でセッション削除のみ（Cookie 再発行なし）。
+        本人のパスワード変更失敗はログイン用レート制限を共有し、ロック時は 429。
 components:
   securitySchemes:
     cookieAuth:

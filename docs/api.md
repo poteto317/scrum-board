@@ -47,6 +47,16 @@ AI は、頼まれたときに、アイテムの操作を **提案** します�
 
 `-u` の Basic も、ログインと同じく 5 回失敗で 15 分ロックされます（接続元 IP ごと（IPv6 は /64 ごと）、およびログイン名と接続元の組ごと。フォームのログインとは別のカウンタ）。ロック中は、ログインが必要な API では正しいパスワードでも 401 です（公開アイテムの詳細は匿名として返ります）。同じ出口 IP（NAT など）や同じ IPv6 /64 を共有する利用者どうしはロックを共有します（[SECURITY.md](../SECURITY.md) の既知の制限）。同じ接続元のブラウザがエッジ Basic を `/api/` に送り続けてロックされた場合は、`POST /api/auth/login` で得た `sb_session` Cookie を `-b` で送ってください。
 
+パスワード変更（Cookie 必須。他端末のセッションは無効になり、応答の `Set-Cookie` で新しい `sb_session` が付く）:
+
+```sh
+curl --fail-with-body --request POST \
+  --header 'Content-Type: application/json' \
+  -b 'sb_session=SESSION_ID' \
+  --data '{"currentPassword":"old-pass","newPassword":"new-pass-here"}' \
+  http://127.0.0.1:4200/api/auth/change-password
+```
+
 ステータス変更:
 
 ```sh

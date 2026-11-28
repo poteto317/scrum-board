@@ -34,6 +34,10 @@ OPTIONAL = {
     ("GET", "/api/items/by-number/{number}/attachments"),
     ("GET", "/api/items/by-number/{number}/attachments/{id}/content"),
 }
+# Cookie session required; HTTP Basic alone is rejected by the handler.
+COOKIE_ONLY = {
+    ("POST", "/api/auth/change-password"),
+}
 
 
 def handler_routes() -> list[tuple[str, str]]:
@@ -68,6 +72,10 @@ def main() -> int:
                 security_bad.append(f"{method} {path}: expected security [], got {sec!r}")
             if key in OPTIONAL and "viewAccess=public" not in (op.get("description") or ""):
                 security_bad.append(f"{method} {path}: optional description missing viewAccess=public")
+        elif key in COOKIE_ONLY:
+            required = [{"cookieAuth": []}]
+            if sec != required:
+                security_bad.append(f"{method} {path}: expected cookieAuth only, got {sec!r}")
         else:
             required = [{"cookieAuth": []}, {"basicAuth": []}]
             if sec != required:
