@@ -11,9 +11,55 @@
     <div>
       <p class="eyebrow">SETTINGS</p>
       <h1>設定<span class="heading-dot">.</span></h1>
-      <p>AI の利用状況・クレジット残量・キー設定の有無を確認できます。上限は管理者のみ変更できます。</p>
+      <p>パスワードの変更と、AI の利用状況・クレジット残量を確認できます。クレジット上限は管理者のみ変更できます。</p>
     </div>
   </div>
+
+  <section class="settings-section" aria-labelledby="password-heading">
+    <h2 id="password-heading">パスワード</h2>
+    <p>変更すると他の端末のセッションは無効になります。この端末はログインしたままです。</p>
+    <form class="password-form" (submit)="$event.preventDefault(); submitPasswordChange()">
+      <label>
+        現在のパスワード
+        <input
+          type="password"
+          name="currentPassword"
+          autocomplete="current-password"
+          [value]="currentPassword()"
+          (input)="currentPassword.set($any($event.target).value)"
+        />
+      </label>
+      <label>
+        新しいパスワード
+        <input
+          type="password"
+          name="newPassword"
+          autocomplete="new-password"
+          [value]="newPassword()"
+          (input)="newPassword.set($any($event.target).value)"
+        />
+      </label>
+      <label>
+        新しいパスワード（確認）
+        <input
+          type="password"
+          name="confirmPassword"
+          autocomplete="new-password"
+          [value]="confirmPassword()"
+          (input)="confirmPassword.set($any($event.target).value)"
+        />
+      </label>
+      @if (passwordError()) {
+        <p class="state-panel" role="alert">{{ passwordError() }}</p>
+      }
+      @if (passwordOk()) {
+        <p class="state-panel" role="status">{{ passwordOk() }}</p>
+      }
+      <button type="submit" [disabled]="passwordSaving()">
+        {{ passwordSaving() ? '変更中…' : 'パスワードを変更' }}
+      </button>
+    </form>
+  </section>
 
   <section class="settings-section" aria-labelledby="ai-usage-heading">
     <h2 id="ai-usage-heading">AI 利用状況</h2>

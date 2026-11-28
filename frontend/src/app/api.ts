@@ -189,6 +189,12 @@ export class Api {
   logout() {
     return this.http.post('/api/auth/logout', {}, { responseType: 'text' });
   }
+  changePassword(currentPassword: string, newPassword: string) {
+    return this.http.post<UserPublic>('/api/auth/change-password', {
+      currentPassword,
+      newPassword,
+    });
+  }
   listUsers() {
     return this.http.get<UserPublic[]>('/api/users');
   }

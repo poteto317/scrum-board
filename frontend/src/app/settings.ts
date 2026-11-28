@@ -49,6 +49,14 @@ export class SettingsPage implements OnInit {
   readonly saveError = signal('');
   readonly clientError = signal('');
 
+  readonly currentPassword = signal('');
+  readonly newPassword = signal('');
+  readonly confirmPassword = signal('');
+  readonly passwordSaving = signal(false);
+  readonly passwordError = signal('');
+  readonly passwordOk = signal('');
+  private passwordGeneration = 0;
+
   readonly lowRemainingMessage = AI_LOW_REMAINING_MESSAGE;
   readonly approximateNote = AI_CREDITS_APPROXIMATE_NOTE;
   readonly exhaustedAdminMessage = AI_CREDITS_EXHAUSTED_ADMIN;
@@ -179,5 +187,41 @@ export class SettingsPage implements OnInit {
       this.draftUnlimited.set(false);
       this.draftLimit.set(c.limitTokens == null ? '' : String(c.limitTokens));
     }
+  }
+
+  submitPasswordChange() {
+    this.passwordError.set('');
+    this.passwordOk.set('');
+    const current = this.currentPassword();
+    const next = this.newPassword();
+    const confirm = this.confirmPassword();
+    if (!current || !next) {
+      this.passwordError.set('現在のパスワードと新しいパスワードを入力してください。');
+      return;
+    }
+    if (next !== confirm) {
+      this.passwordError.set('新しいパスワード（確認）が一致しません。');
+      return;
+    }
+    const generation = ++this.passwordGeneration;
+    this.passwordSaving.set(true);
+    this.api
+      .changePassword(current, next)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          if (generation !== this.passwordGeneration) return;
+          this.passwordSaving.set(false);
+          this.currentPassword.set('');
+          this.newPassword.set('');
+          this.confirmPassword.set('');
+          this.passwordOk.set('パスワードを変更しました。他の端末のセッションは無効です。');
+        },
+        error: (err) => {
+          if (generation !== this.passwordGeneration) return;
+          this.passwordSaving.set(false);
+          this.passwordError.set(errorMessage(err));
+        },
+      });
   }
 }

@@ -37,15 +37,17 @@ function setup(opts: {
   getAIUsage?: ReturnType<typeof vi.fn>;
   getAICredits?: ReturnType<typeof vi.fn>;
   putAICredits?: ReturnType<typeof vi.fn>;
+  changePassword?: ReturnType<typeof vi.fn>;
 } = {}) {
   const getAIUsage = opts.getAIUsage ?? vi.fn(() => of(okUsage));
   const getAICredits = opts.getAICredits ?? vi.fn(() => of(credits()));
   const putAICredits = opts.putAICredits ?? vi.fn(() => of(credits({ limitTokens: 5000, remainingTokens: 4900 })));
+  const changePassword = opts.changePassword ?? vi.fn(() => of({ id: 1, loginName: 'u', displayName: 'U', role: 'member' }));
   TestBed.configureTestingModule({
     imports: [SettingsPage],
     providers: [
       provideRouter([]),
-      { provide: Api, useValue: { getAIUsage, getAICredits, putAICredits } },
+      { provide: Api, useValue: { getAIUsage, getAICredits, putAICredits, changePassword } },
       {
         provide: AuthSession,
         useValue: {
@@ -57,7 +59,7 @@ function setup(opts: {
   });
   const f = TestBed.createComponent(SettingsPage);
   f.detectChanges();
-  return { f, getAIUsage, getAICredits, putAICredits };
+  return { f, getAIUsage, getAICredits, putAICredits, changePassword };
 }
 
 describe('SettingsPage', () => {
@@ -371,5 +373,29 @@ describe('SettingsPage', () => {
     expect(f.nativeElement.querySelector('.credits-edit')).toBeNull();
     f.componentInstance.saveCredits();
     expect(putAICredits).not.toHaveBeenCalled();
+  });
+
+  it('shows password section for member and submits changePassword', () => {
+    const changePassword = vi.fn(() => of({ id: 2, loginName: 'm', displayName: 'M', role: 'member' }));
+    const { f } = setup({ isAdmin: false, changePassword });
+    expect(f.nativeElement.querySelector('#password-heading')).toBeTruthy();
+    f.componentInstance.currentPassword.set('old-pass');
+    f.componentInstance.newPassword.set('new-pass12');
+    f.componentInstance.confirmPassword.set('new-pass12');
+    f.componentInstance.submitPasswordChange();
+    expect(changePassword).toHaveBeenCalledWith('old-pass', 'new-pass12');
+    expect(f.componentInstance.passwordOk()).toContain('パスワードを変更しました');
+  });
+
+  it('surfaces changePassword API errors', () => {
+    const changePassword = vi.fn(() =>
+      throwError(() => ({ error: { message: '現在のパスワードが正しくありません。' } })),
+    );
+    const { f } = setup({ changePassword });
+    f.componentInstance.currentPassword.set('wrong');
+    f.componentInstance.newPassword.set('new-pass12');
+    f.componentInstance.confirmPassword.set('new-pass12');
+    f.componentInstance.submitPasswordChange();
+    expect(f.componentInstance.passwordError()).toBe('現在のパスワードが正しくありません。');
   });
 });
