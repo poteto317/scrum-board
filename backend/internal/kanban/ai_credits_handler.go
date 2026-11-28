@@ -45,6 +45,7 @@ func (h handler) putAICredits(w http.ResponseWriter, r *http.Request) {
 			fail(w, err)
 			return
 		}
+		auditAICreditsUpdate(actor.ID, clientIP(r), true, nil)
 		h.replyAICredits(w, r)
 		return
 	}
@@ -56,6 +57,7 @@ func (h handler) putAICredits(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	auditAICreditsUpdate(actor.ID, clientIP(r), false, &lim)
 	h.replyAICredits(w, r)
 }
 

@@ -57,6 +57,7 @@ func (h handler) createUser(w http.ResponseWriter, r *http.Request) {
 		failUserWrite(w, err)
 		return
 	}
+	auditUserCreate(actor.ID, clientIP(r), created)
 	reply(w, 201, created.Public())
 }
 
@@ -94,6 +95,7 @@ func (h handler) patchUser(w http.ResponseWriter, r *http.Request) {
 	}
 	// Self password change: require currentPassword and re-issue Cookie (do not use UpdateUser alone).
 	// Password-only on this path — mixing other fields would be a second non-atomic UpdateUser.
+	// Audit for password is emitted inside changeOwnPasswordAndReissue only (no double user.update).
 	if in.Password != nil && id == actor.ID {
 		if in.DisplayName != nil || in.Role != nil || in.Disabled != nil {
 			invalid(w, msgUserInvalid)
@@ -110,6 +112,11 @@ func (h handler) patchUser(w http.ResponseWriter, r *http.Request) {
 		reply(w, 200, user.Public())
 		return
 	}
+	before, err := h.repo.GetUser(r.Context(), id)
+	if err != nil {
+		failUserWrite(w, err)
+		return
+	}
 	updated, err := h.repo.UpdateUser(r.Context(), id, UserPatch{
 		DisplayName: in.DisplayName,
 		Role:        in.Role,
@@ -120,6 +127,7 @@ func (h handler) patchUser(w http.ResponseWriter, r *http.Request) {
 		failUserWrite(w, err)
 		return
 	}
+	auditUserUpdateIfNeeded(actor.ID, clientIP(r), before, updated, in.Role != nil, in.Disabled != nil, in.Password != nil)
 	reply(w, 200, updated.Public())
 }
 

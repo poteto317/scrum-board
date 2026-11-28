@@ -293,6 +293,13 @@ func (h handler) patchItemACL(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	// Persist succeeded: audit before reply enrichment (enrich failure must not hide the ACL change).
+	// Counts come from normalized ACL after ReplaceItemACL (dedupe / edit→view merge), not raw request lens.
+	viewCount, editCount := 0, 0
+	if updated.ACL != nil {
+		viewCount, editCount = len(updated.ACL.ViewUserIDs), len(updated.ACL.EditUserIDs)
+	}
+	auditItemACLUpdate(manager.ID, updated.ID, clientIP(r), updated.ViewAccess, updated.EditAccess, viewCount, editCount)
 	if err := h.enrichItemForReply(r.Context(), &updated, manager); err != nil {
 		fail(w, err)
 		return
