@@ -24,8 +24,8 @@
 
 ### 共通ヘルパ
 
-- `securityAudit(level, msg, event, outcome string, attrs...)` を `kanban` に置く。常に `event` と `outcome` を付け、呼び出し側は attrs に秘密を渡さない。
-- `msg` はイベント固定: `security audit`（全イベント共通でよい。識別は `event`/`outcome`）。
+- `securityAudit(level, event, outcome string, attrs...)` を `kanban` に置く。常に `event` と `outcome` を付け、呼び出し側は attrs に秘密を渡さない。
+- `msg` はヘルパ内の固定定数 `security audit`（全イベント共通。識別は `event`/`outcome`）。
 - 単体テストで slog バッファを読み、イベント有無と「パスワード文字列がログに無い」を固定（L-017 / L-029。L-027 は監査イベント発生経路に限定）。
 
 ### イベント一覧
