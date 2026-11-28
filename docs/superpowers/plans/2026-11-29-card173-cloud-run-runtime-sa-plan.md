@@ -27,8 +27,8 @@
   - account-id（`@` 前）が 6〜30 文字でなければ exit 1し、stderr に `RUNTIME_SERVICE_ACCOUNT` で既存 SA メールを渡す案内を出す（秘密の値は出さない）
   - Compute 既定へのフォールバックと、describe 優先の分岐を削除
 
-- [x] **Step 3:** `ensure_runtime_sa <email>` を追加（**返り値なし**。メールを返すのは `resolve_runtime_sa` のみ。cloudsql.client と secretAccessor の付与をこの関数に集約）
-  - シークレット ID 一覧は **グローバル**（既存の `REQ_SECRET_ID` / `OPT_SECRET_ID`）を参照する。第2引数は取らない
+- [x] **Step 3:** `ensure_runtime_sa <email> <allow_create>` を追加（**返り値なし**。メールを返すのは `resolve_runtime_sa` のみ。cloudsql.client と secretAccessor の付与をこの関数に集約）
+  - シークレット ID 一覧は **グローバル**（既存の `REQ_SECRET_ID` / `OPT_SECRET_ID`）を参照する。第2引数は `allow_create`（0|1）のみ（シークレット配列は渡さない）
   - `gcloud iam service-accounts describe` 失敗（不存在以外のエラー含む）→ exit 1。上書き SA で不存在 → exit 1
   - 既定パスで不存在 → `create`（display-name: `Scrum Board Cloud Run runtime`）。create 失敗 → exit 1
   - `gcloud projects add-iam-policy-binding` で `roles/cloudsql.client`。非ゼロなら exit 1

@@ -115,7 +115,7 @@ resolve_runtime_sa() {
   fi
   account_id="${SERVICE_NAME}-runtime"
   if [[ ${#account_id} -lt 6 || ${#account_id} -gt 30 ]]; then
-    echo "error: runtime SA account-id '${account_id}' must be 6–30 characters (SERVICE_NAME='${SERVICE_NAME}')" >&2
+    echo "error: runtime SA account-id '${account_id}' must be 6-30 characters (SERVICE_NAME='${SERVICE_NAME}')" >&2
     echo "error: set RUNTIME_SERVICE_ACCOUNT to an existing SA email, or shorten SERVICE_NAME" >&2
     exit 1
   fi
@@ -135,9 +135,19 @@ ensure_runtime_sa() {
   local allow_create="${2:-0}"
   local account_id="${email%%@*}"
 
-  if ! gcloud iam service-accounts describe "$email" --project="$GCP_PROJECT" &>/dev/null; then
+  local desc_err status=0
+  desc_err="$(mktemp)"
+  gcloud iam service-accounts describe "$email" --project="$GCP_PROJECT" >/dev/null 2>"$desc_err" || status=$?
+  if [[ "$status" -ne 0 ]]; then
+    if ! grep -qiE 'NOT_FOUND|NotFound|was not found|does not exist' "$desc_err" 2>/dev/null; then
+      echo "error: failed to describe runtime service account ${email}" >&2
+      cat "$desc_err" >&2 || true
+      rm -f "$desc_err"
+      exit 1
+    fi
+    rm -f "$desc_err"
     if [[ "$allow_create" -ne 1 ]]; then
-      echo "error: runtime service account ${email} does not exist (or describe failed); create it or fix RUNTIME_SERVICE_ACCOUNT" >&2
+      echo "error: runtime service account ${email} does not exist; create it or fix RUNTIME_SERVICE_ACCOUNT" >&2
       exit 1
     fi
     echo "==> Creating runtime service account ${email}"
@@ -148,6 +158,8 @@ ensure_runtime_sa() {
       echo "error: failed to create runtime service account ${email}" >&2
       exit 1
     fi
+  else
+    rm -f "$desc_err"
   fi
 
   echo "==> Granting roles/cloudsql.client to ${email}"

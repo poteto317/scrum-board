@@ -437,7 +437,11 @@ gcloud services enable secretmanager.googleapis.com --project="$GCP_PROJECT"
 ./scripts/deploy-gcp.sh
 ```
 
-スクリプトは `secretmanager.googleapis.com` を有効化し、必須 4 秘密（DB / AUTH / ADMIN / SCHEDULER。と非空なら Anthropic）を create / versions add し、**専用ランタイム SA**（既定 `${SERVICE_NAME}-runtime@${GCP_PROJECT}.iam.gserviceaccount.com`。account-id は 6〜30 文字。上書きは `RUNTIME_SERVICE_ACCOUNT`）を用意して `roles/cloudsql.client` と各シークレットの `secretAccessor` を付与したうえで、`gcloud run deploy --service-account=…` します（プロジェクト既定の Compute SA は使いません）。デプロイ実行者にはその SA への `roles/iam.serviceAccountUser`（actAs）が必要です（不足時は手動付与）。Cloud SQL は **Unix ソケット** `DB_SOCKET=/cloudsql/INSTANCE_CONNECTION_NAME` で接続します。
+スクリプトは `secretmanager.googleapis.com` を有効化し、必須 4 秘密（DB / AUTH / ADMIN / SCHEDULER。と非空なら Anthropic）を create / versions add します。
+
+**ランタイム SA:** 既定 `${SERVICE_NAME}-runtime@${GCP_PROJECT}.iam.gserviceaccount.com`（account-id は 6-30 文字。上書きは `RUNTIME_SERVICE_ACCOUNT`）。付与は `roles/cloudsql.client` と各シークレットの `roles/secretmanager.secretAccessor`。`gcloud run deploy --service-account=…` で載せ、プロジェクト既定の Compute SA は使いません。デプロイ実行者にはその SA への `roles/iam.serviceAccountUser`（actAs）が必要です（不足時は手動付与）。
+
+Cloud SQL は **Unix ソケット** `DB_SOCKET=/cloudsql/INSTANCE_CONNECTION_NAME` で接続します。
 
 デプロイ後の確認例（値は出さない）。`RUNTIME_SA` は describe で得たメール、または `RUNTIME_SERVICE_ACCOUNT` / 既定 `${SERVICE_NAME}-runtime@${GCP_PROJECT}.iam.gserviceaccount.com`:
 
@@ -449,6 +453,10 @@ gcloud projects get-iam-policy "$GCP_PROJECT" \
   --flatten='bindings[].members' \
   --filter="bindings.role:roles/cloudsql.client AND bindings.members:serviceAccount:${RUNTIME_SA}" \
   --format='table(bindings.role, bindings.members)'
+# 各マウント秘密（例: scrum-board-db-password）についても:
+# gcloud secrets get-iam-policy SECRET_ID --project="$GCP_PROJECT" \
+#   --flatten='bindings[].members' \
+#   --filter="bindings.role:roles/secretmanager.secretAccessor AND bindings.members:serviceAccount:${RUNTIME_SA}"
 ```
 
 アーカイブ・ゴミ箱 purge・recurring run の Cloud Scheduler ジョブは、デプロイ時には作成・実行されません。ゴミ箱 purge のジョブは、ゴミ箱の一覧が削除をしないため、実質必須です（#130）。ほかのジョブは必要なものだけ、デプロイ後に同じ `GCP_PROJECT` / `GCP_REGION` と Cloud Run の `SCHEDULER_JOB_TOKEN`、`PUBLIC_ORIGIN` を設定して個別スクリプトを実行してください。アーカイブは毎日 03:30（Asia/Tokyo）です。ゴミ箱 purge のジョブが無い環境では、保持期間（30 日）を過ぎた行は一覧に出なくなりますが、DB と添付の実体には残ります（ゴミ箱の一覧は読み取りだけで、削除しません）。
