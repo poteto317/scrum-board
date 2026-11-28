@@ -151,6 +151,7 @@ ensure_runtime_sa() {
       exit 1
     fi
     echo "==> Creating runtime service account ${email}"
+    local create_err
     create_err="$(mktemp)"
     if ! gcloud iam service-accounts create "$account_id" \
       --project="$GCP_PROJECT" \
