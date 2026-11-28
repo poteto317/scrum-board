@@ -36,6 +36,7 @@ Password change (`POST /api/auth/change-password`, Cookie required):
 - Verifies the current password, then clears **all** sessions for that user and issues a new Cookie on this device (other devices lose access).
 - Failed current-password attempts share the login attempt limiter keys (login-name + client IP); a lock returns the same 429 as login (L-213).
 - Admin resetting another user’s password via `PATCH /api/users/{id}` still clears that user’s sessions without re-issuing a Cookie. Self-password via PATCH requires `currentPassword` and re-issues Cookie like the POST.
+- If session creation fails after the password update (same class of failure as login after credentials are accepted), the password is already changed and every prior session is gone; the client must log in again with the new password.
 
 `AUTH_USER` is also the login name for the empty-DB admin seed (Compose and Cloud Run). When `users` is empty, `AUTH_USER` and `ADMIN_INITIAL_PASSWORD` are required; when users already exist, seed is a no-op and those env vars may be omitted. **`ADMIN_INITIAL_PASSWORD` must differ from `AUTH_PASSWORD` when both are set** so shared edge Basic cannot log in as admin (L-1001). Create/Update also reject any user password equal to `AUTH_PASSWORD` (when set) with HTTP 400; seed still fails with `ErrAuthSeed`.
 

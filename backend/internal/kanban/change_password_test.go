@@ -99,6 +99,9 @@ func TestChangePasswordAPI(t *testing.T) {
 	if bad.Code != 401 || !strings.Contains(bad.Body.String(), msgCurrentPassword) {
 		t.Fatalf("wrong current: %d %s", bad.Code, bad.Body)
 	}
+	if w := requestWithCookie(h, "GET", "/api/auth/me", "", newCookie); w.Code != 200 {
+		t.Fatalf("wrong current must leave session: %d", w.Code)
+	}
 	empty := requestWithCookie(h, "POST", "/api/auth/change-password",
 		`{"currentPassword":"","newPassword":"changed99"}`, newCookie)
 	if empty.Code != 400 {
@@ -220,6 +223,11 @@ func TestMemberChangePasswordAPI(t *testing.T) {
 	sess, err := repo.CreateSession(t.Context(), member.ID, now)
 	if err != nil {
 		t.Fatal(err)
+	}
+	denied := requestWithCookie(h, "PATCH", "/api/users/"+strconv.FormatInt(member.ID, 10),
+		`{"password":"membernew1","currentPassword":"password1"}`, sess.ID)
+	if denied.Code != 403 {
+		t.Fatalf("member self PATCH password: %d %s", denied.Code, denied.Body)
 	}
 	w := requestWithCookie(h, "POST", "/api/auth/change-password",
 		`{"currentPassword":"password1","newPassword":"membernew1"}`, sess.ID)
