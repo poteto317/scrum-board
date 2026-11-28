@@ -74,7 +74,7 @@ func fresh() *memoryRepo {
 		panic(err)
 	}
 	now := time.Now().UTC()
-	return &memoryRepo{
+	m := &memoryRepo{
 		columns:         []Column{{ID: 1, Name: "Todo"}, {ID: 2, Name: "Doing"}, {ID: 3, Name: "Done"}},
 		cards:           map[int64]Item{},
 		next:            1,
@@ -94,11 +94,11 @@ func fresh() *memoryRepo {
 			CreatedAt: now, UpdatedAt: now,
 		}},
 		nextUserID: 2,
-		sessions: map[string]Session{
-			HandlerTestSessionID: {ID: HandlerTestSessionID, UserID: 1, ExpiresAt: now.Add(time.Hour), CreatedAt: now},
-		},
+		sessions:   map[string]Session{},
 		aclEntries: map[int64]ItemACL{},
 	}
+	m.putSession(Session{ID: HandlerTestSessionID, UserID: 1, ExpiresAt: now.Add(time.Hour), CreatedAt: now})
+	return m
 }
 func (m *memoryRepo) living(c Item) bool {
 	return c.DeletedAt == nil

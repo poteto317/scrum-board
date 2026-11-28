@@ -138,7 +138,7 @@ func TestUpdateBoardSettingsFiltersRestrictedItems(t *testing.T) {
 	m.aclEntries = map[int64]ItemACL{secret.ID: {ViewUserIDs: []int64{1}}}
 	m.settings.CardLayout = CardLayoutFree
 	sess := Session{ID: "mem-settings-sess", UserID: 2, ExpiresAt: time.Now().UTC().Add(time.Hour)}
-	m.sessions[sess.ID] = sess
+	m.putSession(sess)
 	h := NewHandler(m)
 
 	w := requestWithCookie(h, "PATCH", "/api/board/settings", `{"cardLayout":"pack"}`, sess.ID)
@@ -179,7 +179,7 @@ func TestUpdateBoardSettingsIncludesRestrictedForAllowedMember(t *testing.T) {
 	m.aclEntries = map[int64]ItemACL{secret.ID: {ViewUserIDs: []int64{2}}}
 	m.settings.CardLayout = CardLayoutFree
 	sess := Session{ID: "mem-allowed-sess", UserID: 2, ExpiresAt: time.Now().UTC().Add(time.Hour)}
-	m.sessions[sess.ID] = sess
+	m.putSession(sess)
 	h := NewHandler(m)
 
 	w := requestWithCookie(h, "PATCH", "/api/board/settings", `{"cardLayout":"pack"}`, sess.ID)

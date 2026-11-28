@@ -18,7 +18,7 @@ func sprintBatchFixture(t *testing.T, sprints, itemsPer int) (*memoryRepo, http.
 	hash, _ := HashPassword("x")
 	repo.users = append(repo.users, User{ID: 2, LoginName: "mem", DisplayName: "mem", PasswordHash: hash, Role: RoleMember})
 	sess := Session{ID: "mem-sess", UserID: 2, ExpiresAt: time.Now().UTC().Add(time.Hour)}
-	repo.sessions[sess.ID] = sess
+	repo.putSession(sess)
 	var sprintIDs []int64
 	for i := 0; i < sprints; i++ {
 		month := itoa(int64(i%9 + 1))

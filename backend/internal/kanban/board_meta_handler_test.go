@@ -127,7 +127,7 @@ func TestBoardMetaAllowsNonAdminUser(t *testing.T) {
 	m.cards[secret.ID] = secret
 	m.aclEntries = map[int64]ItemACL{secret.ID: {ViewUserIDs: []int64{1}}}
 	sess := Session{ID: "mem-meta-sess", UserID: 2, ExpiresAt: time.Now().UTC().Add(time.Hour)}
-	m.sessions[sess.ID] = sess
+	m.putSession(sess)
 	h := NewHandler(m)
 
 	member := requestWithCookie(h, "GET", "/api/board/meta", "", sess.ID)

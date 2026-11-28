@@ -24,7 +24,7 @@ func TestArchiveListFiltersByViewACL(t *testing.T) {
 	m.aclEntries[secret.ID] = ItemACL{ViewUserIDs: []int64{1}}
 
 	sess := Session{ID: "mem-sess", UserID: 2, ExpiresAt: time.Now().UTC().Add(time.Hour)}
-	m.sessions[sess.ID] = sess
+	m.putSession(sess)
 	h := NewHandler(m)
 
 	w := requestWithCookie(h, "GET", "/api/archive?projectId=1", "", sess.ID)
@@ -67,7 +67,7 @@ func TestUnarchiveNotFoundAndACL(t *testing.T) {
 	m.aclEntries[archived.ID] = ItemACL{ViewUserIDs: []int64{1}, EditUserIDs: []int64{1}}
 
 	sess := Session{ID: "mem-sess", UserID: 2, ExpiresAt: time.Now().UTC().Add(time.Hour)}
-	m.sessions[sess.ID] = sess
+	m.putSession(sess)
 	h := NewHandler(m)
 
 	w := requestWithCookie(h, "POST", fmt.Sprintf("/api/items/%d/unarchive?projectId=1", active.ID), "", HandlerTestSessionID)

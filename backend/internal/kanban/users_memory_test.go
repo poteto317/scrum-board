@@ -129,21 +129,25 @@ func (m *memoryRepo) CountEnabledAdmins(context.Context) (int64, error) {
 	return n, nil
 }
 
-func (m *memoryRepo) CreateSession(_ context.Context, userID int64, now time.Time) (Session, error) {
+func (m *memoryRepo) putSession(s Session) {
 	if m.sessions == nil {
 		m.sessions = map[string]Session{}
 	}
+	m.sessions[sessionIDHash(s.ID)] = s
+}
+
+func (m *memoryRepo) CreateSession(_ context.Context, userID int64, now time.Time) (Session, error) {
 	id, err := newSessionID()
 	if err != nil {
 		return Session{}, err
 	}
 	s := Session{ID: id, UserID: userID, ExpiresAt: now.Add(SessionTTL), CreatedAt: now}
-	m.sessions[id] = s
+	m.putSession(s)
 	return s, nil
 }
 
 func (m *memoryRepo) DeleteSession(_ context.Context, id string) error {
-	delete(m.sessions, id)
+	delete(m.sessions, sessionIDHash(id))
 	return nil
 }
 
@@ -157,8 +161,8 @@ func (m *memoryRepo) DeleteSessionsForUser(_ context.Context, userID int64) erro
 }
 
 func (m *memoryRepo) UserBySessionID(_ context.Context, sessionID string, now time.Time) (User, error) {
-	s, ok := m.sessions[sessionID]
-	if !ok || !s.ExpiresAt.After(now) {
+	s, ok := m.sessions[sessionIDHash(sessionID)]
+	if !ok || sessionExpired(s.ExpiresAt, now) {
 		return User{}, ErrUnauthorized
 	}
 	for _, u := range m.users {

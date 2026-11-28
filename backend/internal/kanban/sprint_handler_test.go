@@ -57,7 +57,7 @@ func TestSprintListOrderAndItemCountACL(t *testing.T) {
 	hash, _ := HashPassword("x")
 	repo.users = append(repo.users, User{ID: 2, LoginName: "mem", DisplayName: "mem", PasswordHash: hash, Role: RoleMember})
 	sess := Session{ID: "mem-sess", UserID: 2, ExpiresAt: time.Now().UTC().Add(time.Hour)}
-	repo.sessions[sess.ID] = sess
+	repo.putSession(sess)
 
 	a := createSprintOK(t, h, `{"name":"old","startDate":"2026-01-01","endDate":"2026-01-14"}`)
 	b := createSprintOK(t, h, `{"name":"new","startDate":"2026-02-01","endDate":"2026-02-14"}`)
@@ -215,7 +215,7 @@ func TestSprintReplaceItemsOrderACLAndConflicts(t *testing.T) {
 	hash, _ := HashPassword("x")
 	repo.users = append(repo.users, User{ID: 2, LoginName: "mem", DisplayName: "mem", PasswordHash: hash, Role: RoleMember})
 	sess := Session{ID: "mem-sess", UserID: 2, ExpiresAt: time.Now().UTC().Add(time.Hour)}
-	repo.sessions[sess.ID] = sess
+	repo.putSession(sess)
 
 	proj2 := request(h, "POST", "/api/projects", `{"name":"other"}`)
 	var other Project
