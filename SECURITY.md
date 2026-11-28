@@ -42,6 +42,21 @@ Password change (`POST /api/auth/change-password`, Cookie required):
 
 Session-exempt and optional routes are documented in [docs/openapi.yaml](docs/openapi.yaml) (implementation: `auth_middleware.go`).
 
+### Security audit logging
+
+Privilege-related actions emit structured `slog` events (`msg` = `security audit`) to stdout → Cloud Run → Cloud Logging. There is no DB audit table. Search Cloud Logging with `jsonPayload.event="auth.login"` (also `user.create`, `user.update`, `item.acl.update`, `ai.credits.update`).
+
+| event | outcome | When |
+| --- | --- | --- |
+| `auth.login` | `success` | Form `POST /api/auth/login` after **CreateSession** succeeds (`auth_method=login`). App Basic success is **not** logged per request. |
+| `auth.login` | `failure` / `locked` | Form login and app Basic (`auth_method` = `login` \| `basic`). Empty Basic Authorization is not audited. Current-password failures on change-password are **not** `auth.login`. |
+| `user.create` | `success` | Admin creates a user |
+| `user.update` | `success` | Role / disabled / password actually changed (one line per request; self password via change-password helper only) |
+| `item.acl.update` | `success` | Item ACL replaced |
+| `ai.credits.update` | `success` | AI credit limit set or cleared |
+
+`client_ip` uses the same `clientIP` helper as the login/Basic rate limiters (#170/#176). Logs must never include passwords, request bodies, or other secrets. Failures on user/ACL/credits HTTP paths do not emit audit events; brute-force is covered by `auth.login` failure/locked.
+
 ### Known limitations of login / Basic rate limiting
 
 - If browsers resend cached edge Basic to `/api/`, the client IP can get Basic-locked for 15 minutes; CLI users behind the same IP then get 401 with correct app credentials. Workaround: `POST /api/auth/login` and send the `sb_session` cookie (`-b`). The login form is not affected (separate counters).
