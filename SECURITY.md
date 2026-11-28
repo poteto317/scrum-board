@@ -17,7 +17,7 @@ The HTTP API is **not** open. Behavior depends on the layer:
 
 | Layer | Role |
 | --- | --- |
-| App Cookie session (`sb_session`) | Primary browser path after `POST /api/auth/login`. Cookie holds the raw session ID; `sessions.id` stores SHA-256 hex only. Deploying hashed storage clears all sessions once (`session_id_hash_v1` marker). Expired rows are removed on login and via `POST /api/sessions/purge` |
+| App Cookie session (`sb_session`) | Primary browser path after `POST /api/auth/login`. Cookie holds the raw session ID; `sessions.id` stores SHA-256 hex only. Deploying hashed storage clears all sessions once (`session_id_hash_v1` marker). Expired rows are removed on login and via `POST /api/sessions/purge`. Do not roll this release with old plaintext-session binaries still serving the same DB: a new login may write a hashed row while an old revision still expects plaintext (or the reverse), so requests can 401 until every instance is on the hashed build |
 | App HTTP Basic | Credentials must match a row in `users` (browsers included; edge Basic that differs from the app password still fails); failures are rate limited like `POST /api/auth/login` (5 failures → 15 min lock per client IP and per login-name + client-IP pair) on **separate counters**, and a missing/disabled user still runs a dummy bcrypt compare |
 | Roles | `admin` / `member` (and related checks in handlers) |
 | Item ACL | Per-item view/edit access where configured |
