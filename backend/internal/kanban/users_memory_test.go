@@ -160,6 +160,17 @@ func (m *memoryRepo) DeleteSessionsForUser(_ context.Context, userID int64) erro
 	return nil
 }
 
+func (m *memoryRepo) PurgeExpiredSessions(_ context.Context, now time.Time) (int64, error) {
+	var n int64
+	for id, s := range m.sessions {
+		if sessionExpired(s.ExpiresAt, now) {
+			delete(m.sessions, id)
+			n++
+		}
+	}
+	return n, nil
+}
+
 func (m *memoryRepo) UserBySessionID(_ context.Context, sessionID string, now time.Time) (User, error) {
 	s, ok := m.sessions[sessionIDHash(sessionID)]
 	if !ok || sessionExpired(s.ExpiresAt, now) {
