@@ -2,6 +2,7 @@ package kanban
 
 import (
 	"context"
+	"os"
 	"strings"
 	"time"
 )
@@ -98,7 +99,7 @@ func (m *memoryRepo) UpdateUser(ctx context.Context, id int64, patch UserPatch, 
 		if *patch.Password == "" {
 			return User{}, ErrInvalidUserInput
 		}
-		if err := validatePasswordLength(*patch.Password); err != nil {
+		if err := validatePasswordAssignment(*patch.Password, os.Getenv); err != nil {
 			return User{}, err
 		}
 		hash, err := HashPassword(*patch.Password)

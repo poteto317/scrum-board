@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
@@ -35,8 +36,9 @@ var (
 	ErrLastAdmin        = errors.New("last admin")
 	ErrSelfDisable      = errors.New("self disable")
 	ErrLoginNameTaken   = errors.New("login name taken")
-	ErrInvalidUserInput = errors.New("invalid user input")
-	ErrAuthSeed         = errors.New("auth seed")
+	ErrInvalidUserInput         = errors.New("invalid user input")
+	ErrPasswordEqualsEdgeBasic  = errors.New("password equals edge basic")
+	ErrAuthSeed                 = errors.New("auth seed")
 )
 
 // User is a workspace account (password hash never leaves the repository layer in JSON).
@@ -218,7 +220,7 @@ func (r MySQLRepository) UpdateUser(ctx context.Context, id int64, patch UserPat
 		if *patch.Password == "" {
 			return User{}, ErrInvalidUserInput
 		}
-		if err := validatePasswordLength(*patch.Password); err != nil {
+		if err := validatePasswordAssignment(*patch.Password, os.Getenv); err != nil {
 			return User{}, err
 		}
 		hash, err := HashPassword(*patch.Password)
@@ -389,13 +391,35 @@ func validatePasswordLength(password string) error {
 	return nil
 }
 
+// passwordEqualsEdgeBasic reports whether password equals AUTH_PASSWORD (no trim).
+// Empty AUTH_PASSWORD means the check does not apply. getenv must be non-nil.
+func passwordEqualsEdgeBasic(password string, getenv func(string) string) bool {
+	basic := getenv("AUTH_PASSWORD")
+	return basic != "" && password == basic
+}
+
+func rejectPasswordIfEqualsEdgeBasic(password string, getenv func(string) string) error {
+	if passwordEqualsEdgeBasic(password, getenv) {
+		return ErrPasswordEqualsEdgeBasic
+	}
+	return nil
+}
+
+// validatePasswordAssignment enforces length then edge-basic equality for create/update.
+func validatePasswordAssignment(password string, getenv func(string) string) error {
+	if err := validatePasswordLength(password); err != nil {
+		return err
+	}
+	return rejectPasswordIfEqualsEdgeBasic(password, getenv)
+}
+
 func validateUserCreate(in UserCreateInput, role string) error {
 	login := strings.TrimSpace(in.LoginName)
 	display := strings.TrimSpace(in.DisplayName)
 	if login == "" || display == "" || in.Password == "" {
 		return ErrInvalidUserInput
 	}
-	if err := validatePasswordLength(in.Password); err != nil {
+	if err := validatePasswordAssignment(in.Password, os.Getenv); err != nil {
 		return err
 	}
 	if len([]rune(login)) > 80 || len([]rune(display)) > 80 {
@@ -438,8 +462,7 @@ func adminSeedCreds(getenv func(string) string) (login, adminPass string, err er
 	if login == "" || adminPass == "" {
 		return "", "", fmt.Errorf("%w: AUTH_USER and ADMIN_INITIAL_PASSWORD are required when users is empty", ErrAuthSeed)
 	}
-	basicPass := getenv("AUTH_PASSWORD")
-	if basicPass != "" && adminPass == basicPass {
+	if passwordEqualsEdgeBasic(adminPass, getenv) {
 		return "", "", fmt.Errorf("%w: ADMIN_INITIAL_PASSWORD must differ from AUTH_PASSWORD", ErrAuthSeed)
 	}
 	return login, adminPass, nil
