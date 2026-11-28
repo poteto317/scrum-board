@@ -112,10 +112,15 @@ func (h handler) patchUser(w http.ResponseWriter, r *http.Request) {
 		reply(w, 200, user.Public())
 		return
 	}
-	before, err := h.repo.GetUser(r.Context(), id)
-	if err != nil {
-		failUserWrite(w, err)
-		return
+	needPrivAudit := in.Role != nil || in.Disabled != nil || in.Password != nil
+	var before User
+	if needPrivAudit {
+		var err error
+		before, err = h.repo.GetUser(r.Context(), id)
+		if err != nil {
+			failUserWrite(w, err)
+			return
+		}
 	}
 	updated, err := h.repo.UpdateUser(r.Context(), id, UserPatch{
 		DisplayName: in.DisplayName,
@@ -127,7 +132,9 @@ func (h handler) patchUser(w http.ResponseWriter, r *http.Request) {
 		failUserWrite(w, err)
 		return
 	}
-	auditUserUpdateIfNeeded(actor.ID, clientIP(r), before, updated, in.Role != nil, in.Disabled != nil, in.Password != nil)
+	if needPrivAudit {
+		auditUserUpdateIfNeeded(actor.ID, clientIP(r), before, updated, in.Role != nil, in.Disabled != nil, in.Password != nil)
+	}
 	reply(w, 200, updated.Public())
 }
 
