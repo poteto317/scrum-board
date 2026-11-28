@@ -439,7 +439,7 @@ gcloud services enable secretmanager.googleapis.com --project="$GCP_PROJECT"
 
 スクリプトは `secretmanager.googleapis.com` を有効化し、必須 4 秘密（DB / AUTH / ADMIN / SCHEDULER。と非空なら Anthropic）を create / versions add します。
 
-**ランタイム SA:** 既定 `${SERVICE_NAME}-runtime@${GCP_PROJECT}.iam.gserviceaccount.com`（account-id は 6-30 文字。上書きは `RUNTIME_SERVICE_ACCOUNT`）。付与は `roles/cloudsql.client` と各シークレットの `roles/secretmanager.secretAccessor`。`gcloud run deploy --service-account=…` で載せ、プロジェクト既定の Compute SA は使いません。デプロイ実行者にはその SA への `roles/iam.serviceAccountUser`（actAs）が必要です（不足時は手動付与）。
+**ランタイム SA:** 既定 `${SERVICE_NAME}-runtime@${GCP_PROJECT}.iam.gserviceaccount.com`（account-id 全体は 6-30 文字のため、`SERVICE_NAME` は `-runtime` 分を含めこの上限に収まる長さにする。収まらない／既存 SA を使う場合は `RUNTIME_SERVICE_ACCOUNT`）。付与は `roles/cloudsql.client` と各シークレットの `roles/secretmanager.secretAccessor`。`gcloud run deploy --service-account=…` で載せ、プロジェクト既定の Compute SA は使いません。デプロイ実行者にはその SA への `roles/iam.serviceAccountUser`（actAs）が必要です（不足時は手動付与）。
 
 Cloud SQL は **Unix ソケット** `DB_SOCKET=/cloudsql/INSTANCE_CONNECTION_NAME` で接続します。
 
