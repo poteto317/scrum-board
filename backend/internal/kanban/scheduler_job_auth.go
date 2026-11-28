@@ -19,9 +19,10 @@ func (h handler) schedulerTokenOK(r *http.Request) bool {
 	return subtle.ConstantTimeCompare([]byte(got), []byte(want)) == 1
 }
 
-// requireJobRunnerAuth guards scheduler-triggered POSTs: JSON + origin, then token or admin session.
+// requireJobRunnerAuth guards scheduler-triggered POSTs: JSON, then token or admin session.
+// Origin is checked by withOriginGuard; these routes read no body, so decode does not check Content-Type.
 func (h handler) requireJobRunnerAuth(w http.ResponseWriter, r *http.Request) bool {
-	if !requireJSONContentType(w, r) || !h.requireAllowedOrigin(w, r) {
+	if !requireJSONContentType(w, r) {
 		return false
 	}
 	if h.schedulerTokenOK(r) {
