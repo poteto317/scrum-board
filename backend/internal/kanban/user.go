@@ -31,14 +31,14 @@ const (
 )
 
 var (
-	ErrUnauthorized     = errors.New("unauthorized")
-	ErrForbidden        = errors.New("forbidden")
-	ErrLastAdmin        = errors.New("last admin")
-	ErrSelfDisable      = errors.New("self disable")
-	ErrLoginNameTaken   = errors.New("login name taken")
-	ErrInvalidUserInput         = errors.New("invalid user input")
-	ErrPasswordEqualsEdgeBasic  = errors.New("password equals edge basic")
-	ErrAuthSeed                 = errors.New("auth seed")
+	ErrUnauthorized            = errors.New("unauthorized")
+	ErrForbidden               = errors.New("forbidden")
+	ErrLastAdmin               = errors.New("last admin")
+	ErrSelfDisable             = errors.New("self disable")
+	ErrLoginNameTaken          = errors.New("login name taken")
+	ErrInvalidUserInput        = errors.New("invalid user input")
+	ErrPasswordEqualsEdgeBasic = errors.New("password equals edge basic")
+	ErrAuthSeed                = errors.New("auth seed")
 )
 
 // User is a workspace account (password hash never leaves the repository layer in JSON).
@@ -406,6 +406,8 @@ func rejectPasswordIfEqualsEdgeBasic(password string, getenv func(string) string
 }
 
 // validatePasswordAssignment enforces length then edge-basic equality for create/update.
+// Callers pass os.Getenv at the repository boundary; seed uses adminSeedCreds(getenv)
+// with an injected getenv instead (tests/migrate). Helpers stay DI-friendly either way.
 func validatePasswordAssignment(password string, getenv func(string) string) error {
 	if err := validatePasswordLength(password); err != nil {
 		return err
