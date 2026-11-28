@@ -17,12 +17,19 @@ The HTTP API is **not** open. Behavior depends on the layer:
 
 | Layer | Role |
 | --- | --- |
-| App Cookie session (`sb_session`) | Primary browser path after `POST /api/auth/login`. Cookie holds the raw session ID; `sessions.id` stores SHA-256 hex only. Deploying hashed storage clears all sessions once (`session_id_hash_v1` marker). Expired rows are removed on login and via `POST /api/sessions/purge`. Do not roll this release with old plaintext-session binaries still serving the same DB: a new login may write a hashed row while an old revision still expects plaintext (or the reverse), so requests can 401 until every instance is on the hashed build |
+| App Cookie session (`sb_session`) | Primary browser path after `POST /api/auth/login` |
 | App HTTP Basic | Credentials must match a row in `users` (browsers included; edge Basic that differs from the app password still fails); failures are rate limited like `POST /api/auth/login` (5 failures → 15 min lock per client IP and per login-name + client-IP pair) on **separate counters**, and a missing/disabled user still runs a dummy bcrypt compare |
 | Roles | `admin` / `member` (and related checks in handlers) |
 | Item ACL | Per-item view/edit access where configured |
 | CSRF | State-changing requests (not GET/HEAD/OPTIONS) must carry an `Origin` equal to `PUBLIC_ORIGIN` (or, when unset, the request's own origin); without `Origin`, `Sec-Fetch-Site: cross-site`/`same-site` is rejected and non-browser clients (no fetch metadata) pass. JSON bodies require `Content-Type: application/json`. SameSite=Lax cookies remain as a second layer (#172) |
 | Production nginx Basic (`AUTH_USER` / `AUTH_PASSWORD`) | Edge gate on the **UI** (`location /`) in the Cloud Run image; `/api/` is app session / app Basic only (mobile browsers often omit `Authorization` on XHR). **Not** the same secret as the app admin password |
+
+Cookie session storage and cleanup:
+
+- Cookie holds the raw session ID; `sessions.id` stores SHA-256 hex only.
+- Deploying hashed storage clears all sessions once (`session_id_hash_v1` marker).
+- Expired rows are removed on login and via `POST /api/sessions/purge`.
+- Do not roll this release with old plaintext-session binaries still serving the same DB: a new login may write a hashed row while an old revision still expects plaintext (or the reverse), so requests can 401 until every instance is on the hashed build.
 
 `AUTH_USER` is also the login name for the empty-DB admin seed (Compose and Cloud Run). When `users` is empty, `AUTH_USER` and `ADMIN_INITIAL_PASSWORD` are required; when users already exist, seed is a no-op and those env vars may be omitted. **`ADMIN_INITIAL_PASSWORD` must differ from `AUTH_PASSWORD` when both are set** so shared edge Basic cannot log in as admin (L-1001). Create/Update also reject any user password equal to `AUTH_PASSWORD` (when set) with HTTP 400; seed still fails with `ErrAuthSeed`.
 
