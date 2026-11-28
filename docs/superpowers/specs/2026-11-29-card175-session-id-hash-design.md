@@ -83,4 +83,4 @@ flowchart LR
 ## 文書
 
 - OpenAPI: `/api/sessions/purge` 追加。定期ジョブを **4 ルート**に更新。
-- SECURITY.md / README: ハッシュ保存・全セッション無効化・ensure スクリプトと cron 既定。マーカー表は runtime 作成で `001_schema.sql` には載せない（任意で SECURITY に一言）。
+- SECURITY.md / README: ハッシュ保存・全セッション無効化・ensure スクリプトと cron 既定。マーカー表 `session_id_hash_v1` は `001_schema.sql` と `users_migrate.go` を Keep in sync（greenfield と runtime `CREATE IF NOT EXISTS` の両方）。
