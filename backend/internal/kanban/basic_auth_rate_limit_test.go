@@ -238,6 +238,7 @@ func TestBasicAuthEmptyCredentialsNotCounted(t *testing.T) {
 
 // verifyCredentials は login と Basic で共有する「Allow→照会→照合 1 回→記録」を 1 か所で固定する。
 func TestVerifyCredentialsOutcomes(t *testing.T) {
+	_ = withAuditLog(t) // failure/locked 監査が default logger に漏れないようにする
 	cases := []struct {
 		name        string
 		user        string
@@ -274,7 +275,7 @@ func TestVerifyCredentialsOutcomes(t *testing.T) {
 			chk := &recordingChecker{}
 			h := handler{repo: repo, checkPassword: chk.check}
 			r := httptest.NewRequest("GET", "/", nil)
-			user, got := h.verifyCredentials(r, lim, tc.user, tc.pass, time.Now().UTC())
+			user, got := h.verifyCredentials(r, lim, tc.user, tc.pass, "basic", time.Now().UTC())
 			if got != tc.want {
 				t.Fatalf("result=%d want %d", got, tc.want)
 			}

@@ -96,7 +96,7 @@ func (h handler) userFromBasicAuth(r *http.Request) (User, bool) {
 		return User{}, false
 	}
 	// Locked and rejected both fall back to anonymous (sessionOptional), never 429.
-	user, result := h.verifyCredentials(r, h.basicAttempts, loginName, pass, time.Now().UTC())
+	user, result := h.verifyCredentials(r, h.basicAttempts, loginName, pass, "basic", time.Now().UTC())
 	return user, result == credentialAccepted
 }
 
