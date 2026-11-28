@@ -12,8 +12,8 @@
 
 **Files:** `backend/internal/kanban/security_audit.go`, `security_audit_test.go`
 
-- [x] `securityAudit(level slog.Level, msg, event, outcome string, attrs ...any)` — 常に `event`+`outcome`
-- [x] msg は呼び出しで `"security audit"`
+- [x] `securityAudit(level slog.Level, event, outcome string, attrs ...any)` — 常に `event`+`outcome`（`msg` は定数 `"security audit"`）
+- [x] msg はヘルパ内の固定定数（呼び出し側は渡さない）
 
 ### Task A2: `auth.login`
 
