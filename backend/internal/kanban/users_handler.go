@@ -103,10 +103,14 @@ func (h handler) patchUser(w http.ResponseWriter, r *http.Request) {
 	reply(w, 200, updated.Public())
 }
 
+const msgPasswordEqualsEdgeBasic = "入口の Basic 認証と同じパスワードは使えません。"
+
 func failUserWrite(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, ErrInvalidUserInput):
 		reply(w, 400, map[string]string{"message": msgUserInvalid})
+	case errors.Is(err, ErrPasswordEqualsEdgeBasic):
+		reply(w, 400, map[string]string{"message": msgPasswordEqualsEdgeBasic})
 	case errors.Is(err, ErrLoginNameTaken):
 		reply(w, 409, map[string]string{"message": msgLoginTaken})
 	case errors.Is(err, ErrLastAdmin):

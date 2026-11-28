@@ -2,6 +2,7 @@ package kanban
 
 import (
 	"encoding/json"
+	"errors"
 	"strconv"
 	"strings"
 	"testing"
@@ -116,5 +117,126 @@ func TestUsersAPIAdminGuards(t *testing.T) {
 	w = request(h, "PATCH", "/api/users/1", `{"role":"member"}`)
 	if w.Code != 400 || !strings.Contains(w.Body.String(), msgLastAdmin) {
 		t.Fatalf("last admin demote after other disabled=%d %s", w.Code, w.Body)
+	}
+}
+
+func TestUsersAPIRejectPasswordEqualsEdgeBasic(t *testing.T) {
+	const edgePass = "edge-basic-1" // >= MinPasswordLength so length check does not mask (L-174)
+	t.Setenv("AUTH_PASSWORD", edgePass)
+
+	repo := fresh()
+	h := NewHandler(repo)
+
+	w := request(h, "POST", "/api/users", `{"loginName":"edge-user","password":"edge-basic-1","displayName":"Edge"}`)
+	if w.Code != 400 || !strings.Contains(w.Body.String(), msgPasswordEqualsEdgeBasic) {
+		t.Fatalf("create same as AUTH_PASSWORD: %d %s", w.Code, w.Body)
+	}
+	if strings.Contains(w.Body.String(), edgePass) {
+		t.Fatal("create error leaked password")
+	}
+
+	_, err := repo.CreateUser(t.Context(), UserCreateInput{
+		LoginName: "edge-user", Password: edgePass, DisplayName: "Edge", Role: RoleMember,
+	})
+	if !errors.Is(err, ErrPasswordEqualsEdgeBasic) {
+		t.Fatalf("repo CreateUser same: %v", err)
+	}
+
+	w = request(h, "POST", "/api/users", `{"loginName":"ok-user","password":"other-pass-1","displayName":"Ok"}`)
+	if w.Code != 201 {
+		t.Fatalf("create different password: %d %s", w.Code, w.Body)
+	}
+	var created UserPublic
+	if err := json.Unmarshal(w.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+
+	w = request(h, "PATCH", "/api/users/"+strconv.FormatInt(created.ID, 10), `{"password":"edge-basic-1"}`)
+	if w.Code != 400 || !strings.Contains(w.Body.String(), msgPasswordEqualsEdgeBasic) {
+		t.Fatalf("patch same as AUTH_PASSWORD: %d %s", w.Code, w.Body)
+	}
+	if strings.Contains(w.Body.String(), edgePass) {
+		t.Fatal("patch error leaked password")
+	}
+
+	pass := edgePass
+	_, err = repo.UpdateUser(t.Context(), created.ID, UserPatch{Password: &pass}, 1)
+	if !errors.Is(err, ErrPasswordEqualsEdgeBasic) {
+		t.Fatalf("repo UpdateUser same: %v", err)
+	}
+
+	w = request(h, "PATCH", "/api/users/"+strconv.FormatInt(created.ID, 10), `{"password":"changed-ok1"}`)
+	if w.Code != 200 {
+		t.Fatalf("patch different password: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestUsersAPIAllowWhenAuthPasswordEmpty(t *testing.T) {
+	t.Setenv("AUTH_PASSWORD", "")
+	repo := fresh()
+	h := NewHandler(repo)
+
+	w := request(h, "POST", "/api/users", `{"loginName":"empty-edge","password":"any-pass-1","displayName":"E"}`)
+	if w.Code != 201 {
+		t.Fatalf("create with empty AUTH_PASSWORD: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestUsersAPIRejectWhitespaceEqualsEdgeBasic(t *testing.T) {
+	const edgePass = "        " // 8 spaces; no Trim (L-174 / seed parity)
+	t.Setenv("AUTH_PASSWORD", edgePass)
+	repo := fresh()
+	h := NewHandler(repo)
+
+	w := request(h, "POST", "/api/users", `{"loginName":"ws-user","password":"        ","displayName":"WS"}`)
+	if w.Code != 400 || !strings.Contains(w.Body.String(), msgPasswordEqualsEdgeBasic) {
+		t.Fatalf("create whitespace equals AUTH_PASSWORD: %d %s", w.Code, w.Body)
+	}
+	if strings.Contains(w.Body.String(), edgePass) {
+		t.Fatal("create error leaked password")
+	}
+
+	w = request(h, "POST", "/api/users", `{"loginName":"ws-ok","password":"other-pass","displayName":"Ok"}`)
+	if w.Code != 201 {
+		t.Fatalf("create other: %d %s", w.Code, w.Body)
+	}
+	var created UserPublic
+	if err := json.Unmarshal(w.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	w = request(h, "PATCH", "/api/users/"+strconv.FormatInt(created.ID, 10), `{"password":"        "}`)
+	if w.Code != 400 || !strings.Contains(w.Body.String(), msgPasswordEqualsEdgeBasic) {
+		t.Fatalf("patch whitespace equals AUTH_PASSWORD: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestValidatePasswordAssignment(t *testing.T) {
+	env := func(m map[string]string) func(string) string {
+		return func(k string) string { return m[k] }
+	}
+	cases := []struct {
+		name string
+		pass string
+		env  map[string]string
+		want error
+	}{
+		{"ok different", "user-pass1", map[string]string{"AUTH_PASSWORD": "edge-pass1"}, nil},
+		{"ok empty edge", "user-pass1", map[string]string{"AUTH_PASSWORD": ""}, nil},
+		{"reject equal", "edge-pass1", map[string]string{"AUTH_PASSWORD": "edge-pass1"}, ErrPasswordEqualsEdgeBasic},
+		{"reject short before edge", "short", map[string]string{"AUTH_PASSWORD": "short"}, ErrInvalidUserInput},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := validatePasswordAssignment(tc.pass, env(tc.env))
+			if tc.want == nil {
+				if err != nil {
+					t.Fatalf("got %v", err)
+				}
+				return
+			}
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("got %v want %v", err, tc.want)
+			}
+		})
 	}
 }
