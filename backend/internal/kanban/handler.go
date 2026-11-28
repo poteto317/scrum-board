@@ -166,6 +166,7 @@ func NewHandler(repo Repository, opts ...Option) http.Handler {
 	mux.HandleFunc("GET /api/public-config", h.publicConfig)
 	mux.HandleFunc("POST /api/auth/login", h.login)
 	mux.HandleFunc("POST /api/auth/logout", h.logout)
+	mux.HandleFunc("POST /api/auth/change-password", h.changePassword)
 	mux.HandleFunc("GET /api/auth/me", h.me)
 	mux.HandleFunc("GET /api/users", h.listUsers)
 	mux.HandleFunc("POST /api/users", h.createUser)

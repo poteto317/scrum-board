@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 )
 
 func (h handler) listUsers(w http.ResponseWriter, r *http.Request) {
@@ -74,10 +75,11 @@ func (h handler) patchUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		DisplayName *string `json:"displayName"`
-		Role        *string `json:"role"`
-		Disabled    *bool   `json:"disabled"`
-		Password    *string `json:"password"`
+		DisplayName     *string `json:"displayName"`
+		Role            *string `json:"role"`
+		Disabled        *bool   `json:"disabled"`
+		Password        *string `json:"password"`
+		CurrentPassword *string `json:"currentPassword"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -89,6 +91,24 @@ func (h handler) patchUser(w http.ResponseWriter, r *http.Request) {
 	if in.DisplayName != nil {
 		trimmed := strings.TrimSpace(*in.DisplayName)
 		in.DisplayName = &trimmed
+	}
+	// Self password change: require currentPassword and re-issue Cookie (do not use UpdateUser alone).
+	// Password-only on this path — mixing other fields would be a second non-atomic UpdateUser.
+	if in.Password != nil && id == actor.ID {
+		if in.DisplayName != nil || in.Role != nil || in.Disabled != nil {
+			invalid(w, msgUserInvalid)
+			return
+		}
+		if in.CurrentPassword == nil || *in.CurrentPassword == "" {
+			reply(w, 401, map[string]string{"message": msgCurrentPassword})
+			return
+		}
+		user, ok := h.changeOwnPasswordAndReissue(w, r, actor, *in.CurrentPassword, *in.Password, time.Now().UTC())
+		if !ok {
+			return
+		}
+		reply(w, 200, user.Public())
+		return
 	}
 	updated, err := h.repo.UpdateUser(r.Context(), id, UserPatch{
 		DisplayName: in.DisplayName,
@@ -109,6 +129,8 @@ func failUserWrite(w http.ResponseWriter, err error) {
 		reply(w, 400, map[string]string{"message": msgUserInvalid})
 	case errors.Is(err, ErrPasswordEqualsEdgeBasic):
 		reply(w, 400, map[string]string{"message": msgPasswordEqualsEdgeBasic})
+	case errors.Is(err, ErrCurrentPassword):
+		reply(w, 401, map[string]string{"message": msgCurrentPassword})
 	case errors.Is(err, ErrLoginNameTaken):
 		reply(w, 409, map[string]string{"message": msgLoginTaken})
 	case errors.Is(err, ErrLastAdmin):

@@ -1,6 +1,7 @@
 package kanban
 
 import (
+	"errors"
 	"net"
 	"net/http"
 	"strings"
@@ -107,4 +108,69 @@ func (h handler) me(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reply(w, 200, user.Public())
+}
+
+// changePassword requires a valid session Cookie (Basic alone is not enough).
+// withSessionAuth also accepts Basic, so we re-resolve the actor from the Cookie here (COOKIE_ONLY).
+func (h handler) changePassword(w http.ResponseWriter, r *http.Request) {
+	c, err := r.Cookie(SessionCookieName)
+	if err != nil || c.Value == "" {
+		reply(w, 401, map[string]string{"message": msgLoginRequired})
+		return
+	}
+	now := time.Now().UTC()
+	actor, err := h.repo.UserBySessionID(r.Context(), c.Value, now)
+	if err != nil {
+		reply(w, 401, map[string]string{"message": msgLoginRequired})
+		return
+	}
+	var in struct {
+		CurrentPassword string `json:"currentPassword"`
+		NewPassword     string `json:"newPassword"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if in.CurrentPassword == "" || in.NewPassword == "" {
+		invalid(w, msgUserInvalid)
+		return
+	}
+	user, ok := h.changeOwnPasswordAndReissue(w, r, actor, in.CurrentPassword, in.NewPassword, now)
+	if !ok {
+		return
+	}
+	reply(w, 200, user.Public())
+}
+
+// changeOwnPasswordAndReissue rate-limits, updates the password (clearing all sessions),
+// then issues a new Cookie. Shared by POST /api/auth/change-password and self PATCH.
+// On success it returns the updated user and true (caller writes the JSON body).
+// On failure it writes the error response and returns false. RecordSuccess runs before CreateSession (L-213).
+func (h handler) changeOwnPasswordAndReissue(w http.ResponseWriter, r *http.Request, actor User, currentPassword, newPassword string, now time.Time) (User, bool) {
+	loginKey := strings.ToLower(actor.LoginName)
+	ip := clientIP(r)
+	if !h.loginAttempts.Allow(loginKey, ip, now) {
+		reply(w, 429, map[string]string{"message": msgLoginRateLimited})
+		return User{}, false
+	}
+	user, err := h.repo.ChangeOwnPassword(r.Context(), actor.ID, currentPassword, newPassword, now)
+	if err != nil {
+		if errors.Is(err, ErrCurrentPassword) {
+			h.loginAttempts.RecordFailure(loginKey, ip, now)
+			reply(w, 401, map[string]string{"message": msgCurrentPassword})
+			return User{}, false
+		}
+		failUserWrite(w, err)
+		return User{}, false
+	}
+	// Same order as login: clear attempt counters before session I/O.
+	// If CreateSession fails after ChangeOwnPassword, all sessions are already gone (same class of risk as login after credential accept).
+	h.loginAttempts.RecordSuccess(loginKey, ip)
+	sess, err := h.repo.CreateSession(r.Context(), user.ID, now)
+	if err != nil {
+		fail(w, err)
+		return User{}, false
+	}
+	setSessionCookie(w, r, sess.ID, sess.ExpiresAt)
+	return user, true
 }
