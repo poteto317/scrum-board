@@ -80,7 +80,7 @@ CREATE TABLE IF NOT EXISTS users (
  CONSTRAINT chk_users_role CHECK (role IN ('admin', 'member'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 -- sessions.id stores SHA-256 hex of the cookie session ID (not the raw value).
--- Keep in sync with backend/internal/kanban/users_migrate.go (sessionsDDL).
+-- Keep in sync with backend/internal/kanban/users_migrate.go (sessionsDDL / sessionIDHashMarkerDDL).
 CREATE TABLE IF NOT EXISTS sessions (
  id VARCHAR(64) NOT NULL PRIMARY KEY, -- SHA-256 hex of cookie session ID
  user_id BIGINT NOT NULL,
@@ -89,6 +89,10 @@ CREATE TABLE IF NOT EXISTS sessions (
  CONSTRAINT fk_sessions_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
  INDEX sessions_user_id (user_id),
  INDEX sessions_expires_at (expires_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+-- One-time wipe marker when switching to hashed session IDs (EnsureSessionIDsHashed).
+CREATE TABLE IF NOT EXISTS session_id_hash_v1 (
+ applied_at DATETIME(6) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 -- Keep in sync with backend/internal/kanban/item_acl_migrate.go
 ALTER TABLE items

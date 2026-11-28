@@ -142,6 +142,9 @@ func run() error {
 		err = repo.InitializeSessions(migrationCtx)
 	}
 	if err == nil {
+		err = repo.EnsureSessionIDsHashed(migrationCtx)
+	}
+	if err == nil {
 		err = repo.InitializeItemACL(migrationCtx)
 	}
 	if err == nil {
