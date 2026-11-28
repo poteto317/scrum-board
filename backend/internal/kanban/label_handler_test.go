@@ -18,7 +18,7 @@ func TestLabelCRUDEndpoints(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	repo.sessions["member-session"] = Session{ID: "member-session", UserID: member.ID, ExpiresAt: now.Add(time.Hour), CreatedAt: now}
+	repo.putSession(Session{ID: "member-session", UserID: member.ID, ExpiresAt: now.Add(time.Hour), CreatedAt: now})
 	h := NewHandler(repo)
 
 	// Unauthenticated -> 401.
@@ -155,7 +155,7 @@ func TestItemLabelsCreateUpdateReflectACLAndHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	repo.sessions["member-session"] = Session{ID: "member-session", UserID: member.ID, ExpiresAt: now.Add(time.Hour), CreatedAt: now}
+	repo.putSession(Session{ID: "member-session", UserID: member.ID, ExpiresAt: now.Add(time.Hour), CreatedAt: now})
 
 	var labels []Label
 	for i := 0; i < 21; i++ {

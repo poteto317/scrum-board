@@ -176,7 +176,7 @@ func newToolFixture(t *testing.T) *toolFixture {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC()
-	repo.sessions["member-session"] = Session{ID: "member-session", UserID: member.ID, ExpiresAt: now.Add(time.Hour), CreatedAt: now}
+	repo.putSession(Session{ID: "member-session", UserID: member.ID, ExpiresAt: now.Add(time.Hour), CreatedAt: now})
 	return &toolFixture{repo: repo, admin: repo.users[0], member: member, other: other}
 }
 

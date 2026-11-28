@@ -44,7 +44,7 @@ func TestAICreditsAuthAndAdmin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	repo.sessions["cred-member"] = Session{ID: "cred-member", UserID: member.ID, ExpiresAt: now.Add(time.Hour), CreatedAt: now}
+	repo.putSession(Session{ID: "cred-member", UserID: member.ID, ExpiresAt: now.Add(time.Hour), CreatedAt: now})
 
 	w = requestWithCookie(h, "GET", "/api/ai/credits", "", "cred-member")
 	if w.Code != 200 {

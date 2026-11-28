@@ -21,7 +21,7 @@ func relatedACLFixture(t *testing.T) (m *memoryRepo, open, secret, allowed Item,
 	m.cards[secret.ID] = secret
 	m.aclEntries[secret.ID] = ItemACL{ViewUserIDs: []int64{1}, EditUserIDs: []int64{1}}
 	sess = Session{ID: "mem-related-acl", UserID: 2, ExpiresAt: time.Now().UTC().Add(time.Hour)}
-	m.sessions[sess.ID] = sess
+	m.putSession(sess)
 	return m, open, secret, allowed, sess
 }
 

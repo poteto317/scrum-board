@@ -172,7 +172,7 @@ func TestBoardETagNotSharedAcrossACLViews(t *testing.T) {
 	m.cards[secret.ID] = secret
 	m.aclEntries[secret.ID] = ItemACL{ViewUserIDs: []int64{1}}
 	memSess := Session{ID: "mem-etag", UserID: 2, ExpiresAt: time.Now().UTC().Add(time.Hour)}
-	m.sessions[memSess.ID] = memSess
+	m.putSession(memSess)
 	h := NewHandler(m)
 
 	admin := requestWithETag(h, "GET", "/api/board", "")

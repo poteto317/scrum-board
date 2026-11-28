@@ -66,7 +66,7 @@ CREATE TABLE IF NOT EXISTS item_comments (
  CONSTRAINT fk_comment_item FOREIGN KEY (item_id) REFERENCES items(id) ON DELETE CASCADE,
  INDEX comments_item_created (item_id, created_at, id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
--- Keep in sync with backend/internal/kanban/users_migrate.go (usersDDL / sessionsDDL).
+-- Keep in sync with backend/internal/kanban/users_migrate.go (usersDDL).
 CREATE TABLE IF NOT EXISTS users (
  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
  login_name VARCHAR(80) NOT NULL,
@@ -79,8 +79,10 @@ CREATE TABLE IF NOT EXISTS users (
  UNIQUE KEY uq_users_login_name (login_name),
  CONSTRAINT chk_users_role CHECK (role IN ('admin', 'member'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+-- sessions.id stores SHA-256 hex of the cookie session ID (not the raw value).
+-- Keep in sync with backend/internal/kanban/users_migrate.go (sessionsDDL).
 CREATE TABLE IF NOT EXISTS sessions (
- id VARCHAR(64) NOT NULL PRIMARY KEY,
+ id VARCHAR(64) NOT NULL PRIMARY KEY, -- SHA-256 hex of cookie session ID
  user_id BIGINT NOT NULL,
  expires_at DATETIME(6) NOT NULL,
  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),

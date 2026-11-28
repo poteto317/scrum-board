@@ -184,7 +184,7 @@ func TestCommentOwnershipDeniesOtherUser(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC()
-	repo.sessions["bob-session"] = Session{ID: "bob-session", UserID: member.ID, ExpiresAt: now.Add(time.Hour), CreatedAt: now}
+	repo.putSession(Session{ID: "bob-session", UserID: member.ID, ExpiresAt: now.Add(time.Hour), CreatedAt: now})
 
 	adminPost := request(h, "POST", base, `{"body":"from-admin"}`)
 	if adminPost.Code != 201 {

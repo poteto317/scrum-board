@@ -197,7 +197,7 @@ func TestReorderItemsHandlerRejectsWithoutEdit(t *testing.T) {
 		m.aclEntries[id] = ItemACL{EditUserIDs: []int64{1}}
 	}
 	sess := Session{ID: "mem-reorder", UserID: 2, ExpiresAt: time.Now().UTC().Add(time.Hour)}
-	m.sessions[sess.ID] = sess
+	m.putSession(sess)
 	w := requestWithCookie(NewHandler(m), "PUT", "/api/items/order", `{"columns":[{"columnId":1,"itemIds":[2,1]}]}`, sess.ID)
 	if w.Code != 403 || !strings.Contains(w.Body.String(), msgEditForbidden) {
 		t.Fatalf("status=%d body=%s", w.Code, w.Body)
@@ -216,7 +216,7 @@ func TestReorderItemsHandlerRejectsWithoutView(t *testing.T) {
 		m.aclEntries[id] = ItemACL{ViewUserIDs: []int64{1}, EditUserIDs: []int64{1}}
 	}
 	sess := Session{ID: "mem-reorder-view", UserID: 2, ExpiresAt: time.Now().UTC().Add(time.Hour)}
-	m.sessions[sess.ID] = sess
+	m.putSession(sess)
 	// Submitted IDs are in byID (Board is unfiltered) but member cannot view → 403.
 	w := requestWithCookie(NewHandler(m), "PUT", "/api/items/order", `{"columns":[{"columnId":1,"itemIds":[1,2]},{"columnId":2,"itemIds":[3]}]}`, sess.ID)
 	if w.Code != 403 || !strings.Contains(w.Body.String(), msgViewForbidden) {

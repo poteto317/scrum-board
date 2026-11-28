@@ -49,7 +49,7 @@ func TestItemACLRestrictedHidesFromBoard(t *testing.T) {
 	m.aclEntries[secret.ID] = ItemACL{ViewUserIDs: []int64{1}} // only admin
 
 	sess := Session{ID: "mem-sess", UserID: 2, ExpiresAt: time.Now().UTC().Add(time.Hour)}
-	m.sessions[sess.ID] = sess
+	m.putSession(sess)
 	h := NewHandler(m)
 	w := requestWithCookie(h, "GET", "/api/board", "", sess.ID)
 	if w.Code != 200 {
@@ -76,7 +76,7 @@ func TestItemACLPatchRequiresManage(t *testing.T) {
 	m.users = append(m.users, User{ID: 2, LoginName: "mem", DisplayName: "mem", PasswordHash: hash, Role: RoleMember})
 	card, _ := m.CreateItem(t.Context(), ItemInput{ColumnID: 1, Title: "c", Description: "d"})
 	sess := Session{ID: "mem-sess", UserID: 2, ExpiresAt: time.Now().UTC().Add(time.Hour)}
-	m.sessions[sess.ID] = sess
+	m.putSession(sess)
 	h := NewHandler(m)
 	body := `{"viewAccess":"restricted","editAccess":"restricted","viewUserIds":[2],"editUserIds":[2]}`
 	path := "/api/items/" + strconv.FormatInt(card.ID, 10) + "/acl"
@@ -110,7 +110,7 @@ func TestItemACLRestrictedHistoryAndCommandsForbidden(t *testing.T) {
 	m.cards[card.ID] = card
 	m.aclEntries[card.ID] = ItemACL{ViewUserIDs: []int64{1}, EditUserIDs: []int64{1}}
 	sess := Session{ID: "mem-sess", UserID: 2, ExpiresAt: time.Now().UTC().Add(time.Hour)}
-	m.sessions[sess.ID] = sess
+	m.putSession(sess)
 	h := NewHandler(m)
 	num := strconv.FormatInt(card.Number, 10)
 	w := requestWithCookie(h, "GET", "/api/items/by-number/"+num+"/history?projectId=1", "", sess.ID)
@@ -156,7 +156,7 @@ func TestItemACLFiltersRelatedPeers(t *testing.T) {
 	}
 	m.cards[visible.ID] = visible
 	sess := Session{ID: "mem-sess", UserID: 2, ExpiresAt: time.Now().UTC().Add(time.Hour)}
-	m.sessions[sess.ID] = sess
+	m.putSession(sess)
 	h := NewHandler(m)
 	w := requestWithCookie(h, "GET", "/api/items/"+strconv.FormatInt(visible.ID, 10), "", sess.ID)
 	if w.Code != 200 {

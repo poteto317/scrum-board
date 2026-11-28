@@ -3,6 +3,7 @@ package kanban
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"errors"
@@ -134,6 +135,17 @@ func newSessionID() (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(b[:]), nil
+}
+
+// sessionIDHash returns hex(SHA-256(raw)) for DB storage. Cookie keeps raw; Trim is not applied.
+func sessionIDHash(raw string) string {
+	sum := sha256.Sum256([]byte(raw))
+	return hex.EncodeToString(sum[:])
+}
+
+// sessionExpired reports whether expiresAt is at or before now (same as SQL expires_at <= ?).
+func sessionExpired(expiresAt, now time.Time) bool {
+	return !expiresAt.After(now)
 }
 
 func (r MySQLRepository) CountUsers(ctx context.Context) (int64, error) {
@@ -322,7 +334,7 @@ func (r MySQLRepository) CreateSession(ctx context.Context, userID int64, now ti
 	}
 	exp := now.Add(SessionTTL)
 	_, err = r.DB.ExecContext(ctx, `
-INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)`, id, userID, exp)
+INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)`, sessionIDHash(id), userID, exp)
 	if err != nil {
 		return Session{}, err
 	}
@@ -330,7 +342,7 @@ INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)`, id, userID, ex
 }
 
 func (r MySQLRepository) DeleteSession(ctx context.Context, id string) error {
-	_, err := r.DB.ExecContext(ctx, `DELETE FROM sessions WHERE id = ?`, id)
+	_, err := r.DB.ExecContext(ctx, `DELETE FROM sessions WHERE id = ?`, sessionIDHash(id))
 	return err
 }
 
@@ -344,7 +356,7 @@ func (r MySQLRepository) UserBySessionID(ctx context.Context, sessionID string, 
 SELECT u.id, u.login_name, u.display_name, u.password_hash, u.role, u.disabled, u.created_at, u.updated_at
   FROM sessions s
   JOIN users u ON u.id = s.user_id
- WHERE s.id = ? AND s.expires_at > ?`, sessionID, now)
+ WHERE s.id = ? AND s.expires_at > ?`, sessionIDHash(sessionID), now)
 	u, err := scanUser(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, ErrUnauthorized

@@ -23,6 +23,6 @@ VALUES ('admin', 'admin', ?, 'admin', 0)`, hash)
 	}
 	exp := time.Now().UTC().Add(24 * time.Hour)
 	_, err = r.DB.ExecContext(ctx, `
-INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)`, HandlerTestSessionID, id, exp)
+INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)`, sessionIDHash(HandlerTestSessionID), id, exp)
 	return err
 }

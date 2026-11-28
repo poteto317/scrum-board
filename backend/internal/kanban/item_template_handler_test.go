@@ -166,7 +166,7 @@ func TestItemTemplatesNonAdminForbidden(t *testing.T) {
 		ID: 2, LoginName: "member", DisplayName: "member",
 		PasswordHash: memberHash, Role: RoleMember,
 	})
-	r.sessions["member-session"] = Session{ID: "member-session", UserID: 2, ExpiresAt: now.Add(time.Hour), CreatedAt: now}
+	r.putSession(Session{ID: "member-session", UserID: 2, ExpiresAt: now.Add(time.Hour), CreatedAt: now})
 	h := NewHandler(r)
 
 	// Seed one template as admin so PATCH/DELETE have a target.

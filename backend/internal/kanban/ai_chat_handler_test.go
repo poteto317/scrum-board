@@ -98,7 +98,7 @@ func TestAIChatAuthAndACL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	repo.sessions["member-session"] = Session{ID: "member-session", UserID: member.ID, ExpiresAt: now.Add(time.Hour), CreatedAt: now}
+	repo.putSession(Session{ID: "member-session", UserID: member.ID, ExpiresAt: now.Add(time.Hour), CreatedAt: now})
 	_, err = repo.ReplaceItemACL(context.Background(), card.ID, ViewAccessOpen, EditAccessRestricted, nil, []int64{1}) // only admin can edit
 	if err != nil {
 		t.Fatal(err)
