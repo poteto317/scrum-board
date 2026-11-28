@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/crypto/bcrypt"
 )
@@ -21,6 +22,7 @@ func dropUsersTables(t *testing.T, db *sql.DB) {
 	mustExec(t, db, `DROP TABLE IF EXISTS project_ai_conversations`)
 	mustExec(t, db, `ALTER TABLE items DROP FOREIGN KEY fk_items_created_by`)
 	mustExec(t, db, `DROP TABLE IF EXISTS sessions`)
+	mustExec(t, db, `DROP TABLE IF EXISTS session_id_hash_v1`)
 	mustExec(t, db, `DROP TABLE IF EXISTS users`)
 }
 
@@ -54,6 +56,51 @@ SELECT COUNT(*) FROM information_schema.TABLES
 		t.Fatal(err)
 	}
 }
+
+func TestEnsureSessionIDsHashedClearsOnceMySQL(t *testing.T) {
+	db := mysqlTestDB(t, "")
+	ctx := context.Background()
+	r := MySQLRepository{DB: db}
+	dropUsersTables(t, db)
+	if err := r.InitializeUsers(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.InitializeSessions(ctx); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, db, `INSERT INTO users (login_name, display_name, password_hash, role, disabled) VALUES ('u','u','x','admin',0)`)
+	mustExec(t, db, `INSERT INTO sessions (id, user_id, expires_at) VALUES ('plaintext-session', 1, DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 1 DAY))`)
+
+	if err := r.EnsureSessionIDsHashed(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM sessions`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("after ensure sessions=%d err=%v", n, err)
+	}
+	sess, err := r.CreateSession(ctx, 1, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stored string
+	if err := db.QueryRow(`SELECT id FROM sessions`).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if stored == sess.ID || stored != sessionIDHash(sess.ID) {
+		t.Fatalf("stored=%q raw=%q hash=%q", stored, sess.ID, sessionIDHash(sess.ID))
+	}
+	now := time.Now().UTC()
+	if _, err := r.UserBySessionID(ctx, sess.ID, now); err != nil {
+		t.Fatalf("MySQL UserBySessionID raw cookie: %v", err)
+	}
+	if err := r.EnsureSessionIDsHashed(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRow(`SELECT COUNT(*) FROM sessions`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("second ensure must keep hashed row: n=%d err=%v", n, err)
+	}
+}
+
 
 func TestSeedAdminFromEnvMySQL(t *testing.T) {
 	db := mysqlTestDB(t, "")

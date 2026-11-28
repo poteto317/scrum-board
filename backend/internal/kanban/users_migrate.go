@@ -3,6 +3,7 @@ package kanban
 import (
 	"context"
 	"fmt"
+	"time"
 )
 
 // Keep in sync with database/init/001_schema.sql (users).
@@ -44,4 +45,36 @@ func (r MySQLRepository) InitializeSessions(ctx context.Context) error {
 		return fmt.Errorf("create sessions: %w", err)
 	}
 	return nil
+}
+
+// Keep in sync with database/init/001_schema.sql (session_id_hash_v1).
+const sessionIDHashMarkerDDL = `CREATE TABLE IF NOT EXISTS session_id_hash_v1 (
+  applied_at DATETIME(6) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`
+
+// EnsureSessionIDsHashed deletes all sessions once when switching to hashed session IDs.
+// Call immediately after InitializeSessions. Marker table session_id_hash_v1 records completion.
+func (r MySQLRepository) EnsureSessionIDsHashed(ctx context.Context) error {
+	if _, err := r.DB.ExecContext(ctx, sessionIDHashMarkerDDL); err != nil {
+		return fmt.Errorf("create session_id_hash_v1: %w", err)
+	}
+	tx, err := r.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var n int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM session_id_hash_v1`).Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions`); err != nil {
+		return fmt.Errorf("clear sessions for hash migration: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO session_id_hash_v1 (applied_at) VALUES (?)`, time.Now().UTC()); err != nil {
+		return fmt.Errorf("mark session hash migration: %w", err)
+	}
+	return tx.Commit()
 }
