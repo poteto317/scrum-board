@@ -57,6 +57,11 @@ func TestRequestFromAllowedOrigin(t *testing.T) {
 	if unset.requestFromAllowedOrigin(rNoPort) {
 		t.Fatal("unset PUBLIC_ORIGIN must reject an Origin whose port differs from Host")
 	}
+	// PUBLIC_ORIGIN set: the request's own origin (Host) must not be accepted instead.
+	rSelf := originReq("POST", "http://other.run.app/api/items", "{}", "http://other.run.app", "same-origin")
+	if h.requestFromAllowedOrigin(rSelf) {
+		t.Fatal("PUBLIC_ORIGIN must take precedence over the request's own origin")
+	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			r := originReq("POST", "/api/items", "{}", tc.origin, tc.fetchSite)
