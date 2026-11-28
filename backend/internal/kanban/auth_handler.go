@@ -18,14 +18,16 @@ func (h handler) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	loginName := strings.TrimSpace(in.LoginName)
+	ip := clientIP(r)
 	if loginName == "" || in.Password == "" {
+		auditAuthLoginWarn("failure", "login", "", ip)
 		reply(w, 401, map[string]string{"message": msgLoginFailed})
 		return
 	}
 	now := time.Now().UTC()
 	// verifyCredentials clears login-key failures once credentials are accepted (before session I/O),
 	// so a transient CreateSession failure does not push a valid user toward 429.
-	user, result := h.verifyCredentials(r, h.loginAttempts, loginName, in.Password, now)
+	user, result := h.verifyCredentials(r, h.loginAttempts, loginName, in.Password, "login", now)
 	switch result {
 	case credentialLocked:
 		reply(w, 429, map[string]string{"message": msgLoginRateLimited})
@@ -39,6 +41,7 @@ func (h handler) login(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	auditAuthLoginSuccess(user.LoginName, ip, user.ID)
 	// Opportunistic expired-session cleanup; failure is best-effort and must not block login.
 	h.purgeExpiredSessionsBestEffort(r.Context(), now)
 	setSessionCookie(w, r, sess.ID, sess.ExpiresAt)
@@ -58,10 +61,13 @@ const (
 // Authorization: Basic. loginName must already be trimmed and non-empty; callers decide how
 // to reply. Order: Allow → lookup → always one compare (dummy hash when missing/disabled/lookup
 // error — do not short-circuit, L-085) → RecordFailure or RecordSuccess on the given limiter.
-func (h handler) verifyCredentials(r *http.Request, limiter LoginAttemptLimiter, loginName, password string, now time.Time) (User, credentialResult) {
+// authMethod is "login" or "basic" for security audit attrs. Success is not audited here
+// (form login audits after CreateSession; Basic success is not audited per request).
+func (h handler) verifyCredentials(r *http.Request, limiter LoginAttemptLimiter, loginName, password, authMethod string, now time.Time) (User, credentialResult) {
 	loginKey := strings.ToLower(loginName)
 	ip := clientIP(r)
 	if !limiter.Allow(loginKey, ip, now) {
+		auditAuthLoginWarn("locked", authMethod, loginKey, ip)
 		return User{}, credentialLocked
 	}
 	user, err := h.repo.GetUserByLoginName(r.Context(), loginName)
@@ -69,6 +75,7 @@ func (h handler) verifyCredentials(r *http.Request, limiter LoginAttemptLimiter,
 	match := h.checkPassword(loginPasswordHash(user, err), password)
 	if !okUser || !match {
 		limiter.RecordFailure(loginKey, ip, now)
+		auditAuthLoginWarn("failure", authMethod, loginKey, ip)
 		return User{}, credentialRejected
 	}
 	limiter.RecordSuccess(loginKey, ip)
@@ -166,6 +173,8 @@ func (h handler) changeOwnPasswordAndReissue(w http.ResponseWriter, r *http.Requ
 	// Same order as login: clear attempt counters before session I/O.
 	// If CreateSession fails after ChangeOwnPassword, all sessions are already gone (same class of risk as login after credential accept).
 	h.loginAttempts.RecordSuccess(loginKey, ip)
+	// Password change already persisted; audit even if CreateSession fails below.
+	auditUserUpdateSuccess(actor.ID, ip, user, false, false, true)
 	sess, err := h.repo.CreateSession(r.Context(), user.ID, now)
 	if err != nil {
 		fail(w, err)
