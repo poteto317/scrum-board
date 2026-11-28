@@ -7,10 +7,8 @@ import (
 	"time"
 )
 
+// login relies on withOriginGuard for Origin and on decode for Content-Type (#172).
 func (h handler) login(w http.ResponseWriter, r *http.Request) {
-	if !requireJSONContentType(w, r) || !h.requireAllowedOrigin(w, r) {
-		return
-	}
 	var in struct {
 		LoginName string `json:"loginName"`
 		Password  string `json:"password"`

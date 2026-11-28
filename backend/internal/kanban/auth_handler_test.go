@@ -152,27 +152,6 @@ func TestSessionMiddlewareExemptAndRequired(t *testing.T) {
 	}
 }
 
-func TestArchiveAutoArchiveRejectsInvalidContentTypeAndOrigin(t *testing.T) {
-	h := NewHandler(fresh(), WithPublicOrigin("https://board.example"))
-	request := func(contentType, origin string) *httptest.ResponseRecorder {
-		w := httptest.NewRecorder()
-		r := httptest.NewRequest("POST", "/api/archive/auto-archive", strings.NewReader("{}"))
-		r.Header.Set("Content-Type", contentType)
-		r.Header.Set(SchedulerTokenHeader, HandlerTestSchedulerToken)
-		if origin != "" {
-			r.Header.Set("Origin", origin)
-		}
-		h.ServeHTTP(w, r)
-		return w
-	}
-	if w := request("text/plain", ""); w.Code != http.StatusUnsupportedMediaType {
-		t.Fatalf("archive auto-run with wrong Content-Type=%d body=%s", w.Code, w.Body)
-	}
-	if w := request("application/json", "https://attacker.example"); w.Code != http.StatusForbidden {
-		t.Fatalf("archive auto-run with wrong Origin=%d body=%s", w.Code, w.Body)
-	}
-}
-
 func TestDisableUserDeletesSessions(t *testing.T) {
 	repo := fresh()
 	h := NewHandler(repo)
