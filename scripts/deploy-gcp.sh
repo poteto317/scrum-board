@@ -151,12 +151,21 @@ ensure_runtime_sa() {
       exit 1
     fi
     echo "==> Creating runtime service account ${email}"
+    create_err="$(mktemp)"
     if ! gcloud iam service-accounts create "$account_id" \
       --project="$GCP_PROJECT" \
       --display-name="Scrum Board Cloud Run runtime" \
-      --quiet; then
-      echo "error: failed to create runtime service account ${email}" >&2
-      exit 1
+      --quiet 2>"$create_err"; then
+      if grep -qiE 'ALREADY_EXISTS|already exists' "$create_err" 2>/dev/null; then
+        rm -f "$create_err"
+      else
+        echo "error: failed to create runtime service account ${email}" >&2
+        cat "$create_err" >&2 || true
+        rm -f "$create_err"
+        exit 1
+      fi
+    else
+      rm -f "$create_err"
     fi
   else
     rm -f "$desc_err"
