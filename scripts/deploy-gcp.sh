@@ -9,7 +9,13 @@
 #   AUTH_USER, AUTH_PASSWORD, ADMIN_INITIAL_PASSWORD, SCHEDULER_JOB_TOKEN
 # Optional: GCP_REGION (default asia-northeast1), AR_REPO, SERVICE_NAME, PUBLIC_ORIGIN,
 #   ANTHROPIC_API_KEY (non-empty → SM mount; empty → omit from --set-secrets, clears prior mount),
-#   SECRET_ID_*
+#   SECRET_ID_*,
+#   RUNTIME_SERVICE_ACCOUNT (full email; skip create; must already exist).
+# Runtime SA default: ${SERVICE_NAME}-runtime@${GCP_PROJECT}.iam.gserviceaccount.com
+#   (account-id = ${SERVICE_NAME}-runtime must be 6–30 chars). Grants: cloudsql.client +
+#   secretAccessor on mounted secrets. Deploy uses --service-account (not the Compute default).
+#   Deployer needs roles/iam.serviceAccountUser on that SA (grant manually if deploy fails).
+# Post-deploy check (optional): describe serviceAccountName; IAM for cloudsql.client + accessors.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -95,39 +101,81 @@ ensure_secret() {
     --quiet >/dev/null
 }
 
-# Resolve Cloud Run runtime SA. Prefer the service's configured SA; if the service
-# exists but describe fails for a non-404 reason, abort (do not grant Compute default).
+# Resolve dedicated Cloud Run runtime SA email (never the project Compute default).
 resolve_runtime_sa() {
-  local sa status err
-  status=0
-  err="$(mktemp)"
-  sa="$(gcloud run services describe "$SERVICE_NAME" \
-    --region="$GCP_REGION" \
-    --project="$GCP_PROJECT" \
-    --format='value(spec.template.spec.serviceAccountName)' 2>"$err")" || status=$?
-  if [[ "$status" -eq 0 ]]; then
-    if [[ -n "$sa" ]]; then
-      printf '%s' "$sa"
-      rm -f "$err"
-      return
+  local sa account_id
+  if [[ -n "${RUNTIME_SERVICE_ACCOUNT:-}" ]]; then
+    sa="$RUNTIME_SERVICE_ACCOUNT"
+    if [[ "$sa" != *@* ]]; then
+      echo "error: RUNTIME_SERVICE_ACCOUNT must be a full service account email" >&2
+      exit 1
     fi
-    local project_number
-    project_number="$(gcloud projects describe "$GCP_PROJECT" --format='value(projectNumber)')"
-    rm -f "$err"
-    printf '%s' "${project_number}-compute@developer.gserviceaccount.com"
+    printf '%s' "$sa"
     return
   fi
-  if grep -qiE 'NOT_FOUND|NotFound|was not found' "$err" 2>/dev/null; then
-    rm -f "$err"
-    local project_number
-    project_number="$(gcloud projects describe "$GCP_PROJECT" --format='value(projectNumber)')"
-    printf '%s' "${project_number}-compute@developer.gserviceaccount.com"
-    return
+  account_id="${SERVICE_NAME}-runtime"
+  if [[ ${#account_id} -lt 6 || ${#account_id} -gt 30 ]]; then
+    echo "error: runtime SA account-id '${account_id}' must be 6–30 characters (SERVICE_NAME='${SERVICE_NAME}')" >&2
+    echo "error: set RUNTIME_SERVICE_ACCOUNT to an existing SA email, or shorten SERVICE_NAME" >&2
+    exit 1
   fi
-  echo "error: failed to describe Cloud Run service ${SERVICE_NAME} (not treating as missing)" >&2
-  cat "$err" >&2 || true
-  rm -f "$err"
-  exit 1
+  # GCP account-id: lowercase letter, then letters/digits/hyphens, not ending in hyphen.
+  if [[ ! "$account_id" =~ ^[a-z]([a-z0-9-]*[a-z0-9])?$ ]]; then
+    echo "error: runtime SA account-id '${account_id}' has invalid characters (use lowercase SERVICE_NAME or RUNTIME_SERVICE_ACCOUNT)" >&2
+    exit 1
+  fi
+  printf '%s' "${account_id}@${GCP_PROJECT}.iam.gserviceaccount.com"
+}
+
+# Create (when allow_create=1) and grant minimal roles. Uses REQ_SECRET_ID / OPT_SECRET_ID globals
+# (accessor target list — same arrays as ensure_secret). Does not print secret values.
+# Does not return the email (resolve_runtime_sa does). Args: email allow_create(0|1).
+ensure_runtime_sa() {
+  local email="$1"
+  local allow_create="${2:-0}"
+  local account_id="${email%%@*}"
+
+  if ! gcloud iam service-accounts describe "$email" --project="$GCP_PROJECT" &>/dev/null; then
+    if [[ "$allow_create" -ne 1 ]]; then
+      echo "error: runtime service account ${email} does not exist (or describe failed); create it or fix RUNTIME_SERVICE_ACCOUNT" >&2
+      exit 1
+    fi
+    echo "==> Creating runtime service account ${email}"
+    if ! gcloud iam service-accounts create "$account_id" \
+      --project="$GCP_PROJECT" \
+      --display-name="Scrum Board Cloud Run runtime" \
+      --quiet; then
+      echo "error: failed to create runtime service account ${email}" >&2
+      exit 1
+    fi
+  fi
+
+  echo "==> Granting roles/cloudsql.client to ${email}"
+  if ! gcloud projects add-iam-policy-binding "$GCP_PROJECT" \
+    --member="serviceAccount:${email}" \
+    --role="roles/cloudsql.client" \
+    --quiet >/dev/null; then
+    echo "error: failed to grant roles/cloudsql.client to ${email}" >&2
+    exit 1
+  fi
+
+  echo "==> Granting secretAccessor to runtime SA ${email}"
+  # bash 3.2 + set -u: empty OPT_SECRET_ID[@] is unbound if expanded beside REQ.
+  local ACCESSOR_SECRETS=("${REQ_SECRET_ID[@]}")
+  if [[ "${#OPT_SECRET_ID[@]}" -gt 0 ]]; then
+    ACCESSOR_SECRETS+=("${OPT_SECRET_ID[@]}")
+  fi
+  local secret_id
+  for secret_id in "${ACCESSOR_SECRETS[@]}"; do
+    if ! gcloud secrets add-iam-policy-binding "$secret_id" \
+      --project="$GCP_PROJECT" \
+      --member="serviceAccount:${email}" \
+      --role="roles/secretmanager.secretAccessor" \
+      --quiet >/dev/null; then
+      echo "error: failed to grant secretAccessor on ${secret_id} to ${email}" >&2
+      exit 1
+    fi
+  done
 }
 
 # Classify env keys in a Cloud Run env yaml (one file read).
@@ -266,20 +314,11 @@ for i in "${!OPT_SECRET_ID[@]}"; do
 done
 
 RUNTIME_SA="$(resolve_runtime_sa)"
-echo "==> Granting secretAccessor to runtime SA ${RUNTIME_SA}"
-# bash 3.2 + set -u: empty OPT_SECRET_ID[@] is unbound if expanded beside REQ.
-ACCESSOR_SECRETS=("${REQ_SECRET_ID[@]}")
-if [[ "${#OPT_SECRET_ID[@]}" -gt 0 ]]; then
-  ACCESSOR_SECRETS+=("${OPT_SECRET_ID[@]}")
+RUNTIME_SA_ALLOW_CREATE=1
+if [[ -n "${RUNTIME_SERVICE_ACCOUNT:-}" ]]; then
+  RUNTIME_SA_ALLOW_CREATE=0
 fi
-for secret_id in "${ACCESSOR_SECRETS[@]}"
-do
-  gcloud secrets add-iam-policy-binding "$secret_id" \
-    --project="$GCP_PROJECT" \
-    --member="serviceAccount:${RUNTIME_SA}" \
-    --role="roles/secretmanager.secretAccessor" \
-    --quiet >/dev/null
-done
+ensure_runtime_sa "$RUNTIME_SA" "$RUNTIME_SA_ALLOW_CREATE"
 
 DB_SOCKET="/cloudsql/${CLOUDSQL_INSTANCE}"
 
@@ -304,7 +343,8 @@ for i in "${!OPT_SECRET_ENV[@]}"; do
   SET_SECRETS+=",${OPT_SECRET_ENV[$i]}=${OPT_SECRET_ID[$i]}:latest"
 done
 
-echo "==> Deploying Cloud Run service ${SERVICE_NAME} (secrets via Secret Manager)"
+echo "==> Deploying Cloud Run service ${SERVICE_NAME} (secrets via Secret Manager, SA ${RUNTIME_SA})"
+# Needs roles/iam.serviceAccountUser on RUNTIME_SA for the deployer (grant manually if this fails).
 # gcloud forbids combining --env-vars-file with --remove-env-vars on one invoke;
 # mount secrets here, then strip any leftover plaintext secret env keys in one update.
 gcloud run deploy "$SERVICE_NAME" \
@@ -313,6 +353,7 @@ gcloud run deploy "$SERVICE_NAME" \
   --project="$GCP_PROJECT" \
   --platform=managed \
   --allow-unauthenticated \
+  --service-account="$RUNTIME_SA" \
   --port=8080 \
   --add-cloudsql-instances="$CLOUDSQL_INSTANCE" \
   --env-vars-file="$ENV_VARS_FILE" \
