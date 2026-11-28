@@ -413,14 +413,14 @@ Expected: どちらも ok（`proxy_pass` の上流名が解決できないエラ
 
 ---
 
-## 実装後の差分（SRP リファクタリング・ローカルレビュー）
+## 実装後の差分（SRP リファクタリング・ローカルレビュー・PR レビュー）
 
 上の Task 1 Step 3 のコード（`h.originAllowed(r)` の呼び出し）と「範囲外」の最後の項目は初版。最終形は次のとおり。
 
 - `csrf_origin.go`: `requireAllowedOrigin` を削除し、Origin の判定を `withOriginGuard` の 1 か所にまとめた。`originAllowed(origin, r)` は空でない Origin を引数で受け取って照合するだけにした（「Origin が空なら許可」の分岐は外した）。
 - `auth_handler.go`: `login` の `requireJSONContentType` と `requireAllowedOrigin` の呼び出しを外し、Content-Type は `decode` に任せた（`decode` の直前に置いていただけなので応答は同じ）。
 - `scheduler_job_auth.go`: `requireJobRunnerAuth` の `requireAllowedOrigin` を外した。3 ルートは本文を読まず `decode` を通らないので、`requireJSONContentType` は残した。
-- テストを追加: `TestLoginOriginAndContentTypeViaGuardAndDecode`、`TestJobRunnerOriginAndContentType`（auto-archive・recurring/run・trash/purge）、`TestStateChangingMethod`、`TestRequestFromAllowedOrigin` の `PUBLIC_ORIGIN` 未設定の拒否側（別の origin、Host のポート違い）。`auth_handler_test.go` の `TestArchiveAutoArchiveRejectsInvalidContentTypeAndOrigin` は新しいジョブのテストに含まれるので削除した。
+- テストを追加: `TestLoginOriginAndContentTypeViaGuardAndDecode`、`TestJobRunnerOriginAndContentType`（auto-archive・recurring/run・trash/purge）、`TestStateChangingMethod`、`TestRequestFromAllowedOriginComparesHost`（`PUBLIC_ORIGIN` 未設定の拒否側）（別の origin、Host のポート違い）。`auth_handler_test.go` の `TestArchiveAutoArchiveRejectsInvalidContentTypeAndOrigin` は新しいジョブのテストに含まれるので削除した。
 - Task 3（既存テストの修正）は、失敗が 0 件だったので変更なし。
 - 文書: `docs/api.md`・`docs/openapi.yaml` に、定期ジョブの 3 ルートは本文が無くても `application/json` 必須という例外を書いた。`/api/auth/login` の説明の Origin の記述は共通の規則に任せた。
-
+- PR レビューでテストを追加・整理: `PUBLIC_ORIGIN` を設定しているときは、Host と同じ Origin も拒否するケース（リクエスト自身の origin へ戻らない）。Host との比較のチェック（`PUBLIC_ORIGIN` 未設定の許可・拒否と、設定時の優先）は `TestRequestFromAllowedOrigin` から `TestRequestFromAllowedOriginComparesHost` に分けた。成功の判定は既存のテストに合わせて `!= 201` にした。
