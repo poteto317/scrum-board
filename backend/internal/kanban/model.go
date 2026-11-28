@@ -342,6 +342,9 @@ type Repository interface {
 	GetUserByLoginName(context.Context, string) (User, error)
 	CreateUser(context.Context, UserCreateInput) (User, error)
 	UpdateUser(context.Context, int64, UserPatch, int64) (User, error)
+	// ChangeOwnPassword verifies currentPassword, sets newPassword, and clears all sessions for the user.
+	// Callers create a new session after RecordSuccess (login limiter order).
+	ChangeOwnPassword(ctx context.Context, userID int64, currentPassword, newPassword string, now time.Time) (User, error)
 	CountEnabledAdmins(context.Context) (int64, error)
 	CreateSession(context.Context, int64, time.Time) (Session, error)
 	DeleteSession(context.Context, string) error

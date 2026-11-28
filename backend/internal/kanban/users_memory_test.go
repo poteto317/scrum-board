@@ -66,6 +66,38 @@ func (m *memoryRepo) CreateUser(_ context.Context, in UserCreateInput) (User, er
 	return u, nil
 }
 
+func (m *memoryRepo) ChangeOwnPassword(ctx context.Context, userID int64, currentPassword, newPassword string, now time.Time) (User, error) {
+	if currentPassword == "" || newPassword == "" {
+		return User{}, ErrInvalidUserInput
+	}
+	if err := validatePasswordAssignment(newPassword, os.Getenv); err != nil {
+		return User{}, err
+	}
+	idx := -1
+	var cur User
+	for i, u := range m.users {
+		if u.ID == userID {
+			idx, cur = i, u
+			break
+		}
+	}
+	if idx < 0 {
+		return User{}, ErrNotFound
+	}
+	if !CheckPassword(cur.PasswordHash, currentPassword) {
+		return User{}, ErrCurrentPassword
+	}
+	hash, err := HashPassword(newPassword)
+	if err != nil {
+		return User{}, err
+	}
+	cur.PasswordHash = hash
+	cur.UpdatedAt = now
+	m.users[idx] = cur
+	_ = m.DeleteSessionsForUser(ctx, userID)
+	return cur, nil
+}
+
 func (m *memoryRepo) UpdateUser(ctx context.Context, id int64, patch UserPatch, actorID int64) (User, error) {
 	idx := -1
 	var cur User

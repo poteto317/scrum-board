@@ -39,6 +39,7 @@ var (
 	ErrLoginNameTaken          = errors.New("login name taken")
 	ErrInvalidUserInput        = errors.New("invalid user input")
 	ErrPasswordEqualsEdgeBasic = errors.New("password equals edge basic")
+	ErrCurrentPassword         = errors.New("current password")
 	ErrAuthSeed                = errors.New("auth seed")
 )
 
@@ -223,6 +224,48 @@ VALUES (?, ?, ?, ?, 0)`, in.LoginName, in.DisplayName, hash, role)
 		return User{}, err
 	}
 	return r.GetUser(ctx, id)
+}
+
+func (r MySQLRepository) ChangeOwnPassword(ctx context.Context, userID int64, currentPassword, newPassword string, now time.Time) (User, error) {
+	if currentPassword == "" || newPassword == "" {
+		return User{}, ErrInvalidUserInput
+	}
+	if err := validatePasswordAssignment(newPassword, os.Getenv); err != nil {
+		return User{}, err
+	}
+	newHash, err := HashPassword(newPassword)
+	if err != nil {
+		return User{}, err
+	}
+	tx, err := r.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return User{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	row := tx.QueryRowContext(ctx, `
+SELECT id, login_name, display_name, password_hash, role, disabled, created_at, updated_at
+  FROM users WHERE id=? FOR UPDATE`, userID)
+	cur, err := scanUser(row)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return User{}, ErrNotFound
+		}
+		return User{}, err
+	}
+	// Always compare once (L-085); do not short-circuit on other conditions first.
+	if !CheckPassword(cur.PasswordHash, currentPassword) {
+		return User{}, ErrCurrentPassword
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE users SET password_hash=?, updated_at=? WHERE id=?`, newHash, now.UTC(), userID); err != nil {
+		return User{}, err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, userID); err != nil {
+		return User{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return User{}, err
+	}
+	return r.GetUser(ctx, userID)
 }
 
 func (r MySQLRepository) UpdateUser(ctx context.Context, id int64, patch UserPatch, actorID int64) (User, error) {

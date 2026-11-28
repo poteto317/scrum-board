@@ -150,6 +150,7 @@ const (
 	msgSelfDisable             = "自分自身を無効化できません。"
 	msgUserInvalid             = "入力内容を確認してください。"
 	msgPasswordEqualsEdgeBasic = "入口の Basic 認証と同じパスワードは使えません。"
+	msgCurrentPassword         = "現在のパスワードが正しくありません。"
 	msgLoginTaken              = "そのログイン名は既に使われています。"
 	msgACLInvalid              = "アクセス設定の内容を確認してください。"
 )
