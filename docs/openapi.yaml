@@ -3956,7 +3956,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '403':
-          description: 管理者以外（他ユーザー更新）
+          description: 管理者以外（他ユーザー更新、および member が自分へ password を含む PATCH）
           content:
             application/json:
               schema:
@@ -3992,12 +3992,26 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/JsonValue'
+              type: object
+              additionalProperties: false
+              properties:
+                displayName:
+                  type: string
+                role:
+                  type: string
+                disabled:
+                  type: boolean
+                password:
+                  type: string
+                currentPassword:
+                  type: string
+                  description: 本人が password を変えるとき必須。欠落・空・誤りはいずれも 401（同一文言）。他フィールドとの混在は 400。
       description: >-
-        requestBody は暫定 JsonValue。変更時に具体化する。パスワード変更時は 8 文字以上（短い場合は 400 の一般メッセージ）。
+        パスワード変更時は 8 文字以上（短い場合は 400 の一般メッセージ）。
         AUTH_PASSWORD と同値の場合は 400 で「入口の Basic 認証と同じパスワードは使えません。」（実装 const msgPasswordEqualsEdgeBasic と一致させる）。
-        本人が自分のパスワードを変える場合は `currentPassword` 必須（無い／誤りは 401）。成功時は全セッション削除＋新 Cookie。
+        本人が自分のパスワードを変える場合は `currentPassword` 必須（無い／空／誤りはいずれも 401・同一文言。POST change-password の空入力 400 とは区別）。成功時は全セッション削除＋新 Cookie。password のみ（他フィールド混在は 400）。
         管理者が他ユーザーのパスワードを変える場合は `currentPassword` 不要でセッション削除のみ（Cookie 再発行なし）。
+        member は users PATCH 自体が管理者限定のため、自己 password も 403（変更は POST /api/auth/change-password）。
         本人のパスワード変更失敗はログイン用レート制限を共有し、ロック時は 429。
 components:
   securitySchemes:
