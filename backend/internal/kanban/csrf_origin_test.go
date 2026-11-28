@@ -42,6 +42,18 @@ func TestRequestFromAllowedOrigin(t *testing.T) {
 		{"no origin, none", "", "none", true},
 		{"no origin, no fetch metadata (curl/MCP/scheduler)", "", "", true},
 	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := originReq("POST", "/api/items", "{}", tc.origin, tc.fetchSite)
+			if got := h.requestFromAllowedOrigin(r); got != tc.want {
+				t.Fatalf("requestFromAllowedOrigin=%v want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// The allowed origin is PUBLIC_ORIGIN when set, otherwise the request's own origin (Host).
+func TestRequestFromAllowedOriginComparesHost(t *testing.T) {
 	unset := handler{} // PUBLIC_ORIGIN unset: compare with the request's own origin (Host)
 	r0 := originReq("POST", "http://127.0.0.1:4200/api/items", "{}", "http://127.0.0.1:4200", "same-origin")
 	if !unset.requestFromAllowedOrigin(r0) {
@@ -59,16 +71,9 @@ func TestRequestFromAllowedOrigin(t *testing.T) {
 	}
 	// PUBLIC_ORIGIN set: the request's own origin (Host) must not be accepted instead.
 	rSelf := originReq("POST", "http://other.run.app/api/items", "{}", "http://other.run.app", "same-origin")
+	h := handler{publicOrigin: testPublicOrigin}
 	if h.requestFromAllowedOrigin(rSelf) {
 		t.Fatal("PUBLIC_ORIGIN must take precedence over the request's own origin")
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			r := originReq("POST", "/api/items", "{}", tc.origin, tc.fetchSite)
-			if got := h.requestFromAllowedOrigin(r); got != tc.want {
-				t.Fatalf("requestFromAllowedOrigin=%v want %v", got, tc.want)
-			}
-		})
 	}
 }
 
@@ -86,13 +91,12 @@ func TestStateChangingMethod(t *testing.T) {
 func TestOriginGuardMethods(t *testing.T) {
 	h := NewHandler(fresh(), WithPublicOrigin(testPublicOrigin))
 	for _, rt := range []struct{ m, path string }{{"POST", "/api/items"}, {"PUT", "/api/items/order"}, {"PATCH", "/api/items/1"}, {"DELETE", "/api/items/1"}} {
-		m := rt.m
-		r := originReq(m, rt.path, "{}", "https://evil.example", "cross-site")
+		r := originReq(rt.m, rt.path, "{}", "https://evil.example", "cross-site")
 		r.AddCookie(&http.Cookie{Name: SessionCookieName, Value: HandlerTestSessionID})
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
 		if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), msgForbiddenOrigin) {
-			t.Fatalf("%s from other origin=%d %s", m, w.Code, w.Body)
+			t.Fatalf("%s from other origin=%d %s", rt.m, w.Code, w.Body)
 		}
 	}
 	r := originReq("GET", "/api/board", "", "https://evil.example", "cross-site")
@@ -143,7 +147,7 @@ func TestOriginGuardBlocksCrossOriginStateChanges(t *testing.T) {
 		t.Fatalf("session must survive cross-origin logout, me=%d", w.Code)
 	}
 
-	if w := send("POST", "/api/users", body, testPublicOrigin); w.Code != 201 && w.Code != 200 {
+	if w := send("POST", "/api/users", body, testPublicOrigin); w.Code != 201 {
 		t.Fatalf("same-origin create user=%d %s", w.Code, w.Body)
 	}
 }
@@ -182,7 +186,7 @@ func TestOriginGuardAllowsNonBrowserClients(t *testing.T) {
 	h := NewHandler(fresh(), WithPublicOrigin(testPublicOrigin))
 	// MCP / curl: Basic auth, JSON body, no Origin and no Sec-Fetch-Site.
 	w := requestWithBasic(h, "POST", "/api/items", `{"columnId":1,"title":"via mcp","description":"d"}`, "admin", "test-password")
-	if w.Code != 201 && w.Code != 200 {
+	if w.Code != 201 {
 		t.Fatalf("non-browser POST=%d %s", w.Code, w.Body)
 	}
 }
@@ -204,7 +208,7 @@ func TestDecodeRequiresJSONContentType(t *testing.T) {
 			t.Fatalf("Content-Type %q=%d %s", ct, w.Code, w.Body)
 		}
 	}
-	if w := post("application/json; charset=utf-8"); w.Code != 201 && w.Code != 200 {
+	if w := post("application/json; charset=utf-8"); w.Code != 201 {
 		t.Fatalf("json with charset=%d %s", w.Code, w.Body)
 	}
 }
