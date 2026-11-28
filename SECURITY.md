@@ -21,6 +21,7 @@ The HTTP API is **not** open. Behavior depends on the layer:
 | App HTTP Basic | Credentials must match a row in `users` (browsers included; edge Basic that differs from the app password still fails); failures are rate limited like `POST /api/auth/login` (5 failures → 15 min lock per client IP and per login-name + client-IP pair) on **separate counters**, and a missing/disabled user still runs a dummy bcrypt compare |
 | Roles | `admin` / `member` (and related checks in handlers) |
 | Item ACL | Per-item view/edit access where configured |
+| CSRF | State-changing requests (not GET/HEAD/OPTIONS) must carry an `Origin` equal to `PUBLIC_ORIGIN` (or, when unset, the request's own origin); without `Origin`, `Sec-Fetch-Site: cross-site`/`same-site` is rejected and non-browser clients (no fetch metadata) pass. JSON bodies require `Content-Type: application/json`. SameSite=Lax cookies remain as a second layer (#172) |
 | Production nginx Basic (`AUTH_USER` / `AUTH_PASSWORD`) | Edge gate on the **UI** (`location /`) in the Cloud Run image; `/api/` is app session / app Basic only (mobile browsers often omit `Authorization` on XHR). **Not** the same secret as the app admin password |
 
 `AUTH_USER` is also the login name for the empty-DB admin seed (Compose and Cloud Run). When `users` is empty, `AUTH_USER` and `ADMIN_INITIAL_PASSWORD` are required; when users already exist, seed is a no-op and those env vars may be omitted. **`ADMIN_INITIAL_PASSWORD` must differ from `AUTH_PASSWORD` when both are set** so shared edge Basic cannot log in as admin (L-1001).
@@ -35,6 +36,11 @@ Session-exempt and optional routes are documented in [docs/openapi.yaml](docs/op
 - The per-IP key comes from nginx: `deploy/nginx.conf` trusts only Cloud Run's front end (`set_real_ip_from 169.254.0.0/16`, `real_ip_header X-Forwarded-For`, `real_ip_recursive on`), so `$remote_addr` (nginx `limit_req` keys and `X-Real-IP` to the API) is the real client (before #171, production showed `169.254.169.126` for every client). The app's counters bucket IPv6 clients by /64 (one client usually owns a whole /64); nginx `limit_req` still keys per address. Clients sharing one egress IP (NAT, office LAN, carrier-grade NAT) or one IPv6 /64 still share the lock, and clients sharing one address share the `limit_req` budget. If Cloud Run's front-end address range changes, realip stops applying and every client shares one key again; `scripts/check-nginx-real-ip.sh` guards the config, and production access logs should be checked after any deploy that changes `deploy/nginx.conf` (including a request with a spoofed `X-Forwarded-For`) and after platform changes.
 - The login-name part of the pair key is `strings.ToLower(loginName)`, while `users.login_name` uses `utf8mb4_0900_ai_ci` (also ignores accents and width). Spelling variants get separate pair counters, but every failure also counts toward the per-IP key, so variants give no extra attempts per IP.
 - There is no per-account cap across IPs: an attacker with many IPs can try one account 5 times per IP per 15 minutes. This was chosen so that nobody can lock someone else's login from another address (#171). Because IPv6 is bucketed by /64 (see the per-IP key item), rotating addresses inside a /64 does not reset the lock.
+
+### Known limitations of CSRF protection
+
+- Production must be opened at the URL that matches `PUBLIC_ORIGIN`. Opening Cloud Run's other URL form (`*.asia-northeast1.run.app` vs `*-an.a.run.app`) makes every update fail with 403 (`リクエスト元が不正です。`); login is subject to the same check.
+- Local Compose leaves `PUBLIC_ORIGIN` unset, so the comparison target is the origin built from `Host` (`frontend/nginx.conf` forwards `$http_host` to keep the port). This relies on the stack listening on `127.0.0.1` only and not being exposed.
 
 ## Important deployment notes
 
