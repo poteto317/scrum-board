@@ -1,6 +1,7 @@
 package kanban
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -86,4 +87,34 @@ func TestDeleteSessionsForUserIgnoresHash(t *testing.T) {
 	}
 }
 
+func TestSessionsPurgeAPI(t *testing.T) {
+	repo := fresh()
+	h := NewHandler(repo)
+	now := time.Now().UTC()
+	repo.putSession(Session{ID: "old", UserID: 1, ExpiresAt: now.Add(-time.Hour), CreatedAt: now})
+	w := requestScheduler(h, "POST", "/api/sessions/purge", "{}")
+	if w.Code != 200 {
+		t.Fatalf("code=%d body=%s", w.Code, w.Body)
+	}
+	var body map[string]int64
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body["purged"] < 1 {
+		t.Fatalf("purged=%v", body)
+	}
+}
 
+func TestLoginPurgesExpiredSessions(t *testing.T) {
+	repo := fresh()
+	h := NewHandler(repo)
+	now := time.Now().UTC()
+	repo.putSession(Session{ID: "stale", UserID: 1, ExpiresAt: now.Add(-time.Hour), CreatedAt: now})
+	w := requestAnon(h, "POST", "/api/auth/login", `{"loginName":"admin","password":"test-password"}`)
+	if w.Code != 200 {
+		t.Fatalf("login=%d %s", w.Code, w.Body)
+	}
+	if _, ok := repo.sessions[sessionIDHash("stale")]; ok {
+		t.Fatal("login must opportunistically purge expired sessions")
+	}
+}

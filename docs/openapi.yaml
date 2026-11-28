@@ -10,7 +10,7 @@ info:
     が無く `Sec-Fetch-Site` が cross-site / same-site の場合も 403。`Origin` も `Sec-Fetch-Site` も無い要求（curl・MCP・定期ジョブ）は検証しない。この
     403 は、各 operation に書いた「エラーの順序」より先に判定する。JSON の本文を受け取る API は `Content-Type: application/json`
     でないと 415（本文 `{message}`。`POST /api/items/refined`・アイテムとプロジェクトの ai-chat・`PUT /api/ai/credits` だけは `{code:
-    "unsupported_media_type", message}`）。定期ジョブの 3 ルート（auto-archive・recurring/run・trash/purge）は本文が無くても `application/json`
+    "unsupported_media_type", message}`）。定期ジョブの 4 ルート（auto-archive・recurring/run・trash/purge・sessions/purge）は本文が無くても `application/json`
     必須。'
 servers:
 - url: http://127.0.0.1:4200
@@ -3729,6 +3729,47 @@ paths:
     post:
       summary: ゴミ箱一括 purge（セッション免除）
       operationId: post_api_trash_purge
+      responses:
+        '200':
+          description: パージ結果
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  purged:
+                    type: integer
+                required:
+                - purged
+        '403':
+          description: トークン・管理者セッションなし、または Origin 不一致
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '415':
+          description: Content-Type が application/json 以外
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - schedulerJobToken: []
+      - cookieAuth: []
+      description: >-
+        セッション Cookie ミドルウェアは免除。`X-Scheduler-Token` または管理者セッションが必要。
+        `Content-Type: application/json` 必須。
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+  /api/sessions/purge:
+    post:
+      summary: 期限切れセッション一括 purge（セッション免除）
+      operationId: post_api_sessions_purge
       responses:
         '200':
           description: パージ結果

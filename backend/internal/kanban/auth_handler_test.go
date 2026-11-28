@@ -129,6 +129,12 @@ func TestSessionMiddlewareExemptAndRequired(t *testing.T) {
 	if w := requestScheduler(h, "POST", "/api/trash/purge", "{}"); w.Code != 200 {
 		t.Fatalf("purge scheduler=%d body=%s", w.Code, w.Body)
 	}
+	if w := requestAnon(h, "POST", "/api/sessions/purge", "{}"); w.Code != 403 {
+		t.Fatalf("sessions purge anon without token=%d body=%s", w.Code, w.Body)
+	}
+	if w := requestScheduler(h, "POST", "/api/sessions/purge", "{}"); w.Code != 200 {
+		t.Fatalf("sessions purge scheduler=%d body=%s", w.Code, w.Body)
+	}
 	if w := requestAnon(h, "POST", "/api/recurring/run", "{}"); w.Code != 403 {
 		t.Fatalf("recurring run anon=%d body=%s", w.Code, w.Body)
 	}

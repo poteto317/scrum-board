@@ -38,6 +38,8 @@ func (h handler) login(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	// Opportunistic expired-session cleanup; failure is best-effort and must not block login.
+	h.purgeExpiredSessionsBestEffort(r.Context(), now)
 	setSessionCookie(w, r, sess.ID, sess.ExpiresAt)
 	reply(w, 200, user.Public())
 }
