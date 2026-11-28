@@ -5,7 +5,13 @@ info:
   description: 'スクラムかんばん HTTP API の契約正本。アプリ認証は Cookie `sb_session` または HTTP Basic（users テーブルの login_name / password。主に非ブラウザ向けだが、ブラウザの Basic も同じく検証する）のどちらか。本番
     nginx の HTTP Basic はゲートウェイ層であり、operation の security には含めない。受け付けない入力は黙って別解釈へ落とさず 4xx 等で拒否する。v0.1.0:
     全 HTTP ルートの paths・認証（exempt/optional/必須）・主要 operation の request/response を載せる。未具体化の応答は JsonValue。当該 API
-    を変更するときは update-api-doc スキルに従い JsonValue を具体 schema に置き換える。'
+    を変更するときは update-api-doc スキルに従い JsonValue を具体 schema に置き換える。共通の拒否（#172）: GET・HEAD・OPTIONS
+    以外は、`Origin` が `PUBLIC_ORIGIN`（未設定ならリクエストの origin）と一致しないと 403（`リクエスト元が不正です。`）。`Origin`
+    が無く `Sec-Fetch-Site` が cross-site / same-site の場合も 403。`Origin` も `Sec-Fetch-Site` も無い要求（curl・MCP・定期ジョブ）は検証しない。この
+    403 は、各 operation に書いた「エラーの順序」より先に判定する。JSON の本文を受け取る API は `Content-Type: application/json`
+    でないと 415（本文 `{message}`。`POST /api/items/refined`・アイテムとプロジェクトの ai-chat・`PUT /api/ai/credits` だけは `{code:
+    "unsupported_media_type", message}`）。定期ジョブの 3 ルート（auto-archive・recurring/run・trash/purge）は本文が無くても `application/json`
+    必須。'
 servers:
 - url: http://127.0.0.1:4200
   description: ローカル（compose / フロント nginx 経由）。本番 Basic はゲートウェイ層。
@@ -90,7 +96,7 @@ paths:
       security: []
       description: >-
         セッション Cookie 不要（sessionExempt）。`Content-Type: application/json` 必須。
-        `Origin` ヘッダがある場合は PUBLIC_ORIGIN（未設定時はリクエストの origin）と一致すること。
+        Origin の検証は冒頭の共通の拒否（#172）に従う。
         連続失敗が上限に達すると一時的に 429 を返す。ゲートウェイ（nginx limit_req）の 429 は本文形式がアプリ JSON と異なる場合がある。
       requestBody:
         required: true
