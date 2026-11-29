@@ -1755,6 +1755,31 @@ describe('ItemDetail live refresh', () => {
     f.destroy();
   });
 
+  it('clears item ETag store when the route number changes', async () => {
+    const f = create();
+    api.itemByNumberConditional.mockReturnValue(
+      of({ status: 'ok' as const, etag: '"v1"', body: card }),
+    );
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(api.itemByNumberConditional.mock.calls.at(-1)?.[2]).toBeNull();
+    api.itemByNumberConditional.mockClear();
+    api.itemByNumberConditional.mockReturnValue(
+      of({ status: 'ok' as const, etag: '"v1"', body: card }),
+    );
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(api.itemByNumberConditional.mock.calls.at(-1)?.[2]).toBe('"v1"');
+    api.itemByNumber.mockReturnValue(of({ ...card, id: 90, number: 9, title: '別' }));
+    api.itemByNumberConditional.mockClear();
+    api.itemByNumberConditional.mockReturnValue(
+      of({ status: 'ok' as const, etag: '"v9"', body: { ...card, id: 90, number: 9, title: '別' } }),
+    );
+    params.next(new Map([['number', '9']]));
+    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(api.itemByNumberConditional.mock.calls.at(-1)?.[2]).toBeNull();
+    f.destroy();
+  });
+
   it('updates columns on poll when card is notModified', async () => {
     const f = create();
     expect(f.componentInstance.item()?.title).toBe(card.title);

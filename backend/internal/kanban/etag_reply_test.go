@@ -176,6 +176,73 @@ func TestItemGetETag304(t *testing.T) {
 	}
 }
 
+func TestItemGetETagNotSharedAcrossACLViews(t *testing.T) {
+	m := fresh()
+	hash, _ := HashPassword("x")
+	m.users = append(m.users, User{ID: 2, LoginName: "mem", DisplayName: "mem", PasswordHash: hash, Role: RoleMember})
+	open, _ := m.CreateItem(t.Context(), ItemInput{ColumnID: 1, Title: "open", Description: "d"})
+	open.RelatedItems = []RelatedItem{{Kind: relatedKindItem, Number: 99, ProjectID: 1, Title: "secret-peer"}}
+	secret, _ := m.CreateItem(t.Context(), ItemInput{ColumnID: 1, Title: "secret-peer", Description: "d"})
+	secret.Number = 99
+	secret.ViewAccess = ViewAccessRestricted
+	secret.EditAccess = EditAccessRestricted
+	m.cards[open.ID] = open
+	m.cards[secret.ID] = secret
+	m.aclEntries[secret.ID] = ItemACL{ViewUserIDs: []int64{1}}
+	memSess := Session{ID: "mem-item-etag", UserID: 2, ExpiresAt: time.Now().UTC().Add(time.Hour)}
+	m.putSession(memSess)
+	h := NewHandler(m)
+
+	path := "/api/items/" + strconv.FormatInt(open.ID, 10)
+	admin := requestWithETag(h, "GET", path, "")
+	if admin.Code != 200 {
+		t.Fatalf("admin %d", admin.Code)
+	}
+	adminETag := admin.Header().Get("ETag")
+	memW := httptest.NewRecorder()
+	memR := httptest.NewRequest("GET", path, nil)
+	memR.AddCookie(&http.Cookie{Name: SessionCookieName, Value: memSess.ID})
+	memR.Header.Set("If-None-Match", adminETag)
+	h.ServeHTTP(memW, memR)
+	if memW.Code != 200 {
+		t.Fatalf("member with admin etag must not 304, got %d", memW.Code)
+	}
+	if memW.Header().Get("ETag") == adminETag {
+		t.Fatal("member etag should differ when related peers are filtered")
+	}
+}
+
+func TestItemGetMatchingETagStillRequiresView(t *testing.T) {
+	m := fresh()
+	hash, _ := HashPassword("x")
+	m.users = append(m.users, User{ID: 2, LoginName: "mem", DisplayName: "mem", PasswordHash: hash, Role: RoleMember})
+	secret, _ := m.CreateItem(t.Context(), ItemInput{ColumnID: 1, Title: "secret", Description: "d"})
+	secret.ViewAccess = ViewAccessRestricted
+	secret.EditAccess = EditAccessRestricted
+	m.cards[secret.ID] = secret
+	m.aclEntries[secret.ID] = ItemACL{ViewUserIDs: []int64{1}}
+	memSess := Session{ID: "mem-deny-etag", UserID: 2, ExpiresAt: time.Now().UTC().Add(time.Hour)}
+	m.putSession(memSess)
+	h := NewHandler(m)
+	path := "/api/items/" + strconv.FormatInt(secret.ID, 10)
+	admin := requestWithETag(h, "GET", path, "")
+	if admin.Code != 200 {
+		t.Fatalf("admin %d", admin.Code)
+	}
+	etag := admin.Header().Get("ETag")
+	memW := httptest.NewRecorder()
+	memR := httptest.NewRequest("GET", path, nil)
+	memR.AddCookie(&http.Cookie{Name: SessionCookieName, Value: memSess.ID})
+	memR.Header.Set("If-None-Match", etag)
+	h.ServeHTTP(memW, memR)
+	if memW.Code != 403 {
+		t.Fatalf("denied with matching etag=%d, want 403", memW.Code)
+	}
+	if memW.Header().Get("ETag") != "" {
+		t.Fatalf("denied response must not advertise ETag: %q", memW.Header().Get("ETag"))
+	}
+}
+
 func TestBacklogETag304(t *testing.T) {
 	repo := fresh()
 	h := NewHandler(repo)
