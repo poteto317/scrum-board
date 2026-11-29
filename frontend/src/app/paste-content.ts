@@ -19,7 +19,7 @@ export function filesFromDataTransfer(dt: DataTransfer | null | undefined): File
 }
 
 /**
- * 貼り付けを添付の追加として扱うなら、そのファイルを返す（種類は見ない。選別は `planImageUpload`）。
+ * 貼り付けを添付の追加として扱うなら、そのファイルを返す（種類は見ない。選別・縮小は `prepareAttachmentUploads`）。
  * ファイルと一緒に、テキストと HTML の両方が入っている（表計算・文書ソフトのコピー）ときは、
  * テキストの貼り付けを優先する。ファイル名や画像の URL だけがテキストに入っている
  * （ファイルのコピー、ブラウザの「画像をコピー」）ときは、画像として扱う。

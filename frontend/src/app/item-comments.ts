@@ -35,13 +35,13 @@ import {
   imageUploadDoneMessage,
   imageUploadPlanNotice,
   attachmentMarkupKind,
-  planImageUpload,
 } from './attachment-image';
 import {
   clipboardFilesToAttach,
   filesFromDataTransfer,
   pasteLinkOverSelection,
 } from './paste-content';
+import { prepareAttachmentUploads } from './prepare-attachment-uploads';
 import { uploadImagesInOrder } from './upload-images-in-order';
 
 export const COMMENT_BODY_MAX = 4000;
@@ -380,62 +380,77 @@ export class ItemComments implements OnChanges {
    * 画像を 1 件ずつ順にアップロードし、成功するたびに下書きへ入れる。
    * `at` が無ければ末尾へ（ボタン・ドロップ）、あればその位置へ（貼り付け）。
    */
-  uploadDraftImages(files: readonly File[], at?: { start: number; end: number }): void {
+  uploadDraftImages(files: readonly File[], at?: { start: number; end: number }): Promise<void> {
     // 投稿の応答を待つ間に入れると、投稿の成功で空になった下書きへ画像だけが入る。
-    if (this.readOnly || this.posting() || this.number <= 0) return;
+    if (this.readOnly || this.posting() || this.number <= 0) return Promise.resolve();
     if (this.imageBusy() || this.uploadGuard) {
       // 黙って捨てない（アップロード・削除のどちらの間でも伝える）。
       this.actionError.set(ATTACHMENT_IMAGE_BUSY_HINT);
-      return;
-    }
-    const plan = planImageUpload(files);
-    if (!plan.accepted.length) {
-      this.actionError.set(imageUploadPlanNotice(plan));
-      return;
+      return Promise.resolve();
     }
     this.uploadGuard = true;
     this.imageBusy.set(true);
     this.actionError.set('');
+    return this.uploadDraftImagesAfterPrepare(files, at);
+  }
+
+  private async uploadDraftImagesAfterPrepare(
+    files: readonly File[],
+    at?: { start: number; end: number },
+  ): Promise<void> {
+    // 縮小のあいだに下書きやアイテムが変わっても、開始時点の挿入位置・宛先を使う。
+    const bodyAtStart = this.draftBody();
+    let caret = at ?? { start: bodyAtStart.length, end: bodyAtStart.length };
     const number = this.number;
     const projectId = this.scopedProjectId();
     const generation = this.generation;
-    let caret = at;
+    const plan = await prepareAttachmentUploads(files);
+    if (!plan.accepted.length) {
+      this.uploadGuard = false;
+      this.imageBusy.set(false);
+      this.actionError.set(imageUploadPlanNotice(plan));
+      return;
+    }
     let stopError = '';
-    uploadImagesInOrder({
-      files: plan.accepted,
-      upload: (file) => this.api.uploadAttachment(number, file, 'comment', projectId),
-      onUploaded: (att, file) => {
-        // 待っている間にアイテムが切り替わった・再読み込みされたら、下書きには入れない。
-        if (!this.stillCurrent(generation, number, projectId)) return 'stop';
-        const body = this.draftBody();
-        const markup = buildAttachmentMarkupForKind(
-          attachmentMarkupKind(att.contentType || file.type),
-          number,
-          att.id,
-          att.originalName || file.name,
-        );
-        const inserted = insertMarkupAt(
-          body,
-          caret?.start ?? body.length,
-          caret?.end ?? body.length,
-          markup,
-          COMMENT_BODY_MAX,
-        );
-        if (!inserted) {
-          stopError = COMMENT_BODY_LENGTH_ERROR;
-          return 'stop';
-        }
-        this.draftBody.set(inserted.text);
-        if (caret) caret = { start: inserted.caret, end: inserted.caret };
-        return 'continue';
-      },
-      onDone: (outcome) => {
-        // 忙しい状態は、切り替えの後でも必ず解く。文言は今のアイテムのものだけ出す。
-        this.uploadGuard = false;
-        this.imageBusy.set(false);
-        if (!this.stillCurrent(generation, number, projectId)) return;
-        this.actionError.set(imageUploadDoneMessage(outcome, plan, stopError));
-      },
+    await new Promise<void>((resolve) => {
+      uploadImagesInOrder({
+        files: plan.accepted,
+        upload: (file) => this.api.uploadAttachment(number, file, 'comment', projectId),
+        onUploaded: (att, file) => {
+          // 待っている間にアイテムが切り替わった・再読み込みされたら、下書きには入れない。
+          if (!this.stillCurrent(generation, number, projectId)) return 'stop';
+          const body = this.draftBody();
+          const markup = buildAttachmentMarkupForKind(
+            attachmentMarkupKind(att.contentType || file.type),
+            number,
+            att.id,
+            att.originalName || file.name,
+          );
+          const inserted = insertMarkupAt(
+            body,
+            caret?.start ?? body.length,
+            caret?.end ?? body.length,
+            markup,
+            COMMENT_BODY_MAX,
+          );
+          if (!inserted) {
+            stopError = COMMENT_BODY_LENGTH_ERROR;
+            return 'stop';
+          }
+          this.draftBody.set(inserted.text);
+          if (caret) caret = { start: inserted.caret, end: inserted.caret };
+          return 'continue';
+        },
+        onDone: (outcome) => {
+          // 忙しい状態は、切り替えの後でも必ず解く。文言は今のアイテムのものだけ出す。
+          this.uploadGuard = false;
+          this.imageBusy.set(false);
+          if (this.stillCurrent(generation, number, projectId)) {
+            this.actionError.set(imageUploadDoneMessage(outcome, plan, stopError));
+          }
+          resolve();
+        },
+      });
     });
   }
 

@@ -22,7 +22,8 @@ export const ATTACHMENT_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
 /** 1 回の貼り付け・ドロップ・選択で追加できる添付の数。 */
 const ATTACHMENT_IMAGE_BATCH_MAX = 10;
 
-export const ATTACHMENT_IMAGE_HINT = 'JPEG / PNG / GIF / WebP / PDF（5MiB以下）を選んでください。';
+export const ATTACHMENT_IMAGE_HINT =
+  'JPEG / PNG / GIF / WebP / PDF。大きい画像はアップロード前に縮小します。縮小後も 5MiB を超えるものは送れません。';
 export const ATTACHMENT_IMAGE_BATCH_HINT = `一度に追加できる添付は${ATTACHMENT_IMAGE_BATCH_MAX}件までです。`;
 /** アップロード・削除のどちらかが進んでいる間に、次の添付が来たとき。 */
 export const ATTACHMENT_IMAGE_BUSY_HINT = '添付の処理中です。終わってから追加してください。';
