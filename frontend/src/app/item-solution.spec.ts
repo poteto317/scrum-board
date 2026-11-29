@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { BehaviorSubject, of, throwError } from 'rxjs';
+import { BehaviorSubject, map, of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Api } from './api';
 import { DESCRIPTION_MAX_LEN } from './description-blocks';
@@ -34,6 +34,7 @@ describe('ItemSolution', () => {
   let query: BehaviorSubject<ReturnType<typeof convertToParamMap>>;
   let api: {
     itemByNumber: ReturnType<typeof vi.fn>;
+    itemByNumberConditional: ReturnType<typeof vi.fn>;
     updateItem: ReturnType<typeof vi.fn>;
     board: ReturnType<typeof vi.fn>;
     uploadAttachment: ReturnType<typeof vi.fn>;
@@ -65,6 +66,9 @@ describe('ItemSolution', () => {
     query = new BehaviorSubject(convertToParamMap({ project: '1' }));
     api = {
       itemByNumber: vi.fn(() => of(card)),
+      itemByNumberConditional: vi.fn(() =>
+        of({ status: 'ok' as const, etag: '"t"', body: card }),
+      ),
       updateItem: vi.fn((_id: number, patch: { solution?: string }) =>
         of({ ...card, ...patch }),
       ),
@@ -296,9 +300,9 @@ describe('ItemSolution', () => {
     const cmp = fixture.componentInstance;
     cmp.onLinkRequest({ blockIndex: 0, start: 0, end: 0, selectedText: '' });
     expect(cmp.descriptionEditor.open()).toBe(true);
-    const beforeCalls = api.itemByNumber.mock.calls.length;
+    const beforeCalls = api.itemByNumberConditional.mock.calls.length;
     await vi.advanceTimersByTimeAsync(60_000);
-    expect(api.itemByNumber.mock.calls.length).toBe(beforeCalls);
+    expect(api.itemByNumberConditional.mock.calls.length).toBe(beforeCalls);
     expect(cmp.descriptionEditor.open()).toBe(true);
     fixture.destroy();
   });
