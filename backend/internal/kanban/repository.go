@@ -88,7 +88,7 @@ const cardFields = cardFieldsHead + "c.description, c.solution" + cardFieldsTail
 
 // listDescriptionRunes は一覧の応答に載せる説明の最大文字数（Unicode のコードポイント）。
 // cardListFields の LEFT(...) の 500 と同じ値にする（const では組み込めないので、変えるときは SQL も直す。
-// OpenAPI の GET /api/archive（および他の一覧）の説明文の「500」も同じ値に揃える。
+// OpenAPI の GET /api/archive の説明文の「500」も同じ値に揃える（board/backlog の OpenAPI は未記載）。
 // 食い違いは handler_test.go の cardListFields の整合テストが検知する）。
 const listDescriptionRunes = 500
 
