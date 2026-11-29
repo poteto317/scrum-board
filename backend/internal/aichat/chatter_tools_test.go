@@ -249,8 +249,20 @@ func TestChatWithToolsRunsAtMostFiveToolsPerResponse(t *testing.T) {
 
 func TestChatWithToolsLaterFailureKeepsUsageAndEstimatesTheFailedCall(t *testing.T) {
 	const result = "RESULT-0123456789"
+	first, _ := json.Marshal(map[string]any{
+		"id": "msg_tool", "type": "message", "role": "assistant", "model": "claude-haiku-5-5",
+		"content": []map[string]any{
+			{"type": "text", "text": "調べます"},
+			{"type": "tool_use", "id": "toolu_1", "name": "search_items", "input": json.RawMessage(`{}`)},
+		},
+		"stop_reason": "tool_use", "stop_sequence": nil,
+		"usage": map[string]any{
+			"input_tokens": 11, "output_tokens": 22,
+			"cache_creation_input_tokens": 4, "cache_read_input_tokens": 2,
+		},
+	})
 	s := newScripted(t,
-		reply(200, toolUseJSON(toolUse{"toolu_1", "search_items", `{}`})),
+		reply(200, string(first)),
 		reply(500, errorJSON("api_error")),
 	)
 	_, inTok, outTok, err := chatWithTools(s.chatter(), func(context.Context, kanban.ToolCall) (string, error) { return result, nil }, 4)
@@ -261,10 +273,11 @@ func TestChatWithToolsLaterFailureKeepsUsageAndEstimatesTheFailedCall(t *testing
 		t.Fatalf("kind=%s status=%d", kind, status)
 	}
 	assertNoLeak(t, "second call 500", err)
-	// 1 回目の実数（11 / 22）に、2 回目に送った内容（システム + メッセージ + ツールの結果）の見積もりを足す。
+	// 1 回目の実数（input+cache）に、2 回目の見積もり（cache なし）を足す。
 	estimate, _ := kanban.EstimateAIUsageTokens("SYSTEM" + "期限が近いものは？" + result)
-	if inTok != 11+estimate || outTok != 22 {
-		t.Fatalf("in=%d (want %d) out=%d", inTok, 11+estimate, outTok)
+	wantIn := int64(11+4+2) + estimate
+	if inTok != wantIn || outTok != 22 {
+		t.Fatalf("in=%d (want %d) out=%d", inTok, wantIn, outTok)
 	}
 }
 
@@ -454,5 +467,141 @@ func TestToolLoopRequestForbidsToolsOnlyOnTheLastCall(t *testing.T) {
 	}
 	if _, has := body(nil, true)["tool_choice"]; has {
 		t.Fatal("without tools there is nothing to forbid")
+	}
+}
+
+func TestUsageTotalAddsCacheCreationAndReadToInput(t *testing.T) {
+	var total usageTotal
+	total.add(anthropic.Usage{InputTokens: 10, OutputTokens: 3, CacheCreationInputTokens: 4, CacheReadInputTokens: 5})
+	if total.in != 19 || total.out != 3 {
+		t.Fatalf("in=%d out=%d", total.in, total.out)
+	}
+}
+
+func TestUsageTotalEstimateFailedCallIgnoresCacheFields(t *testing.T) {
+	var total usageTotal
+	total.add(anthropic.Usage{InputTokens: 10, OutputTokens: 3, CacheCreationInputTokens: 4, CacheReadInputTokens: 5})
+	before := total.in
+	total.sent.WriteString("estimate-body")
+	estIn, _ := kanban.EstimateAIUsageTokens("estimate-body")
+	total.estimateFailedCall()
+	if total.in != before+estIn || total.out != 3 {
+		t.Fatalf("estimate must add conventional input only: in=%d want=%d out=%d", total.in, before+estIn, total.out)
+	}
+}
+
+func TestToolLoopRequestAppliesCacheBreakpoints(t *testing.T) {
+	c := New("k", "model-x", 50)
+	defs := toolParams([]kanban.ChatTool{
+		{Name: "a", InputSchema: map[string]any{"type": "object"}},
+		{Name: "b", InputSchema: map[string]any{"type": "object"}},
+	})
+	marshal := func(t *testing.T, params []anthropic.MessageParam) map[string]any {
+		t.Helper()
+		raw, err := json.Marshal(c.toolLoopRequest("sys", params, defs, false))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var body map[string]any
+		if err := json.Unmarshal(raw, &body); err != nil {
+			t.Fatal(err)
+		}
+		return body
+	}
+	t.Run("text_last_message", func(t *testing.T) {
+		params, _ := turnParams([]kanban.ChatTurn{{Role: kanban.AIRoleUser, Body: "q"}}, 2)
+		body := marshal(t, params)
+		sys := body["system"].([]any)[0].(map[string]any)
+		if cc, _ := sys["cache_control"].(map[string]any); cc["type"] != "ephemeral" {
+			t.Fatalf("system cache=%v", sys["cache_control"])
+		}
+		tools := body["tools"].([]any)
+		if _, has := tools[0].(map[string]any)["cache_control"]; has {
+			t.Fatalf("only last tool should cache: %v", tools[0])
+		}
+		lastTool := tools[1].(map[string]any)
+		if cc, _ := lastTool["cache_control"].(map[string]any); cc["type"] != "ephemeral" {
+			t.Fatalf("last tool cache=%v", lastTool["cache_control"])
+		}
+		block := body["messages"].([]any)[0].(map[string]any)["content"].([]any)[0].(map[string]any)
+		if cc, _ := block["cache_control"].(map[string]any); cc["type"] != "ephemeral" {
+			t.Fatalf("message text cache=%v", block["cache_control"])
+		}
+	})
+	t.Run("tool_result_only_last_message", func(t *testing.T) {
+		toolOnly := []anthropic.MessageParam{
+			anthropic.NewUserMessage(anthropic.NewTextBlock("q")),
+			anthropic.NewUserMessage(anthropic.NewToolResultBlock("toolu_1", "{}", false)),
+		}
+		body := marshal(t, toolOnly)
+		lastMsg := body["messages"].([]any)[1].(map[string]any)
+		for _, b := range lastMsg["content"].([]any) {
+			if _, has := b.(map[string]any)["cache_control"]; has {
+				t.Fatalf("tool_result-only message must not set cache_control: %v", lastMsg)
+			}
+		}
+		sys := body["system"].([]any)[0].(map[string]any)
+		if cc, _ := sys["cache_control"].(map[string]any); cc["type"] != "ephemeral" {
+			t.Fatalf("system cache still required: %v", sys["cache_control"])
+		}
+	})
+	t.Run("second_call_clears_prior_message_breakpoints", func(t *testing.T) {
+		params, _ := turnParams([]kanban.ChatTurn{{Role: kanban.AIRoleUser, Body: "q"}}, 4)
+		_ = marshal(t, params) // first call stamps cache_control on shared params
+		params = append(params,
+			anthropic.NewAssistantMessage(anthropic.NewTextBlock("thinking"), anthropic.NewToolUseBlock("toolu_1", map[string]any{}, "search_items")),
+			anthropic.NewUserMessage(anthropic.NewToolResultBlock("toolu_1", "{}", false)),
+		)
+		body := marshal(t, params)
+		first := body["messages"].([]any)[0].(map[string]any)["content"].([]any)[0].(map[string]any)
+		if _, has := first["cache_control"]; has {
+			t.Fatalf("prior user text must not keep cache_control: %v", first)
+		}
+		last := body["messages"].([]any)[len(body["messages"].([]any))-1].(map[string]any)
+		for _, b := range last["content"].([]any) {
+			if _, has := b.(map[string]any)["cache_control"]; has {
+				t.Fatalf("tool_result last message must not set cache_control: %v", last)
+			}
+		}
+	})
+}
+
+func TestChatWithToolsSumsCacheUsageAcrossCalls(t *testing.T) {
+	withCache := func(input, output, create, read int64, stop, text string) string {
+		body, _ := json.Marshal(map[string]any{
+			"id": "msg", "type": "message", "role": "assistant", "model": "claude-haiku-5-5",
+			"content": []map[string]any{{"type": "text", "text": text}},
+			"stop_reason": stop, "stop_sequence": nil,
+			"usage": map[string]any{
+				"input_tokens": input, "output_tokens": output,
+				"cache_creation_input_tokens": create, "cache_read_input_tokens": read,
+			},
+		})
+		return string(body)
+	}
+	toolBody, _ := json.Marshal(map[string]any{
+		"id": "msg_tool", "type": "message", "role": "assistant", "model": "claude-haiku-5-5",
+		"content": []map[string]any{
+			{"type": "text", "text": "調べます"},
+			{"type": "tool_use", "id": "toolu_1", "name": "search_items", "input": json.RawMessage(`{}`)},
+		},
+		"stop_reason": "tool_use", "stop_sequence": nil,
+		"usage": map[string]any{
+			"input_tokens": 10, "output_tokens": 2,
+			"cache_creation_input_tokens": 5, "cache_read_input_tokens": 0,
+		},
+	})
+	s := newScripted(t,
+		reply(200, string(toolBody)),
+		reply(200, withCache(3, 4, 0, 7, "end_turn", "done")),
+	)
+	_, inTok, outTok, err := chatWithTools(s.chatter(), func(context.Context, kanban.ToolCall) (string, error) {
+		return `{}`, nil
+	}, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if inTok != 10+5+3+7 || outTok != 2+4 {
+		t.Fatalf("in=%d out=%d", inTok, outTok)
 	}
 }
