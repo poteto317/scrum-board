@@ -1234,7 +1234,7 @@ paths:
             Cache-Control:
               schema:
                 type: string
-              description: private, max-age=3600
+              description: private, no-cache（private キャッシュ可・利用前に毎回再検証）
             Vary:
               schema:
                 type: string
@@ -1274,7 +1274,7 @@ paths:
             Cache-Control:
               schema:
                 type: string
-              description: private, max-age=3600
+              description: private, no-cache（private キャッシュ可・利用前に毎回再検証）
             Vary:
               schema:
                 type: string
