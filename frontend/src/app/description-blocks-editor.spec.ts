@@ -464,7 +464,7 @@ describe('DescriptionBlocksEditor', () => {
     expect(f.componentInstance.insertMenuIndex()).toBeNull();
   });
 
-  it('inserts markup only after successful upload', () => {
+  it('inserts markup only after successful upload', async () => {
     apiStub.uploadAttachment.mockReturnValueOnce(
       of({
         id: 9,
@@ -486,14 +486,14 @@ describe('DescriptionBlocksEditor', () => {
       type: 'image/png',
     });
     Object.defineProperty(file, 'size', { value: 4 });
-    f.componentInstance.uploadImages([file]);
+    await f.componentInstance.uploadImages([file]);
     f.detectChanges();
     expect(apiStub.uploadAttachment).toHaveBeenCalled();
     expect(f.componentInstance.blocks()[0]).toContain('/attachments/9/content');
     expect(f.componentInstance.blocks()[0]).not.toBe(before);
   });
 
-  it('does not change body when upload fails', () => {
+  it('does not change body when upload fails', async () => {
     apiStub.uploadAttachment.mockReturnValueOnce(throwError(() => new Error('fail')));
     const f = TestBed.createComponent(DescriptionBlocksEditor);
     f.componentRef.setInput('value', 'hello');
@@ -503,7 +503,7 @@ describe('DescriptionBlocksEditor', () => {
     const before = f.componentInstance.blocks()[0];
     const file = new File([new Uint8Array([1, 2, 3])], 'shot.png', { type: 'image/png' });
     Object.defineProperty(file, 'size', { value: 3 });
-    f.componentInstance.uploadImages([file]);
+    await f.componentInstance.uploadImages([file]);
     f.detectChanges();
     expect(f.componentInstance.blocks()[0]).toBe(before);
     expect(f.componentInstance.imageError()).toContain('アップロード');
@@ -661,27 +661,37 @@ describe('DescriptionBlocksEditor', () => {
       const area = f.nativeElement.querySelector('textarea.block-input') as HTMLTextAreaElement;
       return { f, editor: f.componentInstance, area };
     };
+    const settleUploads = async (editor: DescriptionBlocksEditor) => {
+      await vi.waitFor(() => {
+        expect(editor.imageBusy()).toBe(false);
+      });
+    };
+    const waitForUploadCalls = async (n: number) => {
+      await vi.waitFor(() => {
+        expect(apiStub.uploadAttachment).toHaveBeenCalledTimes(n);
+      });
+    };
 
     beforeEach(() => {
       apiStub.uploadAttachment.mockClear();
     });
 
-    it('uploads a pasted image and inserts it at the caret', () => {
+    it('uploads a pasted image and inserts it at the caret', async () => {
       apiStub.uploadAttachment.mockReturnValueOnce(of(attachment(9, 'image.png')));
       const { editor, area } = mountWithImages('hello');
       area.focus();
       area.setSelectionRange(2, 2);
       const ev = paste(area, clipboard({ files: [png('image.png')] }));
       expect(ev.defaultPrevented).toBe(true);
+      await settleUploads(editor);
       expect(apiStub.uploadAttachment).toHaveBeenCalledTimes(1);
       expect(editor.blocks()[0]).toBe(
         'he![image.png](/api/items/by-number/3/attachments/9/content)llo',
       );
-      expect(editor.imageBusy()).toBe(false);
       expect(editor.imageError()).toBe('');
     });
 
-    it('uploads several pasted images one by one, in order', () => {
+    it('uploads several pasted images one by one, in order', async () => {
       const first = new Subject<ReturnType<typeof attachment>>();
       const second = new Subject<ReturnType<typeof attachment>>();
       apiStub.uploadAttachment.mockReturnValueOnce(first).mockReturnValueOnce(second);
@@ -689,89 +699,93 @@ describe('DescriptionBlocksEditor', () => {
       area.focus();
       area.setSelectionRange(1, 1);
       paste(area, clipboard({ files: [png('a.png'), png('b.png')] }));
-      expect(apiStub.uploadAttachment).toHaveBeenCalledTimes(1);
+      await waitForUploadCalls(1);
       expect(editor.imageBusy()).toBe(true);
       first.next(attachment(1, 'a.png'));
       first.complete();
-      expect(apiStub.uploadAttachment).toHaveBeenCalledTimes(2);
+      await waitForUploadCalls(2);
       second.next(attachment(2, 'b.png'));
       second.complete();
+      await settleUploads(editor);
       expect(editor.blocks()[0]).toBe(
         'a![a.png](/api/items/by-number/3/attachments/1/content)' +
           '![b.png](/api/items/by-number/3/attachments/2/content)b',
       );
-      expect(editor.imageBusy()).toBe(false);
     });
 
-    it('keeps the images added before a failure and reports how many were added', () => {
+    it('keeps the images added before a failure and reports how many were added', async () => {
       apiStub.uploadAttachment
         .mockReturnValueOnce(of(attachment(1, 'a.png')))
         .mockReturnValueOnce(throwError(() => new Error('fail')));
       const { editor } = mountWithImages('');
-      editor.uploadImages([png('a.png'), png('b.png'), png('c.png')]);
+      await editor.uploadImages([png('a.png'), png('b.png'), png('c.png')]);
       expect(apiStub.uploadAttachment).toHaveBeenCalledTimes(2);
       expect(editor.blocks()[0]).toBe('![a.png](/api/items/by-number/3/attachments/1/content)');
       expect(editor.imageError()).toContain('3件中1件');
       expect(editor.imageBusy()).toBe(false);
     });
 
-    it('skips files that are not allowed and says so', () => {
+    it('skips files that are not allowed and says so', async () => {
       apiStub.uploadAttachment.mockReturnValueOnce(of(attachment(1, 'a.png')));
       const { editor } = mountWithImages('');
-      editor.uploadImages([png('a.html', 'text/html'), png('a.png')]);
+      await editor.uploadImages([png('a.html', 'text/html'), png('a.png')]);
       expect(apiStub.uploadAttachment).toHaveBeenCalledTimes(1);
       expect(editor.blocks()[0]).toContain('/attachments/1/content');
       expect(editor.imageError()).toContain('JPEG');
     });
 
-    it('inserts file markup for a successful PDF upload', () => {
+    it('inserts file markup for a successful PDF upload', async () => {
       apiStub.uploadAttachment.mockReturnValueOnce(
         of(attachment(9, 'doc.pdf', 'application/pdf')),
       );
       const { editor } = mountWithImages('');
-      editor.uploadImages([png('doc.pdf', 'application/pdf')]);
+      await editor.uploadImages([png('doc.pdf', 'application/pdf')]);
       expect(editor.blocks()[0]).toBe(
         '[doc.pdf](/api/items/by-number/3/attachments/9/content)',
       );
     });
 
-    it('pastes a PDF into file markup', () => {
+    it('pastes a PDF into file markup', async () => {
       apiStub.uploadAttachment.mockReturnValueOnce(
         of(attachment(9, 'doc.pdf', 'application/pdf')),
       );
       const { editor, area } = mountWithImages('hello');
       const ev = paste(area, clipboard({ files: [png('doc.pdf', 'application/pdf')] }));
       expect(ev.defaultPrevented).toBe(true);
+      await settleUploads(editor);
       expect(editor.blocks()[0]).toContain('[doc.pdf](/api/items/by-number/3/attachments/9/content)');
     });
 
-    it('does not change the body when an allowed PDF upload fails', () => {
+    it('does not change the body when an allowed PDF upload fails', async () => {
       apiStub.uploadAttachment.mockReturnValueOnce(throwError(() => new Error('fail')));
       const { editor } = mountWithImages('hello');
-      editor.uploadImages([png('doc.pdf', 'application/pdf')]);
+      await editor.uploadImages([png('doc.pdf', 'application/pdf')]);
       expect(editor.blocks()).toEqual(['hello']);
       expect(editor.imageError()).toContain('失敗');
     });
 
-    it('uploads nothing when no pasted file is allowed', () => {
+    it('uploads nothing when no pasted file is allowed', async () => {
       const { editor, area } = mountWithImages('hello');
       const ev = paste(area, clipboard({ files: [png('a.html', 'text/html')] }));
       expect(ev.defaultPrevented).toBe(true);
+      await settleUploads(editor);
       expect(apiStub.uploadAttachment).not.toHaveBeenCalled();
       expect(editor.imageError()).toContain('JPEG');
       expect(editor.blocks()).toEqual(['hello']);
     });
 
-    it('does not insert into another item when the item changes during the upload', () => {
+    it('does not insert into another item when the item changes during the upload', async () => {
       const pending = new Subject<ReturnType<typeof attachment>>();
       apiStub.uploadAttachment.mockReturnValueOnce(pending);
       const { f, editor } = mountWithImages('one');
-      editor.uploadImages([png('a.png'), png('b.png')]);
+      const done = editor.uploadImages([png('a.png'), png('b.png')]);
+      await waitForUploadCalls(1);
       f.componentRef.setInput('itemNumber', 4);
       f.componentRef.setInput('value', 'other');
       f.detectChanges();
       pending.next(attachment(1, 'a.png'));
       pending.complete();
+      await done;
       expect(editor.blocks()).toEqual(['other']);
       expect(apiStub.uploadAttachment).toHaveBeenCalledTimes(1);
       expect(editor.imageBusy()).toBe(false);
@@ -829,13 +843,14 @@ describe('DescriptionBlocksEditor', () => {
       expect(host.texts).toEqual([]);
     });
 
-    it('locks the blocks while images upload, so the insert position cannot move', () => {
+    it('locks the blocks while images upload, so the insert position cannot move', async () => {
       const pending = new Subject<ReturnType<typeof attachment>>();
       apiStub.uploadAttachment.mockReturnValueOnce(pending);
       const { f, editor, area } = mountWithImages('ab');
       area.focus();
       area.setSelectionRange(2, 2);
       paste(area, clipboard({ files: [png('a.png')] }));
+      await waitForUploadCalls(1);
       f.detectChanges();
       expect(area.readOnly).toBe(true);
       const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
@@ -850,73 +865,82 @@ describe('DescriptionBlocksEditor', () => {
       expect(editor.blocks()).toEqual(['ab']);
       pending.next(attachment(1, 'a.png'));
       pending.complete();
+      await settleUploads(editor);
       f.detectChanges();
       expect(editor.blocks()).toEqual(['ab![a.png](/api/items/by-number/3/attachments/1/content)']);
       expect(area.readOnly).toBe(false);
     });
 
-    it('says so when more images arrive during an upload', () => {
+    it('says so when more images arrive during an upload', async () => {
       const pending = new Subject<ReturnType<typeof attachment>>();
       apiStub.uploadAttachment.mockReturnValueOnce(pending);
       const { editor, area } = mountWithImages('ab');
-      editor.uploadImages([png('a.png')]);
+      const done = editor.uploadImages([png('a.png')]);
+      await waitForUploadCalls(1);
       const ev = paste(area, clipboard({ files: [png('b.png')] }));
       expect(ev.defaultPrevented).toBe(true);
       expect(apiStub.uploadAttachment).toHaveBeenCalledTimes(1);
       expect(editor.imageError()).toContain('添付の処理中');
       pending.next(attachment(1, 'a.png'));
       pending.complete();
+      await done;
       expect(editor.imageError()).toBe('');
     });
 
-    it('stops quietly when the editor is destroyed during an upload', () => {
+    it('stops quietly when the editor is destroyed during an upload', async () => {
       const pending = new Subject<ReturnType<typeof attachment>>();
       apiStub.uploadAttachment.mockReturnValueOnce(pending);
       const { f, editor } = mountWithImages('ab');
-      editor.uploadImages([png('a.png'), png('b.png')]);
+      const done = editor.uploadImages([png('a.png'), png('b.png')]);
+      await waitForUploadCalls(1);
       f.destroy();
       expect(() => {
         pending.next(attachment(1, 'a.png'));
         pending.complete();
       }).not.toThrow();
+      await done;
       expect(apiStub.uploadAttachment).toHaveBeenCalledTimes(1);
       expect(editor.blocks()).toEqual(['ab']);
     });
 
-    it('does not insert when the project changes during an upload', () => {
+    it('does not insert when the project changes during an upload', async () => {
       const pending = new Subject<ReturnType<typeof attachment>>();
       apiStub.uploadAttachment.mockReturnValueOnce(pending);
       const { f, editor } = mountWithImages('ab');
       f.componentRef.setInput('projectId', 1);
       f.detectChanges();
-      editor.uploadImages([png('a.png')]);
+      const done = editor.uploadImages([png('a.png')]);
+      await waitForUploadCalls(1);
       f.componentRef.setInput('projectId', 2);
       f.detectChanges();
       pending.next(attachment(1, 'a.png'));
+      await done;
       expect(editor.blocks()).toEqual(['ab']);
       expect(editor.imageBusy()).toBe(false);
     });
 
-    it('does not show a failure on another item when the upload fails after a switch', () => {
+    it('does not show a failure on another item when the upload fails after a switch', async () => {
       const pending = new Subject<ReturnType<typeof attachment>>();
       apiStub.uploadAttachment.mockReturnValueOnce(pending);
       const { f, editor } = mountWithImages('one');
-      editor.uploadImages([png('a.png')]);
+      const done = editor.uploadImages([png('a.png')]);
+      await waitForUploadCalls(1);
       f.componentRef.setInput('itemNumber', 4);
       f.componentRef.setInput('value', 'other');
       f.detectChanges();
       pending.error({ error: { message: '添付はアイテムあたり20枚までです。' } });
+      await done;
       expect(editor.imageError()).toBe('');
       expect(editor.imageBusy()).toBe(false);
     });
 
-    it('stops at the description limit and keeps what fit', () => {
+    it('stops at the description limit and keeps what fit', async () => {
       apiStub.uploadAttachment
         .mockReturnValueOnce(of(attachment(1, 'a.png')))
         .mockReturnValueOnce(of(attachment(2, 'b.png')));
       const first = '![a.png](/api/items/by-number/3/attachments/1/content)';
       const { editor } = mountWithImages('x'.repeat(DESCRIPTION_MAX_LEN - first.length));
-      editor.uploadImages([png('a.png'), png('b.png'), png('c.png')]);
+      await editor.uploadImages([png('a.png'), png('b.png'), png('c.png')]);
       expect(apiStub.uploadAttachment).toHaveBeenCalledTimes(2);
       expect(editor.blocks()[0]).toContain('/attachments/1/content');
       expect(editor.blocks()[0]).not.toContain('/attachments/2/content');
@@ -924,12 +948,12 @@ describe('DescriptionBlocksEditor', () => {
       expect(editor.imageBusy()).toBe(false);
     });
 
-    it('shows the reason from the server when an upload is refused', () => {
+    it('shows the reason from the server when an upload is refused', async () => {
       apiStub.uploadAttachment.mockReturnValueOnce(
         throwError(() => ({ error: { message: '添付はアイテムあたり20枚までです。' } })),
       );
       const { editor } = mountWithImages('');
-      editor.uploadImages([png('a.png')]);
+      await editor.uploadImages([png('a.png')]);
       expect(editor.imageError()).toBe('添付はアイテムあたり20枚までです。');
     });
 
@@ -958,7 +982,7 @@ describe('DescriptionBlocksEditor', () => {
       expect(apiStub.uploadAttachment).not.toHaveBeenCalled();
     });
 
-    it('uploads every dropped image', () => {
+    it('uploads every dropped image', async () => {
       apiStub.uploadAttachment
         .mockReturnValueOnce(of(attachment(1, 'a.png')))
         .mockReturnValueOnce(of(attachment(2, 'b.png')));
@@ -968,6 +992,7 @@ describe('DescriptionBlocksEditor', () => {
         value: clipboard({ files: [png('a.png'), png('b.png')] }),
       });
       editor.onDrop(ev);
+      await settleUploads(editor);
       expect(apiStub.uploadAttachment).toHaveBeenCalledTimes(2);
       expect(editor.blocks()[0]).toContain('/attachments/1/content');
       expect(editor.blocks()[0]).toContain('/attachments/2/content');

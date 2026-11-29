@@ -22,7 +22,6 @@ import {
   imageUploadDoneMessage,
   imageUploadPlanNotice,
   attachmentMarkupKind,
-  planImageUpload,
 } from './attachment-image';
 import {
   DESCRIPTION_MAX_LEN,
@@ -50,6 +49,7 @@ import {
   filesFromDataTransfer,
   pasteLinkOverSelection,
 } from './paste-content';
+import { prepareAttachmentUploads } from './prepare-attachment-uploads';
 import { uploadImagesInOrder } from './upload-images-in-order';
 
 const DEFAULT_LENGTH_ERROR = `説明は${DESCRIPTION_MAX_LEN}文字以内で入力してください。`;
@@ -450,30 +450,42 @@ export class DescriptionBlocksEditor {
   }
 
   /** 画像を 1 件ずつ順にアップロードし、成功するたびにキャレットの位置へ入れる。 */
-  uploadImages(files: readonly File[]): void {
-    if (!this.imagesEnabled()) return;
+  uploadImages(files: readonly File[]): Promise<void> {
+    if (!this.imagesEnabled()) return Promise.resolve();
     if (this.imageBusy() || this.uploadGuard) {
       // 黙って捨てない（貼り付け・ドロップは既定の動作を止めているので、何も起きないように見える）。
       this.imageError.set(ATTACHMENT_IMAGE_BUSY_HINT);
-      return;
-    }
-    const plan = planImageUpload(files);
-    if (!plan.accepted.length) {
-      this.imageError.set(imageUploadPlanNotice(plan));
-      return;
+      return Promise.resolve();
     }
     const field = this.attachmentField();
     const number = this.itemNumber();
-    if (!field || number <= 0) return;
+    if (!field || number <= 0) return Promise.resolve();
     const projectId = this.projectId();
     this.uploadGuard = true;
     this.imageBusy.set(true);
     this.imageError.set('');
+    return this.uploadImagesAfterPrepare(files, field, number, projectId);
+  }
+
+  private async uploadImagesAfterPrepare(
+    files: readonly File[],
+    field: 'description' | 'solution',
+    number: number,
+    projectId: number | undefined,
+  ): Promise<void> {
+    // 縮小のあいだにキャレットが動いても、開始時点の挿入位置を使う。
     const index = this.focusedIndex;
     const el = this.areas().at(index)?.nativeElement;
     const start = el?.selectionStart ?? (this.blocks()[index]?.length ?? 0);
     const end = el?.selectionEnd ?? start;
     let caret = { start, end };
+    const plan = await prepareAttachmentUploads(files);
+    if (!plan.accepted.length) {
+      this.uploadGuard = false;
+      this.imageBusy.set(false);
+      this.imageError.set(imageUploadPlanNotice(plan));
+      return;
+    }
     let stopError = '';
     // 待っている間に別のアイテムへ切り替わった・画面を離れたら、その本文にも文言にも触れない。
     const stillSameItem = () =>
@@ -481,34 +493,38 @@ export class DescriptionBlocksEditor {
       this.itemNumber() === number &&
       this.attachmentField() === field &&
       this.projectId() === projectId;
-    uploadImagesInOrder({
-      files: plan.accepted,
-      upload: (file) => this.api.uploadAttachment(number, file, field, projectId),
-      onUploaded: (att, file) => {
-        if (!stillSameItem()) return 'stop';
-        this.reloadAttachments();
-        const markup = buildAttachmentMarkupForKind(
-          attachmentMarkupKind(att.contentType || file.type),
-          number,
-          att.id,
-          att.originalName || file.name,
-        );
-        const inserted = this.insertIntoBlock(index, caret.start, caret.end, markup);
-        if (!inserted) {
-          stopError = this.lengthErrorMessage();
-          return 'stop';
-        }
-        caret = { start: inserted.caret, end: inserted.caret };
-        return 'continue';
-      },
-      onDone: (outcome) => {
-        // 忙しい状態は、切り替えの後でも必ず解く。文言は、始めたときのアイテムのままのときだけ出す
-        // （失敗のときは onUploaded を通らないので、ここで見直す）。
-        this.uploadGuard = false;
-        this.imageBusy.set(false);
-        if (!stillSameItem()) return;
-        this.imageError.set(imageUploadDoneMessage(outcome, plan, stopError));
-      },
+    await new Promise<void>((resolve) => {
+      uploadImagesInOrder({
+        files: plan.accepted,
+        upload: (file) => this.api.uploadAttachment(number, file, field, projectId),
+        onUploaded: (att, file) => {
+          if (!stillSameItem()) return 'stop';
+          this.reloadAttachments();
+          const markup = buildAttachmentMarkupForKind(
+            attachmentMarkupKind(att.contentType || file.type),
+            number,
+            att.id,
+            att.originalName || file.name,
+          );
+          const inserted = this.insertIntoBlock(index, caret.start, caret.end, markup);
+          if (!inserted) {
+            stopError = this.lengthErrorMessage();
+            return 'stop';
+          }
+          caret = { start: inserted.caret, end: inserted.caret };
+          return 'continue';
+        },
+        onDone: (outcome) => {
+          // 忙しい状態は、切り替えの後でも必ず解く。文言は、始めたときのアイテムのままのときだけ出す
+          // （失敗のときは onUploaded を通らないので、ここで見直す）。
+          this.uploadGuard = false;
+          this.imageBusy.set(false);
+          if (stillSameItem()) {
+            this.imageError.set(imageUploadDoneMessage(outcome, plan, stopError));
+          }
+          resolve();
+        },
+      });
     });
   }
 

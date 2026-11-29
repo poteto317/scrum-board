@@ -441,7 +441,7 @@ describe('ItemComments', () => {
     expect(api.uploadAttachment).not.toHaveBeenCalled();
   });
 
-  it('does not fall back to upload when MIME type is present with Files', () => {
+  it('does not fall back to upload when MIME type is present with Files', async () => {
     const upload = vi.fn(() => of({ id: 99, originalName: 'x.png' }));
     const f = setup({ listComments: vi.fn(() => of([])), uploadAttachment: upload });
     f.componentInstance.draftBody.set('keep');
@@ -460,6 +460,8 @@ describe('ItemComments', () => {
     });
     const goodEv = { preventDefault() {}, dataTransfer: good } as DragEvent;
     f.componentInstance.onDraftDrop(goodEv);
+    await Promise.resolve();
+    await Promise.resolve();
     expect(f.componentInstance.draftBody()).toContain(buildAttachmentMarkup(3, 5, 'ok'));
     expect(upload).not.toHaveBeenCalled();
 
@@ -472,12 +474,14 @@ describe('ItemComments', () => {
       files: [file],
     });
     f.componentInstance.onDraftDrop({ preventDefault() {}, dataTransfer: bad } as DragEvent);
+    await Promise.resolve();
+    await Promise.resolve();
     expect(f.componentInstance.draftBody()).toBe('keep2');
     expect(f.componentInstance.actionError()).toContain('参照');
     expect(upload).not.toHaveBeenCalled();
   });
 
-  it('falls back to file upload only when MIME type is absent', () => {
+  it('falls back to file upload only when MIME type is absent', async () => {
     const f = setup({ listComments: vi.fn(() => of([])) });
     const api = TestBed.inject(Api) as unknown as { uploadAttachment: ReturnType<typeof vi.fn> };
     const file = new File([new Uint8Array([1, 2, 3])], 'a.png', { type: 'image/png' });
@@ -486,7 +490,9 @@ describe('ItemComments', () => {
     const ev = new Event('drop') as DragEvent;
     Object.defineProperty(ev, 'dataTransfer', { value: dt });
     f.componentInstance.onDraftDrop(ev);
-    expect(api.uploadAttachment).toHaveBeenCalled();
+    await vi.waitFor(() => {
+      expect(api.uploadAttachment).toHaveBeenCalled();
+    });
   });
 
   it('does not change draft when markup would exceed max length', () => {
@@ -730,8 +736,13 @@ describe('ItemComments', () => {
         isConnected: true,
         setSelectionRange: vi.fn(),
       }) as unknown as HTMLTextAreaElement;
+    const settleUploads = async (c: ItemComments) => {
+      await vi.waitFor(() => {
+        expect(c.imageBusy()).toBe(false);
+      });
+    };
 
-    it('uploads pasted images in order and inserts them at the caret of the draft', () => {
+    it('uploads pasted images in order and inserts them at the caret of the draft', async () => {
       const first = new Subject<{ id: number; originalName: string }>();
       const second = new Subject<{ id: number; originalName: string }>();
       const upload = vi.fn().mockReturnValueOnce(first).mockReturnValueOnce(second);
@@ -740,43 +751,51 @@ describe('ItemComments', () => {
       const ev = pasteEvent(area('ab', 1, 1), { files: [png('a.png'), png('b.png')] });
       f.componentInstance.onDraftPaste(ev);
       expect(ev.defaultPrevented).toBe(true);
-      expect(upload).toHaveBeenCalledTimes(1);
+      await vi.waitFor(() => {
+        expect(upload).toHaveBeenCalledTimes(1);
+      });
       expect(f.componentInstance.imageBusy()).toBe(true);
       first.next({ id: 1, originalName: 'a.png' });
-      expect(upload).toHaveBeenCalledTimes(2);
+      await vi.waitFor(() => {
+        expect(upload).toHaveBeenCalledTimes(2);
+      });
       second.next({ id: 2, originalName: 'b.png' });
+      await settleUploads(f.componentInstance);
       expect(f.componentInstance.draftBody()).toBe(
         `a${buildAttachmentMarkup(3, 1, 'a.png')}${buildAttachmentMarkup(3, 2, 'b.png')}b`,
       );
-      expect(f.componentInstance.imageBusy()).toBe(false);
     });
 
-    it('reports how many images were added when a later upload fails', () => {
+    it('reports how many images were added when a later upload fails', async () => {
       const upload = vi
         .fn()
         .mockReturnValueOnce(of({ id: 1, originalName: 'a.png' }))
         .mockReturnValueOnce(throwError(() => new Error('fail')));
       const f = setup({ listComments: vi.fn(() => of([])), uploadAttachment: upload });
-      f.componentInstance.uploadDraftImages([png('a.png'), png('b.png')]);
+      await f.componentInstance.uploadDraftImages([png('a.png'), png('b.png')]);
       expect(f.componentInstance.draftBody()).toBe(buildAttachmentMarkup(3, 1, 'a.png'));
       expect(f.componentInstance.actionError()).toContain('2件中1件');
       expect(f.componentInstance.imageBusy()).toBe(false);
     });
 
-    it('releases the busy state when the item changes during an upload', () => {
+    it('releases the busy state when the item changes during an upload', async () => {
       const pending = new Subject<{ id: number; originalName: string }>();
       const upload = vi.fn(() => pending);
       const f = setup({ listComments: vi.fn(() => of([])), uploadAttachment: upload });
-      f.componentInstance.uploadDraftImages([png('a.png'), png('b.png')]);
+      const done = f.componentInstance.uploadDraftImages([png('a.png'), png('b.png')]);
+      await vi.waitFor(() => {
+        expect(upload).toHaveBeenCalledTimes(1);
+      });
       f.componentRef.setInput('number', 4);
       f.detectChanges();
       pending.next({ id: 1, originalName: 'a.png' });
+      await done;
       expect(f.componentInstance.draftBody()).toBe('');
       expect(upload).toHaveBeenCalledTimes(1);
       expect(f.componentInstance.imageBusy()).toBe(false);
     });
 
-    it('does not upload while a comment is being posted', () => {
+    it('does not upload while a comment is being posted', async () => {
       const posting = new Subject<ItemComment>();
       const upload = vi.fn(() => of({ id: 1, originalName: 'a.png' }));
       const f = setup({
@@ -787,21 +806,27 @@ describe('ItemComments', () => {
       f.componentInstance.draftBody.set('hello');
       f.componentInstance.submit();
       expect(f.componentInstance.posting()).toBe(true);
-      f.componentInstance.uploadDraftImages([png('a.png')]);
+      await f.componentInstance.uploadDraftImages([png('a.png')]);
       expect(upload).not.toHaveBeenCalled();
     });
 
-    it('says so when more images arrive during an upload', () => {
+    it('says so when more images arrive during an upload', async () => {
       const pending = new Subject<{ id: number; originalName: string }>();
       const upload = vi.fn(() => pending);
       const f = setup({ listComments: vi.fn(() => of([])), uploadAttachment: upload });
-      f.componentInstance.uploadDraftImages([png('a.png')]);
-      f.componentInstance.uploadDraftImages([png('b.png')]);
+      const done = f.componentInstance.uploadDraftImages([png('a.png')]);
+      await vi.waitFor(() => {
+        expect(upload).toHaveBeenCalledTimes(1);
+      });
+      await f.componentInstance.uploadDraftImages([png('b.png')]);
       expect(upload).toHaveBeenCalledTimes(1);
       expect(f.componentInstance.actionError()).toContain('添付の処理中');
+      pending.next({ id: 1, originalName: 'a.png' });
+      pending.complete();
+      await done;
     });
 
-    it('stops at the comment limit and keeps what fit', () => {
+    it('stops at the comment limit and keeps what fit', async () => {
       const upload = vi
         .fn()
         .mockReturnValueOnce(of({ id: 1, originalName: 'a.png' }))
@@ -809,24 +834,25 @@ describe('ItemComments', () => {
       const f = setup({ listComments: vi.fn(() => of([])), uploadAttachment: upload });
       const first = buildAttachmentMarkup(3, 1, 'a.png');
       f.componentInstance.draftBody.set('x'.repeat(COMMENT_BODY_MAX - first.length));
-      f.componentInstance.uploadDraftImages([png('a.png'), png('b.png'), png('c.png')]);
+      await f.componentInstance.uploadDraftImages([png('a.png'), png('b.png'), png('c.png')]);
       expect(upload).toHaveBeenCalledTimes(2);
       expect(f.componentInstance.draftBody().endsWith(first)).toBe(true);
       expect(f.componentInstance.actionError()).toContain('4000');
       expect(f.componentInstance.imageBusy()).toBe(false);
     });
 
-    it('rejects pasted files that are not allowed', () => {
+    it('rejects pasted files that are not allowed', async () => {
       const f = setup({ listComments: vi.fn(() => of([])) });
       const api = TestBed.inject(Api) as unknown as { uploadAttachment: ReturnType<typeof vi.fn> };
       const ev = pasteEvent(area('', 0, 0), { files: [png('a.html', 'text/html')] });
       f.componentInstance.onDraftPaste(ev);
       expect(ev.defaultPrevented).toBe(true);
+      await settleUploads(f.componentInstance);
       expect(api.uploadAttachment).not.toHaveBeenCalled();
       expect(f.componentInstance.actionError()).toContain('JPEG');
     });
 
-    it('pastes a PDF into file markup on the draft', () => {
+    it('pastes a PDF into file markup on the draft', async () => {
       const upload = vi.fn(() =>
         of({ id: 9, originalName: 'doc.pdf', contentType: 'application/pdf' }),
       );
@@ -836,25 +862,28 @@ describe('ItemComments', () => {
       });
       f.componentInstance.onDraftPaste(ev);
       expect(ev.defaultPrevented).toBe(true);
+      await settleUploads(f.componentInstance);
       expect(f.componentInstance.draftBody()).toContain(
         '[doc.pdf](/api/items/by-number/3/attachments/9/content)',
       );
     });
 
-    it('does not change the draft when a PDF upload fails', () => {
+    it('does not change the draft when a PDF upload fails', async () => {
       const upload = vi.fn(() => throwError(() => new Error('fail')));
       const f = setup({ listComments: vi.fn(() => of([])), uploadAttachment: upload });
       f.componentInstance.draftBody.set('hello');
-      f.componentInstance.uploadDraftImages([png('doc.pdf', 'application/pdf')]);
+      await f.componentInstance.uploadDraftImages([png('doc.pdf', 'application/pdf')]);
       expect(f.componentInstance.draftBody()).toBe('hello');
       expect(f.componentInstance.actionError()).toContain('失敗');
     });
 
-    it('turns the selection of the draft into a link when a URL is pasted', () => {
+    it('turns the selection of the draft into a link when a URL is pasted', async () => {
       const f = setup({ listComments: vi.fn(() => of([])) });
       f.componentInstance.draftBody.set('see docs');
       const ev = pasteEvent(area('see docs', 4, 8), { text: 'https://example.com' });
       f.componentInstance.onDraftPaste(ev);
+      await Promise.resolve();
+      await Promise.resolve();
       expect(ev.defaultPrevented).toBe(true);
       expect(f.componentInstance.draftBody()).toBe('see [docs](https://example.com)');
     });
@@ -875,44 +904,54 @@ describe('ItemComments', () => {
       expect(api.uploadAttachment).not.toHaveBeenCalled();
     });
 
-    it('leaves ordinary pastes to the browser', () => {
+    it('leaves ordinary pastes to the browser', async () => {
       const f = setup({ listComments: vi.fn(() => of([])) });
       f.componentInstance.draftBody.set('see docs');
       const noSelection = pasteEvent(area('see docs', 3, 3), { text: 'https://example.com' });
       f.componentInstance.onDraftPaste(noSelection);
+      await Promise.resolve();
+      await Promise.resolve();
       const plain = pasteEvent(area('see docs', 4, 8), { text: 'plain' });
       f.componentInstance.onDraftPaste(plain);
+      await Promise.resolve();
+      await Promise.resolve();
       const stale = pasteEvent(area('see docs!', 4, 8), { text: 'https://example.com' });
       f.componentInstance.onDraftPaste(stale);
+      await Promise.resolve();
+      await Promise.resolve();
       expect(noSelection.defaultPrevented).toBe(false);
       expect(plain.defaultPrevented).toBe(false);
       expect(stale.defaultPrevented).toBe(false);
       expect(f.componentInstance.draftBody()).toBe('see docs');
     });
 
-    it('refuses a pasted link over the comment limit', () => {
+    it('refuses a pasted link over the comment limit', async () => {
       const f = setup({ listComments: vi.fn(() => of([])) });
       const body = 'a' + 'x'.repeat(COMMENT_BODY_MAX - 1);
       f.componentInstance.draftBody.set(body);
       const ev = pasteEvent(area(body, 0, 1), { text: 'https://example.com' });
       f.componentInstance.onDraftPaste(ev);
+      await Promise.resolve();
+      await Promise.resolve();
       expect(ev.defaultPrevented).toBe(true);
       expect(f.componentInstance.draftBody()).toBe(body);
       expect(f.componentInstance.actionError()).toContain('4000');
     });
 
-    it('ignores paste when readOnly', () => {
+    it('ignores paste when readOnly', async () => {
       const f = setup({ listComments: vi.fn(() => of([])) });
       const api = TestBed.inject(Api) as unknown as { uploadAttachment: ReturnType<typeof vi.fn> };
       f.componentRef.setInput('readOnly', true);
       f.detectChanges();
       const ev = pasteEvent(area('', 0, 0), { files: [png('a.png')] });
       f.componentInstance.onDraftPaste(ev);
+      await Promise.resolve();
+      await Promise.resolve();
       expect(ev.defaultPrevented).toBe(false);
       expect(api.uploadAttachment).not.toHaveBeenCalled();
     });
 
-    it('uploads every dropped image and appends them to the draft', () => {
+    it('uploads every dropped image and appends them to the draft', async () => {
       const upload = vi
         .fn()
         .mockReturnValueOnce(of({ id: 1, originalName: 'a.png' }))
@@ -924,6 +963,7 @@ describe('ItemComments', () => {
         value: mockDataTransfer({ types: ['Files'], files: [png('a.png'), png('b.png')] }),
       });
       f.componentInstance.onDraftDrop(ev);
+      await settleUploads(f.componentInstance);
       expect(f.componentInstance.draftBody()).toBe(
         `x${buildAttachmentMarkup(3, 1, 'a.png')}${buildAttachmentMarkup(3, 2, 'b.png')}`,
       );
