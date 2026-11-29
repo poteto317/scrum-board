@@ -5,10 +5,33 @@
 # Usage: ./scripts/check-workflow-action-pins.sh [--selftest]
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# Single registry of workflows checked by default (add new YAML here + rules in apply_workflow_rules).
+DEFAULT_WORKFLOW_PIN_FILES=(
+  "$ROOT/.github/workflows/secret-scan.yml"
+  "$ROOT/.github/workflows/dependency-vuln.yml"
+)
 
 fail() {
   echo "check-workflow-action-pins: $1" >&2
   exit 1
+}
+
+apply_workflow_rules() {
+  local path="$1"
+  local uses_count="$2"
+  local base
+  base="$(basename "$path")"
+  case "$base" in
+    secret-scan.yml)
+      [[ "$uses_count" -eq 3 ]] || fail "expected 3 pinned uses in $path, got ${uses_count}"
+      grep -qF 'gitleaks/gitleaks-action@' "$path" || fail "missing gitleaks/gitleaks-action pin in $path"
+      grep -qF 'actions/checkout@' "$path" || fail "missing actions/checkout pin in $path"
+      ;;
+    dependency-vuln.yml)
+      [[ "$uses_count" -ge 1 ]] || fail "expected at least 1 pinned uses in $path"
+      grep -qF 'actions/checkout@' "$path" || fail "missing actions/checkout pin in $path"
+      ;;
+  esac
 }
 
 # Each actions/checkout step must include persist-credentials: false in its own with: block
@@ -67,15 +90,7 @@ check_file() {
     fi
   done < "$path"
 
-  if [[ "$path" == *secret-scan.yml ]]; then
-    [[ "$uses_count" -eq 3 ]] || fail "expected 3 pinned uses in $path, got ${uses_count}"
-    grep -qF 'gitleaks/gitleaks-action@' "$path" || fail "missing gitleaks/gitleaks-action pin in $path"
-    grep -qF 'actions/checkout@' "$path" || fail "missing actions/checkout pin in $path"
-  elif [[ "$path" == *dependency-vuln.yml ]]; then
-    [[ "$uses_count" -ge 1 ]] || fail "expected at least 1 pinned uses in $path"
-    grep -qF 'actions/checkout@' "$path" || fail "missing actions/checkout pin in $path"
-  fi
-
+  apply_workflow_rules "$path" "$uses_count"
   check_checkout_persist_credentials "$path"
 }
 
@@ -178,7 +193,8 @@ fi
 if [[ -n "${WORKFLOW_ACTION_PINS_FILE:-}" ]]; then
   check_file "$WORKFLOW_ACTION_PINS_FILE"
 else
-  check_file "$ROOT/.github/workflows/secret-scan.yml"
-  check_file "$ROOT/.github/workflows/dependency-vuln.yml"
+  for f in "${DEFAULT_WORKFLOW_PIN_FILES[@]}"; do
+    check_file "$f"
+  done
 fi
 echo "ok: workflow action pins"
