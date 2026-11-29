@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
-import { BehaviorSubject, of, Subject, throwError } from 'rxjs';
+import { BehaviorSubject, map, of, Subject, throwError } from 'rxjs';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ItemDetail } from './item-detail';
 import { AiChatContext } from './ai-chat-context';
@@ -74,6 +74,7 @@ describe('ItemDetail autosave', () => {
     listComments: ReturnType<typeof vi.fn>;
     board: ReturnType<typeof vi.fn>;
     itemByNumber: ReturnType<typeof vi.fn>;
+    itemByNumberConditional: ReturnType<typeof vi.fn>;
     restoreArchivedItem: ReturnType<typeof vi.fn>;
     updateItem: ReturnType<typeof vi.fn>;
     deleteItem: ReturnType<typeof vi.fn>;
@@ -126,6 +127,9 @@ describe('ItemDetail autosave', () => {
         }),
       ),
       itemByNumber: vi.fn(() => of(card)),
+      itemByNumberConditional: vi.fn(() =>
+        of({ status: 'ok' as const, etag: '"t"', body: card }),
+      ),
       restoreArchivedItem: vi.fn(() => of({ ...card, archivedAt: null })),
       updateItem: vi.fn((_id, patch) => of({ ...card, ...patch })),
       deleteItem: vi.fn(() => of(undefined)),
@@ -1002,6 +1006,7 @@ describe('ItemDetail copy card link', () => {
     listComments: ReturnType<typeof vi.fn>;
     board: ReturnType<typeof vi.fn>;
     itemByNumber: ReturnType<typeof vi.fn>;
+    itemByNumberConditional: ReturnType<typeof vi.fn>;
     updateItem: ReturnType<typeof vi.fn>;
     deleteItem: ReturnType<typeof vi.fn>;
     listCommandTemplates: ReturnType<typeof vi.fn>;
@@ -1025,6 +1030,9 @@ describe('ItemDetail copy card link', () => {
         }),
       ),
       itemByNumber: vi.fn(() => of(card)),
+      itemByNumberConditional: vi.fn(() =>
+        of({ status: 'ok' as const, etag: '"t"', body: card }),
+      ),
       updateItem: vi.fn((_id, patch) => of({ ...card, ...patch })),
       deleteItem: vi.fn(() => of(undefined)),
       listCommandTemplates: vi.fn(() => of({ templates: [] })), listItemCommandTemplatesByNumber: vi.fn(() => of({ templates: [] })),
@@ -1182,6 +1190,9 @@ describe('ItemDetail copy command menu and management', () => {
       listComments: vi.fn(() => of([])),
       board: vi.fn(() => of({ columns: [{ id: 1, name: 'Todo', position: 0 }], items: [] })),
       itemByNumber: vi.fn(() => of(card)),
+      itemByNumberConditional: vi.fn(() =>
+        of({ status: 'ok' as const, etag: '"t"', body: card }),
+      ),
       updateItem: vi.fn(),
       deleteItem: vi.fn(),
       listCommandTemplates: vi.fn(() => of({ templates })),
@@ -1666,6 +1677,7 @@ describe('ItemDetail live refresh', () => {
     listComments: ReturnType<typeof vi.fn>;
     board: ReturnType<typeof vi.fn>;
     itemByNumber: ReturnType<typeof vi.fn>;
+    itemByNumberConditional: ReturnType<typeof vi.fn>;
     updateItem: ReturnType<typeof vi.fn>;
     deleteItem: ReturnType<typeof vi.fn>;
     listCommandTemplates: ReturnType<typeof vi.fn>;
@@ -1696,6 +1708,9 @@ describe('ItemDetail live refresh', () => {
         }),
       ),
       itemByNumber: vi.fn(() => of(card)),
+      itemByNumberConditional: vi.fn(() =>
+        of({ status: 'ok' as const, etag: '"t"', body: card }),
+      ),
       updateItem: vi.fn((_id, patch) => of({ ...card, ...patch })),
       deleteItem: vi.fn(() => of(undefined)),
       listCommandTemplates: vi.fn(() => of({ templates: [] })), listItemCommandTemplatesByNumber: vi.fn(() => of({ templates: [] })),
@@ -1731,8 +1746,8 @@ describe('ItemDetail live refresh', () => {
   it('refreshes card from poll when no local edits', async () => {
     const f = create();
     expect(f.componentInstance.loading()).toBe(false);
-    api.itemByNumber.mockReturnValue(
-      of({ ...card, title: '外部更新', updatedAt: '2026-11-14T12:00:00Z' }),
+    api.itemByNumberConditional.mockReturnValue(
+      of({ status: 'ok' as const, etag: '"t"', body: { ...card, title: '外部更新', updatedAt: '2026-11-14T12:00:00Z' } }),
     );
     await vi.advanceTimersByTimeAsync(5000);
     expect(f.componentInstance.item()?.title).toBe('外部更新');
@@ -1745,7 +1760,9 @@ describe('ItemDetail live refresh', () => {
     // emitEvent: false avoids scheduling autosave; advancing 5s would flush a save and clear hasChanges.
     f.componentInstance.form.controls.title.setValue('編集中', { emitEvent: false });
     expect(f.componentInstance.autosave.hasChanges()).toBe(true);
-    api.itemByNumber.mockReturnValue(of({ ...card, title: 'サーバ側' }));
+    api.itemByNumberConditional.mockReturnValue(
+      of({ status: 'ok' as const, etag: '"t"', body: { ...card, title: 'サーバ側' } }),
+    );
     await vi.advanceTimersByTimeAsync(5000);
     expect(f.componentInstance.form.controls.title.value).toBe('編集中');
     expect(f.componentInstance.item()?.title).not.toBe('サーバ側');
@@ -1757,7 +1774,7 @@ describe('ItemDetail live refresh', () => {
     const f = create();
     expect(f.componentInstance.item()?.number).toBe(3);
     // Next poll returns a slow observable for card #3
-    api.itemByNumber.mockReturnValue(slow.asObservable());
+    api.itemByNumberConditional.mockReturnValue(slow.asObservable().pipe(map((body) => ({ status: 'ok' as const, etag: '"t"', body }))));
     await vi.advanceTimersByTimeAsync(5000);
     const other = { ...card, id: 90, number: 9, title: '別アイテム' };
     api.itemByNumber.mockReturnValue(of(other));
@@ -1801,6 +1818,9 @@ describe('ItemDetail board meta wiring (#118)', () => {
       }),
       boardMeta: vi.fn(() => of({ columns: metaColumns, settings: { cardLayout: 'pack' } })),
       itemByNumber: vi.fn(() => of(card)),
+      itemByNumberConditional: vi.fn(() =>
+        of({ status: 'ok' as const, etag: '"t"', body: card }),
+      ),
       updateItem: vi.fn((_id, patch) => of({ ...card, ...patch })),
       deleteItem: vi.fn(() => of(undefined)),
       listCommandTemplates: vi.fn(() => of({ templates: [] })),
@@ -1862,6 +1882,7 @@ describe('ItemDetail Close reason', () => {
     listComments: ReturnType<typeof vi.fn>;
     board: ReturnType<typeof vi.fn>;
     itemByNumber: ReturnType<typeof vi.fn>;
+    itemByNumberConditional: ReturnType<typeof vi.fn>;
     updateItem: ReturnType<typeof vi.fn>;
     deleteItem: ReturnType<typeof vi.fn>;
     listCommandTemplates: ReturnType<typeof vi.fn>;
@@ -1908,6 +1929,9 @@ describe('ItemDetail Close reason', () => {
         }),
       ),
       itemByNumber: vi.fn(() => of(card)),
+      itemByNumberConditional: vi.fn(() =>
+        of({ status: 'ok' as const, etag: '"t"', body: card }),
+      ),
       updateItem: vi.fn((_id, patch) => of({ ...card, ...patch })),
       deleteItem: vi.fn(() => of(undefined)),
       listCommandTemplates: vi.fn(() => of({ templates: [] })),
@@ -2066,6 +2090,7 @@ describe('ItemDetail description text links', () => {
     listComments: ReturnType<typeof vi.fn>;
     board: ReturnType<typeof vi.fn>;
     itemByNumber: ReturnType<typeof vi.fn>;
+    itemByNumberConditional: ReturnType<typeof vi.fn>;
     updateItem: ReturnType<typeof vi.fn>;
     deleteItem: ReturnType<typeof vi.fn>;
     listCommandTemplates: ReturnType<typeof vi.fn>;
@@ -2119,6 +2144,16 @@ describe('ItemDetail description text links', () => {
         of({
           ...card,
           description: 'see [Docs](https://example.com) end',
+        }),
+      ),
+      itemByNumberConditional: vi.fn(() =>
+        of({
+          status: 'ok' as const,
+          etag: '"t"',
+          body: {
+            ...card,
+            description: 'see [Docs](https://example.com) end',
+          },
         }),
       ),
       updateItem: vi.fn((_id, patch) =>
@@ -2336,6 +2371,7 @@ describe('ItemDetail dueAt picker', () => {
     listComments: ReturnType<typeof vi.fn>;
     board: ReturnType<typeof vi.fn>;
     itemByNumber: ReturnType<typeof vi.fn>;
+    itemByNumberConditional: ReturnType<typeof vi.fn>;
     updateItem: ReturnType<typeof vi.fn>;
     deleteItem: ReturnType<typeof vi.fn>;
     listCommandTemplates: ReturnType<typeof vi.fn>;
@@ -2365,6 +2401,9 @@ describe('ItemDetail dueAt picker', () => {
         }),
       ),
       itemByNumber: vi.fn(() => of(card)),
+      itemByNumberConditional: vi.fn(() =>
+        of({ status: 'ok' as const, etag: '"t"', body: card }),
+      ),
       updateItem: vi.fn((_id, patch) => of({ ...card, ...patch })),
       deleteItem: vi.fn(() => of(undefined)),
       listCommandTemplates: vi.fn(() => of({ templates: [] })),
@@ -2747,6 +2786,9 @@ describe('ItemDetail labels integration', () => {
       board: vi.fn(() => of({ columns: [{ id: 1, name: 'Todo', position: 0 }], items: [] })),
       boardMeta: vi.fn(() => of({ columns: [{ id: 1, name: 'Todo', position: 0 }], settings: { cardLayout: 'pack' } })),
       itemByNumber: vi.fn(() => of(item3)),
+      itemByNumberConditional: vi.fn(() =>
+        of({ status: 'ok' as const, etag: '"t"', body: item3 }),
+      ),
       updateItem,
       deleteItem: vi.fn(),
       listCommandTemplates: vi.fn(() => of({ templates: [] })),
@@ -2868,6 +2910,9 @@ describe('ItemDetail labels integration', () => {
         of({ columns: [{ id: 1, name: 'Todo', position: 0 }], settings: { cardLayout: 'pack' } }),
       ),
       itemByNumber: vi.fn(() => of(publicCard)),
+      itemByNumberConditional: vi.fn(() =>
+        of({ status: 'ok' as const, etag: '"t"', body: publicCard }),
+      ),
       updateItem: vi.fn(),
       deleteItem: vi.fn(),
       listCommandTemplates: vi.fn(() => of({ templates: [] })),

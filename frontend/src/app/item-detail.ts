@@ -36,7 +36,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Api } from './api';
 import { errorMessage } from './api-error';
-import { fetchBoardMeta } from './conditional-get';
+import { fetchBoardMeta, itemByNumberEtagKey } from './conditional-get';
 import { Column, Item, RelatedItem } from './models';
 import { ASSIGNEE_PRESETS, assigneeKind } from './assignee';
 import { UsersSession } from './users-session';
@@ -167,6 +167,8 @@ export class ItemDetail implements OnInit {
   readonly viewAccessLabel = viewAccessLabel;
   readonly item = this.autosave.item;
   readonly form = this.autosave.form;
+  /** ETag for item-by-number live refresh, keyed by number:projectId. */
+  private itemPollEtag = new Map<string, string>();
   readonly isArchived = computed(() => this.item()?.archivedAt != null);
   readonly canEdit = computed(() => {
     const card = this.item();
@@ -427,6 +429,7 @@ export class ItemDetail implements OnInit {
       .pipe(
         switchMap(([params, query]) => {
           this.changed$.next();
+          this.itemPollEtag.clear();
           this.autosave.reset(null);
           this.prLinks.reset();
           this.relatedItems.reset();
@@ -480,16 +483,27 @@ export class ItemDetail implements OnInit {
             ? card.projectId
             : this.projectSession.activeId() ?? undefined;
         const scopedProjectId = projectId && projectId > 0 ? projectId : undefined;
+        const etagKey = itemByNumberEtagKey(number, scopedProjectId);
+        const etag = this.itemPollEtag.get(etagKey) ?? null;
         return forkJoin({
           meta: fetchBoardMeta(this.api),
-          card: this.api.itemByNumber(number, scopedProjectId),
-        });
+          card: this.api.itemByNumberConditional(number, scopedProjectId, etag),
+        }).pipe(
+          map(({ meta, card: cardRes }) => {
+            if (cardRes.etag) this.itemPollEtag.set(etagKey, cardRes.etag);
+            return {
+              meta,
+              card: cardRes.status === 'ok' ? cardRes.body : null,
+            };
+          }),
+        );
       },
       apply: ({ meta, card }) => {
-        if (card.number !== this.routeNumber()) return;
         if (this.autosave.hasChanges() || this.listDragging() || this.busy()) return;
         this.error.set('');
         this.columns.set(meta.columns);
+        if (!card) return;
+        if (card.number !== this.routeNumber()) return;
         const next = this.normalizeDetailItem(card);
         this.labelsSession.syncWithObservedItems([next]);
         if (this.item() && sameJson(this.item(), next)) return;
