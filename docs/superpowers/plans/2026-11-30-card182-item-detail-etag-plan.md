@@ -12,7 +12,7 @@ A+B を同じコミット（または A の直後に B で RED→GREEN）。C �
   - 検証: `cd backend && go test ./internal/kanban/ -count=1 -run 'ETag|NotModified|ItemGet'`
 - [x] C. `api.itemByNumberConditional` + `api.spec.ts`。ETag ストア／キー `(number, projectId)`／ルート・project 変更で破棄するヘルパは **`frontend/src/app/conditional-get.ts`（または同階層の小モジュール）** に置き、detail/solution から import（detail に置かない）
   - 検証: `cd frontend && npx vitest run src/app/api.spec.ts`
-- [x] D. `item-detail` live refresh: card だけ conditional。`forkJoin` 直差し替えはしない。**backlog の merge + `mergeMap(… EMPTY)` と同型**で card `notModified` を値なしにし、meta 200 なら columns 更新・card 200 なら差し替え。`loadCardForRoute` / `load()` / AI proposal は無条件のまま、その 200 で ETag ストア更新。失敗で item を消さない。受け入れは `item-detail.spec.ts`
+- [x] D. `item-detail` live refresh: card だけ conditional。`forkJoin` 直差し替えはしない。card `notModified` は `card: null` 哨兵にし、**apply はスキップしない**（meta 200 で columns 更新・card 200 なら差し替え）。solution 単独 poll の `EMPTY` とは要件が違う。`loadCardForRoute` / `load()` / AI proposal は無条件のまま、その 200 で ETag ストア更新。失敗で item を消さない。受け入れは `item-detail.spec.ts`
   - 検証: `cd frontend && npx vitest run src/app/item-detail.spec.ts`
 - [x] E. `item-solution` poll を C と同じ conditional（D の後）。`item-solution.spec.ts`
   - 検証: `cd frontend && npx vitest run src/app/item-solution.spec.ts`
