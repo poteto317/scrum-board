@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -181,5 +182,56 @@ func TestArchiveHandlesCloseItemsLikeDoneItemsAndRestoresThemToClose(t *testing.
 	restored, err := m.RestoreArchivedItem(t.Context(), closed.ID, closed.ProjectID)
 	if err != nil || restored.ColumnID != 4 || restored.ArchivedAt != nil {
 		t.Fatalf("restored item = %+v, %v; want it back in Close", restored, err)
+	}
+}
+
+func TestArchiveListTrimsDescriptionAndDropSolution(t *testing.T) {
+	long := strings.Repeat("あ", listDescriptionRunes+50)
+	m := fresh()
+	card, err := m.CreateItem(t.Context(), ItemInput{ColumnID: 3, Title: "archived long", Description: long, Solution: "sol"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	card.ArchivedAt = &now
+	m.cards[card.ID] = card
+	h := NewHandler(m)
+
+	w := request(h, "GET", "/api/archive?projectId=1", "")
+	if w.Code != 200 {
+		t.Fatalf("archive list: %d %s", w.Code, w.Body)
+	}
+	var body struct {
+		Items []Item `json:"items"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	var got *Item
+	for i := range body.Items {
+		if body.Items[i].ID == card.ID {
+			got = &body.Items[i]
+		}
+	}
+	if got == nil {
+		t.Fatal("archived item missing")
+	}
+	if n := len([]rune(got.Description)); n != listDescriptionRunes {
+		t.Fatalf("description runes=%d", n)
+	}
+	if got.Solution != "" {
+		t.Fatalf("solution=%q", got.Solution)
+	}
+
+	w = request(h, "GET", "/api/items/"+strconv.FormatInt(card.ID, 10), "")
+	if w.Code != 200 {
+		t.Fatalf("detail: %d %s", w.Code, w.Body)
+	}
+	var full Item
+	if err := json.Unmarshal(w.Body.Bytes(), &full); err != nil {
+		t.Fatal(err)
+	}
+	if full.Description != long || full.Solution != "sol" {
+		t.Fatalf("detail is trimmed: desc runes=%d solution=%q", len([]rune(full.Description)), full.Solution)
 	}
 }
