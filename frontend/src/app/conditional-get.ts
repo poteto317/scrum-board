@@ -11,6 +11,11 @@ export function etagFetchKey(projectId?: number): number {
   return projectId && projectId > 0 ? projectId : 0;
 }
 
+/** Map key for item-by-number conditional GETs (route number + project scope). */
+export function itemByNumberEtagKey(number: number, projectId?: number): string {
+  return `${number}:${etagFetchKey(projectId)}`;
+}
+
 export function getJSONConditional<T>(
   http: HttpClient,
   url: string,

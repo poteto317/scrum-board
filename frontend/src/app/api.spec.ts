@@ -44,6 +44,15 @@ describe('Api', () => {
       body: { columns: [], settings: { cardLayout: 'pack' } },
     });
   });
+  it('itemByNumberConditional sends If-None-Match and maps 304 to notModified', () => {
+    let result: unknown;
+    api.itemByNumberConditional(3, 1, '"abc"').subscribe((r) => (result = r));
+    const req = http.expectOne((r) => r.url === '/api/items/by-number/3');
+    expect(req.request.headers.get('If-None-Match')).toBe('"abc"');
+    expect(req.request.params.get('projectId')).toBe('1');
+    req.flush(null, { status: 304, statusText: 'Not Modified', headers: { ETag: '"abc"' } });
+    expect(result).toEqual({ status: 'notModified', etag: '"abc"' });
+  });
   it('gets the latest project AI conversation of the caller with its messages', () => {
     let body: unknown;
     api.getLatestProjectAIChat(4).subscribe((b) => (body = b));
