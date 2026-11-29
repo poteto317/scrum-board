@@ -79,12 +79,16 @@ export async function resizeImageForUpload(
   }
   const maxEdge = limits.maxEdge ?? ATTACHMENT_IMAGE_MAX_EDGE;
   const maxBytes = limits.maxBytes ?? DEFAULT_MAX_BYTES;
+  // No decoder in this environment (e.g. unit tests): keep the original when under the byte limit.
+  if (typeof createImageBitmap !== 'function') {
+    if (file.size > 0 && file.size <= maxBytes) return file;
+    throw new Error('createImageBitmap unsupported');
+  }
   let bitmap: ImageBitmap;
   try {
     bitmap = await loadBitmap(file);
   } catch {
-    // Cannot measure/decode: keep the original when it already fits the byte limit.
-    if (file.size > 0 && file.size <= maxBytes) return file;
+    // Corrupt / undecodable image — do not fall back to the original.
     throw new Error('image decode failed');
   }
   try {
