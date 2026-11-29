@@ -15,7 +15,7 @@ func (h handler) loadItemACLState(ctx context.Context, item Item) (ItemACLState,
 // when the item is restricted. The project chat's tools use it too (they have no handler).
 func loadItemACLStateFrom(ctx context.Context, repo Repository, item Item) (ItemACLState, error) {
 	st := aclStateFromItem(item)
-	if item.ViewAccess != ViewAccessRestricted && item.EditAccess != EditAccessRestricted {
+	if !itemAccessRestricted(item.ViewAccess, item.EditAccess) {
 		return st, nil
 	}
 	m, err := repo.ListACLEntriesForItems(ctx, []int64{item.ID})
@@ -45,32 +45,11 @@ func (h handler) enrichItemForReply(ctx context.Context, item *Item, user *User)
 }
 
 func (h handler) filterRelatedItemsForViewer(ctx context.Context, item *Item, user *User) error {
-	if len(item.RelatedItems) == 0 {
-		return nil
+	items := []Item{*item}
+	if err := h.filterRelatedItemsForViewerBatch(ctx, items, user); err != nil {
+		return err
 	}
-	out := make([]RelatedItem, 0, len(item.RelatedItems))
-	for _, rel := range item.RelatedItems {
-		if rel.Kind != relatedKindItem {
-			out = append(out, rel)
-			continue
-		}
-		peer, err := h.repo.GetItemByNumber(ctx, rel.Number, rel.ProjectID)
-		if err != nil {
-			if errors.Is(err, ErrNotFound) {
-				// Missing peer: omit rather than leak ids.
-				continue
-			}
-			return err
-		}
-		st, err := h.loadItemACLState(ctx, peer)
-		if err != nil {
-			return err
-		}
-		if CanView(st, user) {
-			out = append(out, rel)
-		}
-	}
-	item.RelatedItems = out
+	item.RelatedItems = items[0].RelatedItems
 	return nil
 }
 
@@ -184,11 +163,15 @@ func (h handler) requireActiveManage(w http.ResponseWriter, r *http.Request, ite
 	return user, true
 }
 
+func itemAccessRestricted(view, edit string) bool {
+	return view == ViewAccessRestricted || edit == EditAccessRestricted
+}
+
 func (h handler) filterBoardItems(ctx context.Context, items []Item, user *User) ([]Item, error) {
 	ids := make([]int64, 0, len(items))
 	need := false
 	for _, it := range items {
-		if it.ViewAccess == ViewAccessRestricted || it.EditAccess == EditAccessRestricted {
+		if itemAccessRestricted(it.ViewAccess, it.EditAccess) {
 			need = true
 		}
 		ids = append(ids, it.ID)
@@ -207,13 +190,85 @@ func (h handler) filterBoardItems(ctx context.Context, items []Item, user *User)
 	return visible, nil
 }
 
-// filterRelatedItemsForViewerBatch applies filterRelatedItemsForViewer to each item.
-// On error the caller must discard items (partial in-place updates are not returned).
-func (h handler) filterRelatedItemsForViewerBatch(ctx context.Context, items []Item, user *User) error {
+func collectRelatedPeerKeys(items []Item) []RelatedPeerKey {
+	seen := map[RelatedPeerKey]struct{}{}
+	var keys []RelatedPeerKey
 	for i := range items {
-		if err := h.filterRelatedItemsForViewer(ctx, &items[i], user); err != nil {
-			return err
+		for _, rel := range items[i].RelatedItems {
+			if rel.Kind != relatedKindItem {
+				continue
+			}
+			key := RelatedPeerKey{ProjectID: rel.ProjectID, Number: rel.Number}
+			if _, ok := seen[key]; ok {
+				continue
+			}
+			seen[key] = struct{}{}
+			keys = append(keys, key)
 		}
+	}
+	return keys
+}
+
+func (h handler) loadRelatedPeersForView(ctx context.Context, keys []RelatedPeerKey) (map[RelatedPeerKey]Item, error) {
+	peers, err := h.repo.ListRelatedPeersForView(ctx, keys)
+	if err != nil {
+		return nil, err
+	}
+	var restricted []int64
+	for _, peer := range peers {
+		if itemAccessRestricted(peer.ViewAccess, peer.EditAccess) {
+			restricted = append(restricted, peer.ID)
+		}
+	}
+	if len(restricted) == 0 {
+		return peers, nil
+	}
+	entries, err := h.repo.ListACLEntriesForItems(ctx, restricted)
+	if err != nil {
+		return nil, err
+	}
+	for key, peer := range peers {
+		acl, ok := entries[peer.ID]
+		if !ok {
+			continue
+		}
+		cp := copyItemACL(acl)
+		peer.ACL = &cp
+		peers[key] = peer
+	}
+	return peers, nil
+}
+
+func visibleRelatedItems(rels []RelatedItem, peers map[RelatedPeerKey]Item, user *User) []RelatedItem {
+	out := make([]RelatedItem, 0, len(rels))
+	for _, rel := range rels {
+		if rel.Kind != relatedKindItem {
+			out = append(out, rel)
+			continue
+		}
+		peer, ok := peers[RelatedPeerKey{ProjectID: rel.ProjectID, Number: rel.Number}]
+		if !ok {
+			continue
+		}
+		if CanView(aclStateFromItem(peer), user) {
+			out = append(out, rel)
+		}
+	}
+	return out
+}
+
+// filterRelatedItemsForViewerBatch drops item-kind related peers the viewer cannot see.
+// Peers are loaded once (chunked) for the whole slice. On error the caller must discard items.
+func (h handler) filterRelatedItemsForViewerBatch(ctx context.Context, items []Item, user *User) error {
+	peers, err := h.loadRelatedPeersForView(ctx, collectRelatedPeerKeys(items))
+	if err != nil {
+		return err
+	}
+	for i := range items {
+		if len(items[i].RelatedItems) == 0 {
+			continue
+		}
+		items[i].RelatedItems = visibleRelatedItems(items[i].RelatedItems, peers, user)
 	}
 	return nil
 }

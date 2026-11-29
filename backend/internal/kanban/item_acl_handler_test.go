@@ -1,6 +1,7 @@
 package kanban
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -168,5 +169,44 @@ func TestItemACLFiltersRelatedPeers(t *testing.T) {
 		if rel.Number == secret.Number {
 			t.Fatal("restricted related peer leaked")
 		}
+	}
+}
+
+type countPeerRepo struct {
+	*memoryRepo
+	getN, listN int
+}
+
+func (r *countPeerRepo) GetItemByNumber(ctx context.Context, number, projectID int64) (Item, error) {
+	r.getN++
+	return r.memoryRepo.GetItemByNumber(ctx, number, projectID)
+}
+
+func (r *countPeerRepo) ListRelatedPeersForView(ctx context.Context, keys []RelatedPeerKey) (map[RelatedPeerKey]Item, error) {
+	r.listN++
+	return r.memoryRepo.ListRelatedPeersForView(ctx, keys)
+}
+
+func TestBoardRelatedPeersUseOneBatchNotGetByNumber(t *testing.T) {
+	m, open, secret, allowed, sess := relatedACLFixture(t)
+	open.RelatedItems = []RelatedItem{
+		{Kind: relatedKindItem, Number: secret.Number, ProjectID: 1, Title: secret.Title},
+		{Kind: relatedKindItem, Number: allowed.Number, ProjectID: 1, Title: allowed.Title},
+	}
+	m.cards[open.ID] = open
+	repo := &countPeerRepo{memoryRepo: m}
+	h := NewHandler(repo)
+	w := requestWithCookie(h, "GET", "/api/board", "", sess.ID)
+	if w.Code != 200 {
+		t.Fatalf("board=%d %s", w.Code, w.Body)
+	}
+	if repo.getN != 0 || repo.listN != 1 {
+		t.Fatalf("GetItemByNumber=%d ListRelatedPeersForView=%d", repo.getN, repo.listN)
+	}
+	if strings.Contains(w.Body.String(), secret.Title) {
+		t.Fatal("restricted peer leaked")
+	}
+	if !strings.Contains(w.Body.String(), allowed.Title) {
+		t.Fatal("allowed peer missing")
 	}
 }
