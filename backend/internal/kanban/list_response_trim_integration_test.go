@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// 一覧（Board / Backlog）は説明を先頭 listDescriptionRunes 文字に切り、ソリューションを返さない。
+// 一覧（Board / Backlog / Archive）は説明を先頭 listDescriptionRunes 文字に切り、ソリューションを返さない。
 // 詳細（GetItem）は全文のまま。
 func TestListReadsTrimDescriptionAndDropSolutionMySQL(t *testing.T) {
 	db := mysqlTestDB(t, "")
@@ -54,6 +54,47 @@ func TestListReadsTrimDescriptionAndDropSolutionMySQL(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("ordered", ordered)
+	full, err := r.GetItem(ctx, created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if full.Description != long || full.Solution != "sol" {
+		t.Fatalf("detail is trimmed: runes=%d solution=%q", len([]rune(full.Description)), full.Solution)
+	}
+}
+
+func TestListReadsTrimArchivedItemsMySQL(t *testing.T) {
+	db := mysqlTestDB(t, "")
+	r := MySQLRepository{DB: db}
+	ctx := context.Background()
+
+	long := strings.Repeat("あ", listDescriptionRunes+50)
+	created, err := r.CreateItem(ctx, ItemInput{ColumnID: 1, Title: "archive-trim-seed", Description: long, Solution: "sol"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("UPDATE items SET archived_at=UTC_TIMESTAMP(6) WHERE id=?", created.ID); err != nil {
+		t.Fatal(err)
+	}
+	items, err := r.ListArchivedItems(ctx, created.ProjectID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got *Item
+	for i := range items {
+		if items[i].ID == created.ID {
+			got = &items[i]
+		}
+	}
+	if got == nil {
+		t.Fatalf("archived item %d missing", created.ID)
+	}
+	if want := strings.Repeat("あ", listDescriptionRunes); got.Description != want {
+		t.Fatalf("archive list: description runes=%d", len([]rune(got.Description)))
+	}
+	if got.Solution != "" {
+		t.Fatalf("archive list: solution=%q", got.Solution)
+	}
 	full, err := r.GetItem(ctx, created.ID)
 	if err != nil {
 		t.Fatal(err)
