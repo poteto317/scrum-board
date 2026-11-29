@@ -21,14 +21,19 @@ check_checkout_persist_credentials() {
     BEGIN { checkouts=0 }
     /^[[:space:]]*-[[:space:]]+uses:[[:space:]]+actions\/checkout@/ {
       if (in_checkout && !has_persist) { exit 2 }
-      in_checkout=1; has_persist=0; checkouts++
+      in_checkout=1; in_with=0; has_persist=0; checkouts++
       next
     }
     in_checkout && /^[[:space:]]*-[[:space:]]+/ {
       if (!has_persist) { exit 2 }
-      in_checkout=0
+      in_checkout=0; in_with=0
     }
-    in_checkout && /^[[:space:]]+persist-credentials:[[:space:]]*false([[:space:]]|$)/ {
+    in_checkout && /^[[:space:]]+with:[[:space:]]*$/ {
+      in_with=1
+      next
+    }
+    # Only accept persist-credentials under this step'\''s with: block (not step-level).
+    in_checkout && in_with && /^[[:space:]]+persist-credentials:[[:space:]]*false([[:space:]]|$)/ {
       has_persist=1
     }
     END {
@@ -132,10 +137,36 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 EOF
 
+  local bad_step_level="$tmp/bad-step-level.yml"
+  cat >"$bad_step_level" <<'EOF'
+jobs:
+  x:
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        persist-credentials: false
+EOF
+
+  local bad_second="$tmp/bad-second-checkout.yml"
+  cat >"$bad_second" <<'EOF'
+jobs:
+  a:
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+  b:
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+EOF
+
   check_file "$good_secret"
   check_file "$good_dep"
   expect_fail "$bad_ref" "mutable @v4 ref"
   expect_fail "$bad_persist" "missing persist-credentials"
+  expect_fail "$bad_step_level" "persist-credentials outside with:"
+  expect_fail "$bad_second" "second checkout missing persist-credentials"
   echo "ok: selftest"
 }
 
