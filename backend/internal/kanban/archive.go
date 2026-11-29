@@ -29,6 +29,8 @@ WHERE id=? AND deleted_at IS NULL AND archived_at IS NULL FOR UPDATE`, itemID).S
 	return err
 }
 
+// ListArchivedItems は一覧の形（説明を切り、ソリューションを空にしたもの。cardListFields）で返す。
+// 応答にだけ使い、書き戻しには使わない。
 func (r MySQLRepository) ListArchivedItems(ctx context.Context, projectID int64) ([]Item, error) {
 	if projectID <= 0 {
 		return nil, ErrProject
@@ -40,7 +42,7 @@ func (r MySQLRepository) ListArchivedItems(ctx context.Context, projectID int64)
 	if exists == 0 {
 		return nil, ErrProject
 	}
-	rows, err := r.DB.QueryContext(ctx, "SELECT "+cardFields+numberedCards+" WHERE c.project_id=? AND c.deleted_at IS NULL AND c.archived_at IS NOT NULL ORDER BY c.archived_at DESC,c.id DESC", projectID)
+	rows, err := r.DB.QueryContext(ctx, "SELECT "+cardListFields+numberedCards+" WHERE c.project_id=? AND c.deleted_at IS NULL AND c.archived_at IS NOT NULL ORDER BY c.archived_at DESC,c.id DESC", projectID)
 	if err != nil {
 		return nil, err
 	}
