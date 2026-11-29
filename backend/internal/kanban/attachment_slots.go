@@ -37,18 +37,29 @@ func (h handler) withAttachmentSlot(w http.ResponseWriter, r *http.Request, wait
 	}
 	timer := time.NewTimer(wait)
 	defer timer.Stop()
-	select {
-	case h.attachmentSlots <- struct{}{}:
-		defer func() { <-h.attachmentSlots }()
-		fn()
-	case <-r.Context().Done():
-		reply(w, http.StatusServiceUnavailable, map[string]string{"message": attachmentSlotCancelMsg})
-	case <-timer.C:
-		// Prefer cancel if both fired in the same select.
-		if r.Context().Err() != nil {
+	for {
+		select {
+		case h.attachmentSlots <- struct{}{}:
+			defer func() { <-h.attachmentSlots }()
+			fn()
+			return
+		case <-r.Context().Done():
 			reply(w, http.StatusServiceUnavailable, map[string]string{"message": attachmentSlotCancelMsg})
 			return
+		case <-timer.C:
+			// Prefer cancel; else one last non-blocking try (timer and slot may both be ready).
+			if r.Context().Err() != nil {
+				reply(w, http.StatusServiceUnavailable, map[string]string{"message": attachmentSlotCancelMsg})
+				return
+			}
+			select {
+			case h.attachmentSlots <- struct{}{}:
+				defer func() { <-h.attachmentSlots }()
+				fn()
+			default:
+				reply(w, http.StatusServiceUnavailable, map[string]string{"message": attachmentSlotBusyMsg})
+			}
+			return
 		}
-		reply(w, http.StatusServiceUnavailable, map[string]string{"message": attachmentSlotBusyMsg})
 	}
 }
