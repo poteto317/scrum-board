@@ -12,10 +12,10 @@
 - 閲覧拒否・404・enrich 失敗（5xx）などは ETag を付けない。
 - OpenAPI は `GET /api/items/{id}` と `GET /api/items/by-number/{number}` の両方に ETag / If-None-Match / 304 を書く。by-number には既存実装どおり `projectId` クエリも契約に載せる（`resolveByNumberProjectID` と同型）。
 - フロントは `itemByNumberConditional` を追加する。ETag は `(number, projectId)` ごと。ルート番号や project が変わったら捨てる。
-- **conditional を使うのは live refresh（poll）だけ。** `loadCardForRoute` / `load()` / AI proposal など初回・明示再読込は無条件 `itemByNumber` のまま。ただし無条件 GET が 200 で返したら、その応答の ETag でストアを更新する（次の poll が古い If-None-Match を送らない）。
+- **conditional を使うのは live refresh（poll）だけ。** `loadCardForRoute` / `load()` / AI proposal など初回・明示再読込は無条件 `itemByNumber` のまま。
 - **item-detail** の live refresh: `forkJoin` で meta は従来どおり、card は conditional。card が `notModified` のときは **カード差し替えだけ抑止**し、meta が 200 なら `columns` は更新する。
 - **item-solution** も同じ `itemByNumber` の 5 秒 poll があるので、同じ conditional と ETag 保持にする。
-- 初回ロードは無条件 GET。最初の 200 から ETag を覚える。
+- 初回ロードは無条件 GET。ETag ストアは **初回 poll の 200** で埋める（load は body のみの GET のまま）。
 
 ## テスト
 
