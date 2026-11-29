@@ -36,7 +36,7 @@ func (h handler) createAttachment(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	h.withAttachmentSlot(w, r, func() { h.createAttachmentBody(w, r, card) })
+	h.withAttachmentSlot(w, r, attachmentSlotNoWait, func() { h.createAttachmentBody(w, r, card) })
 }
 
 func (h handler) createAttachmentBody(w http.ResponseWriter, r *http.Request, card Item) {
@@ -130,7 +130,7 @@ func (h handler) getAttachmentContent(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
-	h.withAttachmentSlot(w, r, func() {
+	h.withAttachmentSlot(w, r, attachmentSlotWait, func() {
 		h.serveAttachmentContent(w, r, card.ID, attachmentID, etag, attachment.ContentType, attachment.OriginalName)
 	})
 }
