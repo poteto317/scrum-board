@@ -293,6 +293,18 @@ describe('ItemSolution', () => {
     fixture.destroy();
   });
 
+  it('does not replace item when poll returns notModified', async () => {
+    const fixture = create();
+    await Promise.resolve();
+    fixture.detectChanges();
+    const cmp = fixture.componentInstance;
+    const before = cmp.item()?.solution;
+    api.itemByNumberConditional.mockReturnValue(of({ status: 'notModified' as const, etag: '"t"' }));
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(cmp.item()?.solution).toBe(before);
+    fixture.destroy();
+  });
+
   it('does not poll while link dialog is open', async () => {
     const fixture = create();
     await Promise.resolve();
