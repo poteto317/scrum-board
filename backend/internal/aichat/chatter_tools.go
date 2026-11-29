@@ -63,7 +63,8 @@ type usageTotal struct {
 }
 
 func (u *usageTotal) add(usage anthropic.Usage) {
-	u.in += usage.InputTokens
+	// Anthropic reports cache creation/read separately from input_tokens (exclusive).
+	u.in += usage.InputTokens + usage.CacheCreationInputTokens + usage.CacheReadInputTokens
 	u.out += usage.OutputTokens
 }
 
@@ -160,6 +161,8 @@ func turnParams(messages []kanban.ChatTurn, extra int) (params []anthropic.Messa
 
 // toolLoopRequest is the request of one model call of the loop. The last call keeps the tool
 // definitions but may not use them (tool_choice none).
+// applyPromptCacheBreakpoints mutates params and toolDefs in place (clears then sets
+// ephemeral breakpoints); callers reuse the same slices across loop turns.
 func (c *Chatter) toolLoopRequest(system string, params []anthropic.MessageParam, toolDefs []anthropic.ToolUnionParam, last bool) anthropic.MessageNewParams {
 	request := anthropic.MessageNewParams{
 		Model:     anthropic.Model(c.model),
@@ -172,7 +175,63 @@ func (c *Chatter) toolLoopRequest(system string, params []anthropic.MessageParam
 		none := anthropic.NewToolChoiceNoneParam()
 		request.ToolChoice = anthropic.ToolChoiceUnionParam{OfNone: &none}
 	}
+	applyPromptCacheBreakpoints(&request)
 	return request
+}
+
+// applyPromptCacheBreakpoints sets ephemeral cache_control on the stable prefix ends:
+// last system text block, last tool definition, and the last text content block in the
+// last message (skipped when that message has no text, e.g. tool_result only).
+// Clears any previous message-side cache_control first so shared params from earlier
+// loop turns do not keep stale breakpoints.
+func applyPromptCacheBreakpoints(req *anthropic.MessageNewParams) {
+	ephemeral := anthropic.NewCacheControlEphemeralParam()
+	if n := len(req.System); n > 0 {
+		req.System[n-1].CacheControl = ephemeral
+	}
+	for i := range req.Tools {
+		if tool := req.Tools[i].OfTool; tool != nil {
+			tool.CacheControl = anthropic.CacheControlEphemeralParam{}
+		}
+	}
+	for i := len(req.Tools) - 1; i >= 0; i-- {
+		if tool := req.Tools[i].OfTool; tool != nil {
+			tool.CacheControl = ephemeral
+			break
+		}
+	}
+	for i := range req.Messages {
+		clearTextCacheControl(messageContentBlocks(&req.Messages[i]))
+	}
+	if len(req.Messages) == 0 {
+		return
+	}
+	content := messageContentBlocks(&req.Messages[len(req.Messages)-1])
+	for i := len(content) - 1; i >= 0; i-- {
+		if text := content[i].OfText; text != nil {
+			text.CacheControl = ephemeral
+			return
+		}
+	}
+}
+
+func clearTextCacheControl(content []anthropic.ContentBlockParamUnion) {
+	for i := range content {
+		if text := content[i].OfText; text != nil {
+			text.CacheControl = anthropic.CacheControlEphemeralParam{}
+		}
+	}
+}
+
+func messageContentBlocks(m *anthropic.MessageParam) []anthropic.ContentBlockParamUnion {
+	switch {
+	case m.OfUser != nil:
+		return m.OfUser.Content
+	case m.OfAssistant != nil:
+		return m.OfAssistant.Content
+	default:
+		return nil
+	}
 }
 
 // messageText joins the text blocks of a response (other blocks, such as tool requests, are skipped).
