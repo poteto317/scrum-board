@@ -267,6 +267,17 @@ export class Api {
     const params = projectId && projectId > 0 ? { projectId: String(projectId) } : undefined;
     return this.http.get<Item>(`/api/items/by-number/${number}`, params ? { params } : {});
   }
+  /** itemByNumber with If-None-Match: a 304 is mapped to notModified (detail / solution polling). */
+  itemByNumberConditional(
+    number: number,
+    projectId?: number,
+    etag?: string | null,
+  ): Observable<ConditionalGetResult<Item>> {
+    return getJSONConditional<Item>(this.http, `/api/items/by-number/${number}`, {
+      projectId,
+      etag,
+    });
+  }
   history(number: number, before = 0, projectId?: number) {
     const params: Record<string, string> = {};
     if (before) params['before'] = String(before);
