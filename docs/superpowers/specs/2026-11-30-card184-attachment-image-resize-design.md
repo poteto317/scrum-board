@@ -24,6 +24,7 @@
   - **素通し条件**: 長辺 ≤1920 **かつ** `size ≤ 5MiB` のときのみ元ファイルを返す。寸法は小さいが 5MiB 超なら再圧縮必須。
   - 手順: `createImageBitmap`（可能なら）または `Image` + canvas。EXIF Orientation はブラウザの `createImageBitmap` / 描画に任せ、追加の手動回転はしない。長辺 > 1920 なら等比縮小。`canvas.toBlob('image/webp', 0.82)`、失敗時 JPEG 0.85（**PNG 透過は JPEG フォールバックで失われることを許容**）。寸法計算は純関数にして単体テストする。
   - **失敗時**（decode / `toBlob` null 等）: そのファイルは拒否（既存の拒否通知）。元ファイルへフォールバックしない（壊れた／巨大なまま送らない）。
+  - **例外**: 実行環境に `createImageBitmap` が無いときだけ、`size ≤ 5MiB` なら元ファイルを素通しする（寸法を測れないテスト環境・古いランタイム向け。デコード失敗とは別）。
 - **共通入口**: `description-blocks-editor.uploadImages` と `item-comments.uploadDraftImages` の直前だけから共有 async ヘルパを呼ぶ（貼り付け・D&D・ファイル選択は既にここ経由）。busy / uploadGuard はリサイズ開始から掛ける（既存「処理中」を流用可）。
 - **ヒント**: `ATTACHMENT_IMAGE_HINT`（および `imageUploadPlanNotice` 経由）を更新。
 - テスト: 寸法計算の純関数；upload 入口の結合は既存 spec を更新。jsdom 制約はプランに書く。
