@@ -32,6 +32,7 @@ import {
   Subject,
   switchMap,
   takeUntil,
+  tap,
 } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Api } from './api';
@@ -487,13 +488,13 @@ export class ItemDetail implements OnInit {
           meta: fetchBoardMeta(this.api),
           card: this.api.itemByNumberConditional(number, scopedProjectId, etag),
         }).pipe(
-          map(({ meta, card: cardRes }) => {
-            this.itemPollEtag.remember(number, scopedProjectId, cardRes.etag);
-            return {
-              meta,
-              card: cardRes.status === 'ok' ? cardRes.body : null,
-            };
-          }),
+          tap(({ card: cardRes }) =>
+            this.itemPollEtag.remember(number, scopedProjectId, cardRes.etag),
+          ),
+          map(({ meta, card: cardRes }) => ({
+            meta,
+            card: cardRes.status === 'ok' ? cardRes.body : null,
+          })),
         );
       },
       apply: ({ meta, card }) => {
