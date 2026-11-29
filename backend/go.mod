@@ -2,6 +2,9 @@ module scrumboard
 
 go 1.26.0
 
+// toolchain: pin for govulncheck / CI greenization (stdlib vulns); see card178 design.
+toolchain go1.26.11
+
 require (
 	cloud.google.com/go/storage v1.71.0
 	github.com/anthropics/anthropic-sdk-go/v2 v2.9.0

@@ -1,0 +1,67 @@
+name: dependency-vuln
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  govulncheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.6.0
+        with:
+          go-version-file: backend/go.mod
+          # check-latest: follow newer patch toolchains for stdlib fixes; go.mod toolchain is the floor.
+          check-latest: true
+          cache-dependency-path: backend/go.sum
+      - name: Run govulncheck
+        working-directory: backend
+        # Pin to v1.10.0 commit (module proxy + sumdb); avoid floating @latest.
+        run: go run golang.org/x/vuln/cmd/govulncheck@ef4cb2f7cae47fe3e21fc596455f694951867b29 ./...
+
+  npm-audit-frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: npm audit (frontend, omit dev)
+        working-directory: frontend
+        run: |
+          npm ci
+          npm audit --omit=dev
+
+  npm-audit-mcp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: mcp/package-lock.json
+      - name: npm audit (mcp, omit dev)
+        working-directory: mcp
+        run: |
+          npm ci
+          npm audit --omit=dev
+      - name: mcp regression after dependency audit
+        working-directory: mcp
+        run: |
+          npm test
+          npm run build
