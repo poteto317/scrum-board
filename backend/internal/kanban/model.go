@@ -352,6 +352,9 @@ type Repository interface {
 	PurgeExpiredSessions(context.Context, time.Time) (int64, error)
 	UserBySessionID(context.Context, string, time.Time) (User, error)
 	ListACLEntriesForItems(context.Context, []int64) (map[int64]ItemACL, error)
+	// ListRelatedPeersForView loads the columns needed for CanView, keyed by (project, number).
+	// Missing and deleted peers are absent. Chunked; does not load description or nested relations.
+	ListRelatedPeersForView(context.Context, []RelatedPeerKey) (map[RelatedPeerKey]Item, error)
 	ReplaceItemACL(context.Context, int64, string, string, []int64, []int64) (Item, error)
 	ListSprints(context.Context, int64) ([]Sprint, error)
 	GetSprint(context.Context, int64) (Sprint, error)

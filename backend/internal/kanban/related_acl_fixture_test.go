@@ -30,6 +30,13 @@ type relatedGetByNumberFailRepo struct {
 	fail error
 }
 
+func (r relatedGetByNumberFailRepo) ListRelatedPeersForView(ctx context.Context, keys []RelatedPeerKey) (map[RelatedPeerKey]Item, error) {
+	if r.fail != nil {
+		return nil, r.fail
+	}
+	return r.memoryRepo.ListRelatedPeersForView(ctx, keys)
+}
+
 func (r relatedGetByNumberFailRepo) GetItemByNumber(ctx context.Context, number, projectID int64) (Item, error) {
 	if r.fail != nil {
 		item, err := r.memoryRepo.GetItemByNumber(ctx, number, projectID)
