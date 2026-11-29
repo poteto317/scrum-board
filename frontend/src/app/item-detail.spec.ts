@@ -1755,6 +1755,27 @@ describe('ItemDetail live refresh', () => {
     f.destroy();
   });
 
+  it('updates columns on poll when card is notModified', async () => {
+    const f = create();
+    expect(f.componentInstance.item()?.title).toBe(card.title);
+    api.board.mockReturnValue(
+      of({
+        columns: [
+          { id: 1, name: 'Todo', position: 0 },
+          { id: 2, name: 'Doing', position: 0 },
+          { id: 9, name: 'Review', position: 0 },
+        ],
+        items: [],
+        settings: { cardLayout: 'pack' },
+      }),
+    );
+    api.itemByNumberConditional.mockReturnValue(of({ status: 'notModified' as const, etag: '"t"' }));
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(f.componentInstance.item()?.title).toBe(card.title);
+    expect(f.componentInstance.columns().some((c) => c.id === 9)).toBe(true);
+    f.destroy();
+  });
+
   it('does not overwrite card while autosave.hasChanges()', async () => {
     const f = create();
     // emitEvent: false avoids scheduling autosave; advancing 5s would flush a save and clear hasChanges.
