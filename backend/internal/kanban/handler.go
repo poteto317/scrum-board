@@ -439,7 +439,7 @@ func (h handler) getItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	attachPRTitles(r.Context(), h.prTitleResolver, &c)
-	reply(w, 200, c)
+	replyJSONWithETag(w, r, c)
 }
 func (h handler) activeProjectForByNumber(ctx context.Context) (int64, error) {
 	return h.repo.ActiveProjectID(ctx)
@@ -491,7 +491,7 @@ func (h handler) getItemByNumber(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	attachPRTitles(r.Context(), h.prTitleResolver, &card)
-	reply(w, 200, card)
+	replyJSONWithETag(w, r, card)
 }
 func (h handler) batchPRTitles(w http.ResponseWriter, r *http.Request) {
 	user, ok := CurrentUser(r.Context())
