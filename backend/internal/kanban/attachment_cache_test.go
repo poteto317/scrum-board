@@ -6,10 +6,12 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"testing"
+	"time"
 )
 
-// Attachment content never changes for an id, so it is cached for an hour and revalidated with an
-// ETag; the permission check still runs on every request (#129).
+// Attachment content never changes for an id. private, no-cache keeps a private copy but forces
+// revalidation every use; ETag enables 304 without opening the blob. Permission and existence
+// are checked before 304 (#179 / L-1121).
 
 func getContent(h http.Handler, number, id int64, ifNoneMatch string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest("GET", "/api/items/by-number/"+strconv.FormatInt(number, 10)+"/attachments/"+strconv.FormatInt(id, 10)+"/content", nil)
@@ -40,13 +42,13 @@ func uploadedAttachment(t *testing.T) (http.Handler, *memoryRepo, Item, Attachme
 	return h, repo, card, att
 }
 
-func TestAttachmentContentIsCachedForAnHourWithAnETag(t *testing.T) {
+func TestAttachmentContentRequiresRevalidationWithAnETag(t *testing.T) {
 	h, _, card, att := uploadedAttachment(t)
 	rec := getContent(h, card.Number, att.ID, "")
 	if rec.Code != 200 {
 		t.Fatalf("content=%d", rec.Code)
 	}
-	if got := rec.Header().Get("Cache-Control"); got != "private, max-age=3600" {
+	if got := rec.Header().Get("Cache-Control"); got != attachmentCacheControl {
 		t.Fatalf("Cache-Control=%q", got)
 	}
 	if got := rec.Header().Get("Vary"); got != "Cookie, Authorization" {
@@ -65,7 +67,7 @@ func TestAttachmentContentAnswers304WithoutABodyWhenTheETagMatches(t *testing.T)
 	if rec.Code != http.StatusNotModified || rec.Body.Len() != 0 {
 		t.Fatalf("matching ETag: %d body=%d bytes", rec.Code, rec.Body.Len())
 	}
-	if rec.Header().Get("ETag") != etag || rec.Header().Get("Cache-Control") != "private, max-age=3600" || rec.Header().Get("Vary") != "Cookie, Authorization" || rec.Header().Get("Content-Type") != "" {
+	if rec.Header().Get("ETag") != etag || rec.Header().Get("Cache-Control") != attachmentCacheControl || rec.Header().Get("Vary") != "Cookie, Authorization" || rec.Header().Get("Content-Type") != "" {
 		t.Fatalf("304 headers: %v", rec.Header())
 	}
 	if other := getContent(h, card.Number, att.ID, `"0-0"`); other.Code != 200 || other.Body.Len() == 0 {
@@ -103,6 +105,30 @@ func TestAttachmentContentRevalidationStillChecksTheAttachmentAndTheCaller(t *te
 	h.ServeHTTP(anonRec, anon)
 	if anonRec.Code != 401 && anonRec.Code != 403 {
 		t.Fatalf("anonymous with a matching ETag=%d, want 401/403", anonRec.Code)
+	}
+	member, err := repo.CreateUser(t.Context(), UserCreateInput{
+		LoginName: "att-member", DisplayName: "Member", Password: "member-pass-123", Role: RoleMember,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	repo.putSession(Session{ID: "att-member-session", UserID: member.ID, ExpiresAt: now.Add(time.Hour), CreatedAt: now})
+	aclBody := `{"viewAccess":"restricted","editAccess":"restricted","viewUserIds":[1],"editUserIds":[1]}`
+	aclPath := "/api/items/" + strconv.FormatInt(card.ID, 10) + "/acl"
+	if w := request(h, "PATCH", aclPath, aclBody); w.Code != 200 {
+		t.Fatalf("restrict acl=%d %s", w.Code, w.Body)
+	}
+	denied := httptest.NewRequest("GET", "/api/items/by-number/"+strconv.FormatInt(card.Number, 10)+"/attachments/"+strconv.FormatInt(att.ID, 10)+"/content", nil)
+	denied.AddCookie(&http.Cookie{Name: SessionCookieName, Value: "att-member-session"})
+	denied.Header.Set("If-None-Match", etag)
+	deniedRec := httptest.NewRecorder()
+	h.ServeHTTP(deniedRec, denied)
+	if deniedRec.Code != 403 {
+		t.Fatalf("member without view + matching ETag=%d, want 403", deniedRec.Code)
+	}
+	if deniedRec.Header().Get("Cache-Control") == attachmentCacheControl || deniedRec.Header().Get("ETag") != "" {
+		t.Fatalf("denied response must not use attachment cache headers: %v", deniedRec.Header())
 	}
 	del := request(h, "DELETE", "/api/items/by-number/"+strconv.FormatInt(card.Number, 10)+"/attachments/"+strconv.FormatInt(att.ID, 10), "")
 	if del.Code != 204 {
