@@ -194,17 +194,20 @@ func dedupeIDs(ids []int64) []int64 {
 	return out
 }
 
+func copyItemACL(acl ItemACL) ItemACL {
+	if acl.ViewUserIDs == nil {
+		acl.ViewUserIDs = []int64{}
+	}
+	if acl.EditUserIDs == nil {
+		acl.EditUserIDs = []int64{}
+	}
+	return acl
+}
+
 func attachACLState(items []Item, entries map[int64]ItemACL) {
 	for i := range items {
-		acl := entries[items[i].ID]
-		if acl.ViewUserIDs == nil {
-			acl.ViewUserIDs = []int64{}
-		}
-		if acl.EditUserIDs == nil {
-			acl.EditUserIDs = []int64{}
-		}
 		// Keep on item for evaluation only; callers strip before reply unless manage.
-		cp := acl
+		cp := copyItemACL(entries[items[i].ID])
 		items[i].ACL = &cp
 	}
 }
