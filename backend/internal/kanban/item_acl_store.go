@@ -2,9 +2,18 @@ package kanban
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"strings"
 )
+
+// RelatedPeerKey identifies an item-kind related peer for a view check.
+type RelatedPeerKey struct {
+	ProjectID int64
+	Number    int64
+}
+
+const relatedPeerBatchSize = 200
 
 // ListACLEntriesForItems returns allowlists keyed by item id.
 func (r MySQLRepository) ListACLEntriesForItems(ctx context.Context, itemIDs []int64) (map[int64]ItemACL, error) {
@@ -40,6 +49,54 @@ func (r MySQLRepository) ListACLEntriesForItems(ctx context.Context, itemIDs []i
 		out[itemID] = acl
 	}
 	return out, rows.Err()
+}
+
+// ListRelatedPeersForView loads CanView columns for (project, number) keys.
+// Deleted and unknown keys are omitted. Queries are chunked at relatedPeerBatchSize.
+func (r MySQLRepository) ListRelatedPeersForView(ctx context.Context, keys []RelatedPeerKey) (map[RelatedPeerKey]Item, error) {
+	out := make(map[RelatedPeerKey]Item)
+	if len(keys) == 0 {
+		return out, nil
+	}
+	for start := 0; start < len(keys); start += relatedPeerBatchSize {
+		end := start + relatedPeerBatchSize
+		if end > len(keys) {
+			end = len(keys)
+		}
+		chunk := keys[start:end]
+		placeholders := make([]string, len(chunk))
+		args := make([]any, 0, len(chunk)*2)
+		for i, k := range chunk {
+			placeholders[i] = "(?,?)"
+			args = append(args, k.ProjectID, k.Number)
+		}
+		q := `SELECT c.id, n.item_number, n.project_id, c.view_access, c.edit_access, c.created_by_user_id
+FROM items c JOIN item_numbers n ON n.item_id=c.id
+WHERE c.deleted_at IS NULL AND (n.project_id, n.item_number) IN (` + strings.Join(placeholders, ",") + `)`
+		rows, err := r.DB.QueryContext(ctx, q, args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var it Item
+			var created sql.NullInt64
+			if err := rows.Scan(&it.ID, &it.Number, &it.ProjectID, &it.ViewAccess, &it.EditAccess, &created); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			if created.Valid {
+				id := created.Int64
+				it.CreatedByUserID = &id
+			}
+			out[RelatedPeerKey{ProjectID: it.ProjectID, Number: it.Number}] = it
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		rows.Close()
+	}
+	return out, nil
 }
 
 // ReplaceItemACL replaces policy columns and allowlist entries in one transaction.

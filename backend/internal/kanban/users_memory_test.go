@@ -219,6 +219,31 @@ func (m *memoryRepo) UserBySessionID(_ context.Context, sessionID string, now ti
 	return User{}, ErrUnauthorized
 }
 
+func (m *memoryRepo) ListRelatedPeersForView(_ context.Context, keys []RelatedPeerKey) (map[RelatedPeerKey]Item, error) {
+	out := make(map[RelatedPeerKey]Item)
+	if len(keys) == 0 {
+		return out, nil
+	}
+	want := make(map[RelatedPeerKey]struct{}, len(keys))
+	for _, k := range keys {
+		want[k] = struct{}{}
+	}
+	for _, card := range m.cards {
+		if !m.living(card) {
+			continue
+		}
+		key := RelatedPeerKey{ProjectID: m.cardProjectID(card), Number: card.Number}
+		if _, ok := want[key]; !ok {
+			continue
+		}
+		out[key] = Item{
+			ID: card.ID, Number: card.Number, ProjectID: key.ProjectID,
+			ViewAccess: card.ViewAccess, EditAccess: card.EditAccess, CreatedByUserID: card.CreatedByUserID,
+		}
+	}
+	return out, nil
+}
+
 func (m *memoryRepo) ListACLEntriesForItems(_ context.Context, itemIDs []int64) (map[int64]ItemACL, error) {
 	m.aclListCalls.Add(1)
 	if m.aclListFail != nil {
