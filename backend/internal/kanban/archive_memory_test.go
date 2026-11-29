@@ -14,7 +14,7 @@ func (m *memoryRepo) ListArchivedItems(_ context.Context, projectID int64) ([]It
 		if !m.living(c) || c.ArchivedAt == nil || m.cardProjectID(c) != projectID {
 			continue
 		}
-		out = append(out, c)
+		out = append(out, listShaped(c))
 	}
 	return out, nil
 }
