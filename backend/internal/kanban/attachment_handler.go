@@ -137,7 +137,7 @@ func (h handler) getAttachmentContent(w http.ResponseWriter, r *http.Request) {
 
 // attachmentCacheControl: bytes never change for an attachment id, so the browser may keep a
 // private copy, but no-cache forces revalidation on every use. Permission and existence are
-// checked before any 304 (#179 / L-1121); a matching ETag still avoids reopening the blob.
+// checked before any 304 (L-1121); a matching ETag still avoids reopening the blob.
 const attachmentCacheControl = "private, no-cache"
 
 // The cache headers are set only on a 200 or 304, so an error response is never cached.
