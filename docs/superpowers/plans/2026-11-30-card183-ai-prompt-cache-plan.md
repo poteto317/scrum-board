@@ -19,7 +19,7 @@ A（usage 合算）→ B（request breakpoints）→ C（kanban 回帰）。コ�
   - messages 末尾が tool_result のみ → messages 側は無し（system/tools は有り）
   - tools なし / messages 空でも system（と該当するもの）は有り
   - ツールループ後の `[]MessageParam`（assistant tool_use + user tool_result）でも規則どおり
-- [x] C. kanban: プロジェクトチャットの fake usage が **合算後 input** で記録・GET usage に載ることを 1 本以上（`ai_project_chat_handler_test.go` 等の既存を拡張）。既存 Project AI / AIUsage テスト GREEN。
+- [x] C. kanban: プロジェクトチャットの fake usage が **合算後 input** で記録・GET usage に載ることは既存 `TestProjectAIChatRunsToolsAndStoresOnlyTheFinalAnswer`（assistant / GetAIUsage が chatter 返却値を固定）で充足。追加差分なし。既存 Project AI / AIUsage テスト GREEN。
   - 検証: `cd backend && go test ./internal/kanban/ -count=1 -run 'ProjectAI|AIChat|AIUsage'`
 ## 受け入れ対応
 
