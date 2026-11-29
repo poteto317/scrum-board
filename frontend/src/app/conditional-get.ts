@@ -16,6 +16,24 @@ export function itemByNumberEtagKey(number: number, projectId?: number): string 
   return `${number}:${etagFetchKey(projectId)}`;
 }
 
+/** Per-screen store for item-by-number poll ETags (cleared on route change). */
+export class ItemByNumberEtagStore {
+  private readonly etags = new Map<string, string>();
+
+  get(number: number, projectId?: number): string | null {
+    return this.etags.get(itemByNumberEtagKey(number, projectId)) ?? null;
+  }
+
+  remember(number: number, projectId: number | undefined, etag: string | null | undefined): void {
+    if (!etag) return;
+    this.etags.set(itemByNumberEtagKey(number, projectId), etag);
+  }
+
+  clear(): void {
+    this.etags.clear();
+  }
+}
+
 export function getJSONConditional<T>(
   http: HttpClient,
   url: string,

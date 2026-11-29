@@ -36,7 +36,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Api } from './api';
 import { errorMessage } from './api-error';
-import { fetchBoardMeta, itemByNumberEtagKey } from './conditional-get';
+import { fetchBoardMeta, ItemByNumberEtagStore } from './conditional-get';
 import { Column, Item, RelatedItem } from './models';
 import { ASSIGNEE_PRESETS, assigneeKind } from './assignee';
 import { UsersSession } from './users-session';
@@ -167,8 +167,7 @@ export class ItemDetail implements OnInit {
   readonly viewAccessLabel = viewAccessLabel;
   readonly item = this.autosave.item;
   readonly form = this.autosave.form;
-  /** ETag for item-by-number live refresh, keyed by number:projectId. */
-  private itemPollEtag = new Map<string, string>();
+  private readonly itemPollEtag = new ItemByNumberEtagStore();
   readonly isArchived = computed(() => this.item()?.archivedAt != null);
   readonly canEdit = computed(() => {
     const card = this.item();
@@ -483,14 +482,13 @@ export class ItemDetail implements OnInit {
             ? card.projectId
             : this.projectSession.activeId() ?? undefined;
         const scopedProjectId = projectId && projectId > 0 ? projectId : undefined;
-        const etagKey = itemByNumberEtagKey(number, scopedProjectId);
-        const etag = this.itemPollEtag.get(etagKey) ?? null;
+        const etag = this.itemPollEtag.get(number, scopedProjectId);
         return forkJoin({
           meta: fetchBoardMeta(this.api),
           card: this.api.itemByNumberConditional(number, scopedProjectId, etag),
         }).pipe(
           map(({ meta, card: cardRes }) => {
-            if (cardRes.etag) this.itemPollEtag.set(etagKey, cardRes.etag);
+            this.itemPollEtag.remember(number, scopedProjectId, cardRes.etag);
             return {
               meta,
               card: cardRes.status === 'ok' ? cardRes.body : null,
@@ -554,6 +552,7 @@ export class ItemDetail implements OnInit {
     const load$ = () =>
       forkJoin({
         meta: fetchBoardMeta(this.api),
+        // Unconditional GET; the next poll fills the ETag store on its first 200.
         card: this.api.itemByNumber(number, scopedProjectId),
       });
     const settleLoad = (source: ReturnType<typeof load$>) =>

@@ -29,7 +29,7 @@ import {
   tap,
 } from 'rxjs';
 import { Api } from './api';
-import { itemByNumberEtagKey } from './conditional-get';
+import { ItemByNumberEtagStore } from './conditional-get';
 import {
   DESCRIPTION_MAX_LEN,
   parseDescriptionBlocks,
@@ -79,7 +79,7 @@ export class ItemSolution implements OnInit {
   readonly item = signal<Item | null>(null);
   readonly isArchived = computed(() => this.item()?.archivedAt != null);
   readonly routeNumber = signal(0);
-  private itemPollEtag = new Map<string, string>();
+  private readonly itemPollEtag = new ItemByNumberEtagStore();
   readonly control = new FormControl('', {
     nonNullable: true,
     validators: [textLimit(DESCRIPTION_MAX_LEN)],
@@ -198,12 +198,9 @@ export class ItemSolution implements OnInit {
             ? card.projectId
             : this.projectSession.activeId() ?? undefined;
         const scoped = projectId && projectId > 0 ? projectId : undefined;
-        const etagKey = itemByNumberEtagKey(number, scoped);
-        const etag = this.itemPollEtag.get(etagKey) ?? null;
+        const etag = this.itemPollEtag.get(number, scoped);
         return this.api.itemByNumberConditional(number, scoped, etag).pipe(
-          tap((res) => {
-            if (res.etag) this.itemPollEtag.set(etagKey, res.etag);
-          }),
+          tap((res) => this.itemPollEtag.remember(number, scoped, res.etag)),
           mergeMap((res) => (res.status === 'ok' ? of(res.body) : EMPTY)),
         );
       },
