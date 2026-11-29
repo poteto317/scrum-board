@@ -617,6 +617,10 @@ func TestAttachmentConcurrentSlotsBusy(t *testing.T) {
 	slow := &slowBlobStorage{inner: blobs, block: block}
 	hSlow := NewHandler(repo, WithBlobStorage(slow), WithAttachmentConcurrency(1))
 
+	prevWait := attachmentSlotWait
+	attachmentSlotWait = 20 * time.Millisecond
+	t.Cleanup(func() { attachmentSlotWait = prevWait })
+
 	done := make(chan int)
 	go func() {
 		req := httptest.NewRequest("GET", "/api/items/by-number/"+strconv.FormatInt(card.Number, 10)+"/attachments/"+strconv.FormatInt(att.ID, 10)+"/content", nil)
@@ -631,11 +635,103 @@ func TestAttachmentConcurrentSlotsBusy(t *testing.T) {
 	rec2 := httptest.NewRecorder()
 	hSlow.ServeHTTP(rec2, req2)
 	if rec2.Code != 503 {
-		t.Fatalf("second concurrent=%d want 503", rec2.Code)
+		t.Fatalf("second concurrent=%d want 503 after wait", rec2.Code)
+	}
+	if !strings.Contains(rec2.Body.String(), "混雑") {
+		t.Fatalf("busy message=%s", rec2.Body.String())
 	}
 	close(block)
 	if code := <-done; code != 200 {
 		t.Fatalf("first=%d", code)
+	}
+}
+
+func TestAttachmentConcurrentSlotsWaitThenOK(t *testing.T) {
+	_, repo, blobs := attachmentHandler(t)
+	card, err := repo.CreateItem(t.Context(), ItemInput{Title: "slot-wait", ColumnID: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hUp := NewHandler(repo, WithBlobStorage(blobs), WithAttachmentConcurrency(1))
+	w := postPNG(t, hUp, card.Number, "description", "a.png", pngBytes(), nil)
+	if w.Code != 201 {
+		t.Fatalf("upload=%d", w.Code)
+	}
+	var att Attachment
+	if err := json.Unmarshal(w.Body.Bytes(), &att); err != nil {
+		t.Fatal(err)
+	}
+	block := make(chan struct{})
+	slow := &slowBlobStorage{inner: blobs, block: block}
+	hSlow := NewHandler(repo, WithBlobStorage(slow), WithAttachmentConcurrency(1))
+
+	prevWait := attachmentSlotWait
+	attachmentSlotWait = 2 * time.Second
+	t.Cleanup(func() { attachmentSlotWait = prevWait })
+
+	done := make(chan int)
+	go func() {
+		req := httptest.NewRequest("GET", "/api/items/by-number/"+strconv.FormatInt(card.Number, 10)+"/attachments/"+strconv.FormatInt(att.ID, 10)+"/content", nil)
+		req.AddCookie(&http.Cookie{Name: SessionCookieName, Value: HandlerTestSessionID})
+		rec := httptest.NewRecorder()
+		hSlow.ServeHTTP(rec, req)
+		done <- rec.Code
+	}()
+	time.Sleep(30 * time.Millisecond)
+
+	secondDone := make(chan int)
+	go func() {
+		req2 := httptest.NewRequest("GET", "/api/items/by-number/"+strconv.FormatInt(card.Number, 10)+"/attachments/"+strconv.FormatInt(att.ID, 10)+"/content", nil)
+		req2.AddCookie(&http.Cookie{Name: SessionCookieName, Value: HandlerTestSessionID})
+		rec2 := httptest.NewRecorder()
+		hSlow.ServeHTTP(rec2, req2)
+		secondDone <- rec2.Code
+	}()
+	time.Sleep(40 * time.Millisecond)
+	close(block)
+	if code := <-done; code != 200 {
+		t.Fatalf("first=%d", code)
+	}
+	if code := <-secondDone; code != 200 {
+		t.Fatalf("second after wait=%d want 200", code)
+	}
+}
+
+func TestAttachmentUploadBusyImmediate(t *testing.T) {
+	_, repo, blobs := attachmentHandler(t)
+	card, err := repo.CreateItem(t.Context(), ItemInput{Title: "slot-post", ColumnID: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hUp := NewHandler(repo, WithBlobStorage(blobs), WithAttachmentConcurrency(1))
+	w := postPNG(t, hUp, card.Number, "description", "a.png", pngBytes(), nil)
+	if w.Code != 201 {
+		t.Fatalf("upload=%d", w.Code)
+	}
+	var att Attachment
+	if err := json.Unmarshal(w.Body.Bytes(), &att); err != nil {
+		t.Fatal(err)
+	}
+	block := make(chan struct{})
+	slow := &slowBlobStorage{inner: blobs, block: block}
+	hSlow := NewHandler(repo, WithBlobStorage(slow), WithAttachmentConcurrency(1))
+
+	done := make(chan int)
+	go func() {
+		req := httptest.NewRequest("GET", "/api/items/by-number/"+strconv.FormatInt(card.Number, 10)+"/attachments/"+strconv.FormatInt(att.ID, 10)+"/content", nil)
+		req.AddCookie(&http.Cookie{Name: SessionCookieName, Value: HandlerTestSessionID})
+		rec := httptest.NewRecorder()
+		hSlow.ServeHTTP(rec, req)
+		done <- rec.Code
+	}()
+	time.Sleep(30 * time.Millisecond)
+	busy := postPNG(t, hSlow, card.Number, "description", "b.png", pngBytes(), nil)
+	if busy.Code != 503 || !strings.Contains(busy.Body.String(), "混雑") {
+		t.Fatalf("post while busy=%d %s", busy.Code, busy.Body.String())
+	}
+	close(block)
+	if code := <-done; code != 200 {
+		t.Fatalf("get=%d", code)
 	}
 }
 
