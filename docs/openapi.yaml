@@ -3698,7 +3698,7 @@ paths:
           type: integer
       responses:
         '200':
-          description: 閲覧可能なアーカイブ済みアイテム
+          description: 閲覧可能なアーカイブ済みアイテム。説明は先頭 500 文字（Unicode）、solution は空。全文はアイテム詳細
           content:
             application/json:
               schema:
