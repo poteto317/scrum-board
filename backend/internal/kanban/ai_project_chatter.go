@@ -27,8 +27,10 @@ type ToolRunner func(ctx context.Context, call ToolCall) (result string, err err
 // ProjectChatter answers a project-wide question, letting the model call tools before it writes the answer.
 //
 // It calls the model at most maxModelCalls times; the last call must not use tools. inTok and
-// outTok are the totals over every call, including what was spent before a failure. When run
-// returns an error, that error is returned as is, with the usage of the calls completed so far.
+// outTok are the totals over every call, including what was spent before a failure. inTok is
+// the recorded input total: Anthropic input_tokens plus exclusive cache_creation /
+// cache_read tokens when the implementation reports them. When run returns an error, that
+// error is returned as is, with the usage of the calls completed so far.
 //
 // Estimating is the implementation's job: a call that failed without reported usage must add
 // an estimate of its input (EstimateAIUsageTokens over everything sent so far) to the totals.
