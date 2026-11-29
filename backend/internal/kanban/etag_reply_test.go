@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -127,6 +128,51 @@ func TestBoardETagChangesAfterMutation(t *testing.T) {
 	third := requestWithETag(h, "GET", "/api/board", etag2)
 	if third.Code != 304 {
 		t.Fatalf("third %d", third.Code)
+	}
+}
+
+func TestItemGetETag304(t *testing.T) {
+	repo := fresh()
+	card, err := repo.CreateItem(t.Context(), ItemInput{ColumnID: 1, Title: "etag-item", Description: "d", Solution: "s"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := NewHandler(repo)
+	idPath := "/api/items/" + strconv.FormatInt(card.ID, 10)
+	paths := []string{
+		idPath,
+		"/api/items/by-number/" + strconv.FormatInt(card.Number, 10) + "?projectId=1",
+	}
+	for i, path := range paths {
+		t.Run(path, func(t *testing.T) {
+			first := requestWithETag(h, "GET", path, "")
+			if first.Code != 200 {
+				t.Fatalf("first %d %s", first.Code, first.Body)
+			}
+			etag := first.Header().Get("ETag")
+			if etag == "" || etag[0] != '"' {
+				t.Fatalf("etag %q", etag)
+			}
+			second := requestWithETag(h, "GET", path, etag)
+			if second.Code != 304 || second.Body.Len() != 0 {
+				t.Fatalf("304: %d body=%q", second.Code, second.Body)
+			}
+			if second.Header().Get("ETag") != etag {
+				t.Fatalf("304 etag %q", second.Header().Get("ETag"))
+			}
+			body := `{"description":"changed-` + strconv.Itoa(i) + `"}`
+			patch := request(h, "PATCH", idPath, body)
+			if patch.Code != 200 {
+				t.Fatalf("patch %d %s", patch.Code, patch.Body)
+			}
+			after := requestWithETag(h, "GET", path, etag)
+			if after.Code != 200 {
+				t.Fatalf("after mutate expected 200 got %d", after.Code)
+			}
+			if after.Header().Get("ETag") == etag {
+				t.Fatal("etag should change after mutate")
+			}
+		})
 	}
 }
 
