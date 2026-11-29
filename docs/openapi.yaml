@@ -1001,11 +1001,22 @@ paths:
       operationId: get_api_items_by_number_number
       responses:
         '200':
-          description: アイテム
+          description: アイテム（閲覧フィルタ・PR タイトル付与後）
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: 応答ボディの強い ETag
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Item'
+        '304':
+          description: 未変更（本文なし）。認証要否は 200 と同じ
+          headers:
+            ETag:
+              schema:
+                type: string
         '401':
           description: 未ログインかつ非 public
           content:
@@ -1030,6 +1041,19 @@ paths:
         required: true
         schema:
           type: integer
+      - name: projectId
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+        description: プロジェクトで公開番号を解決する（省略時はアクティブプロジェクト）
+      - name: If-None-Match
+        in: header
+        required: false
+        schema:
+          type: string
+        description: 前回応答の ETag。一致すれば 304（number+projectId スコープ別）
       security: []
       description: セッション Cookie は任意（sessionOptional）。有効な users Basic なら
         `CurrentUser` を付与。無効な Basic、またはロック中（連続 5 回失敗。`basicAuth` の説明を参照）の場合は匿名続行（middleware は 401 にしない）。
@@ -2054,11 +2078,22 @@ paths:
       operationId: get_api_items_id
       responses:
         '200':
-          description: アイテム
+          description: アイテム（閲覧フィルタ・PR タイトル付与後）
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: 応答ボディの強い ETag
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Item'
+        '304':
+          description: 未変更（本文なし）。認証要否は 200 と同じ
+          headers:
+            ETag:
+              schema:
+                type: string
         '401':
           description: 未ログインかつ非 public
           content:
@@ -2083,6 +2118,12 @@ paths:
         required: true
         schema:
           type: integer
+      - name: If-None-Match
+        in: header
+        required: false
+        schema:
+          type: string
+        description: 前回応答の ETag。一致すれば 304
       security: []
       description: セッション Cookie は任意（sessionOptional）。有効な users Basic なら
         `CurrentUser` を付与。無効な Basic、またはロック中（連続 5 回失敗。`basicAuth` の説明を参照）の場合は匿名続行（middleware は 401 にしない）。
