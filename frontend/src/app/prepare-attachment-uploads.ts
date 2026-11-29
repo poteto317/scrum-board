@@ -5,8 +5,8 @@ const defaultResize = (file: File) =>
   resizeImageForUpload(file, { maxBytes: ATTACHMENT_IMAGE_MAX_BYTES });
 
 /**
- * Resize jpeg/png/webp when needed, then apply planImageUpload on the results.
- * GIF/PDF are left as-is. Resize failures count toward plan.rejected.
+ * 必要なら jpeg/png/webp を縮小し、結果に planImageUpload を適用する。
+ * GIF/PDF はそのまま。縮小失敗は plan.rejected に加算する。
  */
 export async function prepareAttachmentUploads(
   files: readonly File[],

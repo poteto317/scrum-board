@@ -66,9 +66,9 @@ function canvasToBlob(canvas: HTMLCanvasElement, type: string, quality: number):
 }
 
 /**
- * Shrink / recompress jpeg|png|webp for upload. Caller must not pass gif/pdf.
- * Encode failure rejects. Decode failure keeps the original when it already fits the byte limit.
- * Pass `limits.maxBytes` from the upload policy module so this layer stays policy-agnostic.
+ * アップロード用に jpeg|png|webp を縮小・再エンコードする（gif/pdf は渡さないこと）。
+ * エンコード失敗・デコード失敗は reject。`createImageBitmap` 非対応時のみ、サイズ内なら元ファイルを返す。
+ * `limits.maxBytes` はアップロード方針モジュールから注入し、この層をポリシー非依存に保つ。
  */
 export async function resizeImageForUpload(
   file: File,
