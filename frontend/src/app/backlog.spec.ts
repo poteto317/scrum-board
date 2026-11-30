@@ -1577,11 +1577,15 @@ describe('Backlog item templates', () => {
     f.detectChanges();
     expect(f.nativeElement.querySelector('#backlog-item-template')).toBeTruthy();
     f.componentInstance.itemTemplates.onSelect('5');
-    f.componentInstance.onItemTemplateApplied(f.componentInstance.itemTemplates.appliedFields());
+    const applied = f.componentInstance.itemTemplates.appliedFields();
+    expect(applied.title).not.toContain('{{url}}');
+    expect(applied.description).not.toContain('{{url}}');
+    f.componentInstance.onItemTemplateApplied(applied);
     expect(f.componentInstance.itemForm.getRawValue()).toEqual({
       title: '[調査] ',
       description: '## 目的\n',
     });
+    expect(f.componentInstance.itemTemplates.templates()[0]?.titleTemplate).toContain('{{url}}');
   });
 });
 
