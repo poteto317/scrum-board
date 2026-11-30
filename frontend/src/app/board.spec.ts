@@ -2955,7 +2955,26 @@ describe('Board item templates', () => {
                     descriptionTemplate: '## 再現\n{{url}}',
                     position: 0,
                   },
+                  {
+                    id: 4,
+                    projectId: 1,
+                    name: '調査',
+                    titleTemplate: '[調査] ',
+                    descriptionTemplate: '',
+                    position: 1,
+                  },
                 ],
+              }),
+            reorderItemTemplates: (projectId: number, templateIds: number[]) =>
+              of({
+                templates: templateIds.map((id, position) => ({
+                  id,
+                  projectId,
+                  name: id === 3 ? 'バグ報告' : '調査',
+                  titleTemplate: '',
+                  descriptionTemplate: '',
+                  position,
+                })),
               }),
             listItemCommandTemplatesByNumber: () => of({ templates: [] }),
             listLabels: () => of({ labels: [] }),
@@ -2997,6 +3016,9 @@ describe('Board item templates', () => {
         description: '## 再現\n',
       });
       expect(f.componentInstance.itemTemplates.templates()[0]?.titleTemplate).toContain('{{url}}');
+      const before = f.componentInstance.itemTemplates.list().slice();
+      f.componentInstance.itemTemplates.reorder(1, before.slice().reverse(), f.componentInstance.saving);
+      expect(f.componentInstance.itemTemplates.list()[0]?.id).toBe(4);
       f.componentInstance.itemTemplates.onSelect('');
       f.componentInstance.onItemTemplateApplied(f.componentInstance.itemTemplates.appliedFields());
       expect(f.componentInstance.itemForm.getRawValue()).toEqual({ title: '', description: '' });

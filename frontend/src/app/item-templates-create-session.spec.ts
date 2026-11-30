@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { of, Subject } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { signal } from '@angular/core';
 import { Api } from './api';
@@ -75,5 +75,68 @@ describe('ItemTemplatesCreateSession', () => {
     const session = TestBed.inject(ItemTemplatesCreateSession);
     session.remove(1, 3, signal(false), () => false);
     expect(deleteItemTemplate).not.toHaveBeenCalled();
+  });
+
+  it('reorders via Api and replaces templates from the response', () => {
+    const reorderItemTemplates = vi.fn(() =>
+      of({
+        templates: [
+          { id: 2, projectId: 1, name: 'b', titleTemplate: 'b', descriptionTemplate: '', position: 0 },
+          { id: 1, projectId: 1, name: 'a', titleTemplate: 'a', descriptionTemplate: '', position: 1 },
+        ],
+      }),
+    );
+    TestBed.configureTestingModule({
+      providers: [
+        ItemTemplatesCreateSession,
+        { provide: Api, useValue: { reorderItemTemplates } },
+      ],
+    });
+    const session = TestBed.inject(ItemTemplatesCreateSession);
+    session.templates.set([
+      { id: 1, projectId: 1, name: 'a', titleTemplate: 'a', descriptionTemplate: '', position: 0 },
+      { id: 2, projectId: 1, name: 'b', titleTemplate: 'b', descriptionTemplate: '', position: 1 },
+    ]);
+    const saving = signal(false);
+    const next = session.list().slice().reverse();
+    session.reorder(1, next, saving);
+    expect(reorderItemTemplates).toHaveBeenCalledWith(1, [2, 1]);
+    expect(session.templates()[0].id).toBe(2);
+    expect(session.draftOrder()).toBeNull();
+  });
+
+  it('does not reorder while saving', () => {
+    const reorderItemTemplates = vi.fn(() => of({ templates: [] }));
+    TestBed.configureTestingModule({
+      providers: [
+        ItemTemplatesCreateSession,
+        { provide: Api, useValue: { reorderItemTemplates } },
+      ],
+    });
+    const session = TestBed.inject(ItemTemplatesCreateSession);
+    session.templates.set([
+      { id: 1, projectId: 1, name: 'a', titleTemplate: 'a', descriptionTemplate: '', position: 0 },
+    ]);
+    session.reorder(1, session.list(), signal(true));
+    expect(reorderItemTemplates).not.toHaveBeenCalled();
+  });
+
+  it('clears draftOrder when reorder fails', () => {
+    const reorderItemTemplates = vi.fn(() => throwError(() => ({ status: 409 })));
+    TestBed.configureTestingModule({
+      providers: [
+        ItemTemplatesCreateSession,
+        { provide: Api, useValue: { reorderItemTemplates } },
+      ],
+    });
+    const session = TestBed.inject(ItemTemplatesCreateSession);
+    const original = [
+      { id: 1, projectId: 1, name: 'a', titleTemplate: 'a', descriptionTemplate: '', position: 0 },
+      { id: 2, projectId: 1, name: 'b', titleTemplate: 'b', descriptionTemplate: '', position: 1 },
+    ];
+    session.templates.set(original);
+    session.reorder(1, original.slice().reverse(), signal(false));
+    expect(session.draftOrder()).toBeNull();
+    expect(session.list()).toEqual(original);
   });
 });

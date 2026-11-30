@@ -1548,7 +1548,26 @@ describe('Backlog item templates', () => {
                     descriptionTemplate: '## 目的\n{{url}}',
                     position: 0,
                   },
+                  {
+                    id: 6,
+                    projectId: 1,
+                    name: 'バグ',
+                    titleTemplate: '[バグ] ',
+                    descriptionTemplate: '',
+                    position: 1,
+                  },
                 ],
+              }),
+            reorderItemTemplates: (projectId: number, templateIds: number[]) =>
+              of({
+                templates: templateIds.map((id, position) => ({
+                  id,
+                  projectId,
+                  name: id === 5 ? '調査タスク' : 'バグ',
+                  titleTemplate: '',
+                  descriptionTemplate: '',
+                  position,
+                })),
               }),
             listLabels: () => of({ labels: [] }),
             listFilter: () => of({ board: { query: '', statusIds: [] }, backlog: { query: '', statusIds: [] } }),
@@ -1586,6 +1605,9 @@ describe('Backlog item templates', () => {
       description: '## 目的\n',
     });
     expect(f.componentInstance.itemTemplates.templates()[0]?.titleTemplate).toContain('{{url}}');
+    const before = f.componentInstance.itemTemplates.list().slice();
+    f.componentInstance.itemTemplates.reorder(1, before.slice().reverse(), f.componentInstance.saving);
+    expect(f.componentInstance.itemTemplates.list()[0]?.id).toBe(6);
   });
 });
 
