@@ -1863,6 +1863,13 @@ describe('ItemDetail board meta wiring (#118)', () => {
         throw new Error('GET /api/board must not be used by item detail');
       }),
       boardMeta: vi.fn(() => of({ columns: metaColumns, settings: { cardLayout: 'pack' } })),
+      boardMetaConditional: vi.fn(() =>
+        of({
+          status: 'ok' as const,
+          etag: '"m1"',
+          body: { columns: metaColumns, settings: { cardLayout: 'pack' } },
+        }),
+      ),
       itemByNumber: vi.fn(() => of(card)),
       itemByNumberConditional: vi.fn(() =>
         of({ status: 'ok' as const, etag: '"t"', body: card }),
@@ -1907,16 +1914,37 @@ describe('ItemDetail board meta wiring (#118)', () => {
     f.destroy();
   });
 
-  it('polls boardMeta (not board) and applies its columns', async () => {
+  it('polls boardMetaConditional (not board) and applies its columns', async () => {
     const f = TestBed.createComponent(ItemDetail);
     f.detectChanges();
-    api['boardMeta'].mockReturnValue(
-      of({ columns: [...metaColumns, { id: 4, name: 'Review', position: 0 }], settings: { cardLayout: 'pack' } }),
+    expect(api['boardMeta']).toHaveBeenCalledTimes(1);
+    api['boardMetaConditional'].mockReturnValue(
+      of({
+        status: 'ok' as const,
+        etag: '"m2"',
+        body: {
+          columns: [...metaColumns, { id: 4, name: 'Review', position: 0 }],
+          settings: { cardLayout: 'pack' },
+        },
+      }),
     );
     await vi.advanceTimersByTimeAsync(5000);
-    expect(api['boardMeta'].mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(api['boardMetaConditional'].mock.calls.length).toBeGreaterThanOrEqual(1);
+    expect(api['boardMetaConditional'].mock.calls.at(-1)?.[0]).toBe('"m1"');
     expect(api['board']).not.toHaveBeenCalled();
     expect(f.componentInstance.columns().map((c) => c.id)).toEqual([1, 2, 3, 4]);
+    f.destroy();
+  });
+
+  it('keeps columns when meta poll is 304', async () => {
+    const f = TestBed.createComponent(ItemDetail);
+    f.detectChanges();
+    api['boardMetaConditional'].mockReturnValue(
+      of({ status: 'notModified' as const, etag: '"m1"' }),
+    );
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(api['board']).not.toHaveBeenCalled();
+    expect(f.componentInstance.columns().map((c) => c.id)).toEqual([1, 2, 3]);
     f.destroy();
   });
 });
