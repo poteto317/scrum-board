@@ -122,6 +122,24 @@ paths:
           description: ログアウト成功（本文なし。sessionExempt）
       security: []
       description: セッション Cookie 不要（sessionExempt）。
+  /api/auth/logout-all:
+    post:
+      summary: 全端末ログアウト（Cookie セッション必須）
+      operationId: post_api_auth_logout_all
+      responses:
+        '204':
+          description: 全セッション削除成功（Set-Cookie で sb_session をクリア。本文なし）
+        '401':
+          description: Cookie 無し／無効、または HTTP Basic のみ（有効な sb_session 必須）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+      description: >-
+        セッション Cookie 必須（HTTP Basic のみでは不可）。呼び出し端末を含む当該ユーザーの全セッションを削除し、
+        Cookie をクリアする。新しいセッションは発行しない（再ログイン必須）。
   /api/auth/change-password:
     post:
       summary: 本人のパスワード変更（Cookie セッション必須）
