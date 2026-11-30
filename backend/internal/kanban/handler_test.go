@@ -43,6 +43,7 @@ type memoryRepo struct {
 	aclListFail        error
 	listFilter         *WorkspaceListFilters
 	headerMenu         *WorkspaceHeaderMenu
+	weeklyReports      map[weeklyReportKey]memoryWeeklyReport
 	projects           []Project
 	nextProject        int64
 	comments           map[int64]Comment

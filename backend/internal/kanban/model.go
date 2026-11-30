@@ -406,4 +406,7 @@ type Repository interface {
 	UpdateRecurringRule(context.Context, int64, int64, RecurringRulePatch) (RecurringRule, error)
 	DeleteRecurringRule(context.Context, int64, int64) error
 	RunRecurring(context.Context) (created, skipped, failed int, err error)
+	GetWeeklyReport(context.Context, int64, time.Time) (WeeklyReport, error)
+	PutWeeklyReport(context.Context, int64, time.Time, WeeklyReportFields) (WeeklyReport, error)
+	ListWeeklyReportSuggestions(context.Context, User, time.Time) ([]WeeklyReportSuggestion, error)
 }

@@ -278,6 +278,9 @@ func NewHandler(repo Repository, opts ...Option) http.Handler {
 	mux.HandleFunc("PUT /api/list-filter", h.putListFilter)
 	mux.HandleFunc("GET /api/header-menu", h.getHeaderMenu)
 	mux.HandleFunc("PUT /api/header-menu", h.putHeaderMenu)
+	mux.HandleFunc("GET /api/weekly-reports/suggestions", h.listWeeklyReportSuggestions)
+	mux.HandleFunc("GET /api/weekly-reports", h.getWeeklyReport)
+	mux.HandleFunc("PUT /api/weekly-reports", h.putWeeklyReport)
 	secured := h.withOriginGuard(h.withSessionAuth(mux))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
