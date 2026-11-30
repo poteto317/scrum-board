@@ -15,6 +15,41 @@ func failItemTemplate(w http.ResponseWriter, err error) {
 	fail(w, err)
 }
 
+// prepareCreateItemTemplate applies optional templateId onto in before create validation.
+// omit → no-op; invalid → 400; missing/wrong project → 404 via failItemTemplate.
+func (h handler) prepareCreateItemTemplate(w http.ResponseWriter, r *http.Request, in *ItemInput) bool {
+	templateID, set, errMsg := parseOptionalTemplateID(in.TemplateIDRaw)
+	if errMsg != "" {
+		invalid(w, errMsg)
+		return false
+	}
+	if !set {
+		return true
+	}
+	projects, err := h.repo.ListProjects(r.Context())
+	if err != nil {
+		fail(w, err)
+		return false
+	}
+	meta, err := h.repo.BoardMeta(r.Context())
+	if err != nil {
+		fail(w, err)
+		return false
+	}
+	projectID, err := resolveCreateProjectID(*in, meta.Settings, projects)
+	if err != nil {
+		failProject(w, err)
+		return false
+	}
+	tpl, err := h.repo.GetItemTemplate(r.Context(), projectID, templateID)
+	if err != nil {
+		failItemTemplate(w, err)
+		return false
+	}
+	in.Title, in.Description = applyItemTemplateFields(tpl)
+	return true
+}
+
 func (h handler) requireItemTemplateProjectID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	pid, ok, err := optionalQueryProjectID(r)
 	if err != nil {

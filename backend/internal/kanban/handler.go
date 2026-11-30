@@ -636,6 +636,9 @@ func (h handler) createItem(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
+	if !h.prepareCreateItemTemplate(w, r, &in) {
+		return
+	}
 	var valid bool
 	in.PRURLs, valid = normalizePRURLs(in.PRURLs)
 	if !valid {
