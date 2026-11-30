@@ -118,6 +118,7 @@ type BoardSettings struct {
 	CardLayout          string `json:"cardLayout"`
 	MobileBoardColumnID int64  `json:"mobileBoardColumnId"`
 	ActiveProjectID     int64  `json:"activeProjectId"`
+	PasswordMaxAgeDays  int    `json:"passwordMaxAgeDays"`
 }
 type Board struct {
 	Columns  []Column      `json:"columns"`

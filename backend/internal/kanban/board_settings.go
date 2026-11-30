@@ -12,6 +12,7 @@ const (
 	settingKeyCardLayout          = "card_layout"
 	settingKeyMobileBoardColumnID = "mobile_board_column_id"
 	settingKeyActiveProjectID     = "active_project_id"
+	settingKeyPasswordMaxAgeDays  = "password_max_age_days"
 )
 
 func normalizeCardLayout(v string) string {
@@ -64,6 +65,7 @@ type BoardSettingsPatch struct {
 	CardLayout          *string `json:"cardLayout"`
 	MobileBoardColumnID *int64  `json:"mobileBoardColumnId"`
 	ActiveProjectID     *int64  `json:"activeProjectId"`
+	PasswordMaxAgeDays  *int    `json:"passwordMaxAgeDays"`
 }
 
 // applyBoardSettingsPatch merges a partial patch onto current (raw) settings.
@@ -71,7 +73,7 @@ type BoardSettingsPatch struct {
 // rejected by the caller before calling. activeProjectId must be a positive id
 // that exists in projects. Omitted keys stay at their raw values (L-841).
 func applyBoardSettingsPatch(current BoardSettings, columns []Column, projects []Project, in BoardSettingsPatch) (BoardSettings, error) {
-	if in.CardLayout == nil && in.MobileBoardColumnID == nil && in.ActiveProjectID == nil {
+	if in.CardLayout == nil && in.MobileBoardColumnID == nil && in.ActiveProjectID == nil && in.PasswordMaxAgeDays == nil {
 		return BoardSettings{}, ErrBoardSettings
 	}
 	next := current
@@ -92,13 +94,19 @@ func applyBoardSettingsPatch(current BoardSettings, columns []Column, projects [
 		}
 		next.ActiveProjectID = id
 	}
+	if in.PasswordMaxAgeDays != nil {
+		if *in.PasswordMaxAgeDays < 0 {
+			return BoardSettings{}, ErrBoardSettings
+		}
+		next.PasswordMaxAgeDays = *in.PasswordMaxAgeDays
+	}
 	return next, nil
 }
 
 func loadBoardSettings(ctx context.Context, q interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }) (BoardSettings, error) {
-	settings := BoardSettings{CardLayout: CardLayoutPack, MobileBoardColumnID: 0}
+	settings := BoardSettings{CardLayout: CardLayoutPack, MobileBoardColumnID: 0, PasswordMaxAgeDays: DefaultPasswordMaxAgeDays}
 	var layout string
 	err := q.QueryRowContext(ctx, "SELECT setting_value FROM board_settings WHERE setting_key=?", settingKeyCardLayout).Scan(&layout)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -125,6 +133,16 @@ func loadBoardSettings(ctx context.Context, q interface {
 	if err == nil {
 		if id, parseErr := strconv.ParseInt(active, 10, 64); parseErr == nil {
 			settings.ActiveProjectID = id
+		}
+	}
+	var maxAge string
+	err = q.QueryRowContext(ctx, "SELECT setting_value FROM board_settings WHERE setting_key=?", settingKeyPasswordMaxAgeDays).Scan(&maxAge)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return BoardSettings{}, err
+	}
+	if err == nil {
+		if days, parseErr := strconv.Atoi(maxAge); parseErr == nil && days >= 0 {
+			settings.PasswordMaxAgeDays = days
 		}
 	}
 	return settings, nil
@@ -180,10 +198,18 @@ ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)`, settingKeyActivePr
 			return BoardSettings{}, nil, err
 		}
 	}
+	if patch.PasswordMaxAgeDays != nil {
+		if _, err = tx.ExecContext(ctx, `
+INSERT INTO board_settings(setting_key, setting_value) VALUES(?, ?)
+ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)`, settingKeyPasswordMaxAgeDays, strconv.Itoa(next.PasswordMaxAgeDays)); err != nil {
+			return BoardSettings{}, nil, err
+		}
+	}
 	settings := BoardSettings{
 		CardLayout:          next.CardLayout,
 		MobileBoardColumnID: resolveMobileBoardColumnID(next.MobileBoardColumnID, columns),
 		ActiveProjectID:     resolveActiveProjectID(next.ActiveProjectID, projects),
+		PasswordMaxAgeDays:  next.PasswordMaxAgeDays,
 	}
 	transitionToPack := current.CardLayout == CardLayoutFree && next.CardLayout == CardLayoutPack
 	if !transitionToPack {

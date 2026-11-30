@@ -14,6 +14,7 @@ const usersDDL = `CREATE TABLE IF NOT EXISTS users (
   password_hash VARCHAR(100) NOT NULL,
   role VARCHAR(16) NOT NULL,
   disabled TINYINT(1) NOT NULL DEFAULT 0,
+  password_changed_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
   UNIQUE KEY uq_users_login_name (login_name),
@@ -35,6 +36,27 @@ const sessionsDDL = `CREATE TABLE IF NOT EXISTS sessions (
 func (r MySQLRepository) InitializeUsers(ctx context.Context) error {
 	if _, err := r.DB.ExecContext(ctx, usersDDL); err != nil {
 		return fmt.Errorf("create users: %w", err)
+	}
+	return r.ensureUsersPasswordChangedAt(ctx)
+}
+
+func (r MySQLRepository) ensureUsersPasswordChangedAt(ctx context.Context) error {
+	var count int
+	err := r.DB.QueryRowContext(ctx, `
+SELECT COUNT(*) FROM information_schema.COLUMNS
+ WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'password_changed_at'`).Scan(&count)
+	if err != nil {
+		return fmt.Errorf("check users.password_changed_at: %w", err)
+	}
+	if count > 0 {
+		return nil
+	}
+	if _, err = r.DB.ExecContext(ctx, `
+ALTER TABLE users ADD COLUMN password_changed_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)`); err != nil {
+		return fmt.Errorf("add users.password_changed_at: %w", err)
+	}
+	if _, err = r.DB.ExecContext(ctx, `UPDATE users SET password_changed_at = created_at`); err != nil {
+		return fmt.Errorf("backfill users.password_changed_at: %w", err)
 	}
 	return nil
 }

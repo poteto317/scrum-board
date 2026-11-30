@@ -45,7 +45,12 @@ func (h handler) login(w http.ResponseWriter, r *http.Request) {
 	// Opportunistic expired-session cleanup; failure is best-effort and must not block login.
 	h.purgeExpiredSessionsBestEffort(r.Context(), now)
 	setSessionCookie(w, r, sess.ID, sess.ExpiresAt)
-	reply(w, 200, user.Public())
+	pub, err := h.userPublic(r.Context(), user)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	reply(w, 200, pub)
 }
 
 // credentialResult is the outcome of verifyCredentials.
@@ -144,7 +149,12 @@ func (h handler) me(w http.ResponseWriter, r *http.Request) {
 		reply(w, 401, map[string]string{"message": msgLoginRequired})
 		return
 	}
-	reply(w, 200, user.Public())
+	pub, err := h.userPublic(r.Context(), user)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	reply(w, 200, pub)
 }
 
 // changePassword requires a valid session Cookie (Basic alone is not enough).
@@ -176,7 +186,12 @@ func (h handler) changePassword(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	reply(w, 200, user.Public())
+	pub, err := h.userPublic(r.Context(), user)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	reply(w, 200, pub)
 }
 
 // changeOwnPasswordAndReissue rate-limits, updates the password (clearing all sessions),

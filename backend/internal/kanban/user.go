@@ -45,23 +45,25 @@ var (
 
 // User is a workspace account (password hash never leaves the repository layer in JSON).
 type User struct {
-	ID           int64     `json:"id"`
-	LoginName    string    `json:"loginName"`
-	DisplayName  string    `json:"displayName"`
-	PasswordHash string    `json:"-"`
-	Role         string    `json:"role"`
-	Disabled     bool      `json:"disabled"`
-	CreatedAt    time.Time `json:"-"`
-	UpdatedAt    time.Time `json:"-"`
+	ID                int64     `json:"id"`
+	LoginName         string    `json:"loginName"`
+	DisplayName       string    `json:"displayName"`
+	PasswordHash      string    `json:"-"`
+	Role              string    `json:"role"`
+	Disabled          bool      `json:"disabled"`
+	PasswordChangedAt time.Time `json:"-"`
+	CreatedAt         time.Time `json:"-"`
+	UpdatedAt         time.Time `json:"-"`
 }
 
 // UserPublic is the list/me JSON shape (no password).
 type UserPublic struct {
-	ID          int64  `json:"id"`
-	LoginName   string `json:"loginName"`
-	DisplayName string `json:"displayName"`
-	Role        string `json:"role"`
-	Disabled    bool   `json:"disabled"`
+	ID              int64  `json:"id"`
+	LoginName       string `json:"loginName"`
+	DisplayName     string `json:"displayName"`
+	Role            string `json:"role"`
+	Disabled        bool   `json:"disabled"`
+	PasswordExpired bool   `json:"passwordExpired"`
 }
 
 func (u User) Public() UserPublic {
@@ -157,7 +159,7 @@ func (r MySQLRepository) CountUsers(ctx context.Context) (int64, error) {
 
 func (r MySQLRepository) ListUsers(ctx context.Context) ([]User, error) {
 	rows, err := r.DB.QueryContext(ctx, `
-SELECT id, login_name, display_name, password_hash, role, disabled, created_at, updated_at
+SELECT id, login_name, display_name, password_hash, role, disabled, password_changed_at, created_at, updated_at
   FROM users ORDER BY id`)
 	if err != nil {
 		return nil, err
@@ -176,7 +178,7 @@ SELECT id, login_name, display_name, password_hash, role, disabled, created_at, 
 
 func (r MySQLRepository) GetUser(ctx context.Context, id int64) (User, error) {
 	row := r.DB.QueryRowContext(ctx, `
-SELECT id, login_name, display_name, password_hash, role, disabled, created_at, updated_at
+SELECT id, login_name, display_name, password_hash, role, disabled, password_changed_at, created_at, updated_at
   FROM users WHERE id = ?`, id)
 	u, err := scanUser(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -187,7 +189,7 @@ SELECT id, login_name, display_name, password_hash, role, disabled, created_at, 
 
 func (r MySQLRepository) GetUserByLoginName(ctx context.Context, loginName string) (User, error) {
 	row := r.DB.QueryRowContext(ctx, `
-SELECT id, login_name, display_name, password_hash, role, disabled, created_at, updated_at
+SELECT id, login_name, display_name, password_hash, role, disabled, password_changed_at, created_at, updated_at
   FROM users WHERE login_name = ?`, loginName)
 	u, err := scanUser(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -211,8 +213,8 @@ func (r MySQLRepository) CreateUser(ctx context.Context, in UserCreateInput) (Us
 		return User{}, err
 	}
 	res, err := r.DB.ExecContext(ctx, `
-INSERT INTO users (login_name, display_name, password_hash, role, disabled)
-VALUES (?, ?, ?, ?, 0)`, in.LoginName, in.DisplayName, hash, role)
+INSERT INTO users (login_name, display_name, password_hash, role, disabled, password_changed_at)
+VALUES (?, ?, ?, ?, 0, UTC_TIMESTAMP(6))`, in.LoginName, in.DisplayName, hash, role)
 	if err != nil {
 		if isDuplicateKey(err) {
 			return User{}, ErrLoginNameTaken
@@ -243,7 +245,7 @@ func (r MySQLRepository) ChangeOwnPassword(ctx context.Context, userID int64, cu
 	}
 	defer func() { _ = tx.Rollback() }()
 	row := tx.QueryRowContext(ctx, `
-SELECT id, login_name, display_name, password_hash, role, disabled, created_at, updated_at
+SELECT id, login_name, display_name, password_hash, role, disabled, password_changed_at, created_at, updated_at
   FROM users WHERE id=? FOR UPDATE`, userID)
 	cur, err := scanUser(row)
 	if err != nil {
@@ -256,7 +258,7 @@ SELECT id, login_name, display_name, password_hash, role, disabled, created_at, 
 	if !CheckPassword(cur.PasswordHash, currentPassword) {
 		return User{}, ErrCurrentPassword
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE users SET password_hash=?, updated_at=? WHERE id=?`, newHash, now.UTC(), userID); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE users SET password_hash=?, password_changed_at=?, updated_at=? WHERE id=?`, newHash, now.UTC(), now.UTC(), userID); err != nil {
 		return User{}, err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, userID); err != nil {
@@ -293,7 +295,7 @@ func (r MySQLRepository) UpdateUser(ctx context.Context, id int64, patch UserPat
 	defer func() { _ = tx.Rollback() }()
 
 	row := tx.QueryRowContext(ctx, `
-SELECT id, login_name, display_name, password_hash, role, disabled, created_at, updated_at
+SELECT id, login_name, display_name, password_hash, role, disabled, password_changed_at, created_at, updated_at
   FROM users WHERE id=? FOR UPDATE`, id)
 	cur, err := scanUser(row)
 	if err != nil {
@@ -319,15 +321,18 @@ SELECT id, login_name, display_name, password_hash, role, disabled, created_at, 
 	if patch.Disabled != nil {
 		next.Disabled = *patch.Disabled
 	}
+	passChangedAt := cur.PasswordChangedAt
 	if passwordChanged {
 		next.PasswordHash = newHash
+		passChangedAt = time.Now().UTC()
+		next.PasswordChangedAt = passChangedAt
 	}
 	if err := validateUserMutation(ctx, txAdminCounter{tx}, cur, next, actorID); err != nil {
 		return User{}, err
 	}
 	_, err = tx.ExecContext(ctx, `
-UPDATE users SET display_name=?, password_hash=?, role=?, disabled=? WHERE id=?`,
-		next.DisplayName, next.PasswordHash, next.Role, boolToTiny(next.Disabled), id)
+UPDATE users SET display_name=?, password_hash=?, role=?, disabled=?, password_changed_at=? WHERE id=?`,
+		next.DisplayName, next.PasswordHash, next.Role, boolToTiny(next.Disabled), passChangedAt.UTC(), id)
 	if err != nil {
 		return User{}, err
 	}
@@ -404,7 +409,7 @@ func (r MySQLRepository) PurgeExpiredSessions(ctx context.Context, now time.Time
 
 func (r MySQLRepository) UserBySessionID(ctx context.Context, sessionID string, now time.Time) (User, error) {
 	row := r.DB.QueryRowContext(ctx, `
-SELECT u.id, u.login_name, u.display_name, u.password_hash, u.role, u.disabled, u.created_at, u.updated_at
+SELECT u.id, u.login_name, u.display_name, u.password_hash, u.role, u.disabled, u.password_changed_at, u.created_at, u.updated_at
   FROM sessions s
   JOIN users u ON u.id = s.user_id
  WHERE s.id = ? AND s.expires_at > ?`, sessionIDHash(sessionID), now)
@@ -428,7 +433,7 @@ type userScanner interface {
 func scanUser(s userScanner) (User, error) {
 	var u User
 	var disabled int
-	err := s.Scan(&u.ID, &u.LoginName, &u.DisplayName, &u.PasswordHash, &u.Role, &disabled, &u.CreatedAt, &u.UpdatedAt)
+	err := s.Scan(&u.ID, &u.LoginName, &u.DisplayName, &u.PasswordHash, &u.Role, &disabled, &u.PasswordChangedAt, &u.CreatedAt, &u.UpdatedAt)
 	if err != nil {
 		return User{}, err
 	}

@@ -60,7 +60,7 @@ func (m *memoryRepo) CreateUser(_ context.Context, in UserCreateInput) (User, er
 	u := User{
 		ID: id, LoginName: in.LoginName, DisplayName: in.DisplayName,
 		PasswordHash: hash, Role: role, Disabled: false,
-		CreatedAt: now, UpdatedAt: now,
+		PasswordChangedAt: now, CreatedAt: now, UpdatedAt: now,
 	}
 	m.users = append(m.users, u)
 	return u, nil
@@ -92,6 +92,7 @@ func (m *memoryRepo) ChangeOwnPassword(ctx context.Context, userID int64, curren
 		return User{}, err
 	}
 	cur.PasswordHash = hash
+	cur.PasswordChangedAt = now.UTC()
 	cur.UpdatedAt = now
 	m.users[idx] = cur
 	_ = m.DeleteSessionsForUser(ctx, userID)
@@ -139,6 +140,7 @@ func (m *memoryRepo) UpdateUser(ctx context.Context, id int64, patch UserPatch, 
 			return User{}, err
 		}
 		next.PasswordHash = hash
+		next.PasswordChangedAt = time.Now().UTC()
 	}
 	if err := validateUserMutation(ctx, m, cur, next, actorID); err != nil {
 		return User{}, err
