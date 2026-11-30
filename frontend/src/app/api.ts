@@ -769,4 +769,11 @@ export class Api {
       params: { projectId: String(projectId) },
     });
   }
+  downloadRoadmapExport(projectId: number) {
+    return this.http.get('/api/roadmap-export', {
+      params: { projectId: String(projectId) },
+      responseType: 'blob',
+      observe: 'response',
+    });
+  }
 }
