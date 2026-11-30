@@ -15,6 +15,18 @@
         <li class="ai-proposal-diff-line" data-kind="same">（説明は空になります）</li>
       }
     </ul>
+  } @else if (proposal().kind === 'item_create' && pending()) {
+    <app-item-template-create-panel
+      [selectId]="'item-template-ai-' + proposal().id"
+      [isAdmin]="isItemTemplateAdmin()"
+      [busy]="busy()"
+      [saving]="saving"
+      [projectId]="projectId()"
+      (applied)="onItemTemplateApplied($event)"
+    />
+    @if (draftDescription()) {
+      <pre class="ai-proposal-body">{{ draftDescription() }}</pre>
+    }
   } @else if (proposal().kind === 'item_create' && proposal().description) {
     <pre class="ai-proposal-body">{{ proposal().description }}</pre>
   }
