@@ -3656,6 +3656,11 @@ paths:
         クライアントが途中で切断しても、サーバーは最後まで実行し、利用量を数え、質問と回答を履歴に保存する。
         その間に同じユーザーが送り直すと 429 `ai_busy` になる。実行が終わってから GET で会話を取ると、回答が入っている。
 
+        **ストリーミング（任意）**: `Accept: text/event-stream` またはクエリ `stream=1` を付けると、モデル呼び出しの成功後は
+        `text/event-stream` で逐次返す（`Cache-Control: no-cache`、`X-Accel-Buffering: no`）。イベントは `delta`（`{"text": "..."}`）、
+        `done`（非ストリームの 200 と同じ JSON）、`error`（`{"code": "...", "message": "..."}`）。モデル呼び出し前の 4xx／5xx は従来どおり JSON。
+        保存はターン完了後。提案は `done` の `assistant.proposals` に含む。
+
         エラーの順序: 401 → 415 → 400（本文）→ 400／404（プロジェクト）→ 404（会話）→ 503 → 429 `ai_credit_limit` →
         429 `ai_busy`（同じユーザーのプロジェクトチャットが実行中）→ 429 `ai_rate_limit` → 429 `ai_busy`（同時実行の枠なし）→ 502／500。
         `code` が付くのは 415・429・502 と、500 のうち `server_error`（回答の保存の失敗、ツールの中のデータベースの失敗）、
@@ -3663,7 +3668,9 @@ paths:
         （「処理がタイムアウトしました。」）は `message` だけ。400・401・404 も `message` だけ。
       responses:
         '200':
-          description: 保存先の会話、回答、その会話の更新後のメッセージ全部
+          description: |
+            既定は JSON。`Accept: text/event-stream` または `stream=1` のときは SSE（モデル呼び出しに入るとイベント列。
+            最後の `done` が非ストリームと同じ本文）。
           content:
             application/json:
               schema:
@@ -3685,6 +3692,12 @@ paths:
                     items:
                       $ref: '#/components/schemas/ProjectAIMessage'
                 additionalProperties: false
+            text/event-stream:
+              schema:
+                type: string
+                description: |
+                  SSE。`event: delta` の data は `{"text":"..."}`。`event: done` の data は上記 application/json と同形。
+                  `event: error` の data は `{"code":"ai_failed"|"server_error", "message":"..."}`。
         '400':
           description: |
             本文が不正（JSON でない、未知のフィールド、メッセージが空・長すぎる・制御文字、focusItemNumber が整数でない・0 以下、
@@ -3763,6 +3776,15 @@ paths:
           type: integer
           minimum: 1
         description: プロジェクト ID
+      - name: stream
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - '1'
+        description: |
+          `1` のときレスポンスを SSE にする（`Accept: text/event-stream` と同義）。
       security:
       - cookieAuth: []
       - basicAuth: []
