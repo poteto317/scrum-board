@@ -1026,6 +1026,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '404':
+          description: templateId が欠番／他プロジェクト、または（templateId 指定時）projectId が不正でプロジェクト解決に失敗
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
       - basicAuth: []
@@ -1036,17 +1042,22 @@ paths:
             schema:
               type: object
               required:
-              - title
               - columnId
               properties:
                 title:
                   type: string
+                  description: templateId 無しのときは必須（1〜200文字）。templateId ありのときはテンプレ適用結果で上書き
                 description:
                   type: string
+                  description: 任意（10000文字以内）。templateId ありのときはテンプレ適用結果で上書き
                 columnId:
                   type: integer
                 projectId:
                   type: integer
+                templateId:
+                  type: integer
+                  minimum: 1
+                  description: 指定時は当該プロジェクトのアイテムテンプレートで title/description を埋める（リクエスト値は上書き）。null・0・負は 400
                 prUrls:
                   type: array
                   items:
