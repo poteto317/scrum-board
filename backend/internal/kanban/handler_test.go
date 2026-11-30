@@ -63,7 +63,9 @@ type memoryRepo struct {
 	projectAIClock              time.Time
 	projectAIProposals          map[int64]memoryProjectAIProposal
 	nextProjectAIProposalID     int64
-	listLivingFail              error
+	listLivingFail error
+	// evidenceURLs is test-only history evidence for PR title ACL (MySQL contract parity).
+	evidenceURLs map[int64][]string
 	updateItemFail              error
 	updateItemFailID            int64
 }
@@ -1020,29 +1022,60 @@ func (m *memoryRepo) GetItemACLByNumber(ctx context.Context, number, projectID i
 	}, nil
 }
 
-func (m *memoryRepo) UserCanResolvePRURL(_ context.Context, user *User, prURL string) (bool, error) {
-	if user == nil || user.Disabled || !validPRURL(prURL) {
-		return false, nil
+func (m *memoryRepo) UserCanResolvePRURL(ctx context.Context, user *User, prURL string) (bool, error) {
+	u := strings.TrimSpace(prURL)
+	out, err := m.UserCanResolvePRURLs(ctx, user, []string{u})
+	if err != nil {
+		return false, err
 	}
-	for _, card := range m.cards {
-		if !m.living(card) {
+	return out[u], nil
+}
+
+func (m *memoryRepo) UserCanResolvePRURLs(_ context.Context, user *User, urls []string) (map[string]bool, error) {
+	out := make(map[string]bool)
+	if user == nil || user.Disabled {
+		return out, nil
+	}
+	for _, raw := range urls {
+		u := strings.TrimSpace(raw)
+		if u == "" || !validPRURL(u) {
 			continue
 		}
-		linked := false
-		for _, u := range card.PRURLs {
-			if u == prURL {
-				linked = true
+		out[u] = false
+		for _, card := range m.cards {
+			if !m.living(card) {
+				continue
+			}
+			linked := false
+			for _, pu := range card.PRURLs {
+				if pu == u {
+					linked = true
+					break
+				}
+			}
+			if !linked {
+				for _, eu := range m.evidenceURLs[card.ID] {
+					if eu == u {
+						linked = true
+						break
+					}
+				}
+			}
+			if !linked {
+				continue
+			}
+			st := aclStateFromItem(card)
+			if acl, ok := m.aclEntries[card.ID]; ok {
+				st.ViewUserIDs = acl.ViewUserIDs
+				st.EditUserIDs = acl.EditUserIDs
+			}
+			if CanView(st, user) {
+				out[u] = true
 				break
 			}
 		}
-		if !linked {
-			continue
-		}
-		if CanView(aclStateFromItem(card), user) {
-			return true, nil
-		}
 	}
-	return false, nil
+	return out, nil
 }
 
 func (m *memoryRepo) GetDeletedItem(_ context.Context, id, projectID int64) (Item, error) {

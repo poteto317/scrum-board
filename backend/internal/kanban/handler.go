@@ -527,23 +527,27 @@ func (h handler) batchPRTitles(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	titles := make(map[string]string, len(in.URLs))
-	// Access is checked one URL at a time (database); the GitHub lookups then run together.
-	var allowedURLs []string
+	// Access is one batched DB lookup; GitHub runs only for allowed URLs.
+	var candidates []string
 	for _, raw := range in.URLs {
 		url := strings.TrimSpace(raw)
 		if url == "" || !validPRURL(url) {
 			continue
 		}
-		allowed, err := h.repo.UserCanResolvePRURL(r.Context(), userPtr, url)
-		if err != nil {
-			fail(w, err)
-			return
-		}
-		if !allowed {
-			titles[url] = FallbackPRTitle(url)
+		candidates = append(candidates, url)
+	}
+	allowedMap, err := h.repo.UserCanResolvePRURLs(r.Context(), userPtr, candidates)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	var allowedURLs []string
+	for _, url := range candidates {
+		if allowedMap[url] {
+			allowedURLs = append(allowedURLs, url)
 			continue
 		}
-		allowedURLs = append(allowedURLs, url)
+		titles[url] = FallbackPRTitle(url)
 	}
 	for i, label := range resolvePRTitleLabels(r.Context(), h.prTitleResolver, allowedURLs) {
 		titles[allowedURLs[i]] = label
