@@ -6,6 +6,7 @@ export type UserPublic = {
   displayName: string;
   role: UserRole;
   disabled: boolean;
+  passwordExpired?: boolean;
 };
 
 /** Same-origin relative path only; rejects protocol-relative and absolute URLs. */

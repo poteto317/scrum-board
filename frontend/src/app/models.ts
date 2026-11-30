@@ -35,6 +35,8 @@ export interface BoardSettings {
   mobileBoardColumnId?: number;
   /** 解決後の表示中プロジェクト。欠落・非数は undefined（normalizeBoardData で補完）。 */
   activeProjectId?: number;
+  /** パスワード最大有効日数（0 で無効。既定 90）。 */
+  passwordMaxAgeDays?: number;
   /** 未知キーは読み書きで捨てない（L-459）。 */
   [key: string]: unknown;
 }

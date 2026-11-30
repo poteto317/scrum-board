@@ -18,6 +18,27 @@ describe('authGuard', () => {
     expect(String(got)).toContain('login');
   });
 
+  it('redirects expired passwords to /settings', async () => {
+    const ensureMe = vi.fn().mockReturnValue(
+      of({
+        id: 1,
+        loginName: 'a',
+        displayName: 'a',
+        role: 'member',
+        disabled: false,
+        passwordExpired: true,
+      }),
+    );
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), { provide: AuthSession, useValue: { ensureMe } }],
+    });
+    const result = TestBed.runInInjectionContext(() =>
+      authGuard({} as never, { url: '/backlog' } as never),
+    );
+    const got = await firstValueFrom(result as import('rxjs').Observable<unknown>);
+    expect(String(got)).toContain('settings');
+  });
+
   it('does not redirect on 5xx', async () => {
     const ensureMe = vi.fn().mockReturnValue(throwError(() => ({ status: 500 })));
     TestBed.configureTestingModule({

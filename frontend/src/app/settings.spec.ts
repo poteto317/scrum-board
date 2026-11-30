@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { of, Subject, throwError } from 'rxjs';
@@ -39,22 +40,50 @@ function setup(opts: {
   putAICredits?: ReturnType<typeof vi.fn>;
   changePassword?: ReturnType<typeof vi.fn>;
   logoutAll?: ReturnType<typeof vi.fn>;
+  boardMeta?: ReturnType<typeof vi.fn>;
+  patchBoardSettings?: ReturnType<typeof vi.fn>;
 } = {}) {
   const getAIUsage = opts.getAIUsage ?? vi.fn(() => of(okUsage));
   const getAICredits = opts.getAICredits ?? vi.fn(() => of(credits()));
   const putAICredits = opts.putAICredits ?? vi.fn(() => of(credits({ limitTokens: 5000, remainingTokens: 4900 })));
   const changePassword = opts.changePassword ?? vi.fn(() => of({ id: 1, loginName: 'u', displayName: 'U', role: 'member' }));
   const logoutAll = opts.logoutAll ?? vi.fn(() => of(undefined));
+  const boardMeta =
+    opts.boardMeta ??
+    vi.fn(() =>
+      of({
+        columns: [],
+        settings: { cardLayout: 'pack', passwordMaxAgeDays: 90 },
+      }),
+    );
+  const patchBoardSettings =
+    opts.patchBoardSettings ??
+    vi.fn(() =>
+      of({
+        settings: { cardLayout: 'pack', passwordMaxAgeDays: 30 },
+      }),
+    );
+  const user = signal({
+    id: 1,
+    loginName: 'u',
+    displayName: 'U',
+    role: (opts.isAdmin ? 'admin' : 'member') as 'admin' | 'member',
+    disabled: false,
+    passwordExpired: false,
+  });
   TestBed.configureTestingModule({
     imports: [SettingsPage],
     providers: [
       provideRouter([]),
-      { provide: Api, useValue: { getAIUsage, getAICredits, putAICredits, changePassword } },
+      {
+        provide: Api,
+        useValue: { getAIUsage, getAICredits, putAICredits, changePassword, boardMeta, patchBoardSettings },
+      },
       {
         provide: AuthSession,
         useValue: {
           isAdmin: () => opts.isAdmin ?? false,
-          user: () => ({ role: opts.isAdmin ? 'admin' : 'member' }),
+          user,
           logoutAll,
         },
       },

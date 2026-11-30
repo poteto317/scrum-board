@@ -15,6 +15,12 @@
     </div>
   </div>
 
+  @if (auth.user()?.passwordExpired) {
+    <div class="state-panel" role="alert">
+      <p><strong>パスワードの有効期限が切れています。</strong>下のフォームで新しいパスワードに変更してください。</p>
+    </div>
+  }
+
   <section class="settings-section" aria-labelledby="password-heading">
     <h2 id="password-heading">パスワード</h2>
     <p>変更すると他の端末のセッションは無効になります。この端末はログインしたままです。</p>
@@ -74,6 +80,38 @@
       </button>
     </div>
   </section>
+
+  @if (isAdmin) {
+    <section class="settings-section" aria-labelledby="password-max-age-heading">
+      <h2 id="password-max-age-heading">パスワードの有効期限</h2>
+      <p>日数を過ぎるとログイン後にパスワード変更が必要になります。<code>0</code> で無効（既定は 90 日）。</p>
+      <label class="limit-label">
+        有効日数
+        <input
+          type="text"
+          inputmode="numeric"
+          [value]="passwordMaxAgeDraft()"
+          (input)="passwordMaxAgeDraft.set($any($event.target).value)"
+          [attr.disabled]="passwordMaxAgeSaving() ? true : null"
+          aria-label="パスワード有効日数"
+        />
+      </label>
+      <button
+        type="button"
+        class="primary"
+        (click)="savePasswordMaxAge()"
+        [attr.disabled]="passwordMaxAgeSaving() ? true : null"
+      >
+        {{ passwordMaxAgeSaving() ? '保存中…' : '保存' }}
+      </button>
+      @if (passwordMaxAgeError()) {
+        <p class="state-panel" role="alert">{{ passwordMaxAgeError() }}</p>
+      }
+      @if (passwordMaxAgeOk()) {
+        <p class="state-panel" role="status">{{ passwordMaxAgeOk() }}</p>
+      }
+    </section>
+  }
 
   <section class="settings-section" aria-labelledby="ai-usage-heading">
     <h2 id="ai-usage-heading">AI 利用状況</h2>
