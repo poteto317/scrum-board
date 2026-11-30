@@ -177,6 +177,9 @@ func archiveDoneCandidate(ctx context.Context, tx *sql.Tx, id int64, doneAt sql.
 	if err = appendHistory(ctx, tx, &before, after, "updated"); err != nil {
 		return false, err
 	}
+	if err = clearRoadmapVerifiedForItemIDsTx(ctx, tx, []int64{id}); err != nil {
+		return false, err
+	}
 	return true, nil
 }
 
@@ -269,6 +272,9 @@ WHERE id=? AND project_id=? AND deleted_at IS NULL AND archived_at IS NOT NULL`,
 	}
 	after.UpdatedAt = now
 	if err = appendHistory(ctx, tx, &before, after, "updated"); err != nil {
+		return Item{}, err
+	}
+	if err = clearRoadmapVerifiedForItemIDsTx(ctx, tx, []int64{id}); err != nil {
 		return Item{}, err
 	}
 	if err = tx.Commit(); err != nil {

@@ -550,6 +550,11 @@ func (r MySQLRepository) UpdateItem(ctx context.Context, id int64, p ItemPatch) 
 	if err = appendHistory(ctx, tx, &before, c, "updated"); err != nil {
 		return Item{}, err
 	}
+	if columnChanged {
+		if err = clearRoadmapVerifiedForItemIDsTx(ctx, tx, []int64{id}); err != nil {
+			return Item{}, err
+		}
+	}
 	return c, tx.Commit()
 }
 
@@ -580,6 +585,9 @@ func (r MySQLRepository) DeleteItem(ctx context.Context, id int64) error {
 	if err = deleteSprintItemsForItemTx(ctx, tx, id); err != nil {
 		return err
 	}
+	if err = deleteRoadmapLinksForItemInTx(ctx, tx, id); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 
@@ -605,6 +613,9 @@ func (r MySQLRepository) HardDeleteItem(ctx context.Context, id int64) error {
 	}
 	if n == 0 {
 		return ErrNotFound
+	}
+	if err = deleteRoadmapLinksForItemInTx(ctx, tx, id); err != nil {
+		return err
 	}
 	return tx.Commit()
 }

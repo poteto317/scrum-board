@@ -157,6 +157,15 @@ func (r MySQLRepository) ReorderItems(ctx context.Context, orders []ItemColumnOr
 		return nil, err
 	}
 
+	if len(moved) > 0 {
+		ids := make([]int64, 0, len(moved))
+		for _, row := range moved {
+			ids = append(ids, row.ID)
+		}
+		if err = clearRoadmapVerifiedForItemIDsTx(ctx, tx, ids); err != nil {
+			return nil, err
+		}
+	}
 	cards, err := listOrderedCards(ctx, tx, active)
 	if err != nil {
 		return nil, err

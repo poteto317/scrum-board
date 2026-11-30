@@ -132,6 +132,9 @@ SELECT id, project_id, column_id FROM items
 	if err != nil {
 		return Item{}, err
 	}
+	if err = clearRoadmapVerifiedForItemIDsTx(ctx, tx, []int64{id}); err != nil {
+		return Item{}, err
+	}
 	return card, tx.Commit()
 }
 
@@ -182,6 +185,9 @@ SELECT id FROM items
 	rows.Close()
 	var n int64
 	for _, id := range ids {
+		if err = deleteRoadmapLinksForItemInTx(ctx, tx, id); err != nil {
+			return 0, err
+		}
 		res, err := tx.ExecContext(ctx, "DELETE FROM items WHERE id=?", id)
 		if err != nil {
 			return 0, err
@@ -211,6 +217,9 @@ SELECT id FROM items WHERE id=? AND project_id=? AND deleted_at IS NOT NULL FOR 
 		Scan(&lockedID)
 	if err != nil {
 		return dbError(err)
+	}
+	if err = deleteRoadmapLinksForItemInTx(ctx, tx, id); err != nil {
+		return err
 	}
 	if _, err = tx.ExecContext(ctx, "DELETE FROM items WHERE id=?", id); err != nil {
 		return err

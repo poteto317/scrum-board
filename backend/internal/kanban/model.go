@@ -25,6 +25,8 @@ var (
 	ErrProjectMismatch   = errors.New("project set mismatch")
 	ErrItemTemplateOrder    = errors.New("invalid item template order")
 	ErrItemTemplateMismatch = errors.New("item template set mismatch")
+	ErrRoadmapVerify        = errors.New("roadmap verify not ready")
+	ErrRoadmapItem          = errors.New("roadmap item invalid")
 	ErrSprint            = errors.New("invalid sprint")
 	ErrSprintConflict    = errors.New("sprint conflict")
 	ErrRecurring         = errors.New("invalid recurring rule")
@@ -284,6 +286,16 @@ type Repository interface {
 	UpdateItemTemplate(context.Context, int64, int64, ItemTemplatePatch) (ItemTemplate, error)
 	DeleteItemTemplate(context.Context, int64, int64) error
 	ReorderItemTemplates(context.Context, int64, []int64) ([]ItemTemplate, error)
+	ListRoadmapNodes(context.Context, int64) ([]RoadmapNodeRecord, error)
+	GetRoadmapNode(context.Context, int64, int64) (RoadmapNodeRecord, error)
+	CreateRoadmapNode(context.Context, int64, RoadmapNodeInput) (RoadmapNodeRecord, error)
+	UpdateRoadmapNode(context.Context, int64, int64, RoadmapNodePatch) (RoadmapNodeRecord, error)
+	DeleteRoadmapNode(context.Context, int64, int64) error
+	ListRoadmapItemLinks(context.Context, int64) ([]RoadmapItemLink, error)
+	ReplaceRoadmapNodeItems(context.Context, int64, int64, []int64) error
+	SetRoadmapNodeVerified(context.Context, int64, int64) (RoadmapNodeRecord, error)
+	ClearRoadmapNodeVerified(context.Context, int64, int64) (RoadmapNodeRecord, error)
+	ClearRoadmapVerifiedIfNeededForItems(context.Context, []int64) error
 	ListLabels(context.Context) ([]Label, error)
 	CreateLabel(context.Context, LabelInput) (Label, error)
 	UpdateLabel(context.Context, int64, LabelPatch) (Label, error)

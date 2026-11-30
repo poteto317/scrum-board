@@ -23,6 +23,9 @@ type memoryRepo struct {
 	itemTemplates      []ItemTemplate
 	nextItemTemplateID int64
 	itemTemplateSeedFail error
+	roadmapNodes       []RoadmapNodeRecord
+	roadmapNodeItems   map[int64][]int64
+	nextRoadmapNodeID  int64
 	labels             []Label
 	nextLabelID        int64
 	cardTemplateIDs    map[int64][]int64
@@ -489,6 +492,9 @@ func (m *memoryRepo) UpdateItem(ctx context.Context, id int64, p ItemPatch) (Ite
 		u := p.DueAt.UTC().Truncate(time.Minute)
 		c.DueAt = &u
 	}
+	if p.ColumnID != nil && *p.ColumnID != sourceColumn {
+		m.memoryRoadmapOnColumnChange(id)
+	}
 	m.cards[id] = c
 	return c, nil
 }
@@ -532,12 +538,16 @@ func (m *memoryRepo) ReorderItems(_ context.Context, orders []ItemColumnOrder) (
 	for _, order := range orders {
 		for pos, id := range order.ItemIDs {
 			c := m.cards[id]
+			columnChanged := c.ColumnID != order.ColumnID
 			c.ColumnID = order.ColumnID
 			c.Position = pos
 			if order.OffsetYs != nil {
 				c.OffsetY = (*order.OffsetYs)[pos]
 			}
 			m.cards[id] = c
+			if columnChanged {
+				m.memoryRoadmapOnColumnChange(id)
+			}
 		}
 	}
 	board, _ := m.Board(context.Background())
@@ -552,6 +562,7 @@ func (m *memoryRepo) DeleteItem(ctx context.Context, id int64) error {
 	c.DeletedAt = &now
 	m.cards[id] = c
 	_ = m.DeleteSprintItemsForItem(ctx, id)
+	m.memoryDeleteRoadmapLinksForItem(id)
 	return nil
 }
 
@@ -560,6 +571,7 @@ func (m *memoryRepo) HardDeleteItem(ctx context.Context, id int64) error {
 		return ErrNotFound
 	}
 	_ = ctx
+	m.memoryDeleteRoadmapLinksForItem(id)
 	delete(m.cards, id)
 	for cid, comment := range m.comments {
 		if comment.ItemID == id {
@@ -622,6 +634,7 @@ func (m *memoryRepo) RestoreItem(ctx context.Context, id, projectID int64) (Item
 	}
 	c.DeletedAt = nil
 	m.cards[id] = c
+	m.memoryRoadmapOnColumnChange(id)
 	return c, nil
 }
 
@@ -842,6 +855,16 @@ func (m *memoryRepo) DeleteProject(_ context.Context, id int64) error {
 	}
 	m.projects = next
 	m.dropProjectAIMessages(id) // mirrors ON DELETE CASCADE
+	m.ensureRoadmap()
+	nextNodes := make([]RoadmapNodeRecord, 0, len(m.roadmapNodes))
+	for _, n := range m.roadmapNodes {
+		if n.ProjectID != id {
+			nextNodes = append(nextNodes, n)
+			continue
+		}
+		delete(m.roadmapNodeItems, n.ID)
+	}
+	m.roadmapNodes = nextNodes
 	return nil
 }
 func (m *memoryRepo) ReorderProjects(_ context.Context, projectIDs []int64) ([]Project, error) {
