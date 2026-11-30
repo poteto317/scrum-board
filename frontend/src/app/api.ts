@@ -167,6 +167,23 @@ export type ProjectAIChatPostResponse = {
   messages: ProjectAIMessage[];
 };
 
+export type WeeklyReportFields = {
+  accomplishments: string;
+  nextWeek: string;
+  blockers: string;
+};
+
+export type WeeklyReport = {
+  weekStart: string;
+  fields: WeeklyReportFields;
+  updatedAt?: string;
+};
+
+export type WeeklyReportSuggestion = {
+  number: number;
+  title: string;
+};
+
 export type AIUsage = {
   requestCount: number;
   inputTokens: number;
@@ -746,6 +763,19 @@ export class Api {
   }
   putHeaderMenu(menu: WorkspaceHeaderMenu) {
     return this.http.put<WorkspaceHeaderMenu>('/api/header-menu', menu);
+  }
+  getWeeklyReport(weekStart: string) {
+    return this.http.get<WeeklyReport>('/api/weekly-reports', {
+      params: { weekStart },
+    });
+  }
+  putWeeklyReport(weekStart: string, fields: WeeklyReportFields) {
+    return this.http.put<WeeklyReport>('/api/weekly-reports', { fields }, { params: { weekStart } });
+  }
+  listWeeklyReportSuggestions(weekStart: string) {
+    return this.http.get<{ suggestions: WeeklyReportSuggestion[] }>('/api/weekly-reports/suggestions', {
+      params: { weekStart },
+    });
   }
   listRoadmapNodes(projectId: number) {
     return this.http.get<{ nodes: RoadmapNode[] }>('/api/roadmap-nodes', {

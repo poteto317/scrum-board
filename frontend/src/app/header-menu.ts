@@ -6,6 +6,7 @@ export type HeaderMenuItemId =
   | 'open_archive'
   | 'open_users'
   | 'open_recurring'
+  | 'open_weekly_report'
   | 'open_settings'
   | 'item_history'
   | 'item_solution'
@@ -31,6 +32,7 @@ export const HEADER_MENU_CATALOG: readonly MenuCatalogEntry[] = [
   { id: 'open_archive', label: 'アーカイブ', pageKinds: ['board', 'backlog', 'itemDetail'] },
   { id: 'open_users', label: 'ユーザー', pageKinds: ['board', 'backlog', 'itemDetail'] },
   { id: 'open_recurring', label: '繰り返し', pageKinds: ['board', 'backlog', 'itemDetail'] },
+  { id: 'open_weekly_report', label: '週報', pageKinds: ['board', 'backlog', 'itemDetail'] },
   { id: 'open_settings', label: '設定', pageKinds: ['board', 'backlog', 'itemDetail'] },
   { id: 'item_history', label: '更新履歴', pageKinds: ['itemDetail'] },
   { id: 'item_solution', label: 'ソリューション', pageKinds: ['itemDetail'] },
@@ -64,6 +66,7 @@ export function resolvePageKind(url: string): PageKind | null {
     normalized === '/users' ||
     normalized === '/projects' ||
     normalized === '/recurring' ||
+    normalized === '/weekly-report' ||
     normalized === '/roadmap' ||
     normalized === '/settings'
   ) {

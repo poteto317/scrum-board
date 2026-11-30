@@ -184,6 +184,11 @@ export class HeaderMenu implements OnInit {
           void this.router.navigate(['/recurring']);
         });
         break;
+      case 'open_weekly_report':
+        this.runAction(id, () => {
+          void this.router.navigate(['/weekly-report']);
+        });
+        break;
       case 'open_settings':
         this.runAction(id, () => {
           void this.router.navigate(['/settings']);
@@ -212,6 +217,7 @@ export class HeaderMenu implements OnInit {
       id === 'open_archive' ||
       id === 'open_users' ||
       id === 'open_recurring' ||
+      id === 'open_weekly_report' ||
       id === 'open_settings'
     ) {
       return this.projectSwitching();

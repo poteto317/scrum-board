@@ -1,0 +1,89 @@
+<main class="weekly-report-page">
+  <nav class="breadcrumb" aria-label="パンくず">
+    <a routerLink="/">ボード</a><span>/</span><strong>週報</strong>
+  </nav>
+  <div class="page-heading">
+    <div>
+      <p class="eyebrow">WEEKLY REPORT</p>
+      <h1>週報<span class="heading-dot">.</span></h1>
+      <p>ボード横断の週次報告。期間は日曜始まりです。</p>
+    </div>
+  </div>
+
+  <div class="week-toolbar">
+    <button type="button" class="secondary" (click)="prevWeek()" [disabled]="loading() || saving()">
+      前の週
+    </button>
+  <span class="week-range" aria-live="polite">{{ weekLabel() }}</span>
+    <button type="button" class="secondary" (click)="nextWeek()" [disabled]="loading() || saving()">
+      次の週
+    </button>
+  </div>
+
+  @if (loading()) {
+    <div class="state-panel" role="status">読み込み中…</div>
+  } @else if (loadError()) {
+    <div class="state-panel" role="alert">
+      <p>{{ loadError() }}</p>
+      <button type="button" class="secondary" (click)="load()">再読み込み</button>
+    </div>
+  } @else {
+    @if (suggestions().length > 0) {
+      <section class="suggestions" aria-label="Done 候補">
+        <h2>今週 Done にした候補</h2>
+        <ul class="suggestion-chips">
+          @for (s of suggestions(); track s.number) {
+            <li>
+              <button type="button" class="chip" (click)="insertSuggestion(s.title)">
+                {{ s.title }}
+              </button>
+            </li>
+          }
+        </ul>
+      </section>
+    }
+
+    <form class="report-form" (ngSubmit)="save()">
+      <label>
+        <span>やったこと</span>
+        <textarea
+          rows="8"
+          name="accomplishments"
+          [ngModel]="fields().accomplishments"
+          (ngModelChange)="patchField('accomplishments', $event)"
+        ></textarea>
+      </label>
+      <label>
+        <span>次週</span>
+        <textarea
+          rows="5"
+          name="nextWeek"
+          [ngModel]="fields().nextWeek"
+          (ngModelChange)="patchField('nextWeek', $event)"
+        ></textarea>
+      </label>
+      <label>
+        <span>困りごと</span>
+        <textarea
+          rows="5"
+          name="blockers"
+          [ngModel]="fields().blockers"
+          (ngModelChange)="patchField('blockers', $event)"
+        ></textarea>
+      </label>
+
+      <div class="form-actions">
+        <button type="submit" [disabled]="saving()">{{ saving() ? '保存中…' : '保存' }}</button>
+        <button type="button" class="secondary" (click)="downloadMd()" [disabled]="saving()">
+          Markdown ダウンロード
+        </button>
+      </div>
+      @if (saveError()) {
+        <p class="form-error" role="alert">{{ saveError() }}</p>
+      }
+      @if (saveOk()) {
+        <p class="form-ok" role="status">保存しました。</p>
+      }
+    </form>
+  }
+</main>
