@@ -37,7 +37,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Api } from './api';
 import { errorMessage } from './api-error';
-import { fetchBoardMeta, ItemByNumberEtagStore } from './conditional-get';
+import { fetchBoardMeta, ItemByNumberEtagStore, resolveBoardMetaConditional } from './conditional-get';
 import { Column, Item, RelatedItem } from './models';
 import { ASSIGNEE_PRESETS, assigneeKind } from './assignee';
 import { UsersSession } from './users-session';
@@ -169,6 +169,7 @@ export class ItemDetail implements OnInit {
   readonly item = this.autosave.item;
   readonly form = this.autosave.form;
   private readonly itemPollEtag = new ItemByNumberEtagStore();
+  private boardMetaEtag = '';
   readonly isArchived = computed(() => this.item()?.archivedAt != null);
   readonly canEdit = computed(() => {
     const card = this.item();
@@ -430,6 +431,7 @@ export class ItemDetail implements OnInit {
         switchMap(([params, query]) => {
           this.changed$.next();
           this.itemPollEtag.clear();
+          this.boardMetaEtag = '';
           this.autosave.reset(null);
           this.prLinks.reset();
           this.relatedItems.reset();
@@ -485,22 +487,23 @@ export class ItemDetail implements OnInit {
         const scopedProjectId = projectId && projectId > 0 ? projectId : undefined;
         const etag = this.itemPollEtag.get(number, scopedProjectId);
         return forkJoin({
-          meta: fetchBoardMeta(this.api),
+          meta: resolveBoardMetaConditional(this.api, this.boardMetaEtag || null),
           card: this.api.itemByNumberConditional(number, scopedProjectId, etag),
         }).pipe(
-          tap(({ card: cardRes }) =>
-            this.itemPollEtag.remember(number, scopedProjectId, cardRes.etag),
-          ),
+          tap(({ meta, card: cardRes }) => {
+            this.itemPollEtag.remember(number, scopedProjectId, cardRes.etag);
+            if (meta.status === 'ok' && meta.etag) this.boardMetaEtag = meta.etag;
+          }),
           map(({ meta, card: cardRes }) => ({
-            meta,
+            metaColumns: meta.status === 'ok' ? meta.body.columns : null,
             card: cardRes.status === 'ok' ? cardRes.body : null,
           })),
         );
       },
-      apply: ({ meta, card }) => {
+      apply: ({ metaColumns, card }) => {
         if (this.autosave.hasChanges() || this.listDragging() || this.busy()) return;
         this.error.set('');
-        this.columns.set(meta.columns);
+        if (metaColumns) this.columns.set(metaColumns);
         if (!card) return;
         if (card.number !== this.routeNumber()) return;
         const next = this.normalizeDetailItem(card);
