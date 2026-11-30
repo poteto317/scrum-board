@@ -35,6 +35,7 @@ describe('header-menu pure helpers', () => {
       '/users',
       '/projects',
       '/recurring',
+      '/roadmap',
       '/settings',
     ]) {
       const kind = resolvePageKind(url);

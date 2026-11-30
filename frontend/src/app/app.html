@@ -129,6 +129,32 @@
             <span class="nav-label">スプリント</span>
           }
         </a>
+        <a
+          routerLink="/roadmap"
+          routerLinkActive="active"
+          ariaCurrentWhenActive="page"
+          [attr.aria-label]="collapsed() ? 'ロードマップ' : null"
+        >
+          @if (collapsed()) {
+            <svg
+              class="nav-icon nav-icon-roadmap"
+              aria-hidden="true"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+            >
+              <path d="M4 6h4v12H4z" />
+              <path d="M10 9h4v9h-4z" />
+              <path d="M16 4h4v14h-4z" />
+            </svg>
+          } @else {
+            <span class="nav-label">ロードマップ</span>
+          }
+        </a>
       </nav>
       @if (!collapsed()) {
         <section class="sidebar-favorites" aria-labelledby="favorites-heading">

@@ -144,6 +144,7 @@ describe('App header and sidebar', () => {
       { href: '/', text: 'ボード' },
       { href: '/backlog', text: 'バックログ' },
       { href: '/sprints', text: 'スプリント' },
+      { href: '/roadmap', text: 'ロードマップ' },
     ]);
     expect(f.nativeElement.querySelector('header .app-nav')).toBeNull();
     expect(sidebar.querySelector('.sidebar-empty')?.textContent?.trim()).toBe('なし');

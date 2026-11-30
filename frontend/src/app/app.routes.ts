@@ -16,6 +16,11 @@ export const routes: Routes = [
     canActivate: [authGuard],
   },
   {
+    path: 'roadmap',
+    loadComponent: () => import('./roadmap').then((m) => m.Roadmap),
+    canActivate: [authGuard],
+  },
+  {
     path: 'sprints',
     loadComponent: () => import('./sprints').then((m) => m.Sprints),
     canActivate: [authGuard],
