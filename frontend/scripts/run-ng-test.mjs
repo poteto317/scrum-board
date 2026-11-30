@@ -13,11 +13,11 @@ import { resolveLocalstorageNodeOptions } from './run-ng-test-node-options.mjs';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const storePath = join(root, '.angular', `vitest-localstorage-${process.pid}.json`);
 
-const { nodeOptions, needsStoreDir } = resolveLocalstorageNodeOptions(
+const { nodeOptions, needsStoreFile } = resolveLocalstorageNodeOptions(
   process.env.NODE_OPTIONS,
   storePath,
 );
-if (needsStoreDir) {
+if (needsStoreFile) {
   mkdirSync(dirname(storePath), { recursive: true });
 }
 
@@ -30,7 +30,7 @@ try {
     env: { ...process.env, NODE_OPTIONS: nodeOptions },
   });
 } finally {
-  if (needsStoreDir) {
+  if (needsStoreFile) {
     try {
       unlinkSync(storePath);
     } catch {

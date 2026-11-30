@@ -3,11 +3,11 @@ export function resolveLocalstorageNodeOptions(priorRaw, storePath) {
   const prior = priorRaw?.trim() ?? '';
   const hasLocalstorageFile = /(?:^|\s)--localstorage-file(?:=|\s|$)/.test(prior);
   if (hasLocalstorageFile) {
-    return { nodeOptions: prior, needsStoreDir: false };
+    return { nodeOptions: prior, needsStoreFile: false };
   }
   const flag = `--localstorage-file=${storePath}`;
   return {
     nodeOptions: [prior, flag].filter(Boolean).join(' '),
-    needsStoreDir: true,
+    needsStoreFile: true,
   };
 }
