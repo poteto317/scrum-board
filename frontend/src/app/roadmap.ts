@@ -216,7 +216,7 @@ export class Roadmap implements OnInit {
   onNodeDragStart(node: RoadmapNode, event: PointerEvent) {
     if (this.linkingEdges() || this.projectSwitching()) return;
     event.stopPropagation();
-    (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
+    (event.currentTarget as HTMLElement | null)?.setPointerCapture?.(event.pointerId);
     this.dragNodeId = node.id;
     this.dragOriginX = event.clientX;
     this.dragOriginY = event.clientY;
