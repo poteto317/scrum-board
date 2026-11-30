@@ -6,6 +6,7 @@ import {
   computed,
   inject,
   signal,
+  ChangeDetectionStrategy,
 } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -14,11 +15,7 @@ import { Api } from './api';
 import { errorMessage } from './api-error';
 import { textLimit } from './form-validation';
 import { Modal } from './modal';
-import {
-  SPRINT_NAME_MAX,
-  SprintSummary,
-  sprintStatusLabel,
-} from './models';
+import { SPRINT_NAME_MAX, SprintSummary, sprintStatusLabel } from './models';
 import { ProjectSession } from './project-session';
 import { bindProjectSwitchReload } from './project-switch-reload';
 import { validateSprintMetaForSave } from './sprint-meta';
@@ -27,6 +24,7 @@ import { validateSprintMetaForSave } from './sprint-meta';
   selector: 'app-sprints',
   imports: [RouterLink, ReactiveFormsModule, Modal, ActiveProjectContext],
   templateUrl: './sprints.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './sprints.css',
 })
 export class Sprints implements OnInit {

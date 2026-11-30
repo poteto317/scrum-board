@@ -13,6 +13,7 @@ import {
   signal,
   viewChild,
   viewChildren,
+  ChangeDetectionStrategy,
 } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { Api, ItemAttachment } from './api';
@@ -58,6 +59,7 @@ const DEFAULT_LENGTH_ERROR = `説明は${DESCRIPTION_MAX_LEN}文字以内で入�
   selector: 'app-description-blocks-editor',
   imports: [DescriptionRichText],
   templateUrl: './description-blocks-editor.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './description-blocks-editor.css',
 })
 export class DescriptionBlocksEditor {
@@ -431,7 +433,8 @@ export class DescriptionBlocksEditor {
     if (this.composing || el.value !== block) return;
     // 画像のアップロード・削除の間は本文を変えない（入力欄は読み取り専用なので、通常の貼り付けも入らない）。
     if (this.imageBusy()) return;
-    const others = descriptionLength(serializeDescriptionBlocks(this.blocks())) - descriptionLength(block);
+    const others =
+      descriptionLength(serializeDescriptionBlocks(this.blocks())) - descriptionLength(block);
     const result = pasteLinkOverSelection(
       block,
       el.selectionStart ?? 0,
@@ -476,7 +479,7 @@ export class DescriptionBlocksEditor {
     // 縮小のあいだにキャレットが動いても、開始時点の挿入位置を使う。
     const index = this.focusedIndex;
     const el = this.areas().at(index)?.nativeElement;
-    const start = el?.selectionStart ?? (this.blocks()[index]?.length ?? 0);
+    const start = el?.selectionStart ?? this.blocks()[index]?.length ?? 0;
     const end = el?.selectionEnd ?? start;
     let caret = { start, end };
     const plan = await prepareAttachmentUploads(files);

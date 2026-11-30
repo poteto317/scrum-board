@@ -8,6 +8,7 @@ import {
   inject,
   signal,
   viewChild,
+  ChangeDetectionStrategy,
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -78,9 +79,7 @@ export function canModifyCommentForUser(
 
 /** DnD 参照挿入の純粋結果（I/O・signal 更新は呼び出し側）。 */
 export type AttachmentRefInsertResult =
-  | { kind: 'noop' }
-  | { kind: 'error'; message: string }
-  | { kind: 'ok'; text: string };
+  { kind: 'noop' } | { kind: 'error'; message: string } | { kind: 'ok'; text: string };
 
 /**
  * MIME 有無〜decode〜所属検証〜markup 挿入までを副作用なしで計算する。
@@ -113,6 +112,7 @@ export function resolveAttachmentRefInsert(input: {
   selector: 'app-item-comments',
   imports: [DatePipe, FormsModule, DescriptionRichText],
   templateUrl: './item-comments.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './item-comments.css',
 })
 export class ItemComments implements OnChanges {
@@ -175,7 +175,12 @@ export class ItemComments implements OnChanges {
   }
 
   submit() {
-    if (this.posting() || this.savingId() != null || this.deletingId() != null || this.number <= 0) {
+    if (
+      this.posting() ||
+      this.savingId() != null ||
+      this.deletingId() != null ||
+      this.number <= 0
+    ) {
       return;
     }
     const body = this.draftBody().trim();
@@ -232,24 +237,22 @@ export class ItemComments implements OnChanges {
     this.savingId.set(c.id);
     this.actionError.set('');
     this.mutationRequest?.unsubscribe();
-    this.mutationRequest = this.api
-      .updateComment(number, c.id, { body }, projectId)
-      .subscribe({
-        next: (updated) => {
-          if (!this.stillCurrent(generation, number, projectId)) return;
-          this.comments.update((list) => replaceComment(list, updated));
-          this.editingId.set(null);
-        },
-        error: () => {
-          if (!this.stillCurrent(generation, number, projectId)) return;
-          this.comments.update((list) => replaceComment(list, previous));
-          this.actionError.set('コメントを保存できませんでした。');
-          this.savingId.set(null);
-        },
-        complete: () => {
-          if (this.stillCurrent(generation, number, projectId)) this.savingId.set(null);
-        },
-      });
+    this.mutationRequest = this.api.updateComment(number, c.id, { body }, projectId).subscribe({
+      next: (updated) => {
+        if (!this.stillCurrent(generation, number, projectId)) return;
+        this.comments.update((list) => replaceComment(list, updated));
+        this.editingId.set(null);
+      },
+      error: () => {
+        if (!this.stillCurrent(generation, number, projectId)) return;
+        this.comments.update((list) => replaceComment(list, previous));
+        this.actionError.set('コメントを保存できませんでした。');
+        this.savingId.set(null);
+      },
+      complete: () => {
+        if (this.stillCurrent(generation, number, projectId)) this.savingId.set(null);
+      },
+    });
   }
 
   remove(c: ItemComment) {
@@ -343,7 +346,11 @@ export class ItemComments implements OnChanges {
     this.pasteLink(event, event.target as HTMLTextAreaElement, 'edit');
   }
 
-  private pasteLink(event: ClipboardEvent, el: HTMLTextAreaElement, target: 'draft' | 'edit'): void {
+  private pasteLink(
+    event: ClipboardEvent,
+    el: HTMLTextAreaElement,
+    target: 'draft' | 'edit',
+  ): void {
     const dt = event.clipboardData;
     if (!dt) return;
     const body = target === 'draft' ? this.draftBody() : this.editBody();
@@ -472,25 +479,32 @@ export class ItemComments implements OnChanges {
     this.savingId.set(c.id);
     this.actionError.set('');
     this.mutationRequest?.unsubscribe();
-    this.mutationRequest = this.api.updateComment(number, c.id, { body: next }, projectId).subscribe({
-      next: (updated) => {
-        if (!this.stillCurrent(generation, number, projectId)) return;
-        this.comments.update((list) => replaceComment(list, updated));
-      },
-      error: () => {
-        if (!this.stillCurrent(generation, number, projectId)) return;
-        this.comments.update((list) => replaceComment(list, previous));
-        this.actionError.set('コメントを保存できませんでした。');
-        this.savingId.set(null);
-      },
-      complete: () => {
-        if (this.stillCurrent(generation, number, projectId)) this.savingId.set(null);
-      },
-    });
+    this.mutationRequest = this.api
+      .updateComment(number, c.id, { body: next }, projectId)
+      .subscribe({
+        next: (updated) => {
+          if (!this.stillCurrent(generation, number, projectId)) return;
+          this.comments.update((list) => replaceComment(list, updated));
+        },
+        error: () => {
+          if (!this.stillCurrent(generation, number, projectId)) return;
+          this.comments.update((list) => replaceComment(list, previous));
+          this.actionError.set('コメントを保存できませんでした。');
+          this.savingId.set(null);
+        },
+        complete: () => {
+          if (this.stillCurrent(generation, number, projectId)) this.savingId.set(null);
+        },
+      });
   }
 
   deleteAttachment(attachmentId: number): void {
-    if (this.readOnly || this.deleteGuard || this.imageBusy() || this.confirmAttachmentId() != null) {
+    if (
+      this.readOnly ||
+      this.deleteGuard ||
+      this.imageBusy() ||
+      this.confirmAttachmentId() != null
+    ) {
       return;
     }
     this.confirmAttachmentId.set(attachmentId);

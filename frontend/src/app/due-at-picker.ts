@@ -7,6 +7,7 @@ import {
   input,
   output,
   viewChildren,
+  ChangeDetectionStrategy,
 } from '@angular/core';
 import { DueAtLocalParts, fromLocalParts, toLocalParts } from './due-at';
 import { dueAtYearOptions } from './due-at-year';
@@ -22,6 +23,7 @@ export function wheelIndex(scrollTop: number, itemHeight: number, length: number
 @Component({
   selector: 'app-due-at-picker',
   templateUrl: './due-at-picker.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './due-at-picker.css',
 })
 export class DueAtPicker {

@@ -7,6 +7,7 @@ import {
   signal,
   untracked,
   viewChild,
+  ChangeDetectionStrategy,
 } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
@@ -25,6 +26,7 @@ import { readSidebarCollapsed, writeSidebarCollapsed } from './sidebar-collapse-
   selector: 'app-root',
   imports: [RouterLink, RouterLinkActive, RouterOutlet, HeaderMenu, AiChatFab, BackToTop],
   templateUrl: './app.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './app.css',
 })
 export class App implements OnInit {

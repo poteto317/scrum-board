@@ -1,5 +1,12 @@
 import { CdkDragDrop, DragDropModule, moveItemInArray } from '@angular/cdk/drag-drop';
-import { Component, WritableSignal, inject, input, output } from '@angular/core';
+import {
+  Component,
+  WritableSignal,
+  inject,
+  input,
+  output,
+  ChangeDetectionStrategy,
+} from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
 import {
   ITEM_TEMPLATE_MANAGE_LABEL,
@@ -12,6 +19,7 @@ import { ItemTemplatesCreateSession } from './item-templates-create-session';
 @Component({
   selector: 'app-item-template-create-panel',
   imports: [ReactiveFormsModule, DragDropModule],
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './item-template-create-panel.html',
 })
 export class ItemTemplateCreatePanel {

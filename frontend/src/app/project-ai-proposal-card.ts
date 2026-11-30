@@ -1,4 +1,15 @@
-import { Component, computed, DestroyRef, effect, inject, input, output, signal, untracked } from '@angular/core';
+import {
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  untracked,
+  ChangeDetectionStrategy,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { Api, ProjectAIProposal, ProjectAIProposalUpdate } from './api';
@@ -41,6 +52,7 @@ class Stopped extends Error {}
   imports: [RouterLink, ItemTemplateCreatePanel],
   providers: [ItemTemplatesCreateSession],
   templateUrl: './project-ai-proposal-card.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './project-ai-proposal-card.css',
 })
 export class ProjectAiProposalCard {
@@ -95,7 +107,9 @@ export class ProjectAiProposalCard {
     if (p.state === 'dismissed') return proposalCopy.dismissed;
     if (p.state !== 'applied') return '';
     // 作成した番号は、テンプレートがリンクにして前に置く
-    return p.kind === 'item_create' && p.createdItemNumber != null ? createdSuffix : proposalCopy.applied;
+    return p.kind === 'item_create' && p.createdItemNumber != null
+      ? createdSuffix
+      : proposalCopy.applied;
   });
 
   /** 対象（提案・プロジェクト・ユーザー）が変わったときだけ変わる */
@@ -171,7 +185,11 @@ export class ProjectAiProposalCard {
   }
 
   private scope(): CardScope {
-    return { generation: this.generation, projectId: this.projectId(), userId: this.auth.user()?.id ?? null };
+    return {
+      generation: this.generation,
+      projectId: this.projectId(),
+      userId: this.auth.user()?.id ?? null,
+    };
   }
 
   /** 進めてよいか（判断は純粋な sameChatScope）。違えば Stopped で以降の要求を出さない */
@@ -196,7 +214,8 @@ export class ProjectAiProposalCard {
         if (this.sameScope(scope)) this.check.set({ kind: 'loaded', item });
       },
       error: (err) => {
-        if (this.sameScope(scope)) this.check.set({ kind: 'failed', message: loadFailureMessage(err) });
+        if (this.sameScope(scope))
+          this.check.set({ kind: 'failed', message: loadFailureMessage(err) });
       },
     });
   }
@@ -266,7 +285,10 @@ export class ProjectAiProposalCard {
     if (p.kind === 'item_create' && created) {
       try {
         const recorded = await firstValueFrom(
-          this.api.updateProjectAIProposal(scope.projectId, p.id, { state: 'applied', createdItemNumber: created.number }),
+          this.api.updateProjectAIProposal(scope.projectId, p.id, {
+            state: 'applied',
+            createdItemNumber: created.number,
+          }),
         );
         this.ensureCurrent(scope);
         this.changed.emit(recorded);
@@ -278,9 +300,15 @@ export class ProjectAiProposalCard {
   }
 
   /** 状態を変える。409 はサーバーの提案に置き換え、false を返す */
-  private async updateState(p: ProjectAIProposal, scope: CardScope, body: ProjectAIProposalUpdate): Promise<boolean> {
+  private async updateState(
+    p: ProjectAIProposal,
+    scope: CardScope,
+    body: ProjectAIProposalUpdate,
+  ): Promise<boolean> {
     try {
-      const updated = await firstValueFrom(this.api.updateProjectAIProposal(scope.projectId, p.id, body));
+      const updated = await firstValueFrom(
+        this.api.updateProjectAIProposal(scope.projectId, p.id, body),
+      );
       this.ensureCurrent(scope);
       this.changed.emit(updated);
       return true;
@@ -319,7 +347,9 @@ export class ProjectAiProposalCard {
   /** 本体が失敗したので確保を戻す。戻せなければ、その旨を理由に足す */
   private async release(p: ProjectAIProposal, scope: CardScope, reason: string) {
     try {
-      const released = await firstValueFrom(this.api.updateProjectAIProposal(scope.projectId, p.id, { state: 'pending' }));
+      const released = await firstValueFrom(
+        this.api.updateProjectAIProposal(scope.projectId, p.id, { state: 'pending' }),
+      );
       this.ensureCurrent(scope);
       this.changed.emit(released);
       this.failure.set(reason);

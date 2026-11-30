@@ -1,5 +1,11 @@
-import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList, moveItemInArray } from '@angular/cdk/drag-drop';
-import { Component, computed, inject, signal } from '@angular/core';
+import {
+  CdkDrag,
+  CdkDragDrop,
+  CdkDragHandle,
+  CdkDropList,
+  moveItemInArray,
+} from '@angular/cdk/drag-drop';
+import { Component, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { errorMessage } from './api-error';
@@ -12,6 +18,7 @@ import { ProjectSession } from './project-session';
   selector: 'app-projects',
   imports: [RouterLink, ReactiveFormsModule, Modal, CdkDropList, CdkDrag, CdkDragHandle],
   templateUrl: './projects.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './projects.css',
 })
 export class ProjectsPage {

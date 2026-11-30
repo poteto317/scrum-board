@@ -1,6 +1,14 @@
 import { ActiveProjectContext } from './active-project-context';
 import { DatePipe } from '@angular/common';
-import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  OnInit,
+  computed,
+  inject,
+  signal,
+  ChangeDetectionStrategy,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { Subscription, finalize } from 'rxjs';
@@ -18,6 +26,7 @@ import { bindProjectSwitchReload } from './project-switch-reload';
   selector: 'app-archive',
   imports: [RouterLink, DatePipe, ActiveProjectContext, LabelBadges],
   templateUrl: './archive.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './archive.css',
 })
 export class Archive implements OnInit {
@@ -41,15 +50,15 @@ export class Archive implements OnInit {
 
   ngOnInit() {
     this.load();
-    this.labelsSession.changes$
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((change) => {
-        this.items.update((rows) => {
-          const res = applyLabelCatalogChangeToItems(rows, change);
-          return res.changed ? res.items : rows;
-        });
+    this.labelsSession.changes$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((change) => {
+      this.items.update((rows) => {
+        const res = applyLabelCatalogChangeToItems(rows, change);
+        return res.changed ? res.items : rows;
       });
-    bindProjectSwitchReload(this.projectSession, this.destroyRef, () => this.reloadForProjectSwitch());
+    });
+    bindProjectSwitchReload(this.projectSession, this.destroyRef, () =>
+      this.reloadForProjectSwitch(),
+    );
     this.destroyRef.onDestroy(() => {
       this.projectSwitchSub?.unsubscribe();
       this.loadGeneration++;

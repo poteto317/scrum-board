@@ -16,11 +16,22 @@ import {
   signal,
   untracked,
   viewChild,
+  ChangeDetectionStrategy,
 } from '@angular/core';
 import { Location, NgStyle } from '@angular/common';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { EMPTY, Observable, Subscription, finalize, firstValueFrom, forkJoin, map, mergeMap, tap } from 'rxjs';
+import {
+  EMPTY,
+  Observable,
+  Subscription,
+  finalize,
+  firstValueFrom,
+  forkJoin,
+  map,
+  mergeMap,
+  tap,
+} from 'rxjs';
 import { mergeBacklogBoardPoll } from './backlog-board-poll';
 import {
   ConditionalGetResult,
@@ -37,19 +48,13 @@ import { textLimit } from './form-validation';
 import { formatItemNumber } from './item-number';
 import { viewAccessLabel } from './item-acl';
 import { itemAppPath, itemDetailUrl } from './item-link';
-import {
-  COMMAND_ITEM_MENU_EMPTY,
-  CommandTemplate,
-  resolveCommand,
-} from './command-template';
+import { COMMAND_ITEM_MENU_EMPTY, CommandTemplate, resolveCommand } from './command-template';
 import { AppOrigin } from './app-origin';
 import { CopyCommandFeedback } from './copy-command-feedback';
 import { CopyFeedbackBanner } from './copy-feedback-banner';
 import { CopyLinkFeedback } from './copy-link-feedback';
 import { LatestCopyFeedback } from './latest-copy-feedback';
-import {
-  scheduleScrollRestore,
-} from './list-scroll-restore';
+import { scheduleScrollRestore } from './list-scroll-restore';
 import { isUnmodifiedPrimaryClick } from './primary-click';
 import {
   clearBacklogScroll,
@@ -94,6 +99,7 @@ type RowSnapshot = { elements: HTMLElement[]; bounds: RowBounds[]; scrollOffset:
   ],
   templateUrl: './backlog.html',
   styleUrl: './backlog.css',
+  changeDetection: ChangeDetectionStrategy.Eager,
   providers: [ItemTemplatesCreateSession],
 })
 export class Backlog implements OnInit {
@@ -227,7 +233,9 @@ export class Backlog implements OnInit {
     this.labelsSession.changes$
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((change) => this.applyCatalogLabelChange(change));
-    bindProjectSwitchReload(this.projectSession, this.destroyRef, () => this.reloadAfterProjectSwitch());
+    bindProjectSwitchReload(this.projectSession, this.destroyRef, () =>
+      this.reloadAfterProjectSwitch(),
+    );
     this.destroyRef.onDestroy(() => {
       this.endDragTracking();
       this.scrollRestoreGeneration++;
@@ -270,8 +278,7 @@ export class Backlog implements OnInit {
     const generation = ++this.scrollRestoreGeneration;
     // Baseline at schedule time — not saved values (mount is 0, saved is not).
     scheduleScrollRestore({
-      shouldApply: () =>
-        generation === this.scrollRestoreGeneration && !this.destroyRef.destroyed,
+      shouldApply: () => generation === this.scrollRestoreGeneration && !this.destroyRef.destroyed,
       injector: this.injector,
       captureBaseline: () => {
         const el = this.backlogScroll()?.nativeElement;
@@ -356,7 +363,11 @@ export class Backlog implements OnInit {
     const activeId = this.projectSession.activeId();
     // Unlike the board, the cache is keyed by project and holds no settings that could name another one.
     // A deep link views a project other than the saved one, but this fetch is not scoped to it.
-    if (activeId == null || this.projectSession.switching() || this.projectSession.ephemeralActiveView()) {
+    if (
+      activeId == null ||
+      this.projectSession.switching() ||
+      this.projectSession.ephemeralActiveView()
+    ) {
       return;
     }
     const view = this.projectBoardCache.getBacklogView(activeId);
@@ -543,7 +554,10 @@ export class Backlog implements OnInit {
     void listPromise.then(
       (res) => {
         this.zone.run(() => {
-          if (generation !== this.commandMenuLoadGeneration || this.openCommandItemId() !== itemId) {
+          if (
+            generation !== this.commandMenuLoadGeneration ||
+            this.openCommandItemId() !== itemId
+          ) {
             return;
           }
           const templates = res?.templates ?? [];
@@ -557,7 +571,10 @@ export class Backlog implements OnInit {
       },
       (error) => {
         this.zone.run(() => {
-          if (generation !== this.commandMenuLoadGeneration || this.openCommandItemId() !== itemId) {
+          if (
+            generation !== this.commandMenuLoadGeneration ||
+            this.openCommandItemId() !== itemId
+          ) {
             return;
           }
           this.commandMenuTemplates.set([]);
@@ -616,11 +633,7 @@ export class Backlog implements OnInit {
     return this.closeMenuAndCopyCommand(templateText, number, projectId);
   }
 
-  private async closeMenuAndCopyCommand(
-    templateText: string,
-    number: number,
-    projectId?: number,
-  ) {
+  private async closeMenuAndCopyCommand(templateText: string, number: number, projectId?: number) {
     this.closeCommandMenu();
     const origin = await this.appOrigin.resolve();
     const scopedProjectId = projectId && projectId > 0 ? projectId : undefined;
@@ -968,7 +981,9 @@ export class Backlog implements OnInit {
         next: (res) => {
           this.items.set(res.items);
           this.rememberBacklogCache(res.items, this.columns());
-          this.reorderAnnouncement.set(`${formatItemNumber(moved.number)} を${toIndex + 1}番目に移動しました`);
+          this.reorderAnnouncement.set(
+            `${formatItemNumber(moved.number)} を${toIndex + 1}番目に移動しました`,
+          );
           restoreFocus();
         },
         error: (e) => {
@@ -989,9 +1004,7 @@ export class Backlog implements OnInit {
         if (this.destroyRef.destroyed || this.modal() !== null) return;
         const container = this.listContainer()?.nativeElement;
         if (!container) return;
-        const ranks = Array.from(
-          container.querySelectorAll<HTMLButtonElement>('.backlog-rank'),
-        );
+        const ranks = Array.from(container.querySelectorAll<HTMLButtonElement>('.backlog-rank'));
         const target = ranks.find(
           (el) => Number(el.closest('[data-card-id]')?.getAttribute('data-card-id')) === cardId,
         );
