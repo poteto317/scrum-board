@@ -146,6 +146,9 @@ func (h handler) patchUser(w http.ResponseWriter, r *http.Request) {
 	if needPrivAudit {
 		auditUserUpdateIfNeeded(actor.ID, clientIP(r), before, updated, in.Role != nil, in.Disabled != nil, in.Password != nil)
 	}
+	if in.Password != nil {
+		persistPasswordChangeAudit(r.Context(), h.repo, actor.ID, updated.ID, clientIP(r))
+	}
 	pub, err := h.userPublic(r.Context(), updated)
 	if err != nil {
 		fail(w, err)

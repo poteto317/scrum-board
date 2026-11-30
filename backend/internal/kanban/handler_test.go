@@ -47,8 +47,10 @@ type memoryRepo struct {
 	nextProject        int64
 	comments           map[int64]Comment
 	nextCommentID      int64
-	users              []User
-	nextUserID         int64
+	users                  []User
+	nextUserID             int64
+	securityAuditEvents    []SecurityAuditEvent
+	nextSecurityAuditID    int64
 	sessions           map[string]Session
 	aclEntries         map[int64]ItemACL
 	sprints            map[int64]Sprint
