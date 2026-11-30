@@ -1,8 +1,10 @@
 # カード #224: mcp ツールチェーン実装プラン
 
-> **For agentic workers:** 設計 `docs/superpowers/specs/2026-11-30-card224-mcp-tooling-design.md` に従う。**Design:** 同パス。L-1380 / L-1537 / L-1538 / L-974。
+> **For agentic workers:** 設計に従う。L-1380 / L-1537 / L-1538 / L-974。
 
 **Goal:** mcp の typescript・vitest・@types/node をメジャー一括更新し、検証後マージする。
+
+**Design:** `docs/superpowers/specs/2026-11-30-card224-mcp-tooling-design.md`
 
 **知見:** L-1380, L-1537, L-1538, L-974
 
