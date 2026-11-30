@@ -4,6 +4,8 @@ import { firstValueFrom } from 'rxjs';
 import { Api, ProjectAIProposal, ProjectAIProposalUpdate } from './api';
 import { conflictBody, errorMessage } from './api-error';
 import { AuthSession } from './auth-session';
+import { ItemTemplateCreatePanel } from './item-template-create-panel';
+import { ItemTemplatesCreateSession } from './item-templates-create-session';
 import type { Item } from './models';
 import { sameChatScope, type ChatScope } from './project-ai-chat-rules';
 import { diffLines } from './project-ai-proposal-diff';
@@ -16,6 +18,7 @@ import {
   dismissLabel,
   ItemCheck,
   loadFailureMessage,
+  resolveItemCreateFields,
   proposalCopy,
   proposalHeading,
   proposalItemRequest,
@@ -35,7 +38,8 @@ class Stopped extends Error {}
  */
 @Component({
   selector: 'app-project-ai-proposal-card',
-  imports: [RouterLink],
+  imports: [RouterLink, ItemTemplateCreatePanel],
+  providers: [ItemTemplatesCreateSession],
   templateUrl: './project-ai-proposal-card.html',
   styleUrl: './project-ai-proposal-card.css',
 })
@@ -49,6 +53,7 @@ export class ProjectAiProposalCard {
 
   private readonly api = inject(Api);
   private readonly auth = inject(AuthSession);
+  readonly itemTemplates = inject(ItemTemplatesCreateSession);
   private generation = 0;
   /** 破棄された後は、応答が来ても何もしない（出力も出さない） */
   private destroyed = false;
@@ -57,10 +62,21 @@ export class ProjectAiProposalCard {
   /** 適用の直前に読んで、説明が変わっていたと分かった（以後は適用できない） */
   readonly stale = signal(false);
   readonly busy = signal(false);
+  /** panel の WritableSignal 契約用（適用中も立てる） */
+  readonly saving = this.busy;
   readonly status = signal('');
   readonly failure = signal('');
+  readonly draftTitle = signal('');
+  readonly draftDescription = signal('');
 
-  readonly heading = computed(() => proposalHeading(this.proposal()));
+  readonly heading = computed(() => {
+    const p = this.proposal();
+    if (p.kind === 'item_create' && this.pending()) {
+      const t = this.draftTitle();
+      return t ? `アイテム作成: ${t}` : proposalHeading(p);
+    }
+    return proposalHeading(p);
+  });
   readonly applyLabel = computed(() => applyLabel(this.proposal()));
   readonly dismissLabel = computed(() => dismissLabel(this.proposal()));
   readonly pending = computed(() => this.proposal().state === 'pending');
@@ -87,6 +103,13 @@ export class ProjectAiProposalCard {
     () => `${this.proposal().id}:${this.projectId()}:${this.auth.user()?.id ?? ''}`,
   );
 
+  /** item_create のテンプレ session 初期化キー（state は含めない。user 切替では消す） */
+  private readonly itemCreateSessionKey = computed(() => {
+    const p = this.proposal();
+    if (p.kind !== 'item_create') return '';
+    return `${p.id}:${this.projectId()}:${this.auth.user()?.id ?? ''}`;
+  });
+
   constructor() {
     inject(DestroyRef).onDestroy(() => (this.destroyed = true));
     // 表示した（または対象・プロジェクト・ユーザーが変わった）ときに、対象のアイテムを読む
@@ -95,6 +118,46 @@ export class ProjectAiProposalCard {
       this.targetKey();
       untracked(() => this.loadTarget(this.proposal(), this.projectId()));
     });
+    // 提案 id・プロジェクト・ユーザーが変わったときだけテンプレ初期化（pending↔applied では消さない）
+    effect(() => {
+      const key = this.itemCreateSessionKey();
+      untracked(() => {
+        if (!key) {
+          this.draftTitle.set('');
+          this.draftDescription.set('');
+          this.itemTemplates.resetSelection();
+          return;
+        }
+        const p = this.proposal();
+        const projectId = this.projectId();
+        if (p.kind !== 'item_create') return;
+        const next = resolveItemCreateFields(p, null, [], { title: '', description: '' });
+        this.draftTitle.set(next.title);
+        this.draftDescription.set(next.description);
+        this.itemTemplates.resetSelection();
+        this.itemTemplates.load(projectId);
+      });
+    });
+  }
+
+  isItemTemplateAdmin(): boolean {
+    return this.auth.isAdmin();
+  }
+
+  onItemTemplateApplied(fields: { title: string; description: string }) {
+    if (this.proposal().kind !== 'item_create') return;
+    const next = this.resolveCreateFields(fields);
+    this.draftTitle.set(next.title);
+    this.draftDescription.set(next.description);
+  }
+
+  private resolveCreateFields(candidate: { title: string; description: string }) {
+    return resolveItemCreateFields(
+      this.proposal(),
+      this.itemTemplates.selectedId(),
+      this.itemTemplates.list().map((t) => t.id),
+      candidate,
+    );
   }
 
   private scope(): CardScope {
@@ -227,6 +290,15 @@ export class ProjectAiProposalCard {
   private applyToItem(p: ProjectAIProposal, item: Item | null, projectId: number): Promise<Item> {
     const request = proposalItemRequest(p, item, projectId);
     if (!request) return Promise.reject(new Error(proposalCopy.notFound));
+    if (request.kind === 'create' && p.kind === 'item_create') {
+      const fields = this.resolveCreateFields({
+        title: this.draftTitle(),
+        description: this.draftDescription(),
+      });
+      this.draftTitle.set(fields.title);
+      this.draftDescription.set(fields.description);
+      request.input = { ...request.input, ...fields };
+    }
     return firstValueFrom(
       request.kind === 'create'
         ? this.api.createItem(request.input)

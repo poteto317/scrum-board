@@ -5,6 +5,7 @@ import { Observable, of, Subject, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Api, ProjectAIProposal } from './api';
 import { AuthSession } from './auth-session';
+import { ITEM_TEMPLATE_LIST_LOAD_FAILURE, type ItemTemplate } from './item-template';
 import type { Item } from './models';
 import { ProjectAiProposalCard } from './project-ai-proposal-card';
 import { proposalCopy } from './project-ai-proposal-rules';
@@ -14,13 +15,29 @@ const status: ProjectAIProposal = { ...base, kind: 'status_change', itemNumber: 
 const edit: ProjectAIProposal = { ...base, kind: 'description_edit', itemNumber: 7, itemTitle: 'ログイン', description: '目的\n新しい手順', baseDescription: '目的\n古い手順' };
 const create: ProjectAIProposal = { ...base, kind: 'item_create', title: '作る', columnId: 1, columnName: 'Todo', description: '本文' };
 const item = (over: Partial<Item> = {}) => ({ id: 70, number: 7, description: '目的\n古い手順', canEdit: true, ...over }) as Item;
+const tpl = (over: Partial<ItemTemplate> = {}): ItemTemplate => ({
+  id: 5,
+  projectId: 1,
+  name: 'バグ',
+  titleTemplate: 'バグ: x',
+  descriptionTemplate: '再現\n{{url}}',
+  position: 0,
+  ...over,
+});
 const httpError = (status: number, error: unknown = {}) => throwError(() => ({ status, error }));
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
 type Stub = ReturnType<typeof vi.fn>;
-type Stubs = { itemByNumber: Stub; updateProjectAIProposal: Stub; updateItem: Stub; createItem: Stub };
+type Stubs = {
+  itemByNumber: Stub;
+  updateProjectAIProposal: Stub;
+  updateItem: Stub;
+  createItem: Stub;
+  listItemTemplates: Stub;
+  createItemTemplate: Stub;
+};
 
-function setup(proposal: ProjectAIProposal, api: Partial<Stubs> = {}) {
+function setup(proposal: ProjectAIProposal, api: Partial<Stubs> = {}, admin = false) {
   const stubs: Stubs = {
     itemByNumber: vi.fn(() => of(item())),
     updateProjectAIProposal: vi.fn((_p: number, _id: number, body: { state: string; createdItemNumber?: number }) =>
@@ -28,6 +45,8 @@ function setup(proposal: ProjectAIProposal, api: Partial<Stubs> = {}) {
     ),
     updateItem: vi.fn(() => of(item())),
     createItem: vi.fn(() => of(item({ id: 90, number: 12 }))),
+    listItemTemplates: vi.fn(() => of({ templates: [] })),
+    createItemTemplate: vi.fn(() => of(tpl())),
     ...api,
   };
   TestBed.configureTestingModule({
@@ -35,7 +54,7 @@ function setup(proposal: ProjectAIProposal, api: Partial<Stubs> = {}) {
     providers: [
       provideRouter([]),
       { provide: Api, useValue: stubs },
-      { provide: AuthSession, useValue: { user: signal({ id: 1 }) } },
+      { provide: AuthSession, useValue: { user: signal({ id: 1 }), isAdmin: () => admin } },
     ],
   });
   const f = TestBed.createComponent(ProjectAiProposalCard);
@@ -132,6 +151,109 @@ describe('ProjectAiProposalCard', () => {
     expect(api.updateProjectAIProposal).toHaveBeenLastCalledWith(1, 1, { state: 'applied', createdItemNumber: 12 });
     expect(changed.at(-1)!.createdItemNumber).toBe(12);
     expect(itemsChangedCount()).toBe(1);
+  });
+
+  it('applies the selected template draft ({{url}} cleared) on item_create', async () => {
+    const { f, c, api } = setup(create, { listItemTemplates: vi.fn(() => of({ templates: [tpl()] })) });
+    await flush();
+    f.detectChanges();
+    c.itemTemplates.onSelect('5');
+    c.onItemTemplateApplied(c.itemTemplates.appliedFields());
+    f.detectChanges();
+    expect(c.draftTitle()).toBe('バグ: x');
+    expect(c.draftDescription()).toBe('再現\n');
+    await c.apply();
+    expect(api.createItem).toHaveBeenCalledWith({ title: 'バグ: x', description: '再現\n', columnId: 1, projectId: 1 });
+  });
+
+  it('restores proposal text when none is selected after a template', async () => {
+    const { f, c, api } = setup(create, { listItemTemplates: vi.fn(() => of({ templates: [tpl()] })) });
+    await flush();
+    c.itemTemplates.onSelect('5');
+    c.onItemTemplateApplied(c.itemTemplates.appliedFields());
+    c.itemTemplates.onSelect('');
+    c.onItemTemplateApplied(c.itemTemplates.appliedFields());
+    f.detectChanges();
+    expect(c.draftTitle()).toBe('作る');
+    expect(c.draftDescription()).toBe('本文');
+    await c.apply();
+    expect(api.createItem).toHaveBeenCalledWith({ title: '作る', description: '本文', columnId: 1, projectId: 1 });
+  });
+
+  it('keeps apply with proposal text when the template list fails (L-002)', async () => {
+    const { f, c, api } = setup(create, { listItemTemplates: vi.fn(() => httpError(500)) });
+    await flush();
+    f.detectChanges();
+    expect(el(f).textContent).toContain(ITEM_TEMPLATE_LIST_LOAD_FAILURE);
+    await c.apply();
+    expect(api.createItem).toHaveBeenCalledWith({ title: '作る', description: '本文', columnId: 1, projectId: 1 });
+  });
+
+  it('falls back to proposal text when selectedId is missing from the list', async () => {
+    const { c, api } = setup(create, { listItemTemplates: vi.fn(() => of({ templates: [tpl()] })) });
+    await flush();
+    c.itemTemplates.onSelect('5');
+    c.onItemTemplateApplied(c.itemTemplates.appliedFields());
+    expect(c.draftTitle()).toBe('バグ: x');
+    c.itemTemplates.templates.set([]);
+    await c.apply();
+    expect(c.draftTitle()).toBe('作る');
+    expect(c.draftDescription()).toBe('本文');
+    expect(api.createItem).toHaveBeenCalledWith({ title: '作る', description: '本文', columnId: 1, projectId: 1 });
+  });
+
+  it('keeps template selection after create fails and claim is released', async () => {
+    const { f, c, api } = setup(create, {
+      listItemTemplates: vi.fn(() => of({ templates: [tpl()] })),
+      createItem: vi.fn(() => httpError(500, { message: '作成失敗' })),
+    });
+    await flush();
+    c.itemTemplates.onSelect('5');
+    c.onItemTemplateApplied(c.itemTemplates.appliedFields());
+    expect(c.draftTitle()).toBe('バグ: x');
+    await c.apply();
+    f.detectChanges();
+    expect(api.updateProjectAIProposal).toHaveBeenLastCalledWith(1, 1, { state: 'pending' });
+    expect(c.itemTemplates.selectedId()).toBe(5);
+    expect(c.draftTitle()).toBe('バグ: x');
+  });
+
+  it('blocks panel create while apply is busy (L-653)', async () => {
+    const claim = new Subject<ProjectAIProposal>();
+    const { c, api } = setup(
+      create,
+      {
+        listItemTemplates: vi.fn(() => of({ templates: [] })),
+        updateProjectAIProposal: vi.fn(() => claim as Observable<ProjectAIProposal>),
+      },
+      true,
+    );
+    await flush();
+    void c.apply();
+    await flush();
+    expect(c.busy()).toBe(true);
+    c.itemTemplates.createForm.setValue({
+      name: 'n',
+      titleTemplate: 't',
+      descriptionTemplate: 'd',
+    });
+    c.itemTemplates.create(1, c.saving);
+    expect(api.createItemTemplate).not.toHaveBeenCalled();
+    claim.next({ ...create, state: 'applied' });
+    claim.complete();
+    await flush();
+  });
+
+  it('shows manage UI only for admin', async () => {
+    const nonAdmin = setup(create);
+    await flush();
+    nonAdmin.f.detectChanges();
+    expect(el(nonAdmin.f).textContent).not.toContain('テンプレート管理');
+    TestBed.resetTestingModule();
+    const admin = setup(create, {}, true);
+    await flush();
+    admin.f.detectChanges();
+    expect(el(admin.f).textContent).toContain('テンプレート管理');
   });
 
   it('keeps a created proposal applied when recording the number fails', async () => {
