@@ -23,6 +23,7 @@ import {
   Sprint,
   SprintPatch,
   SprintSummary,
+  RoadmapNode,
   normalizeComment,
 } from './models';
 import { map, Observable } from 'rxjs';
@@ -700,5 +701,49 @@ export class Api {
   }
   putHeaderMenu(menu: WorkspaceHeaderMenu) {
     return this.http.put<WorkspaceHeaderMenu>('/api/header-menu', menu);
+  }
+  listRoadmapNodes(projectId: number) {
+    return this.http.get<{ nodes: RoadmapNode[] }>('/api/roadmap-nodes', {
+      params: { projectId: String(projectId) },
+    });
+  }
+  createRoadmapNode(
+    projectId: number,
+    input: { title: string; description?: string },
+  ) {
+    return this.http.post<RoadmapNode>('/api/roadmap-nodes', input, {
+      params: { projectId: String(projectId) },
+    });
+  }
+  patchRoadmapNode(
+    projectId: number,
+    id: number,
+    patch: { title?: string; description?: string; position?: number },
+  ) {
+    return this.http.patch<RoadmapNode>(`/api/roadmap-nodes/${id}`, patch, {
+      params: { projectId: String(projectId) },
+    });
+  }
+  deleteRoadmapNode(projectId: number, id: number) {
+    return this.http.delete<void>(`/api/roadmap-nodes/${id}`, {
+      params: { projectId: String(projectId) },
+    });
+  }
+  putRoadmapNodeItems(projectId: number, id: number, itemNumbers: number[]) {
+    return this.http.put<RoadmapNode>(
+      `/api/roadmap-nodes/${id}/items`,
+      { itemNumbers },
+      { params: { projectId: String(projectId) } },
+    );
+  }
+  verifyRoadmapNode(projectId: number, id: number) {
+    return this.http.post<RoadmapNode>(`/api/roadmap-nodes/${id}/verify`, null, {
+      params: { projectId: String(projectId) },
+    });
+  }
+  clearRoadmapNodeVerify(projectId: number, id: number) {
+    return this.http.delete<RoadmapNode>(`/api/roadmap-nodes/${id}/verify`, {
+      params: { projectId: String(projectId) },
+    });
   }
 }

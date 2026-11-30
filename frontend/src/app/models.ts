@@ -194,6 +194,41 @@ export function sprintStatusLabel(status: SprintStatus): string {
   }
 }
 
+export type RoadmapNodeStatus = 'incomplete' | 'items_done' | 'verified';
+
+export interface RoadmapNodeItemSummary {
+  number: number;
+  title: string;
+  columnName: string;
+}
+
+export interface RoadmapNode {
+  id: number;
+  projectId: number;
+  title: string;
+  description: string;
+  position: number;
+  verifiedAt?: string | null;
+  status: RoadmapNodeStatus;
+  items: RoadmapNodeItemSummary[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const ROADMAP_NODE_TITLE_MAX = 200;
+export const ROADMAP_NODE_DESCRIPTION_MAX = 10000;
+
+export function roadmapStatusLabel(status: RoadmapNodeStatus): string {
+  switch (status) {
+    case 'incomplete':
+      return '未完了';
+    case 'items_done':
+      return 'PBI完了';
+    case 'verified':
+      return '動作確認済み';
+  }
+}
+
 /** Unicode scalar count (same basis as textLimit / BE rune count). */
 export function unicodeScalarLength(value: string): number {
   return [...value].length;
