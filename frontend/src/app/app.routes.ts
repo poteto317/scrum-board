@@ -2,7 +2,7 @@ import { Routes } from '@angular/router';
 import type { ItemDetail } from './item-detail';
 import type { ItemSolution } from './item-solution';
 import type { SprintDetail } from './sprint-detail';
-import { authGuard, guestGuard } from './auth.guard';
+import { authGuard, guestGuard, roadmapGuard } from './auth.guard';
 export const routes: Routes = [
   {
     path: 'login',
@@ -18,7 +18,7 @@ export const routes: Routes = [
   {
     path: 'roadmap',
     loadComponent: () => import('./roadmap').then((m) => m.Roadmap),
-    canActivate: [authGuard],
+    canActivate: [roadmapGuard],
   },
   {
     path: 'sprints',

@@ -1,4 +1,5 @@
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, provideRouter } from '@angular/router';
+import { AuthSession } from './auth-session';
 import { TestBed } from '@angular/core/testing';
 import { HttpHeaders, HttpResponse } from '@angular/common/http';
 import { of, Subject, throwError } from 'rxjs';
@@ -140,11 +141,25 @@ describe('Roadmap page', () => {
       providers: [
         provideRouter([{ path: 'roadmap', component: Roadmap }]),
         { provide: Api, useValue: api },
+        {
+          provide: AuthSession,
+          useValue: {
+            user: () => ({ id: 1, role: 'admin' }),
+            isAdmin: () => true,
+          },
+        },
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { queryParamMap: { get: () => null as string | null } } },
+        },
       ],
     });
     const f = TestBed.createComponent(Roadmap);
     const session = TestBed.inject(ProjectSession);
     session.activeId.set(1);
+    session.projects.set([
+      { id: 1, name: 'メイン', position: 0, roadmapView: 'members', roadmapEdit: 'members' },
+    ]);
     session.bootstrapped.set(true);
     f.detectChanges();
     return {
@@ -405,7 +420,7 @@ describe('Roadmap page', () => {
 });
 
 describe('Router roadmap path', () => {
-  it('has /roadmap with authGuard', async () => {
+  it('has /roadmap with roadmapGuard', async () => {
     const { routes } = await import('./app.routes');
     const roadmap = routes.find((r) => r.path === 'roadmap');
     expect(roadmap?.canActivate).toBeTruthy();

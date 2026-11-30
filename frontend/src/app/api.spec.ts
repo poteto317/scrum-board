@@ -441,7 +441,7 @@ describe('Api', () => {
     expect(created.request.body).toEqual({ name: '次' });
     created.flush({ id: 2, name: '次', position: 1 });
 
-    api.patchProject(2, '改名').subscribe();
+    api.patchProject(2, { name: '改名' }).subscribe();
     const renamed = http.expectOne('/api/projects/2');
     expect(renamed.request.method).toBe('PATCH');
     expect(renamed.request.body).toEqual({ name: '改名' });

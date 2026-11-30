@@ -16,10 +16,15 @@ export interface RelatedItem {
 
 export type CardLayout = 'pack' | 'free';
 
+export type RoadmapView = 'members' | 'public';
+export type RoadmapEdit = 'members' | 'admins';
+
 export interface Project {
   id: number;
   name: string;
   position: number;
+  roadmapView?: RoadmapView;
+  roadmapEdit?: RoadmapEdit;
   createdAt?: string;
   updatedAt?: string;
 }

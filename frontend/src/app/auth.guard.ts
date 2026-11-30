@@ -25,6 +25,31 @@ export const authGuard: CanActivateFn = (_route, state) => {
   );
 };
 
+/** /roadmap: logged-in users pass; guests may open when ?project= is set (public API enforces view). */
+export const roadmapGuard: CanActivateFn = (_route, state) => {
+  const auth = inject(AuthSession);
+  const router = inject(Router);
+  const project = _route.queryParamMap.get('project');
+  return auth.ensureMe().pipe(
+    map(() => true),
+    catchError((err) => {
+      if (isUnauthorized(err)) {
+        if (project != null && /^\d+$/.test(project) && Number(project) > 0) {
+          return of(true);
+        }
+        const returnUrl = safeReturnUrl(state.url);
+        return of(
+          router.createUrlTree(
+            ['/login'],
+            returnUrl ? { queryParams: { returnUrl } } : undefined,
+          ),
+        );
+      }
+      return of(true);
+    }),
+  );
+};
+
 export const guestGuard: CanActivateFn = (route) => {
   const auth = inject(AuthSession);
   const router = inject(Router);
