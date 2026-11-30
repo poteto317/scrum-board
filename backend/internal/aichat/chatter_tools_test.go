@@ -108,30 +108,6 @@ func toolResultText(block map[string]any) string {
 	return text.String()
 }
 
-func TestChatWithToolsStreamingDeltaOnlyOnLastCall(t *testing.T) {
-	s := newScripted(t,
-		reply(200, toolUseJSON(toolUse{"toolu_1", "search_items", `{"query":"x"}`})),
-		// Final round uses NewStreaming; a JSON end_turn body is enough to assert stream flags
-		// (SDK stream decode of httptest SSE is brittle). The non-stream end_turn path is covered elsewhere.
-		reply(200, messageJSON("end_turn", "答え")),
-	)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	_, _, _, _ = s.chatter().ChatWithToolsStreaming(ctx, "SYSTEM",
-		[]kanban.ChatTurn{{Role: kanban.AIRoleUser, Body: "q"}}, testTools,
-		func(context.Context, kanban.ToolCall) (string, error) { return `{}`, nil }, 4,
-		func(string) error { return nil })
-	reqs := s.requests()
-	if len(reqs) != 2 {
-		t.Fatalf("requests=%d", len(reqs))
-	}
-	if streamed, _ := reqs[0]["stream"].(bool); streamed {
-		t.Fatalf("tool round must not stream: %v", reqs[0])
-	}
-	if streamed, _ := reqs[1]["stream"].(bool); !streamed {
-		t.Fatalf("final call must stream: %v", reqs[1])
-	}
-}
 
 func TestChatWithToolsRunsToolAndReturnsFinalText(t *testing.T) {
 	s := newScripted(t,

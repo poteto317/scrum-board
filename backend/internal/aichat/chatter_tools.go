@@ -109,8 +109,10 @@ func (c *Chatter) chatWithTools(ctx context.Context, system string, messages []k
 	for call := 1; call <= maxModelCalls; call++ {
 		last := call == maxModelCalls
 		request := c.toolLoopRequest(system, params, toolDefs, last)
+		// Stream user-visible answer turns: first call often tool_use (no delta);
+		// later calls and the hard last call (tool_choice none) stream when requested.
 		var callDelta kanban.ProjectChatDeltaFn
-		if last {
+		if delta != nil && (last || call > 1 || len(tools) == 0) {
 			callDelta = delta
 		}
 		message, err := c.messageCall(ctx, request, callDelta)
