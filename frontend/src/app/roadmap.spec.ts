@@ -14,6 +14,9 @@ function node(
     projectId: partial.projectId ?? 1,
     description: partial.description ?? '',
     position: partial.position ?? 0,
+    canvasX: partial.canvasX ?? 0,
+    canvasY: partial.canvasY ?? 0,
+    parentId: partial.parentId ?? null,
     status: partial.status ?? 'incomplete',
     items: partial.items ?? [],
     createdAt: partial.createdAt ?? '',
@@ -79,6 +82,8 @@ describe('Roadmap page', () => {
 
   function setup(apiOverrides: Record<string, unknown> = {}) {
     const api = {
+      listRoadmapEdges: vi.fn(() => of({ edges: [] })),
+      putRoadmapEdges: vi.fn(() => of({ edges: [] })),
       listRoadmapNodes: vi.fn(() =>
         of({
           nodes: [
@@ -198,6 +203,8 @@ describe('Roadmap page', () => {
             putRoadmapNodeItems: vi.fn(),
             verifyRoadmapNode: vi.fn(),
             clearRoadmapNodeVerify: vi.fn(),
+            listRoadmapEdges: vi.fn(() => of({ edges: [] })),
+            putRoadmapEdges: vi.fn(() => of({ edges: [] })),
           },
         },
       ],
@@ -278,6 +285,51 @@ describe('Roadmap page', () => {
     expect(patchRoadmapNode).toHaveBeenCalledTimes(2);
     expect(listRoadmapNodes).toHaveBeenCalledTimes(2);
     expect(f.nativeElement.textContent).toContain('A-synced');
+    f.destroy();
+  });
+
+  it('toggles list and canvas views', () => {
+    const { f } = setup();
+    expect(f.nativeElement.querySelector('.roadmap-list')).toBeTruthy();
+    f.componentInstance.setViewMode('canvas');
+    f.detectChanges();
+    expect(f.nativeElement.querySelector('.roadmap-canvas')).toBeTruthy();
+    expect(f.nativeElement.querySelector('.roadmap-list')).toBeFalsy();
+    f.destroy();
+  });
+
+  it('debounces canvas position patch after drag', async () => {
+    vi.useFakeTimers();
+    const patchRoadmapNode = vi.fn(() => of(node({ id: 1, title: 'A', canvasX: 120, canvasY: 80 })));
+    const { f } = setup({ patchRoadmapNode });
+    f.componentInstance.setViewMode('canvas');
+    f.detectChanges();
+    const n = node({ id: 1, title: 'A', canvasX: 0, canvasY: 0 });
+    f.componentInstance.onNodeDragStart(n, { clientX: 10, clientY: 10, stopPropagation: () => {} } as PointerEvent);
+    f.componentInstance.onCanvasPanMove({ clientX: 130, clientY: 90 } as PointerEvent);
+    f.componentInstance.onCanvasPanEnd();
+    expect(patchRoadmapNode).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(300);
+    expect(patchRoadmapNode).toHaveBeenCalledWith(1, 1, { canvasX: 120, canvasY: 80 });
+    vi.useRealTimers();
+    f.destroy();
+  });
+
+  it('drops stale position patch after project switch generation bump', async () => {
+    vi.useFakeTimers();
+    const patchRoadmapNode = vi.fn(() => of(node({ id: 1, title: 'A', canvasX: 50, canvasY: 50 })));
+    const { f, session } = setup({ patchRoadmapNode });
+    f.componentInstance.setViewMode('canvas');
+    f.detectChanges();
+    const n = node({ id: 1, title: 'A' });
+    f.componentInstance.onNodeDragStart(n, { clientX: 0, clientY: 0, stopPropagation: () => {} } as PointerEvent);
+    f.componentInstance.onCanvasPanMove({ clientX: 50, clientY: 50 } as PointerEvent);
+    f.componentInstance.onCanvasPanEnd();
+    session.switching.set(true);
+    f.componentInstance.reloadForProjectSwitch();
+    vi.advanceTimersByTime(300);
+    expect(patchRoadmapNode).not.toHaveBeenCalled();
+    vi.useRealTimers();
     f.destroy();
   });
 });
