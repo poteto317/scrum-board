@@ -765,6 +765,10 @@ func (m *memoryRepo) ListProjects(context.Context) ([]Project, error) {
 	}
 	return out, nil
 }
+
+func (m *memoryRepo) ProjectExists(_ context.Context, id int64) (bool, error) {
+	return m.validProject(id), nil
+}
 func (m *memoryRepo) CreateProject(_ context.Context, name string) (Project, error) {
 	name, err := normalizeProjectName(name)
 	if err != nil {
@@ -999,6 +1003,21 @@ func (m *memoryRepo) GetItemByNumber(_ context.Context, number, projectID int64)
 		}
 	}
 	return Item{}, ErrNotFound
+}
+
+func (m *memoryRepo) GetItemACLByNumber(ctx context.Context, number, projectID int64) (Item, error) {
+	card, err := m.GetItemByNumber(ctx, number, projectID)
+	if err != nil {
+		return Item{}, err
+	}
+	return Item{
+		ID:              card.ID,
+		Number:          card.Number,
+		ProjectID:       m.cardProjectID(card),
+		ViewAccess:      card.ViewAccess,
+		EditAccess:      card.EditAccess,
+		CreatedByUserID: card.CreatedByUserID,
+	}, nil
 }
 
 func (m *memoryRepo) UserCanResolvePRURL(_ context.Context, user *User, prURL string) (bool, error) {

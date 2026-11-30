@@ -51,6 +51,36 @@ func (r MySQLRepository) ListACLEntriesForItems(ctx context.Context, itemIDs []i
 	return out, rows.Err()
 }
 
+// GetItemACLByNumber loads the columns needed for CanView for one (project, number).
+// It does not load description, solution, PR URLs, related items, or labels.
+func (r MySQLRepository) GetItemACLByNumber(ctx context.Context, number, projectID int64) (Item, error) {
+	const q = `SELECT c.id, n.item_number, n.project_id, c.view_access, c.edit_access, c.created_by_user_id
+FROM items c JOIN item_numbers n ON n.item_id=c.id
+WHERE c.deleted_at IS NULL AND n.project_id=? AND n.item_number=?`
+	var it Item
+	var created sql.NullInt64
+	err := r.DB.QueryRowContext(ctx, q, projectID, number).Scan(
+		&it.ID, &it.Number, &it.ProjectID, &it.ViewAccess, &it.EditAccess, &created,
+	)
+	if err == sql.ErrNoRows {
+		return Item{}, ErrNotFound
+	}
+	if err != nil {
+		return Item{}, err
+	}
+	if created.Valid {
+		id := created.Int64
+		it.CreatedByUserID = &id
+	}
+	if it.ViewAccess == "" {
+		it.ViewAccess = ViewAccessOpen
+	}
+	if it.EditAccess == "" {
+		it.EditAccess = EditAccessOpen
+	}
+	return it, nil
+}
+
 // ListRelatedPeersForView loads CanView columns for (project, number) keys.
 // Deleted and unknown keys are omitted. Queries are chunked at relatedPeerBatchSize.
 func (r MySQLRepository) ListRelatedPeersForView(ctx context.Context, keys []RelatedPeerKey) (map[RelatedPeerKey]Item, error) {
