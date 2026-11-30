@@ -450,6 +450,18 @@ func (h handler) activeProjectForByNumber(ctx context.Context) (int64, error) {
 }
 
 func (h handler) resolveByNumberProjectID(r *http.Request) (int64, error) {
+	return h.resolveByNumberProjectIDWith(r, func(ctx context.Context, id int64) (bool, error) {
+		projects, err := h.repo.ListProjects(ctx)
+		if err != nil {
+			return false, err
+		}
+		return projectIDExists(projects, id), nil
+	})
+}
+
+// resolveByNumberProjectIDWith shares the projectId query contract (count / non-int / missing → ErrProject).
+// Existence is supplied by the caller (ListProjects vs ProjectExists).
+func (h handler) resolveByNumberProjectIDWith(r *http.Request, projectExists func(context.Context, int64) (bool, error)) (int64, error) {
 	ctx := r.Context()
 	if values, exists := r.URL.Query()["projectId"]; exists {
 		if len(values) != 1 {
@@ -459,11 +471,11 @@ func (h handler) resolveByNumberProjectID(r *http.Request) (int64, error) {
 		if err != nil || pid <= 0 {
 			return 0, ErrProject
 		}
-		projects, err := h.repo.ListProjects(ctx)
+		ok, err := projectExists(ctx, pid)
 		if err != nil {
 			return 0, err
 		}
-		if !projectIDExists(projects, pid) {
+		if !ok {
 			return 0, ErrProject
 		}
 		return pid, nil
