@@ -64,6 +64,7 @@ export function resolvePageKind(url: string): PageKind | null {
     normalized === '/users' ||
     normalized === '/projects' ||
     normalized === '/recurring' ||
+    normalized === '/roadmap' ||
     normalized === '/settings'
   ) {
     return 'board';
