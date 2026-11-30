@@ -107,8 +107,8 @@ func TestBatchPRTitlesRestrictedLinkedSkipsGitHub(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
 		t.Fatal(err)
 	}
-	if out.Titles[u] != FallbackPRTitle(u) || out.Titles[u] == "Secret" {
-		t.Fatalf("restricted linked must fallback without GitHub: %q", out.Titles[u])
+	if out.Titles[u] != FallbackPRTitle(u) {
+		t.Fatalf("restricted linked must fallback without GitHub: got %q want %q", out.Titles[u], FallbackPRTitle(u))
 	}
 	if trips != 0 {
 		t.Fatalf("github trips=%d want 0", trips)
