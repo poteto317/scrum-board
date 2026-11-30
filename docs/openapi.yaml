@@ -1009,7 +1009,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Item'
         '400':
-          description: 不正な入力
+          description: 不正な入力（templateId 不正値、適用後 title 空、templateId 指定時の不正 projectId など）
           content:
             application/json:
               schema:
@@ -1027,7 +1027,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '404':
-          description: templateId が欠番／他プロジェクト、または（templateId 指定時）projectId が不正でプロジェクト解決に失敗
+          description: templateId が欠番、または解決したプロジェクトに属さない
           content:
             application/json:
               schema:

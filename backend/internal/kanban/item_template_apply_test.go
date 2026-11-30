@@ -97,6 +97,11 @@ func TestCreateItemWithTemplateID(t *testing.T) {
 		t.Fatalf("empty title after apply: %d %s", w.Code, w.Body.String())
 	}
 
+	w = request(h, "POST", "/api/items", `{"columnId":1,"templateId":5,"projectId":99999}`)
+	if w.Code != 400 {
+		t.Fatalf("bad projectId with templateId: %d %s", w.Code, w.Body.String())
+	}
+
 	w = request(h, "POST", "/api/items", `{"title":"通常","columnId":1}`)
 	if w.Code != 201 {
 		t.Fatalf("no templateId regression: %d", w.Code)
