@@ -3,10 +3,10 @@
   [id]="selectId()"
   [value]="session.selectedId() ?? ''"
   (change)="onSelect($any($event.target).value)"
-  [disabled]="busy() || session.listLoading()"
+  [disabled]="busy() || saving()() || session.listLoading()"
 >
   <option value="">{{ noneLabel }}</option>
-  @for (t of session.templates(); track t.id) {
+  @for (t of session.list(); track t.id) {
     <option [value]="t.id">{{ t.name }}</option>
   }
 </select>
@@ -17,33 +17,71 @@
   <p class="field-note" role="status">{{ session.adminMessage() }}</p>
 }
 @if (isAdmin()) {
-  <button type="button" class="linkish" (click)="session.toggleManage()" [disabled]="busy()">
+  <button type="button" class="linkish" (click)="session.toggleManage()" [disabled]="busy() || saving()()">
     {{ manageLabel }}
   </button>
   @if (session.manageOpen()) {
     <div class="item-template-manage" [formGroup]="session.createForm">
       <label [attr.for]="selectId() + '-name'">名前</label>
-      <input [id]="selectId() + '-name'" formControlName="name" />
+      <input [id]="selectId() + '-name'" formControlName="name" [disabled]="busy() || saving()()" />
       <label [attr.for]="selectId() + '-title'">タイトル雛形</label>
-      <input [id]="selectId() + '-title'" formControlName="titleTemplate" />
+      <input [id]="selectId() + '-title'" formControlName="titleTemplate" [disabled]="busy() || saving()()" />
       <label [attr.for]="selectId() + '-desc'">説明雛形</label>
-      <textarea [id]="selectId() + '-desc'" formControlName="descriptionTemplate" rows="3"></textarea>
-      <button type="button" (click)="create()" [disabled]="busy()">追加</button>
-      <ul>
-        @for (t of session.templates(); track t.id) {
-          <li>
+      <textarea
+        [id]="selectId() + '-desc'"
+        formControlName="descriptionTemplate"
+        rows="3"
+        [disabled]="busy() || saving()()"
+      ></textarea>
+      <button type="button" (click)="create()" [disabled]="busy() || saving()()">追加</button>
+      <ul
+        class="item-template-manage-list"
+        cdkDropList
+        [cdkDropListData]="session.list()"
+        (cdkDropListDropped)="onDrop($event)"
+        aria-label="テンプレート一覧"
+      >
+        @for (t of session.list(); track t.id; let i = $index) {
+          <li cdkDrag [cdkDragDisabled]="busy() || saving()()">
             @if (session.editingId() === t.id) {
               <div [formGroup]="session.editForm">
                 <input formControlName="name" />
                 <input formControlName="titleTemplate" />
                 <textarea formControlName="descriptionTemplate" rows="2"></textarea>
-                <button type="button" (click)="update(t.id)" [disabled]="busy()">保存</button>
-                <button type="button" (click)="session.cancelEdit()" [disabled]="busy()">取消</button>
+                <button type="button" (click)="update(t.id)" [disabled]="busy() || saving()()">保存</button>
+                <button type="button" (click)="session.cancelEdit()" [disabled]="busy() || saving()()">取消</button>
               </div>
             } @else {
+              <button
+                type="button"
+                class="drag-handle"
+                cdkDragHandle
+                aria-label="ドラッグして並び替え"
+                [disabled]="busy() || saving()()"
+              >
+                ⋮⋮
+              </button>
               <span>{{ t.name }}</span>
-              <button type="button" (click)="session.startEdit(t)" [disabled]="busy()">編集</button>
-              <button type="button" (click)="remove(t.id)" [disabled]="busy()">削除</button>
+              <button
+                type="button"
+                aria-label="上へ"
+                [disabled]="i === 0 || busy() || saving()()"
+                (click)="move(i, -1)"
+                (keydown)="onMoveKeydown($event)"
+              >
+                ↑
+              </button>
+              <button
+                type="button"
+                aria-label="下へ"
+                [disabled]="i === session.list().length - 1 || busy() || saving()()"
+                (click)="move(i, 1)"
+                (keydown)="onMoveKeydown($event)"
+              >
+                ↓
+              </button>
+              <button type="button" (click)="session.startEdit(t)" [disabled]="busy() || saving()()">編集</button>
+              <button type="button" (click)="remove(t.id)" [disabled]="busy() || saving()()">削除</button>
             }
           </li>
         }

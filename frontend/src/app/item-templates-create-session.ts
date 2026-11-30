@@ -21,6 +21,8 @@ export class ItemTemplatesCreateSession {
   private readonly api = inject(Api);
   private readonly destroyRef = inject(DestroyRef);
   readonly templates = signal<ItemTemplate[]>([]);
+  /** Optimistic order while PUT …/order is in flight; null = use templates. */
+  readonly draftOrder = signal<ItemTemplate[] | null>(null);
   readonly listError = signal('');
   readonly listLoading = signal(false);
   readonly manageOpen = signal(false);
@@ -28,6 +30,11 @@ export class ItemTemplatesCreateSession {
   readonly editingId = signal<number | null>(null);
   readonly selectedId = signal<number | null>(null);
   private loadGeneration = 0;
+
+  /** Display order for select + manage list. */
+  list(): ItemTemplate[] {
+    return this.draftOrder() ?? this.templates();
+  }
 
   readonly createForm = this.newTemplateForm();
   readonly editForm = this.newTemplateForm();
@@ -55,6 +62,7 @@ export class ItemTemplatesCreateSession {
     this.manageOpen.set(false);
     this.editingId.set(null);
     this.adminMessage.set('');
+    this.draftOrder.set(null);
     this.createForm.reset({ name: '', titleTemplate: '', descriptionTemplate: '' });
   }
 
@@ -68,6 +76,7 @@ export class ItemTemplatesCreateSession {
     const generation = ++this.loadGeneration;
     this.listLoading.set(true);
     this.listError.set('');
+    this.draftOrder.set(null);
     this.api
       .listItemTemplates(projectId)
       .pipe(
@@ -93,7 +102,7 @@ export class ItemTemplatesCreateSession {
   appliedFields(): { title: string; description: string } {
     const id = this.selectedId();
     if (id == null) return applyItemTemplate(null);
-    const t = this.templates().find((x) => x.id === id) ?? null;
+    const t = this.list().find((x) => x.id === id) ?? null;
     return applyItemTemplate(t);
   }
 
@@ -196,6 +205,35 @@ export class ItemTemplatesCreateSession {
           this.load(projectId);
         },
         error: (e) => this.adminMessage.set(errorMessage(e)),
+      });
+  }
+
+  reorder(projectId: number, next: ItemTemplate[], saving: WritableSignal<boolean>) {
+    if (saving() || next.length === 0) return;
+    saving.set(true);
+    this.adminMessage.set('');
+    this.draftOrder.set(next);
+    const ids = next.map((t) => t.id);
+    let gotNext = false;
+    this.api
+      .reorderItemTemplates(projectId, ids)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => saving.set(false)),
+      )
+      .subscribe({
+        next: (res) => {
+          gotNext = true;
+          this.templates.set(res?.templates ?? next);
+          this.draftOrder.set(null);
+        },
+        error: (e) => {
+          this.draftOrder.set(null);
+          this.adminMessage.set(errorMessage(e));
+        },
+        complete: () => {
+          if (!gotNext) this.draftOrder.set(null);
+        },
       });
   }
 }

@@ -644,6 +644,13 @@ export class Api {
       params: { projectId: String(projectId) },
     });
   }
+  reorderItemTemplates(projectId: number, templateIds: number[]) {
+    return this.http.put<{ templates: ItemTemplate[] }>(
+      '/api/item-templates/order',
+      { templateIds },
+      { params: { projectId: String(projectId) } },
+    );
+  }
   listItemCommandTemplatesByNumber(number: number, projectId?: number) {
     const params = projectId && projectId > 0 ? { projectId: String(projectId) } : undefined;
     return this.http.get<{ templates: CommandTemplate[] }>(
