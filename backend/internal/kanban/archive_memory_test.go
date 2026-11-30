@@ -74,6 +74,7 @@ func (m *memoryRepo) RestoreArchivedItem(_ context.Context, id, projectID int64)
 	c.Position = m.nextPosition(c.ColumnID, projectID)
 	c.UpdatedAt = now
 	m.cards[id] = c
+	_ = m.ClearRoadmapVerifiedIfNeededForItems(context.Background(), []int64{id})
 	return c, nil
 }
 
