@@ -25,7 +25,9 @@ type memoryRepo struct {
 	itemTemplateSeedFail error
 	roadmapNodes       []RoadmapNodeRecord
 	roadmapNodeItems   map[int64][]int64
+	roadmapEdges       []RoadmapNodeEdge
 	nextRoadmapNodeID  int64
+	nextRoadmapEdgeID  int64
 	labels             []Label
 	nextLabelID        int64
 	cardTemplateIDs    map[int64][]int64
@@ -856,6 +858,14 @@ func (m *memoryRepo) DeleteProject(_ context.Context, id int64) error {
 	m.projects = next
 	m.dropProjectAIMessages(id) // mirrors ON DELETE CASCADE
 	m.ensureRoadmap()
+	nextEdges := make([]RoadmapNodeEdge, 0, len(m.roadmapEdges))
+	for _, e := range m.roadmapEdges {
+		fromNode := roadmapNodeByID(m.roadmapNodes, e.FromNodeID)
+		if fromNode.ProjectID != id {
+			nextEdges = append(nextEdges, e)
+		}
+	}
+	m.roadmapEdges = nextEdges
 	nextNodes := make([]RoadmapNodeRecord, 0, len(m.roadmapNodes))
 	for _, n := range m.roadmapNodes {
 		if n.ProjectID != id {

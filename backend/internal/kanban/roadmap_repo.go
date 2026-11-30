@@ -9,9 +9,35 @@ import (
 )
 
 
+const roadmapNodeSelectCols = `id, project_id, title, description, position, canvas_x, canvas_y, parent_id, verified_at, created_at, updated_at`
+
+func scanRoadmapNodeRecord(scanner interface {
+	Scan(dest ...any) error
+}) (RoadmapNodeRecord, error) {
+	var n RoadmapNodeRecord
+	var verified sql.NullTime
+	var parent sql.NullInt64
+	err := scanner.Scan(
+		&n.ID, &n.ProjectID, &n.Title, &n.Description, &n.Position,
+		&n.CanvasX, &n.CanvasY, &parent, &verified, &n.CreatedAt, &n.UpdatedAt,
+	)
+	if err != nil {
+		return RoadmapNodeRecord{}, err
+	}
+	if verified.Valid {
+		t := verified.Time
+		n.VerifiedAt = &t
+	}
+	if parent.Valid {
+		pid := parent.Int64
+		n.ParentID = &pid
+	}
+	return n, nil
+}
+
 func (r MySQLRepository) ListRoadmapNodes(ctx context.Context, projectID int64) ([]RoadmapNodeRecord, error) {
 	rows, err := r.DB.QueryContext(ctx, `
-SELECT id, project_id, title, description, position, verified_at, created_at, updated_at
+SELECT `+roadmapNodeSelectCols+`
 FROM roadmap_nodes WHERE project_id=? ORDER BY position ASC, id ASC`, projectID)
 	if err != nil {
 		return nil, err
@@ -19,14 +45,9 @@ FROM roadmap_nodes WHERE project_id=? ORDER BY position ASC, id ASC`, projectID)
 	defer rows.Close()
 	var list []RoadmapNodeRecord
 	for rows.Next() {
-		var n RoadmapNodeRecord
-		var verified sql.NullTime
-		if err = rows.Scan(&n.ID, &n.ProjectID, &n.Title, &n.Description, &n.Position, &verified, &n.CreatedAt, &n.UpdatedAt); err != nil {
+		n, err := scanRoadmapNodeRecord(rows)
+		if err != nil {
 			return nil, err
-		}
-		if verified.Valid {
-			t := verified.Time
-			n.VerifiedAt = &t
 		}
 		list = append(list, n)
 	}
@@ -34,18 +55,12 @@ FROM roadmap_nodes WHERE project_id=? ORDER BY position ASC, id ASC`, projectID)
 }
 
 func (r MySQLRepository) GetRoadmapNode(ctx context.Context, projectID, id int64) (RoadmapNodeRecord, error) {
-	var n RoadmapNodeRecord
-	var verified sql.NullTime
-	err := r.DB.QueryRowContext(ctx, `
-SELECT id, project_id, title, description, position, verified_at, created_at, updated_at
-FROM roadmap_nodes WHERE id=? AND project_id=?`, id, projectID).
-		Scan(&n.ID, &n.ProjectID, &n.Title, &n.Description, &n.Position, &verified, &n.CreatedAt, &n.UpdatedAt)
+	row := r.DB.QueryRowContext(ctx, `
+SELECT `+roadmapNodeSelectCols+`
+FROM roadmap_nodes WHERE id=? AND project_id=?`, id, projectID)
+	n, err := scanRoadmapNodeRecord(row)
 	if err != nil {
 		return RoadmapNodeRecord{}, dbError(err)
-	}
-	if verified.Valid {
-		t := verified.Time
-		n.VerifiedAt = &t
 	}
 	return n, nil
 }
@@ -85,18 +100,11 @@ func (r MySQLRepository) UpdateRoadmapNode(ctx context.Context, projectID, id in
 		return RoadmapNodeRecord{}, err
 	}
 	defer tx.Rollback()
-	var current RoadmapNodeRecord
-	var verified sql.NullTime
-	err = tx.QueryRowContext(ctx, `
-SELECT id, project_id, title, description, position, verified_at, created_at, updated_at
-FROM roadmap_nodes WHERE id=? AND project_id=? FOR UPDATE`, id, projectID).
-		Scan(&current.ID, &current.ProjectID, &current.Title, &current.Description, &current.Position, &verified, &current.CreatedAt, &current.UpdatedAt)
+	current, err := scanRoadmapNodeRecord(tx.QueryRowContext(ctx, `
+SELECT `+roadmapNodeSelectCols+`
+FROM roadmap_nodes WHERE id=? AND project_id=? FOR UPDATE`, id, projectID))
 	if err != nil {
 		return RoadmapNodeRecord{}, dbError(err)
-	}
-	if verified.Valid {
-		t := verified.Time
-		current.VerifiedAt = &t
 	}
 	changed := false
 	if p.Title != nil {
@@ -111,10 +119,33 @@ FROM roadmap_nodes WHERE id=? AND project_id=? FOR UPDATE`, id, projectID).
 		current.Position = *p.Position
 		changed = true
 	}
+	if p.CanvasX != nil {
+		current.CanvasX = *p.CanvasX
+		changed = true
+	}
+	if p.CanvasY != nil {
+		current.CanvasY = *p.CanvasY
+		changed = true
+	}
+	if p.ClearParent {
+		current.ParentID = nil
+		changed = true
+	} else if p.ParentID != nil {
+		if err = validateRoadmapParentTx(ctx, tx, projectID, id, *p.ParentID); err != nil {
+			return RoadmapNodeRecord{}, err
+		}
+		pid := *p.ParentID
+		current.ParentID = &pid
+		changed = true
+	}
 	if changed {
+		var parent sql.NullInt64
+		if current.ParentID != nil {
+			parent = sql.NullInt64{Int64: *current.ParentID, Valid: true}
+		}
 		if _, err = tx.ExecContext(ctx, `
-UPDATE roadmap_nodes SET title=?, description=?, position=? WHERE id=? AND project_id=?`,
-			current.Title, current.Description, current.Position, id, projectID); err != nil {
+UPDATE roadmap_nodes SET title=?, description=?, position=?, canvas_x=?, canvas_y=?, parent_id=? WHERE id=? AND project_id=?`,
+			current.Title, current.Description, current.Position, current.CanvasX, current.CanvasY, parent, id, projectID); err != nil {
 			return RoadmapNodeRecord{}, err
 		}
 	}
@@ -134,6 +165,12 @@ func (r MySQLRepository) DeleteRoadmapNode(ctx context.Context, projectID, id in
 	err = tx.QueryRowContext(ctx, "SELECT id FROM roadmap_nodes WHERE id=? AND project_id=? FOR UPDATE", id, projectID).Scan(&locked)
 	if err != nil {
 		return dbError(err)
+	}
+	if _, err = tx.ExecContext(ctx, "UPDATE roadmap_nodes SET parent_id=NULL WHERE project_id=? AND parent_id=?", projectID, id); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, "DELETE FROM roadmap_node_edges WHERE project_id=? AND (from_node_id=? OR to_node_id=?)", projectID, id, id); err != nil {
+		return err
 	}
 	if _, err = tx.ExecContext(ctx, "DELETE FROM roadmap_node_items WHERE node_id=?", id); err != nil {
 		return err
@@ -247,18 +284,10 @@ func (r MySQLRepository) SetRoadmapNodeVerified(ctx context.Context, projectID, 
 		return RoadmapNodeRecord{}, err
 	}
 	defer tx.Rollback()
-	var rec RoadmapNodeRecord
-	var verified sql.NullTime
-	err = tx.QueryRowContext(ctx, `
-SELECT id, project_id, title, description, position, verified_at, created_at, updated_at
-FROM roadmap_nodes WHERE id=? AND project_id=? FOR UPDATE`, nodeID, projectID).
-		Scan(&rec.ID, &rec.ProjectID, &rec.Title, &rec.Description, &rec.Position, &verified, &rec.CreatedAt, &rec.UpdatedAt)
-	if err != nil {
+	if _, err := scanRoadmapNodeRecord(tx.QueryRowContext(ctx, `
+SELECT `+roadmapNodeSelectCols+`
+FROM roadmap_nodes WHERE id=? AND project_id=? FOR UPDATE`, nodeID, projectID)); err != nil {
 		return RoadmapNodeRecord{}, dbError(err)
-	}
-	if verified.Valid {
-		t := verified.Time
-		rec.VerifiedAt = &t
 	}
 	links, err := listRoadmapItemLinksTx(ctx, tx, nodeID)
 	if err != nil {
@@ -445,6 +474,9 @@ func deleteRoadmapLinksForItemInTx(ctx context.Context, tx *sql.Tx, itemID int64
 }
 
 func deleteRoadmapForProjectTx(ctx context.Context, tx *sql.Tx, projectID int64) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM roadmap_node_edges WHERE project_id=?`, projectID); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, `
 DELETE rni FROM roadmap_node_items rni
 JOIN roadmap_nodes rn ON rn.id = rni.node_id WHERE rn.project_id=?`, projectID); err != nil {
@@ -452,4 +484,123 @@ JOIN roadmap_nodes rn ON rn.id = rni.node_id WHERE rn.project_id=?`, projectID);
 	}
 	_, err := tx.ExecContext(ctx, `DELETE FROM roadmap_nodes WHERE project_id=?`, projectID)
 	return err
+}
+
+func validateRoadmapParentTx(ctx context.Context, tx *sql.Tx, projectID, nodeID, parentID int64) error {
+	if parentID == nodeID {
+		return ErrRoadmapParent
+	}
+	parent, err := scanRoadmapNodeRecord(tx.QueryRowContext(ctx, `
+SELECT `+roadmapNodeSelectCols+`
+FROM roadmap_nodes WHERE id=? AND project_id=? FOR UPDATE`, parentID, projectID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrRoadmapParent
+	}
+	if err != nil {
+		return err
+	}
+	if parent.ParentID != nil {
+		return ErrRoadmapParent
+	}
+	var childCount int
+	if err = tx.QueryRowContext(ctx, `
+SELECT COUNT(*) FROM roadmap_nodes WHERE project_id=? AND parent_id=?`, projectID, nodeID).Scan(&childCount); err != nil {
+		return err
+	}
+	if childCount > 0 {
+		return ErrRoadmapParent
+	}
+	return nil
+}
+
+func (r MySQLRepository) ListRoadmapEdges(ctx context.Context, projectID int64) ([]RoadmapNodeEdge, error) {
+	rows, err := r.DB.QueryContext(ctx, `
+SELECT id, from_node_id, to_node_id FROM roadmap_node_edges
+WHERE project_id=? ORDER BY id ASC`, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var list []RoadmapNodeEdge
+	for rows.Next() {
+		var e RoadmapNodeEdge
+		if err = rows.Scan(&e.ID, &e.FromNodeID, &e.ToNodeID); err != nil {
+			return nil, err
+		}
+		list = append(list, e)
+	}
+	return list, rows.Err()
+}
+
+func (r MySQLRepository) ReplaceRoadmapEdges(ctx context.Context, projectID int64, inputs []RoadmapEdgeInput) ([]RoadmapNodeEdge, error) {
+	tx, err := r.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	if err = ensureProjectExistsTx(ctx, tx, projectID); err != nil {
+		return nil, err
+	}
+	nodeIDs, err := roadmapNodeIDsForProjectTx(ctx, tx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	if err = validateRoadmapEdgeInputs(inputs, nodeIDs); err != nil {
+		return nil, err
+	}
+	if _, err = tx.ExecContext(ctx, `DELETE FROM roadmap_node_edges WHERE project_id=?`, projectID); err != nil {
+		return nil, err
+	}
+	for _, in := range inputs {
+		if _, err = tx.ExecContext(ctx, `
+INSERT INTO roadmap_node_edges(project_id, from_node_id, to_node_id) VALUES(?,?,?)`,
+			projectID, in.FromNodeID, in.ToNodeID); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.Commit(); err != nil {
+		return nil, err
+	}
+	return r.ListRoadmapEdges(ctx, projectID)
+}
+
+func roadmapNodeIDsForProjectTx(ctx context.Context, tx *sql.Tx, projectID int64) (map[int64]struct{}, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT id FROM roadmap_nodes WHERE project_id=? FOR UPDATE`, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ids := map[int64]struct{}{}
+	for rows.Next() {
+		var id int64
+		if err = rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids[id] = struct{}{}
+	}
+	return ids, rows.Err()
+}
+
+func validateRoadmapEdgeInputs(inputs []RoadmapEdgeInput, nodeIDs map[int64]struct{}) error {
+	seen := map[string]struct{}{}
+	for _, in := range inputs {
+		if in.FromNodeID <= 0 || in.ToNodeID <= 0 {
+			return ErrRoadmapEdge
+		}
+		if in.FromNodeID == in.ToNodeID {
+			return ErrRoadmapEdge
+		}
+		if _, ok := nodeIDs[in.FromNodeID]; !ok {
+			return ErrRoadmapEdge
+		}
+		if _, ok := nodeIDs[in.ToNodeID]; !ok {
+			return ErrRoadmapEdge
+		}
+		key := fmt.Sprintf("%d:%d", in.FromNodeID, in.ToNodeID)
+		if _, dup := seen[key]; dup {
+			return ErrRoadmapEdge
+		}
+		seen[key] = struct{}{}
+	}
+	return nil
 }

@@ -26,6 +26,9 @@ type RoadmapNode struct {
 	Title       string                  `json:"title"`
 	Description string                  `json:"description"`
 	Position    int                     `json:"position"`
+	CanvasX     int                     `json:"canvasX"`
+	CanvasY     int                     `json:"canvasY"`
+	ParentID    *int64                  `json:"parentId"`
 	VerifiedAt  *time.Time              `json:"verifiedAt,omitempty"`
 	Status      RoadmapNodeStatus       `json:"status"`
 	Items       []RoadmapNodeItemSummary `json:"items"`
@@ -46,9 +49,23 @@ type RoadmapNodeRecord struct {
 	Title       string
 	Description string
 	Position    int
+	CanvasX     int
+	CanvasY     int
+	ParentID    *int64
 	VerifiedAt  *time.Time
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+}
+
+type RoadmapNodeEdge struct {
+	ID         int64 `json:"id"`
+	FromNodeID int64 `json:"fromNodeId"`
+	ToNodeID   int64 `json:"toNodeId"`
+}
+
+type RoadmapEdgeInput struct {
+	FromNodeID int64 `json:"fromNodeId"`
+	ToNodeID   int64 `json:"toNodeId"`
 }
 
 // RoadmapItemLink is one association with fields needed for status / list enrichment.
@@ -71,6 +88,10 @@ type RoadmapNodePatch struct {
 	Title       *string `json:"title"`
 	Description *string `json:"description"`
 	Position    *int    `json:"position"`
+	CanvasX     *int    `json:"canvasX"`
+	CanvasY     *int    `json:"canvasY"`
+	ParentID    *int64  `json:"parentId"`
+	ClearParent bool
 }
 
 func NormalizeRoadmapNodeTitle(raw string) (string, bool) {
