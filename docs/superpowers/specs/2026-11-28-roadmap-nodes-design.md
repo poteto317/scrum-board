@@ -18,8 +18,9 @@
 | 見せ方 | **フラット一覧**（縦リスト）。自由配置・グラフ線・浅い階層はしない |
 | 権限 | ログイン済みなら **誰でも** 閲覧・編集（ノード CRUD・紐付け・動作確認） |
 | 紐付け | ノード ↔ 同一プロジェクトのアイテム（公開番号）。1 アイテムが複数ノードに付くことは **許容** |
-| 完了の定義 | 列名 **`Done`** のみを完了とみなす（Close / Review / Todo / Doing は未完了） |
+| 完了の定義 | 列名 **`Done` のみ**（大文字小文字は既存列名比較に合わせる）。**Close は未完了**（`isFinishedColumnName` は流用しない） |
 | 紐付け 0 件 | 常に **未完了** |
+| ゴミ箱・アーカイブ | 紐付け行は残すが、状態計算では **生存アイテムのみ**（`deleted_at`/`archived_at` ありは未完了側に数える＝「すべて Done」に含めない） |
 | 移行 | draw-my-map 連携・エクスポートは **今回やらない** |
 
 ### 表示状態（永続化しない／都度計算）
@@ -32,13 +33,14 @@
 
 ### 動作確認と自動フォールバック
 
-- 人が「動作確認する」を実行すると `verified_at` をセット（前提: すべて Done。否则 **409**）
+- 人が「動作確認する」を実行すると `verified_at` をセット（前提: すべて Done。でなければ **409**）
 - 確認の明示解除（DELETE verify）は任意で用意する
-- **自動で落とす**（採用）: 紐付け変更や、紐づく item の status 変更で「すべて Done」が崩れたら `verified_at` をクリアし、`incomplete` / `items_done` へ戻す
+- **自動で落とす**（採用）: 「生存かつ Done の集合」が崩れたら `verified_at` をクリア。対象経路: 紐付け変更、**列をまたぐ**移動（status PATCH / item PATCH の columnId / 列間 reorder。**同一列内の order のみは対象外**）、アーカイブ／ゴミ箱／復元／永久削除。実装は repo の「Done 集合が変わりうる操作の成功後」に共通再評価
+- アイテム論理削除・永久削除時: 紐付け行を削除し、残ノードで verified を再評価
 
 ### データモデル
 
-テーブルは起動時 `CREATE TABLE IF NOT EXISTS`（既存の migrate パターンに合わせる）。
+テーブルは起動時 `CREATE TABLE IF NOT EXISTS`。あわせて `database/init/001_schema.sql`・MySQL 試験の `Initialize*` / DROP 一覧（**子→親**: `roadmap_node_items` → `roadmap_nodes`、`items` より前）を同変更で更新（L-1213）。
 
 **`roadmap_nodes`**
 
@@ -57,7 +59,7 @@
 - PRIMARY KEY または UNIQUE `(node_id, item_id)`
 - INDEX `(item_id)`（status 変更時の逆引き用）
 
-プロジェクト削除時は `DeleteProject` の TX 内で両テーブルを掃除（L-1298）。FK の有無は既存表に合わせ、無くてもアプリ削除で孤児を残さない。
+プロジェクト削除時は `DeleteProject` の TX 内で、既存の `item_templates` 削除と同型に両テーブルを掃除（孤児を残さない。L-1298 の「削除可否の件数チェック」とは別作業）。
 
 ### API
 
@@ -65,20 +67,21 @@
 
 | Method | Path | 概要 |
 |--|--|--|
-| GET | `/api/roadmap-nodes?projectId=` | 一覧。各ノードに `items[]`（number, title, columnName 等）と計算済み `status` |
+| GET | `/api/roadmap-nodes?projectId=` | 一覧。各ノードに `items[]`（`number`, `title`, **`columnName`**＝JOIN）と計算済み `status`。**閲覧不可（ACL）の item は `items[]` に出さず**、状態計算にも **未完了側**として数える（マスクで title を出さない） |
 | POST | `/api/roadmap-nodes?projectId=` | `{ title, description? }` → 201 |
 | PATCH | `/api/roadmap-nodes/{id}?projectId=` | title / description / position（未知キー 400） |
 | DELETE | `/api/roadmap-nodes/{id}?projectId=` | 204。紐付け行も削除 |
-| PUT | `/api/roadmap-nodes/{id}/items?projectId=` | `{ itemNumbers: number[] }` で紐付けを **置換**。他プロジェクト番号は 400 |
+| PUT | `/api/roadmap-nodes/{id}/items?projectId=` | `{ itemNumbers: number[] }` **置換**。他 project・ゴミ箱・アーカイブ・欠番は **400** |
 | POST | `/api/roadmap-nodes/{id}/verify?projectId=` | 動作確認。前提未達は 409 |
 | DELETE | `/api/roadmap-nodes/{id}/verify?projectId=` | 確認解除 |
 
-OpenAPI を同変更で更新する。item の status PATCH 成功後に、その item を含むノードの `verified_at` を再評価してクリアする。
+OpenAPI を同変更で更新する。
 
 ### 画面
 
 - ルート `/roadmap`（`authGuard`）。サイドナビに追加
-- 縦リスト: 色帯 + タイトル + 状態ラベル + 紐づく PBI チップ
+- **ProjectSession の active project** を `projectId` に使い、切替時は世代ガードで一覧を再読込（backlog と同型）
+- 縦リスト: 色帯 + タイトル + 状態ラベル + 紐づく PBI チップ（ACL で見えない番号はチップに出さない）
 - 操作: 追加 / 編集 / 削除 / 並べ替え（position）/ PBI 紐付け / 「動作確認する」（`items_done` のときだけ活性）
 - PBI チップ → 既存 `/items/:number`
 
@@ -104,7 +107,7 @@ OpenAPI を同変更で更新する。item の status PATCH 成功後に、そ�
 2. PBI 紐付け API
 3. 状態計算と動作確認（status 連動の verified クリア含む）
 4. 一覧 UI（`/roadmap`・ナビ・色分け・操作）
-5. プロジェクト削除時のノード掃除（小さく後続でも可）
+5. プロジェクト削除時のノード掃除（**初回必須**・item_templates と同型）
 
 ## テスト方針（概要）
 
