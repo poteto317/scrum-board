@@ -116,6 +116,28 @@ func (h handler) logout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(204)
 }
 
+// logoutAll requires a valid session Cookie (Basic alone is not enough).
+// withSessionAuth also accepts Basic, so we re-resolve the actor from the Cookie here (COOKIE_ONLY).
+func (h handler) logoutAll(w http.ResponseWriter, r *http.Request) {
+	c, err := r.Cookie(SessionCookieName)
+	if err != nil || c.Value == "" {
+		reply(w, 401, map[string]string{"message": msgLoginRequired})
+		return
+	}
+	now := time.Now().UTC()
+	actor, err := h.repo.UserBySessionID(r.Context(), c.Value, now)
+	if err != nil {
+		reply(w, 401, map[string]string{"message": msgLoginRequired})
+		return
+	}
+	if err := h.repo.DeleteSessionsForUser(r.Context(), actor.ID); err != nil {
+		fail(w, err)
+		return
+	}
+	clearSessionCookie(w, r)
+	w.WriteHeader(204)
+}
+
 func (h handler) me(w http.ResponseWriter, r *http.Request) {
 	user, ok := CurrentUser(r.Context())
 	if !ok {
