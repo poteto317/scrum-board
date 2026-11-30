@@ -355,6 +355,7 @@ export class Roadmap implements OnInit {
       this.cancelEdgeLinking();
       this.closeEditor();
       this.busyNodeId.set(null);
+      this.exporting.set(false);
       this.actionError.set('');
     }
     this.loading.set(true);
