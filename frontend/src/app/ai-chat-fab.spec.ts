@@ -2,7 +2,9 @@ import { ApplicationRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter, Router } from '@angular/router';
-import { of, Subject } from 'rxjs';
+import { isObservable, of, Subject } from 'rxjs';
+import type { ConversationRef, ProjectAIChatPostResponse } from './api';
+import type { ProjectAIChatStreamHandlers } from './project-ai-chat-stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AiChatContext } from './ai-chat-context';
 import { AiChatFab } from './ai-chat-fab';
@@ -90,10 +92,48 @@ function setup(opts: {
     getProjectAIConversation: vi.fn(() => of({ conversation, messages: [answer] })),
     deleteProjectAIConversation: vi.fn(() => of(undefined)),
     postProjectAIChat: vi.fn(() => of({ conversation, assistant: answer, messages: [answer] })),
+    postProjectAIChatStream: vi.fn(),
     updateItem: vi.fn(() => of({ id: 10 })),
     createComment: vi.fn(() => of({ id: 1 })),
     getAICredits: opts.getAICredits ?? vi.fn(() => of(okCredits)),
   };
+  (api.postProjectAIChatStream as ReturnType<typeof vi.fn>).mockImplementation(
+    async (
+      projectId: number,
+      message: string,
+      conversation: ConversationRef,
+      handlers: ProjectAIChatStreamHandlers,
+      focusItemNumber?: number,
+      replaceFromMessageId?: number,
+      crossProjectSearch?: boolean,
+      signal?: AbortSignal,
+    ) => {
+      const post = api.postProjectAIChat as (
+        projectId: number,
+        message: string,
+        conversation: ConversationRef,
+        focusItemNumber?: number,
+        replaceFromMessageId?: number,
+        crossProjectSearch?: boolean,
+      ) => unknown;
+      const result = post(
+        projectId,
+        message,
+        conversation,
+        focusItemNumber,
+        replaceFromMessageId,
+        crossProjectSearch,
+      );
+      if (isObservable(result)) {
+        const sub = (result as import('rxjs').Observable<ProjectAIChatPostResponse>).subscribe({
+          next: (res) => handlers.onDone(res),
+          error: (err) => handlers.onError(err),
+        });
+        signal?.addEventListener('abort', () => sub.unsubscribe(), { once: true });
+        return;
+      }
+      handlers.onDone(result as ProjectAIChatPostResponse);
+    });
   TestBed.configureTestingModule({
     imports: [AiChatFab],
     providers: [
