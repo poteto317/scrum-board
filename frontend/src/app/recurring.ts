@@ -6,6 +6,7 @@ import {
   computed,
   inject,
   signal,
+  ChangeDetectionStrategy,
 } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -24,6 +25,7 @@ import { RecurringSession } from './recurring-session';
   selector: 'app-recurring',
   imports: [RouterLink, ReactiveFormsModule, Modal, ActiveProjectContext],
   templateUrl: './recurring.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './recurring.css',
 })
 export class RecurringPage implements OnInit {
@@ -150,9 +152,7 @@ export class RecurringPage implements OnInit {
       enabled: v.enabled,
     };
     const editing = this.editing();
-    const req = editing
-      ? this.session.patch(editing.id, body)
-      : this.session.create(body);
+    const req = editing ? this.session.patch(editing.id, body) : this.session.create(body);
     req
       .pipe(
         finalize(() => {

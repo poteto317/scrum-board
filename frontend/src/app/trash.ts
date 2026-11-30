@@ -7,6 +7,7 @@ import {
   computed,
   inject,
   signal,
+  ChangeDetectionStrategy,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Subscription, finalize } from 'rxjs';
@@ -32,6 +33,7 @@ export function trashRemainingDays(deletedAt: string | Date, now = Date.now()): 
   selector: 'app-trash',
   imports: [RouterLink, Modal, DatePipe, ActiveProjectContext],
   templateUrl: './trash.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './trash.css',
 })
 export class Trash implements OnInit {
@@ -56,7 +58,9 @@ export class Trash implements OnInit {
 
   ngOnInit() {
     this.load();
-    bindProjectSwitchReload(this.projectSession, this.destroyRef, () => this.reloadForProjectSwitch());
+    bindProjectSwitchReload(this.projectSession, this.destroyRef, () =>
+      this.reloadForProjectSwitch(),
+    );
     this.destroyRef.onDestroy(() => {
       this.projectSwitchSub?.unsubscribe();
       this.loadGeneration++;

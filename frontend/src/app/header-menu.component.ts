@@ -8,6 +8,7 @@ import {
   OnInit,
   signal,
   viewChild,
+  ChangeDetectionStrategy,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
@@ -29,6 +30,7 @@ type MenuView = 'actions' | 'settings';
   selector: 'app-header-menu',
   imports: [],
   templateUrl: './header-menu.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './header-menu.component.css',
 })
 export class HeaderMenu implements OnInit {

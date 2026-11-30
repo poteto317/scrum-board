@@ -6,6 +6,7 @@ import {
   SimpleChanges,
   inject,
   signal,
+  ChangeDetectionStrategy,
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { Subscription, catchError, forkJoin, map, of } from 'rxjs';
@@ -22,6 +23,7 @@ const PR_TITLE_MAX_URLS = 100;
   selector: 'app-item-history',
   imports: [DatePipe, HistoryLinkValue],
   templateUrl: './item-history.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './item-history.css',
 })
 export class ItemHistory implements OnChanges {

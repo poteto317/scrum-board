@@ -1,4 +1,12 @@
-import { Component, DestroyRef, computed, inject, input, signal } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  computed,
+  inject,
+  input,
+  signal,
+  ChangeDetectionStrategy,
+} from '@angular/core';
 import { backToTopScrollBehavior, isBackToTopVisible } from './back-to-top';
 
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
@@ -8,6 +16,7 @@ const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
   selector: 'app-back-to-top',
   templateUrl: './back-to-top.component.html',
   styleUrl: './back-to-top.component.css',
+  changeDetection: ChangeDetectionStrategy.Eager,
   host: {
     '[class.with-ai-chat-fab]': 'aiChatFab()',
     '[class.dock-open]': 'dockOpen()',

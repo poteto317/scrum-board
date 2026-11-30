@@ -11,6 +11,7 @@ import {
   signal,
   untracked,
   viewChild,
+  ChangeDetectionStrategy,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
@@ -36,6 +37,7 @@ const CLOSE_GUARD_MS = 300;
   selector: 'app-ai-chat-fab',
   imports: [ProjectAiChat],
   templateUrl: './ai-chat-fab.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './ai-chat-fab.css',
 })
 export class AiChatFab implements OnInit {
@@ -192,7 +194,12 @@ export class AiChatFab implements OnInit {
     if (document.querySelector('dialog[open]')) return;
     const active = document.activeElement;
     const panel = this.panelRef()?.nativeElement;
-    if (panel && active instanceof Node && panel.contains(active) && isEditableFocusTarget(active)) {
+    if (
+      panel &&
+      active instanceof Node &&
+      panel.contains(active) &&
+      isEditableFocusTarget(active)
+    ) {
       return;
     }
     event.preventDefault();

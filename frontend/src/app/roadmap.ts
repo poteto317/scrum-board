@@ -6,6 +6,7 @@ import {
   computed,
   inject,
   signal,
+  ChangeDetectionStrategy,
 } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -33,6 +34,7 @@ import { bindProjectSwitchReload } from './project-switch-reload';
   selector: 'app-roadmap',
   imports: [RouterLink, ReactiveFormsModule, Modal, ActiveProjectContext],
   templateUrl: './roadmap.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './roadmap.css',
 })
 export class Roadmap implements OnInit {
@@ -465,7 +467,12 @@ export class Roadmap implements OnInit {
   }
 
   openCreate() {
-    if (!this.canEditRoadmap() || this.loading() || this.editorSaving() || this.projectSwitching()) {
+    if (
+      !this.canEditRoadmap() ||
+      this.loading() ||
+      this.editorSaving() ||
+      this.projectSwitching()
+    ) {
       return;
     }
     this.editingId.set(null);
@@ -728,7 +735,8 @@ export class Roadmap implements OnInit {
       error: (err) => {
         if (generation !== this.actionGeneration) return;
         this.busyNodeId.set(null);
-        this.actionError.set(errorMessage(err));      },
+        this.actionError.set(errorMessage(err));
+      },
     });
   }
 
@@ -763,9 +771,7 @@ export function parseParentId(raw: string): number | null | undefined {
   return Number(trimmed);
 }
 
-export function roadmapExportFilenameFromDisposition(
-  header: string | null,
-): string | null {
+export function roadmapExportFilenameFromDisposition(header: string | null): string | null {
   if (!header) return null;
   const star = /filename\*=UTF-8''([^;\s]+)/i.exec(header);
   if (star?.[1]) {

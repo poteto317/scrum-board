@@ -7,16 +7,10 @@ import {
   output,
   signal,
   viewChild,
+  ChangeDetectionStrategy,
 } from '@angular/core';
-import {
-  SCRUM_ATTACHMENT_MIME,
-  encodeAttachmentDragPayload,
-} from './attachment-dnd';
-import {
-  ImageDisplaySize,
-  hostnameFallback,
-  normalizeImageDisplaySize,
-} from './description-link';
+import { SCRUM_ATTACHMENT_MIME, encodeAttachmentDragPayload } from './attachment-dnd';
+import { ImageDisplaySize, hostnameFallback, normalizeImageDisplaySize } from './description-link';
 import { buildDescriptionView } from './description-view';
 
 @Component({
@@ -30,12 +24,7 @@ import { buildDescriptionView } from './description-view';
         } @else if (seg.kind === 'link') {
           <a [href]="seg.url" target="_blank" rel="noopener noreferrer">{{ seg.label }}</a>
         } @else if (seg.kind === 'bookmark') {
-          <a
-            class="rich-bookmark"
-            [href]="seg.url"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
+          <a class="rich-bookmark" [href]="seg.url" target="_blank" rel="noopener noreferrer">
             <span class="rich-bookmark-title">{{ bookmarkTitle(seg.url) }}</span>
             <span class="rich-bookmark-url">{{ bookmarkURLLabel(seg.url) }}</span>
           </a>
@@ -121,17 +110,23 @@ import { buildDescriptionView } from './description-view';
             @switch (block.level) {
               @case (1) {
                 <h2 class="rich-heading">
-                  <ng-container *ngTemplateOutlet="inline; context: { $implicit: block.segments }" />
+                  <ng-container
+                    *ngTemplateOutlet="inline; context: { $implicit: block.segments }"
+                  />
                 </h2>
               }
               @case (2) {
                 <h3 class="rich-heading">
-                  <ng-container *ngTemplateOutlet="inline; context: { $implicit: block.segments }" />
+                  <ng-container
+                    *ngTemplateOutlet="inline; context: { $implicit: block.segments }"
+                  />
                 </h3>
               }
               @default {
                 <h4 class="rich-heading">
-                  <ng-container *ngTemplateOutlet="inline; context: { $implicit: block.segments }" />
+                  <ng-container
+                    *ngTemplateOutlet="inline; context: { $implicit: block.segments }"
+                  />
                 </h4>
               }
             }
@@ -162,7 +157,9 @@ import { buildDescriptionView } from './description-view';
                     [attr.aria-label]="item.label"
                   />
                   <span class="rich-task-text">
-                    <ng-container *ngTemplateOutlet="inline; context: { $implicit: item.segments }" />
+                    <ng-container
+                      *ngTemplateOutlet="inline; context: { $implicit: item.segments }"
+                    />
                   </span>
                 </li>
               }
@@ -189,7 +186,11 @@ import { buildDescriptionView } from './description-view';
       (click)="onLightboxBackdrop($event)"
       (close)="onLightboxClosed()"
     >
-      <form method="dialog" class="modal rich-image-lightbox-panel" (click)="$event.stopPropagation()">
+      <form
+        method="dialog"
+        class="modal rich-image-lightbox-panel"
+        (click)="$event.stopPropagation()"
+      >
         <div class="modal-header">
           <h2 id="rich-image-lightbox-title">{{ lightboxAlt() }}</h2>
           <button
@@ -210,6 +211,7 @@ import { buildDescriptionView } from './description-view';
       </form>
     </dialog>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `
     .rich-text {
       word-break: break-word;

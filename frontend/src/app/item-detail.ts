@@ -16,6 +16,7 @@ import {
   signal,
   untracked,
   viewChild,
+  ChangeDetectionStrategy,
 } from '@angular/core';
 import { DatePipe, Location } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -37,7 +38,11 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Api } from './api';
 import { errorMessage } from './api-error';
-import { fetchBoardMeta, ItemByNumberEtagStore, resolveBoardMetaConditional } from './conditional-get';
+import {
+  fetchBoardMeta,
+  ItemByNumberEtagStore,
+  resolveBoardMetaConditional,
+} from './conditional-get';
 import { Column, Item, RelatedItem } from './models';
 import { ASSIGNEE_PRESETS, assigneeKind } from './assignee';
 import { UsersSession } from './users-session';
@@ -65,12 +70,7 @@ import { CopyLinkFeedback } from './copy-link-feedback';
 import { LatestCopyFeedback } from './latest-copy-feedback';
 import { sameJson, startLiveRefresh, zoneAwareTimers } from './live-refresh';
 import { isUnmodifiedPrimaryClick } from './primary-click';
-import {
-  clearBoardScroll,
-  clearReturnTo,
-  ListReturnTo,
-  readReturnTo,
-} from './list-scroll-session';
+import { clearBoardScroll, clearReturnTo, ListReturnTo, readReturnTo } from './list-scroll-session';
 import { DescriptionEditor } from './description-editor';
 import { DescriptionBlocksEditor } from './description-blocks-editor';
 import { ProjectSession } from './project-session';
@@ -116,6 +116,7 @@ import { ItemLabels } from './item-labels';
     ItemCommandsSession,
   ],
   templateUrl: './item-detail.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './item-detail.css',
 })
 export class ItemDetail implements OnInit {
@@ -191,9 +192,7 @@ export class ItemDetail implements OnInit {
   readonly editLocked = computed(() => !this.authReady() || !this.canEdit());
   private labelsLoadTriggered = false;
   /** Admin-only: catalog CRUD, defaults, and apply-all. */
-  readonly canAdministerCommandTemplates = computed(
-    () => this.authReady() && this.auth.isAdmin(),
-  );
+  readonly canAdministerCommandTemplates = computed(() => this.authReady() && this.auth.isAdmin());
   readonly columns = signal<Column[]>([]);
   readonly loading = signal(true);
   readonly deleting = signal(false);
@@ -390,7 +389,9 @@ export class ItemDetail implements OnInit {
 
   private scrollToHistorySection() {
     requestAnimationFrame(() => {
-      document.querySelector('app-item-history')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      document
+        .querySelector('app-item-history')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
   }
 
@@ -403,12 +404,10 @@ export class ItemDetail implements OnInit {
   }
 
   ngOnInit() {
-    this.labelsSession.changes$
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((change) => {
-        if (change.kind === 'updated') this.autosave.applyCatalogLabelUpdate(change.label);
-        else this.autosave.applyCatalogLabelDelete(change.id);
-      });
+    this.labelsSession.changes$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((change) => {
+      if (change.kind === 'updated') this.autosave.applyCatalogLabelUpdate(change.label);
+      else this.autosave.applyCatalogLabelDelete(change.id);
+    });
     this.itemMenuActions.register({
       scrollToHistory: () => this.scrollToHistorySection(),
       goToSolution: () => this.navigateToSolution(),
@@ -452,7 +451,9 @@ export class ItemDetail implements OnInit {
           this.error.set('');
           const num = Number(params.get('number'));
           const queryProjectId = Number(query.get('project'));
-          return this.loadCardForRoute(num, queryProjectId).pipe(map((data) => ({ ...data, query })));
+          return this.loadCardForRoute(num, queryProjectId).pipe(
+            map((data) => ({ ...data, query })),
+          );
         }),
         takeUntilDestroyed(this.destroyRef),
       )
@@ -483,7 +484,7 @@ export class ItemDetail implements OnInit {
         const projectId =
           card && card.projectId > 0
             ? card.projectId
-            : this.projectSession.activeId() ?? undefined;
+            : (this.projectSession.activeId() ?? undefined);
         const scopedProjectId = projectId && projectId > 0 ? projectId : undefined;
         const etag = this.itemPollEtag.get(number, scopedProjectId);
         return forkJoin({

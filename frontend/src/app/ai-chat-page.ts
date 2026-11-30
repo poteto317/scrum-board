@@ -10,6 +10,7 @@ import {
   Injector,
   signal,
   viewChild,
+  ChangeDetectionStrategy,
 } from '@angular/core';
 import { Location } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -31,6 +32,7 @@ type PageView = 'waiting' | 'empty' | 'invalid' | 'chat';
   selector: 'app-ai-chat-page',
   imports: [ProjectAiChat, ActiveProjectContext],
   templateUrl: './ai-chat-page.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './ai-chat-page.css',
 })
 export class AiChatPage {

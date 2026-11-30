@@ -1,4 +1,4 @@
-import { Component, computed, inject, input } from '@angular/core';
+import { Component, computed, inject, input, ChangeDetectionStrategy } from '@angular/core';
 import { ProjectSession } from './project-session';
 
 /**
@@ -16,6 +16,7 @@ import { ProjectSession } from './project-session';
     @if (projectSession.error(); as message) {
       <p class="project-error" role="alert">{{ message }}</p>
     }`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `
     .active-project-name {
       margin: 8px 0 0;

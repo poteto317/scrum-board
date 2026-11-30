@@ -7,6 +7,7 @@ import {
   computed,
   inject,
   signal,
+  ChangeDetectionStrategy,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
@@ -33,6 +34,7 @@ import { bindProjectSwitchReload } from './project-switch-reload';
   selector: 'app-sprint-detail',
   imports: [RouterLink, ReactiveFormsModule, Modal, ActiveProjectContext],
   templateUrl: './sprint-detail.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './sprint-detail.css',
 })
 export class SprintDetail implements OnInit {
@@ -326,7 +328,12 @@ export class SprintDetail implements OnInit {
 
   saveVelocity() {
     const sprint = this.sprint();
-    if (!sprint || sprint.status !== 'completed' || this.savingVelocity() || this.projectSwitching()) {
+    if (
+      !sprint ||
+      sprint.status !== 'completed' ||
+      this.savingVelocity() ||
+      this.projectSwitching()
+    ) {
       return;
     }
     const parsed = parseOptionalSprintVelocityInput(this.draftVelocity());

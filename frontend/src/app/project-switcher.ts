@@ -8,6 +8,7 @@ import {
   signal,
   untracked,
   viewChild,
+  ChangeDetectionStrategy,
 } from '@angular/core';
 import { Router } from '@angular/router';
 import { Api } from './api';
@@ -30,6 +31,7 @@ import { projectStatusAriaLabel, projectStatusDots, StatusKind } from './project
 @Component({
   selector: 'app-project-switcher',
   templateUrl: './project-switcher.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './project-switcher.css',
 })
 export class ProjectSwitcher {

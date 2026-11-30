@@ -14,6 +14,7 @@ import {
   OnInit,
   signal,
   viewChild,
+  ChangeDetectionStrategy,
 } from '@angular/core';
 import { Location, NgStyle } from '@angular/common';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
@@ -73,11 +74,7 @@ import { textLimit } from './form-validation';
 import { formatItemNumber } from './item-number';
 import { viewAccessLabel } from './item-acl';
 import { BoardData, BoardSettings, CardLayout, Item, Column } from './models';
-import {
-  COMMAND_ITEM_MENU_EMPTY,
-  CommandTemplate,
-  resolveCommand,
-} from './command-template';
+import { COMMAND_ITEM_MENU_EMPTY, CommandTemplate, resolveCommand } from './command-template';
 import { AppOrigin } from './app-origin';
 import { CopyCommandFeedback } from './copy-command-feedback';
 import { CopyFeedbackBanner } from './copy-feedback-banner';
@@ -85,9 +82,7 @@ import { CopyLinkFeedback } from './copy-link-feedback';
 import { LatestCopyFeedback } from './latest-copy-feedback';
 import { ConditionalGetResult, etagFetchKey, resolveBoardConditional } from './conditional-get';
 import { sameJson, startLiveRefresh, zoneAwareTimers } from './live-refresh';
-import {
-  scheduleScrollRestore,
-} from './list-scroll-restore';
+import { scheduleScrollRestore } from './list-scroll-restore';
 import { isUnmodifiedPrimaryClick } from './primary-click';
 import {
   clearBoardScroll,
@@ -130,6 +125,7 @@ import { ItemTemplatesCreateSession } from './item-templates-create-session';
   ],
   templateUrl: './board.html',
   styleUrl: './board.css',
+  changeDetection: ChangeDetectionStrategy.Eager,
   providers: [
     ItemTemplatesCreateSession,
     {
@@ -195,7 +191,9 @@ export class Board implements OnInit {
   private dragMovedSub: Subscription | null = null;
   private dragMovedSinceTick = false;
   private itemDragGrabOffsetY = 0;
-  private readonly cardHeights = signal<ReadonlyMap<number, number>>(new Map(), { equal: sameCardHeights });
+  private readonly cardHeights = signal<ReadonlyMap<number, number>>(new Map(), {
+    equal: sameCardHeights,
+  });
   private readonly releaseDragOnDestroy = this.destroyRef.onDestroy(() => {
     this.stopAutoScrollTimer();
     this.stopDragMoved();
@@ -262,11 +260,7 @@ export class Board implements OnInit {
     resolveMobileColumnId(this.data().settings.mobileBoardColumnId, this.data().columns),
   );
   readonly visibleColumns = computed(() =>
-    visibleMobileColumns(
-      this.data().columns,
-      this.isBoardMobile(),
-      this.selectedMobileColumnId(),
-    ),
+    visibleMobileColumns(this.data().columns, this.isBoardMobile(), this.selectedMobileColumnId()),
   );
   readonly boardLoadState = computed(() => {
     if (this.loading()) return 'loading' as const;
@@ -345,7 +339,9 @@ export class Board implements OnInit {
     this.labelsSession.changes$
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((change) => this.applyCatalogLabelChange(change));
-    bindProjectSwitchReload(this.projectSession, this.destroyRef, () => this.reloadAfterProjectSwitch());
+    bindProjectSwitchReload(this.projectSession, this.destroyRef, () =>
+      this.reloadAfterProjectSwitch(),
+    );
     this.destroyRef.onDestroy(() => {
       this.scrollRestoreGeneration++;
       this.boardLoadGeneration++;
@@ -403,8 +399,7 @@ export class Board implements OnInit {
     const generation = ++this.scrollRestoreGeneration;
     // Baseline at schedule time — not saved values (mount is 0, saved is not).
     scheduleScrollRestore({
-      shouldApply: () =>
-        generation === this.scrollRestoreGeneration && !this.destroyRef.destroyed,
+      shouldApply: () => generation === this.scrollRestoreGeneration && !this.destroyRef.destroyed,
       injector: this.injector,
       captureBaseline: () => {
         const page = pageScrollElement();
@@ -414,10 +409,7 @@ export class Board implements OnInit {
       readCurrent: () => {
         const pageNow = pageScrollElement();
         const boardNow = this.boardScroll()?.nativeElement;
-        return [
-          pageNow ? pageNow.scrollTop : null,
-          boardNow ? boardNow.scrollLeft : null,
-        ];
+        return [pageNow ? pageNow.scrollTop : null, boardNow ? boardNow.scrollLeft : null];
       },
       targets: [saved.scrollY, saved.scrollLeft],
       apply: ([scrollY, scrollLeft]) => {
@@ -442,7 +434,9 @@ export class Board implements OnInit {
     const key = etagFetchKey(projectId);
     const etag = this.boardEtags.get(key);
     return this.boardGetConditional(projectId, etag).pipe(
-      filter((r): r is Extract<ConditionalGetResult<BoardData>, { status: 'ok' }> => r.status === 'ok'),
+      filter(
+        (r): r is Extract<ConditionalGetResult<BoardData>, { status: 'ok' }> => r.status === 'ok',
+      ),
       tap((r) => {
         if (r.etag) this.boardEtags.set(key, r.etag);
       }),
@@ -545,7 +539,10 @@ export class Board implements OnInit {
     void listPromise.then(
       (res) => {
         this.zone.run(() => {
-          if (generation !== this.commandMenuLoadGeneration || this.openCommandItemId() !== itemId) {
+          if (
+            generation !== this.commandMenuLoadGeneration ||
+            this.openCommandItemId() !== itemId
+          ) {
             return;
           }
           const templates = res?.templates ?? [];
@@ -559,7 +556,10 @@ export class Board implements OnInit {
       },
       (error) => {
         this.zone.run(() => {
-          if (generation !== this.commandMenuLoadGeneration || this.openCommandItemId() !== itemId) {
+          if (
+            generation !== this.commandMenuLoadGeneration ||
+            this.openCommandItemId() !== itemId
+          ) {
             return;
           }
           this.commandMenuTemplates.set([]);
@@ -618,11 +618,7 @@ export class Board implements OnInit {
     return this.closeMenuAndCopyCommand(templateText, number, projectId);
   }
 
-  private async closeMenuAndCopyCommand(
-    templateText: string,
-    number: number,
-    projectId?: number,
-  ) {
+  private async closeMenuAndCopyCommand(templateText: string, number: number, projectId?: number) {
     this.closeCommandMenu();
     const origin = await this.appOrigin.resolve();
     const scopedProjectId = projectId && projectId > 0 ? projectId : undefined;
@@ -1206,11 +1202,7 @@ export class Board implements OnInit {
 
   private measurePackOffsetsAsItems(): Item[] {
     const d = this.data();
-    return measurePackOffsetsAsItems(
-      this.columnsContainer()?.nativeElement,
-      d.columns,
-      d.items,
-    );
+    return measurePackOffsetsAsItems(this.columnsContainer()?.nativeElement, d.columns, d.items);
   }
 
   private scheduleCardHeightMeasure() {

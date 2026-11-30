@@ -9,6 +9,7 @@ import {
   OnInit,
   signal,
   viewChild,
+  ChangeDetectionStrategy,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
@@ -30,10 +31,7 @@ import {
 } from 'rxjs';
 import { Api } from './api';
 import { ItemByNumberEtagStore } from './conditional-get';
-import {
-  DESCRIPTION_MAX_LEN,
-  parseDescriptionBlocks,
-} from './description-blocks';
+import { DESCRIPTION_MAX_LEN, parseDescriptionBlocks } from './description-blocks';
 import { DescriptionBlocksEditor } from './description-blocks-editor';
 import { DescriptionEditor } from './description-editor';
 import { textLimit } from './form-validation';
@@ -52,6 +50,7 @@ const SOLUTION_LENGTH_ERROR = `ソリューションは${DESCRIPTION_MAX_LEN}文
   imports: [ReactiveFormsModule, RouterLink, DescriptionBlocksEditor, Modal],
   providers: [DescriptionEditor, ItemFavorite],
   templateUrl: './item-solution.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './item-solution.css',
 })
 export class ItemSolution implements OnInit {
@@ -138,7 +137,7 @@ export class ItemSolution implements OnInit {
           const num = Number(params.get('number'));
           const queryProjectId = Number(query.get('project'));
           const projectId =
-            queryProjectId > 0 ? queryProjectId : this.projectSession.activeId() ?? undefined;
+            queryProjectId > 0 ? queryProjectId : (this.projectSession.activeId() ?? undefined);
           return forkJoin({
             card: this.api.itemByNumber(num, projectId && projectId > 0 ? projectId : undefined),
           }).pipe(
@@ -196,7 +195,7 @@ export class ItemSolution implements OnInit {
         const projectId =
           card && card.projectId > 0
             ? card.projectId
-            : this.projectSession.activeId() ?? undefined;
+            : (this.projectSession.activeId() ?? undefined);
         const scoped = projectId && projectId > 0 ? projectId : undefined;
         const etag = this.itemPollEtag.get(number, scoped);
         return this.api.itemByNumberConditional(number, scoped, etag).pipe(

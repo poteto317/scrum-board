@@ -1,5 +1,13 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  OnInit,
+  computed,
+  inject,
+  signal,
+  ChangeDetectionStrategy,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { Api, AICredits, AIUsage } from './api';
@@ -7,11 +15,7 @@ import type { SecurityAuditEvent } from './models';
 import { errorMessage } from './api-error';
 import { AuthSession } from './auth-session';
 import { blockedReason, isLowRemaining } from './ai-credits-state';
-import {
-  displayLimit,
-  displayPeriod,
-  displayRemaining,
-} from './ai-credits-display';
+import { displayLimit, displayPeriod, displayRemaining } from './ai-credits-display';
 import { parseLimitTokens } from './ai-credits-limit-parse';
 import {
   AI_CREDITS_APPROXIMATE_NOTE,
@@ -25,6 +29,7 @@ import { AI_LOW_REMAINING_MESSAGE } from './ai-unavailable-copy';
   selector: 'app-settings',
   imports: [RouterLink, NgTemplateOutlet],
   templateUrl: './settings.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './settings.css',
 })
 export class SettingsPage implements OnInit {

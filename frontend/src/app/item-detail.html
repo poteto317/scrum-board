@@ -1,5 +1,7 @@
 <main class="detail-page">
-  <a class="back-link" [attr.href]="backLinkHref()" (click)="onBackClick($event)">{{ backLinkLabel() }}</a>
+  <a class="back-link" [attr.href]="backLinkHref()" (click)="onBackClick($event)">{{
+    backLinkLabel()
+  }}</a>
   @if (loading()) {
     <div class="state-panel" role="status">
       <span class="spinner"></span>アイテムを読み込んでいます…
@@ -10,17 +12,16 @@
       <button class="secondary" (click)="load()">再試行</button>
     </div>
   } @else {
-    <app-copy-feedback-banner
-      [message]="copyFeedback()"
-      [kind]="copyFeedbackKind()"
-    />
+    <app-copy-feedback-banner [message]="copyFeedback()" [kind]="copyFeedbackKind()" />
     <section class="detail-heading">
       <div class="detail-heading-main">
         <div class="eyebrow">
           {{ formatItemNumber(item()!.number) }}
           @if (viewAccessLabel(item()!.viewAccess); as accessLabel) {
             @if (accessLabel) {
-              <span class="access-badge" [attr.data-access]="item()!.viewAccess">{{ accessLabel }}</span>
+              <span class="access-badge" [attr.data-access]="item()!.viewAccess">{{
+                accessLabel
+              }}</span>
             }
           }
         </div>
@@ -74,65 +75,65 @@
             </svg>
           </button>
           <div class="detail-copy-actions">
-          <button
-            type="button"
-            class="copy-card-link icon-button"
-            aria-label="リンクをコピー"
-            (click)="copyItemLink()"
-          >
-            <svg
-              class="copy-link-icon"
-              aria-hidden="true"
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-            </svg>
-          </button>
-          <div class="copy-command">
             <button
               type="button"
-              class="copy-command-button"
-              aria-haspopup="menu"
-              [attr.aria-expanded]="commandMenuOpen() ? 'true' : 'false'"
-              (click)="toggleCommandMenu($event)"
+              class="copy-card-link icon-button"
+              aria-label="リンクをコピー"
+              (click)="copyItemLink()"
             >
-              コマンド
+              <svg
+                class="copy-link-icon"
+                aria-hidden="true"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+              </svg>
             </button>
-            @if (commandMenuOpen()) {
-              <ul class="copy-command-menu" role="menu">
-                @if (itemCommands.loadError()) {
-                  <li class="copy-command-empty" role="status">{{ itemCommands.loadError() }}</li>
-                } @else if (itemCommands.loading()) {
-                  <li class="copy-command-empty" role="status">読み込み中…</li>
-                } @else if (itemCommands.templates().length === 0) {
-                  <li class="copy-command-empty">{{ commandMenuEmpty }}</li>
-                } @else {
-                  @for (command of itemCommands.templates(); track command.id) {
-                    <li role="none">
-                      <button
-                        type="button"
-                        role="menuitem"
-                        (click)="copyCommand(command.template, $event)"
-                      >
-                        {{ command.name }}
-                      </button>
-                    </li>
+            <div class="copy-command">
+              <button
+                type="button"
+                class="copy-command-button"
+                aria-haspopup="menu"
+                [attr.aria-expanded]="commandMenuOpen() ? 'true' : 'false'"
+                (click)="toggleCommandMenu($event)"
+              >
+                コマンド
+              </button>
+              @if (commandMenuOpen()) {
+                <ul class="copy-command-menu" role="menu">
+                  @if (itemCommands.loadError()) {
+                    <li class="copy-command-empty" role="status">{{ itemCommands.loadError() }}</li>
+                  } @else if (itemCommands.loading()) {
+                    <li class="copy-command-empty" role="status">読み込み中…</li>
+                  } @else if (itemCommands.templates().length === 0) {
+                    <li class="copy-command-empty">{{ commandMenuEmpty }}</li>
+                  } @else {
+                    @for (command of itemCommands.templates(); track command.id) {
+                      <li role="none">
+                        <button
+                          type="button"
+                          role="menuitem"
+                          (click)="copyCommand(command.template, $event)"
+                        >
+                          {{ command.name }}
+                        </button>
+                      </li>
+                    }
                   }
-                }
-              </ul>
-            }
-          </div>
-          <button type="button" class="manage-commands" (click)="openCommandManager()">
-            {{ canAdministerCommandTemplates() ? 'コマンドを管理' : 'コマンド一覧' }}
-          </button>
+                </ul>
+              }
+            </div>
+            <button type="button" class="manage-commands" (click)="openCommandManager()">
+              {{ canAdministerCommandTemplates() ? 'コマンドを管理' : 'コマンド一覧' }}
+            </button>
           </div>
         </div>
       </div>
@@ -156,7 +157,7 @@
           [value]="form.controls.description.value"
           [disabled]="form.disabled"
           [itemNumber]="item()?.number ?? 0"
-          [projectId]="item()?.projectId"
+          [projectId]="$safeNavigationMigration(item()?.projectId)"
           attachmentField="description"
           (textChange)="onDescriptionText($event)"
           (compositionChange)="onDescriptionComposition($event)"
@@ -164,8 +165,13 @@
           (blurLeave)="autosave.flush()"
           (attachmentDeleted)="onAttachmentDeleted()"
         />
-        <p class="field-note">10000文字以内。リンクは https のみ。添付は DnD または「添付」。Enter で段落を分けます。</p>
-        <p class="field-note">見出し（# / ## / ###）・箇条書き（- ）・番号付き（1. ）・チェック（- [ ] / - [x] ）・引用（> ）・コード（```）・区切り線（---）が使えます。</p>
+        <p class="field-note">
+          10000文字以内。リンクは https のみ。添付は DnD または「添付」。Enter で段落を分けます。
+        </p>
+        <p class="field-note">
+          見出し（# / ## / ###）・箇条書き（- ）・番号付き（1. ）・チェック（- [ ] / - [x]
+          ）・引用（> ）・コード（```）・区切り線（---）が使えます。
+        </p>
         @if (form.controls.description.invalid) {
           <p class="form-error">説明は10000文字以内で入力してください。</p>
         }
@@ -186,7 +192,9 @@
           </select>
           <p class="field-note">別のプロジェクトへ移すと、そのプロジェクトを表示中にします。</p>
           @if (projectMoveError()) {
-            <p class="form-error" id="detail-project-error" role="alert">{{ projectMoveError() }}</p>
+            <p class="form-error" id="detail-project-error" role="alert">
+              {{ projectMoveError() }}
+            </p>
             @if (item()!.projectId !== projectSession.activeId()) {
               <button
                 type="button"
@@ -310,7 +318,9 @@
           <div class="due-at-field">
             <span class="due-at-label" id="detail-due-at-label">期限</span>
             @if (!dueAt.open()) {
-              <p class="due-at-display" aria-labelledby="detail-due-at-label">{{ dueAtDisplay() }}</p>
+              <p class="due-at-display" aria-labelledby="detail-due-at-label">
+                {{ dueAtDisplay() }}
+              </p>
               <div class="due-at-actions">
                 @if (item()!.dueAt) {
                   <button
@@ -356,7 +366,11 @@
                 >
                   キャンセル
                 </button>
-                <button type="button" [disabled]="dueAt.saving() || editLocked()" (click)="confirmDueAt()">
+                <button
+                  type="button"
+                  [disabled]="dueAt.saving() || editLocked()"
+                  (click)="confirmDueAt()"
+                >
                   {{ dueAt.saving() ? '保存中…' : '確定' }}
                 </button>
               </div>
@@ -381,16 +395,15 @@
                         itemCommands.loading() ||
                         !!itemCommands.loadError()
                       "
-                      (change)="
-                        itemCommands.toggle(command.id, $any($event.target).checked)
-                      "
+                      (change)="itemCommands.toggle(command.id, $any($event.target).checked)"
                     />
                     {{ command.name }}
                   </label>
                 </li>
               } @empty {
                 <li class="field-note">
-                  カタログが空です。@if (canAdministerCommandTemplates()) {
+                  カタログが空です。
+                  @if (canAdministerCommandTemplates()) {
                     「コマンドを管理」から追加できます。
                   } @else {
                     管理者に追加を依頼してください。
@@ -469,7 +482,13 @@
             [cdkDropListDisabled]="prLinks.saving() || editLocked() || item()!.prUrls.length < 2"
             (cdkDropListDropped)="onPrDrop($event)"
           >
-            @for (url of item()!.prUrls; track url; let i = $index; let first = $first; let last = $last) {
+            @for (
+              url of item()!.prUrls;
+              track url;
+              let i = $index;
+              let first = $first;
+              let last = $last
+            ) {
               <li
                 class="pr-item"
                 cdkDrag
@@ -562,13 +581,17 @@
           <p id="related-note" class="field-note">
             他アイテムの番号、または外部の http(s) URL。アイテム同士は双方向。並べ替え可。
           </p>
-          <p id="related-label-note" class="field-note">表示名は任意（空ならタイトル／ホスト名）。</p>
+          <p id="related-label-note" class="field-note">
+            表示名は任意（空ならタイトル／ホスト名）。
+          </p>
           <ul
             class="pr-list"
             aria-label="関連アイテム"
             cdkDropList
             [cdkDropListData]="item()!.relatedItems"
-            [cdkDropListDisabled]="relatedItems.saving() || editLocked() || item()!.relatedItems.length < 2"
+            [cdkDropListDisabled]="
+              relatedItems.saving() || editLocked() || item()!.relatedItems.length < 2
+            "
             (cdkDropListDropped)="onRelatedDrop($event)"
           >
             @for (
@@ -581,7 +604,9 @@
               <li
                 class="pr-item"
                 cdkDrag
-                [cdkDragDisabled]="relatedItems.saving() || editLocked() || item()!.relatedItems.length < 2"
+                [cdkDragDisabled]="
+                  relatedItems.saving() || editLocked() || item()!.relatedItems.length < 2
+                "
                 (cdkDragStarted)="onListDragStarted()"
                 (cdkDragEnded)="onListDragEnded()"
               >
@@ -603,9 +628,12 @@
                       class="pr-link"
                       [routerLink]="['/items', related.number]"
                       [queryParams]="
-                        related.projectId && related.projectId > 0 ? { project: related.projectId } : null
+                        related.projectId && related.projectId > 0
+                          ? { project: related.projectId }
+                          : null
                       "
-                      >{{ formatItemNumber(related.number!) }} · {{ relatedDisplayLabel(related) }}</a
+                      >{{ formatItemNumber(related.number!) }} ·
+                      {{ relatedDisplayLabel(related) }}</a
                     >
                   } @else {
                     <a
@@ -772,7 +800,9 @@
             [disabled]="savingBusy() || editLocked()"
           >
             アイテムを削除</button
-          ><a class="secondary" [attr.href]="backLinkHref()" (click)="onBackClick($event)">{{ backLinkLabel() }}</a>
+          ><a class="secondary" [attr.href]="backLinkHref()" (click)="onBackClick($event)">{{
+            backLinkLabel()
+          }}</a>
         </div>
       </div>
     </form>
@@ -817,7 +847,9 @@
         <p class="form-error">{{ descriptionEditor.error() }}</p>
       }
       <div class="form-actions">
-        <button type="button" class="secondary" (click)="descriptionEditor.cancel()">キャンセル</button>
+        <button type="button" class="secondary" (click)="descriptionEditor.cancel()">
+          キャンセル
+        </button>
         <button type="button" (click)="confirmDescriptionLink()">確定</button>
       </div>
     </section>
@@ -870,9 +902,7 @@
   >
     <section class="modal">
       <h2 id="delete-title">ゴミ箱に移しますか？</h2>
-      <p class="delete-copy">
-        「{{ item()?.title }}」をゴミ箱に移します。30日以内は復元できます。
-      </p>
+      <p class="delete-copy">「{{ item()?.title }}」をゴミ箱に移します。30日以内は復元できます。</p>
       <div class="form-actions">
         <button class="secondary" (click)="confirmDelete.set(false)" [disabled]="savingBusy()">
           キャンセル</button

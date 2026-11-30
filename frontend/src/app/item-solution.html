@@ -27,7 +27,7 @@
         [disabled]="isArchived()"
         [lengthErrorMessage]="solutionLengthError"
         [itemNumber]="item()?.number ?? 0"
-        [projectId]="item()?.projectId"
+        [projectId]="$safeNavigationMigration(item()?.projectId)"
         attachmentField="solution"
         (textChange)="onTextChange($event)"
         (compositionChange)="onCompositionChange($event)"
@@ -77,7 +77,9 @@
         <p class="form-error">{{ descriptionEditor.error() }}</p>
       }
       <div class="form-actions">
-        <button type="button" class="secondary" (click)="descriptionEditor.cancel()">キャンセル</button>
+        <button type="button" class="secondary" (click)="descriptionEditor.cancel()">
+          キャンセル
+        </button>
         <button type="button" (click)="confirmDescriptionLink()">確定</button>
       </div>
     </section>

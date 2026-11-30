@@ -14,6 +14,7 @@ import {
   untracked,
   viewChild,
   afterNextRender,
+  ChangeDetectionStrategy,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -87,6 +88,7 @@ export { CROSS_PROJECT_SEARCH_KEY };
   selector: 'app-project-ai-chat',
   imports: [FormsModule, RouterLink, ProjectAiProposalCard],
   templateUrl: './project-ai-chat.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './project-ai-chat.css',
 })
 export class ProjectAiChat implements OnChanges {
@@ -640,7 +642,9 @@ export class ProjectAiChat implements OnChanges {
 
   private clearStreamingPlaceholder() {
     this.messages.update((list) =>
-      list.filter((m) => m.id !== STREAMING_USER_MESSAGE_ID && m.id !== STREAMING_ASSISTANT_MESSAGE_ID),
+      list.filter(
+        (m) => m.id !== STREAMING_USER_MESSAGE_ID && m.id !== STREAMING_ASSISTANT_MESSAGE_ID,
+      ),
     );
   }
 
@@ -769,16 +773,14 @@ export class ProjectAiChat implements OnChanges {
     }
     if (!window.confirm(applyCommentConfirm(focus))) return;
     this.startApply();
-    this.applyRequest = this.api
-      .createComment(focus.number, { body }, this.projectId())
-      .subscribe({
-        next: () => {
-          if (!this.stillFocused(focus)) return;
-          this.commentApplied.emit();
-          this.applying.set(false);
-        },
-        error: (err) => this.failApply(focus, err),
-      });
+    this.applyRequest = this.api.createComment(focus.number, { body }, this.projectId()).subscribe({
+      next: () => {
+        if (!this.stillFocused(focus)) return;
+        this.commentApplied.emit();
+        this.applying.set(false);
+      },
+      error: (err) => this.failApply(focus, err),
+    });
   }
 
   /** 反映できる対象（開いていて編集できるアイテム）。無ければ null */

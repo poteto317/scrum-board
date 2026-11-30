@@ -1,4 +1,4 @@
-import { Component, Input } from '@angular/core';
+import { Component, Input, ChangeDetectionStrategy } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { formatItemNumber } from './item-number';
 import { fallbackPrLabel } from './pr-display';
@@ -10,6 +10,7 @@ import { parseHistoryLabelNames, renderLinkChange } from './history-link-change'
   selector: 'app-history-link-value',
   imports: [RouterLink],
   styleUrl: './history-link-value.css',
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     @if (renderLinkChange(field, value); as block) {
       @if (block.kind === 'pr') {
@@ -39,7 +40,9 @@ import { parseHistoryLabelNames, renderLinkChange } from './history-link-change'
                   <a
                     [routerLink]="['/items', related.number]"
                     [queryParams]="
-                      related.projectId && related.projectId > 0 ? { project: related.projectId } : null
+                      related.projectId && related.projectId > 0
+                        ? { project: related.projectId }
+                        : null
                     "
                     >{{ formatItemNumber(related.number) }} · {{ relatedDisplayLabel(related) }}</a
                   >
@@ -66,7 +69,9 @@ import { parseHistoryLabelNames, renderLinkChange } from './history-link-change'
         @if (names.length) {
           <ul class="pr-history">
             @for (name of names; track $index) {
-              <li><pre>{{ name }}</pre></li>
+              <li>
+                <pre>{{ name }}</pre>
+              </li>
             }
           </ul>
         } @else {
