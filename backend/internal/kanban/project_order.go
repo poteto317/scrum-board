@@ -37,7 +37,7 @@ func (r MySQLRepository) ReorderProjects(ctx context.Context, projectIDs []int64
 }
 
 func lockProjectRows(ctx context.Context, tx *sql.Tx) ([]Project, error) {
-	return queryProjects(ctx, tx, `SELECT id, name, position, created_at, updated_at FROM projects ORDER BY id FOR UPDATE`)
+	return queryProjects(ctx, tx, `SELECT `+projectSelectCols+` FROM projects ORDER BY id FOR UPDATE`)
 }
 
 func sameProjectIDSet(existing []Project, requested []int64) bool {

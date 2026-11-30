@@ -56,13 +56,20 @@ func (h handler) updateProject(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var in struct {
-		Name string `json:"name"`
-	}
+	var in ProjectPatch
 	if !decode(w, r, &in) {
 		return
 	}
-	p, err := h.repo.UpdateProject(r.Context(), n, in.Name)
+	if in.Empty() {
+		invalid(w, "更新する項目を指定してください。")
+		return
+	}
+	if in.RoadmapView != nil || in.RoadmapEdit != nil {
+		if _, ok := requireAdmin(w, r); !ok {
+			return
+		}
+	}
+	p, err := h.repo.PatchProject(r.Context(), n, in)
 	if err != nil {
 		failProject(w, err)
 		return

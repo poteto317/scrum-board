@@ -12,10 +12,35 @@ func (r MySQLRepository) InitializeProjects(ctx context.Context) error {
 	if err := r.ensureProjectsTable(ctx); err != nil {
 		return err
 	}
+	if err := r.migrateProjectRoadmapAccess(ctx); err != nil {
+		return err
+	}
 	if err := r.seedDefaultProject(ctx); err != nil {
 		return err
 	}
 	return r.migrateItemsProjectID(ctx)
+}
+
+func (r MySQLRepository) migrateProjectRoadmapAccess(ctx context.Context) error {
+	for _, c := range []struct {
+		name string
+		ddl  string
+	}{
+		{"roadmap_view", "ALTER TABLE projects ADD COLUMN roadmap_view VARCHAR(16) NOT NULL DEFAULT 'members'"},
+		{"roadmap_edit", "ALTER TABLE projects ADD COLUMN roadmap_edit VARCHAR(16) NOT NULL DEFAULT 'members'"},
+	} {
+		ok, err := r.columnExists(ctx, "projects", c.name)
+		if err != nil {
+			return fmt.Errorf("check projects.%s: %w", c.name, err)
+		}
+		if ok {
+			continue
+		}
+		if _, err = r.DB.ExecContext(ctx, c.ddl); err != nil {
+			return fmt.Errorf("add projects.%s: %w", c.name, err)
+		}
+	}
+	return nil
 }
 
 func (r MySQLRepository) ensureProjectsTable(ctx context.Context) error {
