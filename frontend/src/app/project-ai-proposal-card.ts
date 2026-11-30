@@ -138,15 +138,28 @@ export class ProjectAiProposalCard {
         this.itemTemplates.load(projectId);
       });
     });
+    // 選択解除（削除含む）や一覧変化で draft を選択状態に合わせる
+    effect(() => {
+      if (!this.itemCreateSessionKey()) return;
+      const selectedId = this.itemTemplates.selectedId();
+      const listed = this.itemTemplates.list();
+      void selectedId;
+      void listed;
+      untracked(() => this.syncCreateDraftFromSession());
+    });
   }
 
   isItemTemplateAdmin(): boolean {
     return this.auth.isAdmin();
   }
 
-  onItemTemplateApplied(fields: { title: string; description: string }) {
+  onItemTemplateApplied(_fields: { title: string; description: string }) {
+    this.syncCreateDraftFromSession();
+  }
+
+  private syncCreateDraftFromSession() {
     if (this.proposal().kind !== 'item_create') return;
-    const next = this.resolveCreateFields(fields);
+    const next = this.resolveCreateFields(this.itemTemplates.appliedFields());
     this.draftTitle.set(next.title);
     this.draftDescription.set(next.description);
   }
