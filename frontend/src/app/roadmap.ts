@@ -122,7 +122,11 @@ export class Roadmap implements OnInit {
     if (raw != null) {
       const n = Number(raw);
       if (Number.isInteger(n) && n > 0) {
-        this.guestProjectId.set(n);
+        if (this.auth.user() == null) {
+          this.guestProjectId.set(n);
+        } else {
+          this.projectSession.viewFromDeepLink(n);
+        }
       }
     }
     this.load();
