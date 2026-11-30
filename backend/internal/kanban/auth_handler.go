@@ -221,6 +221,7 @@ func (h handler) changeOwnPasswordAndReissue(w http.ResponseWriter, r *http.Requ
 	h.loginAttempts.RecordSuccess(loginKey, ip)
 	// Password change already persisted; audit even if CreateSession fails below.
 	auditUserUpdateSuccess(actor.ID, ip, user, false, false, true)
+	persistPasswordChangeAudit(r.Context(), h.repo, actor.ID, user.ID, ip)
 	sess, err := h.repo.CreateSession(r.Context(), user.ID, now)
 	if err != nil {
 		fail(w, err)

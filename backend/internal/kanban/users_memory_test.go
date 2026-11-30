@@ -2,7 +2,9 @@ package kanban
 
 import (
 	"context"
+	"encoding/json"
 	"os"
+	"slices"
 	"strings"
 	"time"
 )
@@ -298,4 +300,63 @@ func (m *memoryRepo) ReplaceItemACL(_ context.Context, id int64, viewAccess, edi
 	m.aclEntries[id] = ItemACL{ViewUserIDs: viewIDs, EditUserIDs: editIDs}
 	c.ACL = &ItemACL{ViewUserIDs: append([]int64(nil), viewIDs...), EditUserIDs: append([]int64(nil), editIDs...)}
 	return c, nil
+}
+
+func (m *memoryRepo) InsertSecurityAuditEvent(_ context.Context, event SecurityAuditEvent) error {
+	if m.nextSecurityAuditID == 0 {
+		m.nextSecurityAuditID = 1
+	}
+	id := m.nextSecurityAuditID
+	m.nextSecurityAuditID++
+	cp := event
+	cp.ID = id
+	if cp.CreatedAt.IsZero() {
+		cp.CreatedAt = time.Now().UTC()
+	}
+	detail := cp.Detail
+	if len(detail) == 0 {
+		detail = json.RawMessage(`{}`)
+	}
+	cp.Detail = slices.Clone(detail)
+	m.enrichSecurityAuditLoginNames(&cp)
+	m.securityAuditEvents = append(m.securityAuditEvents, cp)
+	return nil
+}
+
+func (m *memoryRepo) ListSecurityAuditEvents(_ context.Context, limit int) ([]SecurityAuditEvent, error) {
+	if limit < 1 {
+		limit = defaultSecurityAuditListLimit
+	}
+	if limit > maxSecurityAuditListLimit {
+		limit = maxSecurityAuditListLimit
+	}
+	n := len(m.securityAuditEvents)
+	if n == 0 {
+		return []SecurityAuditEvent{}, nil
+	}
+	start := n - limit
+	if start < 0 {
+		start = 0
+	}
+	out := make([]SecurityAuditEvent, 0, n-start)
+	for i := n - 1; i >= start; i-- {
+		ev := m.securityAuditEvents[i]
+		m.enrichSecurityAuditLoginNames(&ev)
+		out = append(out, ev)
+	}
+	return out, nil
+}
+
+func (m *memoryRepo) enrichSecurityAuditLoginNames(ev *SecurityAuditEvent) {
+	if ev.ActorLoginName != "" && ev.TargetLoginName != "" {
+		return
+	}
+	for _, u := range m.users {
+		if ev.ActorLoginName == "" && u.ID == ev.ActorUserID {
+			ev.ActorLoginName = u.LoginName
+		}
+		if ev.TargetLoginName == "" && u.ID == ev.TargetUserID {
+			ev.TargetLoginName = u.LoginName
+		}
+	}
 }

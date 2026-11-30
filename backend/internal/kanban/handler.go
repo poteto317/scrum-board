@@ -215,6 +215,7 @@ func NewHandler(repo Repository, opts ...Option) http.Handler {
 	mux.HandleFunc("GET /api/ai/usage", h.getAIUsage)
 	mux.HandleFunc("GET /api/ai/credits", h.getAICredits)
 	mux.HandleFunc("PUT /api/ai/credits", h.putAICredits)
+	mux.HandleFunc("GET /api/security-audit", h.listSecurityAudit)
 	mux.HandleFunc("GET /api/items/by-number/{number}/attachments", h.listAttachments)
 	mux.HandleFunc("POST /api/items/by-number/{number}/attachments", h.createAttachment)
 	mux.HandleFunc("GET /api/items/by-number/{number}/attachments/{id}/content", h.getAttachmentContent)
