@@ -2,7 +2,46 @@
   <nav class="breadcrumb" aria-label="パンくず">
     <a routerLink="/">ボード</a><span>/</span><strong>ロードマップ</strong>
   </nav>
-  <app-active-project-context />
+  @if (!isGuestViewer()) {
+    <app-active-project-context />
+  } @else {
+    <p class="field-note" role="status">公開ビュー（読み取り専用）</p>
+  }
+  @if (isBoardAdmin() && activeProject(); as proj) {
+    <section class="roadmap-access panel" aria-label="ロードマップ公開設定">
+      <h2 class="roadmap-access-title">公開・編集の設定</h2>
+      <div class="roadmap-access-grid">
+        <label>
+          閲覧
+          <select
+            [disabled]="settingsSaving() || projectSwitching()"
+            [value]="proj.roadmapView ?? 'members'"
+            (change)="patchRoadmapAccess('roadmapView', $any($event.target).value)"
+          >
+            <option value="members">ログイン済みメンバー</option>
+            <option value="public">未ログインでも閲覧可</option>
+          </select>
+        </label>
+        <label>
+          編集
+          <select
+            [disabled]="settingsSaving() || projectSwitching()"
+            [value]="proj.roadmapEdit ?? 'members'"
+            (change)="patchRoadmapAccess('roadmapEdit', $any($event.target).value)"
+          >
+            <option value="members">ログイン済みメンバー</option>
+            <option value="admins">管理者のみ</option>
+          </select>
+        </label>
+      </div>
+      @if (proj.roadmapView === 'public') {
+        <p class="field-note">共有 URL: <code>{{ shareUrl() }}</code></p>
+      }
+      @if (settingsError()) {
+        <p class="form-error" role="alert">{{ settingsError() }}</p>
+      }
+    </section>
+  }
   <div class="page-heading">
     <div>
       <p class="eyebrow">ROADMAP</p>
@@ -46,7 +85,13 @@
         class="primary"
         type="button"
         (click)="openCreate()"
-        [disabled]="loading() || editorSaving() || !!error() || projectSwitching()"
+        [disabled]="
+          !canEditRoadmap() ||
+          loading() ||
+          editorSaving() ||
+          !!error() ||
+          projectSwitching()
+        "
       >
         ノードを追加
       </button>
@@ -104,7 +149,7 @@
                 class="secondary"
                 type="button"
                 (click)="openEdit(node)"
-                [disabled]="busyNodeId() !== null || projectSwitching()"
+                [disabled]="!canEditRoadmap() || busyNodeId() !== null || projectSwitching()"
               >
                 編集
               </button>
@@ -112,7 +157,9 @@
                 class="secondary"
                 type="button"
                 (click)="moveUp(node)"
-                [disabled]="!canMoveUp(node) || busyNodeId() !== null || projectSwitching()"
+                [disabled]="
+                  !canEditRoadmap() || !canMoveUp(node) || busyNodeId() !== null || projectSwitching()
+                "
                 aria-label="上へ"
               >
                 ↑
@@ -121,7 +168,12 @@
                 class="secondary"
                 type="button"
                 (click)="moveDown(node)"
-                [disabled]="!canMoveDown(node) || busyNodeId() !== null || projectSwitching()"
+                [disabled]="
+                  !canEditRoadmap() ||
+                  !canMoveDown(node) ||
+                  busyNodeId() !== null ||
+                  projectSwitching()
+                "
                 aria-label="下へ"
               >
                 ↓
@@ -130,7 +182,12 @@
                 class="primary"
                 type="button"
                 (click)="verify(node)"
-                [disabled]="!canVerify(node.status) || busyNodeId() === node.id || projectSwitching()"
+                [disabled]="
+                  !canEditRoadmap() ||
+                  !canVerify(node.status) ||
+                  busyNodeId() === node.id ||
+                  projectSwitching()
+                "
               >
                 動作確認する
               </button>
@@ -139,7 +196,7 @@
                   class="secondary"
                   type="button"
                   (click)="clearVerify(node)"
-                  [disabled]="busyNodeId() === node.id || projectSwitching()"
+                  [disabled]="!canEditRoadmap() || busyNodeId() === node.id || projectSwitching()"
                 >
                   確認を解除
                 </button>
@@ -148,7 +205,7 @@
                 class="danger-button"
                 type="button"
                 (click)="deleteNode(node)"
-                [disabled]="busyNodeId() === node.id || projectSwitching()"
+                [disabled]="!canEditRoadmap() || busyNodeId() === node.id || projectSwitching()"
               >
                 削除
               </button>
@@ -164,7 +221,7 @@
         class="secondary"
         [class.active]="linkingEdges()"
         (click)="toggleEdgeLinking()"
-        [disabled]="canvasBusy() || projectSwitching()"
+        [disabled]="!canEditRoadmap() || canvasBusy() || projectSwitching()"
       >
         {{ linkingEdges() ? '線の追加をキャンセル' : '依存線を追加' }}
       </button>

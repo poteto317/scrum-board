@@ -8,7 +8,8 @@ import {
   signal,
 } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { AuthSession } from './auth-session';
 import { Subscription, finalize, forkJoin, map, mergeMap, of } from 'rxjs';
 import { Api } from './api';
 import { errorMessage } from './api-error';
@@ -21,6 +22,8 @@ import {
   RoadmapNode,
   RoadmapNodeEdge,
   RoadmapNodeStatus,
+  RoadmapEdit,
+  RoadmapView,
   roadmapStatusLabel,
 } from './models';
 import { ProjectSession } from './project-session';
@@ -38,9 +41,33 @@ export class Roadmap implements OnInit {
 
   private readonly api = inject(Api);
   private readonly projectSession = inject(ProjectSession);
+  private readonly auth = inject(AuthSession);
+  private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
 
-  readonly projectSwitching = computed(() => this.projectSession.switching());
+  /** Set when opened via /roadmap?project= without login. */
+  readonly guestProjectId = signal<number | null>(null);
+  readonly isGuestViewer = computed(() => this.auth.user() == null);
+  readonly activeProject = computed(() => {
+    const id = this.projectId();
+    if (id == null) return null;
+    return this.projectSession.projects().find((p) => p.id === id) ?? null;
+  });
+  readonly canEditRoadmap = computed(() => {
+    if (this.isGuestViewer()) return false;
+    const p = this.activeProject();
+    if (!p) return false;
+    if (p.roadmapEdit === 'admins') return this.auth.isAdmin();
+    return true;
+  });
+  /** ボード全体の管理者（プロジェクト別ロールではない） */
+  readonly isBoardAdmin = computed(() => this.auth.isAdmin());
+  readonly settingsSaving = signal(false);
+  readonly settingsError = signal('');
+
+  readonly projectSwitching = computed(() =>
+    this.guestProjectId() != null ? false : this.projectSession.switching(),
+  );
   private loadGeneration = 0;
   private actionGeneration = 0;
   private projectSwitchSub?: Subscription;
@@ -91,10 +118,19 @@ export class Roadmap implements OnInit {
   });
 
   ngOnInit() {
+    const raw = this.route.snapshot.queryParamMap.get('project');
+    if (raw != null) {
+      const n = Number(raw);
+      if (Number.isInteger(n) && n > 0) {
+        this.guestProjectId.set(n);
+      }
+    }
     this.load();
-    bindProjectSwitchReload(this.projectSession, this.destroyRef, () =>
-      this.reloadForProjectSwitch(),
-    );
+    if (this.guestProjectId() == null) {
+      bindProjectSwitchReload(this.projectSession, this.destroyRef, () =>
+        this.reloadForProjectSwitch(),
+      );
+    }
     this.destroyRef.onDestroy(() => {
       this.projectSwitchSub?.unsubscribe();
       this.clearPositionPatchTimer();
@@ -134,6 +170,7 @@ export class Roadmap implements OnInit {
 
   onCanvasNodeClick(node: RoadmapNode, event: MouseEvent) {
     if (this.dragNodeId != null) return;
+    if (!this.canEditRoadmap()) return;
     if (!this.linkingEdges()) return;
     event.stopPropagation();
     const from = this.edgeLinkFrom();
@@ -215,7 +252,7 @@ export class Roadmap implements OnInit {
   }
 
   onNodeDragStart(node: RoadmapNode, event: PointerEvent) {
-    if (this.linkingEdges() || this.projectSwitching()) return;
+    if (!this.canEditRoadmap() || this.linkingEdges() || this.projectSwitching()) return;
     event.stopPropagation();
     (event.currentTarget as HTMLElement | null)?.setPointerCapture?.(event.pointerId);
     this.dragNodeId = node.id;
@@ -331,7 +368,41 @@ export class Roadmap implements OnInit {
     this.fetchNodes(true);
   }
 
+  shareUrl(): string {
+    const id = this.projectId();
+    if (id == null) return '';
+    if (typeof window === 'undefined') return `/roadmap?project=${id}`;
+    return `${window.location.origin}/roadmap?project=${id}`;
+  }
+
+  patchRoadmapAccess(field: 'roadmapView' | 'roadmapEdit', value: string) {
+    if (!this.isBoardAdmin() || this.settingsSaving()) return;
+    const project = this.activeProject();
+    const projectId = this.projectId();
+    if (project == null || projectId == null) return;
+    const body =
+      field === 'roadmapView'
+        ? { roadmapView: value as RoadmapView }
+        : { roadmapEdit: value as RoadmapEdit };
+    this.settingsSaving.set(true);
+    this.settingsError.set('');
+    this.api.patchProject(projectId, body).subscribe({
+      next: (updated) => {
+        this.projectSession.projects.update((list) =>
+          list.map((p) => (p.id === updated.id ? updated : p)),
+        );
+        this.settingsSaving.set(false);
+      },
+      error: (err) => {
+        this.settingsError.set(errorMessage(err));
+        this.settingsSaving.set(false);
+      },
+    });
+  }
+
   private projectId(): number | null {
+    const guest = this.guestProjectId();
+    if (guest != null) return guest;
     const id = this.projectSession.activeId();
     return id != null && id > 0 ? id : null;
   }
@@ -390,7 +461,9 @@ export class Roadmap implements OnInit {
   }
 
   openCreate() {
-    if (this.loading() || this.editorSaving() || this.projectSwitching()) return;
+    if (!this.canEditRoadmap() || this.loading() || this.editorSaving() || this.projectSwitching()) {
+      return;
+    }
     this.editingId.set(null);
     this.editorForm.reset({ title: '', description: '', itemNumbers: '', parentId: '' });
     this.editorError.set('');
@@ -398,7 +471,14 @@ export class Roadmap implements OnInit {
   }
 
   openEdit(node: RoadmapNode) {
-    if (this.busyNodeId() !== null || this.editorSaving() || this.projectSwitching()) return;
+    if (
+      !this.canEditRoadmap() ||
+      this.busyNodeId() !== null ||
+      this.editorSaving() ||
+      this.projectSwitching()
+    ) {
+      return;
+    }
     this.editingId.set(node.id);
     const numbers = node.items.map((i) => String(i.number)).join(', ');
     this.editorForm.reset({

@@ -20,6 +20,8 @@ import {
   Column,
   HistoryPage,
   Project,
+  RoadmapEdit,
+  RoadmapView,
   Sprint,
   SprintPatch,
   SprintSummary,
@@ -256,8 +258,11 @@ export class Api {
   createProject(name: string) {
     return this.http.post<Project>('/api/projects', { name });
   }
-  patchProject(id: number, name: string) {
-    return this.http.patch<Project>(`/api/projects/${id}`, { name });
+  patchProject(
+    id: number,
+    body: { name?: string; roadmapView?: RoadmapView; roadmapEdit?: RoadmapEdit },
+  ) {
+    return this.http.patch<Project>(`/api/projects/${id}`, body);
   }
   deleteProject(id: number) {
     return this.http.delete<void>(`/api/projects/${id}`);

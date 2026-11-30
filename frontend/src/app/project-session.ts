@@ -183,7 +183,7 @@ export class ProjectSession {
     }
     this.mutating.set(true);
     this.error.set('');
-    this.api.patchProject(id, trimmed).subscribe({
+    this.api.patchProject(id, { name: trimmed }).subscribe({
       next: (project) => {
         this.projects.update((list) =>
           sortProjects(list.map((p) => (p.id === project.id ? project : p))),

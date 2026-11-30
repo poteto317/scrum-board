@@ -237,6 +237,7 @@ describe('App sidebar collapse', () => {
       'ボード',
       'バックログ',
       'スプリント',
+      'ロードマップ',
     ]);
     expect(navLinks.every((a) => a.querySelector('.nav-label') == null)).toBe(true);
     expect(navLinks.every((a) => (a.textContent ?? '').trim() === '')).toBe(true);
