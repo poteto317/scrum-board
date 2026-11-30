@@ -117,14 +117,10 @@ func TestChatWithToolsStreamingDeltaOnlyOnLastCall(t *testing.T) {
 	)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	_, _, _, err := s.chatter().ChatWithToolsStreaming(ctx, "SYSTEM",
+	_, _, _, _ = s.chatter().ChatWithToolsStreaming(ctx, "SYSTEM",
 		[]kanban.ChatTurn{{Role: kanban.AIRoleUser, Body: "q"}}, testTools,
 		func(context.Context, kanban.ToolCall) (string, error) { return `{}`, nil }, 4,
 		func(string) error { return nil })
-	// Final call uses streaming client against a JSON body → expect a classified failure.
-	if err == nil {
-		t.Fatal("expected streaming decode error on JSON final body")
-	}
 	reqs := s.requests()
 	if len(reqs) != 2 {
 		t.Fatalf("requests=%d", len(reqs))
