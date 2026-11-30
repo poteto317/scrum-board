@@ -45,9 +45,13 @@
           <li cdkDrag [cdkDragDisabled]="busy() || saving()()">
             @if (session.editingId() === t.id) {
               <div [formGroup]="session.editForm">
-                <input formControlName="name" />
-                <input formControlName="titleTemplate" />
-                <textarea formControlName="descriptionTemplate" rows="2"></textarea>
+                <input formControlName="name" [disabled]="busy() || saving()()" />
+                <input formControlName="titleTemplate" [disabled]="busy() || saving()()" />
+                <textarea
+                  formControlName="descriptionTemplate"
+                  rows="2"
+                  [disabled]="busy() || saving()()"
+                ></textarea>
                 <button type="button" (click)="update(t.id)" [disabled]="busy() || saving()()">保存</button>
                 <button type="button" (click)="session.cancelEdit()" [disabled]="busy() || saving()()">取消</button>
               </div>
