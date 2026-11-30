@@ -103,12 +103,10 @@ export class ProjectAiProposalCard {
     () => `${this.proposal().id}:${this.projectId()}:${this.auth.user()?.id ?? ''}`,
   );
 
-  /** item_create のテンプレ session 初期化キー（state は含めない。user 切替では消す） */
-  private readonly itemCreateSessionKey = computed(() => {
-    const p = this.proposal();
-    if (p.kind !== 'item_create') return '';
-    return `${p.id}:${this.projectId()}:${this.auth.user()?.id ?? ''}`;
-  });
+  /** item_create のときだけ targetKey（state は含めない）。それ以外は空で session を捨てる */
+  private readonly itemCreateSessionKey = computed(() =>
+    this.proposal().kind === 'item_create' ? this.targetKey() : '',
+  );
 
   constructor() {
     inject(DestroyRef).onDestroy(() => (this.destroyed = true));
@@ -138,13 +136,11 @@ export class ProjectAiProposalCard {
         this.itemTemplates.load(projectId);
       });
     });
-    // 選択解除（削除含む）や一覧変化で draft を選択状態に合わせる
+    // selectedId / list を読んで、選択解除（削除含む）や一覧変化で draft を同期する
     effect(() => {
       if (!this.itemCreateSessionKey()) return;
-      const selectedId = this.itemTemplates.selectedId();
-      const listed = this.itemTemplates.list();
-      void selectedId;
-      void listed;
+      this.itemTemplates.selectedId();
+      this.itemTemplates.list();
       untracked(() => this.syncCreateDraftFromSession());
     });
   }
@@ -153,6 +149,7 @@ export class ProjectAiProposalCard {
     return this.auth.isAdmin();
   }
 
+  /** panel の (applied)。board と違い「なし」は空にせず提案原文へ戻すため session から再解決する */
   onItemTemplateApplied(_fields: { title: string; description: string }) {
     this.syncCreateDraftFromSession();
   }
