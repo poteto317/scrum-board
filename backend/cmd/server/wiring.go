@@ -67,9 +67,11 @@ func buildHandler(repo kanban.Repository, getenv func(string) string, opts ...op
 	return withRouteTimeouts(kanban.NewHandler(repo, handlerOpts...))
 }
 
-// withRouteTimeouts limits every request by its route. Attachment upload/content may transfer
-// up to 5 MiB, and the project chat calls the model several times with tool runs in between;
-// other routes keep the AI-safe RequestTimeout.
+// withRouteTimeouts limits every request by its route. Attachment upload/DELETE and attachment
+// list GET use a 60s TimeoutHandler. Attachment *content* GET skips TimeoutHandler so the body
+// streams without buffering (card #188); the handler sets ResponseController deadlines instead.
+// The project chat calls the model several times with tool runs in between; other routes keep
+// the AI-safe RequestTimeout.
 func withRouteTimeouts(inner http.Handler) http.Handler {
 	const timeoutMsg = `{"message":"処理がタイムアウトしました。"}`
 	defaultTO := http.TimeoutHandler(inner, kanban.RequestTimeout, timeoutMsg)
@@ -77,6 +79,9 @@ func withRouteTimeouts(inner http.Handler) http.Handler {
 	projectChatTO := http.TimeoutHandler(inner, kanban.ProjectChatRequestTimeout, timeoutMsg)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
+		case isAttachmentContentGET(r):
+			// No TimeoutHandler: it buffers the whole response in memory.
+			inner.ServeHTTP(w, r)
 		case isAttachmentHeavyPath(r):
 			attachmentTO.ServeHTTP(w, r)
 		case isProjectAIChatPost(r):
@@ -87,9 +92,23 @@ func withRouteTimeouts(inner http.Handler) http.Handler {
 	})
 }
 
+// attachmentContentPath is …/attachments/…/content (stream without TimeoutHandler).
+func attachmentContentPath(path string) bool {
+	return strings.Contains(path, "/attachments/") && strings.HasSuffix(path, "/content")
+}
+
+// isAttachmentContentGET is GET …/attachments/…/content (stream without TimeoutHandler).
+func isAttachmentContentGET(r *http.Request) bool {
+	return r.Method == http.MethodGet && attachmentContentPath(r.URL.Path)
+}
+
 func isAttachmentHeavyPath(r *http.Request) bool {
 	path := r.URL.Path
 	if !strings.Contains(path, "/attachments") {
+		return false
+	}
+	// Content GET streams without TimeoutHandler; exclude here so case order is not the only guard.
+	if attachmentContentPath(path) {
 		return false
 	}
 	return r.Method == http.MethodPost || r.Method == http.MethodGet || r.Method == http.MethodDelete
