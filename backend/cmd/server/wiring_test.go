@@ -492,12 +492,15 @@ func TestProjectChatFailingAfterAToolCallStillRecordsUsage(t *testing.T) {
 // 期限の切り替えは、中のハンドラーが何であっても、経路だけで決まる。
 func TestWithRouteTimeoutsPicksTheLimitByRoute(t *testing.T) {
 	var got time.Duration
+	var hadDeadline bool
 	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		deadline, ok := r.Context().Deadline()
-		if !ok {
-			t.Errorf("%s %s has no deadline", r.Method, r.URL.Path)
+		hadDeadline = ok
+		if ok {
+			got = time.Until(deadline)
+		} else {
+			got = 0
 		}
-		got = time.Until(deadline)
 		w.WriteHeader(http.StatusNoContent)
 	})
 	h := withRouteTimeouts(inner)
@@ -508,8 +511,10 @@ func TestWithRouteTimeoutsPicksTheLimitByRoute(t *testing.T) {
 		{http.MethodPost, "/api/projects/1/ai-chat", kanban.ProjectChatRequestTimeout},
 		{http.MethodGet, "/api/projects/1/ai-chat", kanban.RequestTimeout},
 		{http.MethodPost, "/api/items/by-number/1/ai-chat", kanban.RequestTimeout},
+		// L-1009: POST multipart stays under TimeoutHandler (copied Request cleanup path).
 		{http.MethodPost, "/api/items/1/attachments", 60 * time.Second},
-		{http.MethodGet, "/api/attachments/1/content", 60 * time.Second},
+		{http.MethodGet, "/api/items/by-number/1/attachments", 60 * time.Second}, // list
+		{http.MethodDelete, "/api/items/1/attachments/2", 60 * time.Second},
 		{http.MethodGet, "/api/board", kanban.RequestTimeout},
 	}
 	for _, tc := range cases {
@@ -518,8 +523,20 @@ func TestWithRouteTimeoutsPicksTheLimitByRoute(t *testing.T) {
 		if w.Code != http.StatusNoContent {
 			t.Fatalf("%s %s: status=%d", tc.method, tc.target, w.Code)
 		}
+		if !hadDeadline {
+			t.Fatalf("%s %s: expected TimeoutHandler deadline", tc.method, tc.target)
+		}
 		if got > tc.want || got < tc.want-time.Second {
 			t.Fatalf("%s %s: deadline in %v, want about %v", tc.method, tc.target, got, tc.want)
 		}
+	}
+	// Content GET skips TimeoutHandler so the body is not buffered. L-1492: slot limits stay in the handler.
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/items/by-number/1/attachments/2/content", nil))
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("content GET: status=%d", w.Code)
+	}
+	if hadDeadline {
+		t.Fatalf("content GET must not get a TimeoutHandler context deadline")
 	}
 }
