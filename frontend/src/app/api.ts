@@ -24,6 +24,7 @@ import {
   SprintPatch,
   SprintSummary,
   RoadmapNode,
+  RoadmapNodeEdge,
   normalizeComment,
 } from './models';
 import { map, Observable } from 'rxjs';
@@ -715,10 +716,32 @@ export class Api {
       params: { projectId: String(projectId) },
     });
   }
+  listRoadmapEdges(projectId: number) {
+    return this.http.get<{ edges: RoadmapNodeEdge[] }>('/api/roadmap-edges', {
+      params: { projectId: String(projectId) },
+    });
+  }
+  putRoadmapEdges(
+    projectId: number,
+    edges: { fromNodeId: number; toNodeId: number }[],
+  ) {
+    return this.http.put<{ edges: RoadmapNodeEdge[] }>(
+      '/api/roadmap-edges',
+      { edges },
+      { params: { projectId: String(projectId) } },
+    );
+  }
   patchRoadmapNode(
     projectId: number,
     id: number,
-    patch: { title?: string; description?: string; position?: number },
+    patch: {
+      title?: string;
+      description?: string;
+      position?: number;
+      canvasX?: number;
+      canvasY?: number;
+      parentId?: number | null;
+    },
   ) {
     return this.http.patch<RoadmapNode>(`/api/roadmap-nodes/${id}`, patch, {
       params: { projectId: String(projectId) },
