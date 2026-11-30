@@ -383,6 +383,13 @@ paths:
                 mobileBoardColumnId:
                   type: integer
                   nullable: true
+                activeProjectId:
+                  type: integer
+                  format: int64
+                passwordMaxAgeDays:
+                  type: integer
+                  minimum: 0
+                  description: パスワードの最大有効日数（0 で無効。省略時の既定は 90）
               additionalProperties: false
   /api/columns:
     post:
