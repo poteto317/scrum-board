@@ -31,6 +31,11 @@ import {
   normalizeComment,
 } from './models';
 import { map, Observable } from 'rxjs';
+import {
+  buildProjectAIChatPostBody,
+  postProjectAIChatStream,
+  type ProjectAIChatStreamHandlers,
+} from './project-ai-chat-stream';
 
 export type { ConditionalGetResult };
 
@@ -401,6 +406,26 @@ export class Api {
         : {}),
     };
     return this.http.post<ProjectAIChatPostResponse>(`/api/projects/${projectId}/ai-chat`, body);
+  }
+  /** SSE streaming POST (see project-ai-chat-stream.ts). */
+  postProjectAIChatStream(
+    projectId: number,
+    message: string,
+    conversation: ConversationRef,
+    handlers: ProjectAIChatStreamHandlers,
+    focusItemNumber?: number,
+    replaceFromMessageId?: number,
+    crossProjectSearch = false,
+    signal?: AbortSignal,
+  ) {
+    const body = buildProjectAIChatPostBody(
+      message,
+      conversation,
+      focusItemNumber,
+      replaceFromMessageId,
+      crossProjectSearch,
+    );
+    return postProjectAIChatStream(projectId, body, handlers, signal);
   }
   getAIUsage() {
     return this.http.get<AIUsage>('/api/ai/usage');

@@ -1,7 +1,8 @@
 import { ApplicationRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { of, Subject, throwError } from 'rxjs';
+import { isObservable, of, Subject, throwError } from 'rxjs';
+import type { ProjectAIChatStreamHandlers } from './project-ai-chat-stream';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AiChatFocusItem } from './ai-chat-target';
 import {
@@ -85,6 +86,48 @@ const userOf = (id: number): User => ({
 
 type Stub = ReturnType<typeof vi.fn>;
 
+function wireProjectAiChatStreamStub(stubs: {
+  postProjectAIChat: Stub;
+  postProjectAIChatStream: Stub;
+}) {
+  stubs.postProjectAIChatStream.mockImplementation(async (
+    projectId: number,
+    message: string,
+    conversation: ConversationRef,
+    handlers: ProjectAIChatStreamHandlers,
+    focusItemNumber?: number,
+    replaceFromMessageId?: number,
+    crossProjectSearch?: boolean,
+    signal?: AbortSignal,
+  ) => {
+      const post = stubs.postProjectAIChat as (
+        projectId: number,
+        message: string,
+        conversation: ConversationRef,
+        focusItemNumber?: number,
+        replaceFromMessageId?: number,
+        crossProjectSearch?: boolean,
+      ) => unknown;
+      const result = post(
+        projectId,
+        message,
+        conversation,
+        focusItemNumber,
+        replaceFromMessageId,
+        crossProjectSearch,
+      );
+      if (isObservable(result)) {
+        const sub = (result as import('rxjs').Observable<ProjectAIChatPostResponse>).subscribe({
+          next: (res) => handlers.onDone(res),
+          error: (err) => handlers.onError(err),
+        });
+        signal?.addEventListener('abort', () => sub.unsubscribe(), { once: true });
+        return;
+      }
+      handlers.onDone(result as ProjectAIChatPostResponse);
+    });
+}
+
 function setup(
   api: {
     getLatestProjectAIChat?: Stub;
@@ -92,6 +135,7 @@ function setup(
     getProjectAIConversation?: Stub;
     deleteProjectAIConversation?: Stub;
     postProjectAIChat?: Stub;
+    postProjectAIChatStream?: Stub;
     updateItem?: Stub;
     createComment?: Stub;
     getAICredits?: Stub;
@@ -110,17 +154,20 @@ function setup(
     getProjectAIConversation: vi.fn(() => of(older)),
     deleteProjectAIConversation: vi.fn(() => of(undefined)),
     postProjectAIChat: vi.fn(() => of(posted)),
+    postProjectAIChatStream: vi.fn(),
     updateItem: vi.fn(() => of({ id: 10 })),
     createComment: vi.fn(() => of({ id: 1 })),
     getAICredits: vi.fn(() => of(okCredits)),
+    listItemTemplates: vi.fn(() => of({ templates: [] })),
     ...api,
   };
+  wireProjectAiChatStreamStub(stubs);
   TestBed.configureTestingModule({
     imports: [ProjectAiChat],
     providers: [
       provideRouter([]),
       { provide: Api, useValue: stubs },
-      { provide: AuthSession, useValue: { user } },
+      { provide: AuthSession, useValue: { user, isAdmin: () => false } },
     ],
   });
   const f = TestBed.createComponent(ProjectAiChat);
@@ -2109,7 +2156,7 @@ describe('ProjectAiChat', () => {
       const { f, c } = setup({ getLatestProjectAIChat: vi.fn(() => of(withProposal)) });
       f.detectChanges();
       const card = f.nativeElement.querySelector('app-project-ai-proposal-card');
-      expect(card?.textContent).toContain('アイテムの作成（Todo）: 作る');
+      expect(card?.textContent).toContain('アイテム作成: 作る');
       let changedItems = 0;
       c.itemsChanged.subscribe(() => changedItems++);
       c.onProposalChanged({ ...proposal, state: 'dismissed' });

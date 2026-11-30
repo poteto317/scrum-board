@@ -76,6 +76,10 @@ import {
   readCrossProjectSearch,
   writeCrossProjectSearch,
 } from './project-ai-chat-cross-project-prefs';
+import {
+  STREAMING_ASSISTANT_MESSAGE_ID,
+  STREAMING_USER_MESSAGE_ID,
+} from './project-ai-chat-stream';
 
 export { CROSS_PROJECT_SEARCH_KEY };
 
@@ -119,6 +123,9 @@ export class ProjectAiChat implements OnChanges {
   private shownRequest?: Subscription;
   private creditsRequest?: Subscription;
   private sendRequest?: Subscription;
+  private sendAbort?: AbortController;
+  /** ストリーム開始前の messages（失敗時に戻す） */
+  private streamRestoreMessages: ProjectAIMessage[] | null = null;
   private switchRequest?: Subscription;
   private deleteRequest?: Subscription;
   private applyRequest?: Subscription;
@@ -280,6 +287,8 @@ export class ProjectAiChat implements OnChanges {
     this.conversationList.cancel();
     this.creditsRequest?.unsubscribe();
     this.sendRequest?.unsubscribe();
+    this.sendAbort?.abort();
+    this.sendAbort = undefined;
     this.switchRequest?.unsubscribe();
     this.deleteRequest?.unsubscribe();
   }
@@ -530,39 +539,116 @@ export class ProjectAiChat implements OnChanges {
       return;
     }
     this.stickAndScrollToBottom();
-    this.sendRequest?.unsubscribe();
+    this.cancelSendRequest();
     const scope = this.scope();
     this.setSending(true);
     this.error.set('');
     // 送信中に別のアイテムへ移っても、同じプロジェクトなら回答は表示する（focusItem は比べない）
     const focusNumber = this.focusItem()?.number;
     const cross = this.crossProjectSearch();
-    const req =
-      target.replaceFrom != null
-        ? this.api.postProjectAIChat(
-            scope.projectId,
-            draft.text,
-            target.conversation,
-            focusNumber,
-            target.replaceFrom,
-            cross,
-          )
-        : this.api.postProjectAIChat(
-            scope.projectId,
-            draft.text,
-            target.conversation,
-            focusNumber,
-            undefined,
-            cross,
-          );
-    this.sendRequest = req.subscribe({
-      next: (res) => {
-        if (this.stillCurrent(scope)) this.onSent(target.sentTo, res);
-      },
-      error: (err) => {
-        if (this.stillCurrent(scope)) this.onSendFailed(target.sentTo, err);
-      },
-    });
+    this.beginStreamingTurn(scope.projectId, target.sentTo, draft.text, target.replaceFrom);
+    const abort = new AbortController();
+    this.sendAbort = abort;
+    void this.api
+      .postProjectAIChatStream(
+        scope.projectId,
+        draft.text,
+        target.conversation,
+        {
+          onDelta: (text) => {
+            if (!this.stillCurrent(scope)) return;
+            this.appendStreamingAssistant(text);
+          },
+          onDone: (res) => {
+            if (!this.stillCurrent(scope)) {
+              this.restorePreStreamMessages();
+              return;
+            }
+            this.streamRestoreMessages = null;
+            this.clearStreamingPlaceholder();
+            this.onSent(target.sentTo, res);
+          },
+          onError: (err) => {
+            if (!this.stillCurrent(scope)) {
+              this.restorePreStreamMessages();
+              return;
+            }
+            this.restorePreStreamMessages();
+            this.onSendFailed(target.sentTo, err);
+          },
+        },
+        focusNumber,
+        target.replaceFrom ?? undefined,
+        cross,
+        abort.signal,
+      )
+      .finally(() => {
+        if (this.sendAbort === abort) this.sendAbort = undefined;
+      });
+  }
+
+  private cancelSendRequest() {
+    this.sendRequest?.unsubscribe();
+    this.sendAbort?.abort();
+    this.sendAbort = undefined;
+  }
+
+  /** ストリーム開始時に user と空の assistant を仮表示する */
+  private beginStreamingTurn(
+    projectId: number,
+    conversationId: number | null,
+    userBody: string,
+    replaceFrom: number | null,
+  ) {
+    const cid = conversationId ?? 0;
+    const at = new Date().toISOString();
+    this.streamRestoreMessages = this.messages();
+    let base = this.messages();
+    if (replaceFrom != null) {
+      const idx = base.findIndex((m) => m.id === replaceFrom);
+      base = idx >= 0 ? base.slice(0, idx) : base;
+    }
+    const userMsg: ProjectAIMessage = {
+      id: STREAMING_USER_MESSAGE_ID,
+      projectId,
+      conversationId: cid,
+      role: 'user',
+      body: userBody,
+      createdAt: at,
+    };
+    const assistantMsg: ProjectAIMessage = {
+      id: STREAMING_ASSISTANT_MESSAGE_ID,
+      projectId,
+      conversationId: cid,
+      role: 'assistant',
+      body: '',
+      createdAt: at,
+    };
+    this.messages.set([...base, userMsg, assistantMsg]);
+  }
+
+  private appendStreamingAssistant(text: string) {
+    this.messages.update((list) =>
+      list.map((m) =>
+        m.id === STREAMING_ASSISTANT_MESSAGE_ID ? { ...m, body: m.body + text } : m,
+      ),
+    );
+    this.scheduleScrollToBottomIfStuck();
+  }
+
+  private clearStreamingPlaceholder() {
+    this.messages.update((list) =>
+      list.filter((m) => m.id !== STREAMING_USER_MESSAGE_ID && m.id !== STREAMING_ASSISTANT_MESSAGE_ID),
+    );
+  }
+
+  private restorePreStreamMessages() {
+    if (this.streamRestoreMessages) {
+      this.messages.set(this.streamRestoreMessages);
+      this.streamRestoreMessages = null;
+      return;
+    }
+    this.clearStreamingPlaceholder();
   }
 
   /** 通常送信と編集再送信の会話／replace 引数を決める */
