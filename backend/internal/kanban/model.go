@@ -248,6 +248,8 @@ type Repository interface {
 	GetItemACLByNumber(ctx context.Context, number, projectID int64) (Item, error)
 	// UserCanResolvePRURL is true when prURL is stored on an item (pr link or history evidence) the user may view.
 	UserCanResolvePRURL(context.Context, *User, string) (bool, error)
+	// UserCanResolvePRURLs batches the same check for many URLs (keys are valid URLs only).
+	UserCanResolvePRURLs(ctx context.Context, user *User, urls []string) (map[string]bool, error)
 	GetDeletedItem(context.Context, int64, int64) (Item, error)
 	GetColumnByName(context.Context, string) (Column, error)
 	CreateItem(context.Context, ItemInput) (Item, error)
