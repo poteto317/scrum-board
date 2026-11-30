@@ -19,6 +19,9 @@ func TestLogoutAllClearsEverySession(t *testing.T) {
 	if w.Code != 204 {
 		t.Fatalf("logout-all=%d %s", w.Code, w.Body)
 	}
+	if got := w.Header().Get("Clear-Site-Data"); got != `"cache"` {
+		t.Fatalf("Clear-Site-Data=%q", got)
+	}
 	cl := findSessionCookie(w)
 	if cl == nil || cl.MaxAge != -1 || cl.Value != "" {
 		t.Fatalf("want cleared cookie, got %#v", cl)
