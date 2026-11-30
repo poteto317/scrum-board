@@ -529,11 +529,16 @@ func (h handler) batchPRTitles(w http.ResponseWriter, r *http.Request) {
 	titles := make(map[string]string, len(in.URLs))
 	// Access is one batched DB lookup; GitHub runs only for allowed URLs.
 	var candidates []string
+	seen := make(map[string]struct{}, len(in.URLs))
 	for _, raw := range in.URLs {
 		url := strings.TrimSpace(raw)
 		if url == "" || !validPRURL(url) {
 			continue
 		}
+		if _, ok := seen[url]; ok {
+			continue
+		}
+		seen[url] = struct{}{}
 		candidates = append(candidates, url)
 	}
 	allowedMap, err := h.repo.UserCanResolvePRURLs(r.Context(), userPtr, candidates)

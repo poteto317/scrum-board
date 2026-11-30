@@ -65,22 +65,17 @@ func (r MySQLRepository) UserCanResolvePRURLs(ctx context.Context, user *User, u
 	}
 	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
 
-	itemsByID := make(map[int64]Item, len(ids))
+	itemsByID, err := r.listItemACLByIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
 	acls := make(map[int64]ItemACL, len(ids))
 	for start := 0; start < len(ids); start += relatedPeerBatchSize {
 		end := start + relatedPeerBatchSize
 		if end > len(ids) {
 			end = len(ids)
 		}
-		chunk := ids[start:end]
-		chunkItems, err := r.listItemACLByIDs(ctx, chunk)
-		if err != nil {
-			return nil, err
-		}
-		for id, it := range chunkItems {
-			itemsByID[id] = it
-		}
-		chunkACL, err := r.ListACLEntriesForItems(ctx, chunk)
+		chunkACL, err := r.ListACLEntriesForItems(ctx, ids[start:end])
 		if err != nil {
 			return nil, err
 		}
