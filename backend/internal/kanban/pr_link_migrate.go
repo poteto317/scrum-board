@@ -51,8 +51,10 @@ func (r MySQLRepository) InitializePRLinks(ctx context.Context) error {
 		return nil
 	}
 	if !hasMain {
-		_, err = r.DB.ExecContext(ctx, cardPRLinksDDL)
-		return err
+		if _, err = r.DB.ExecContext(ctx, cardPRLinksDDL); err != nil {
+			return err
+		}
+		return r.ensurePRURLLookupIndex(ctx)
 	}
 	ready, err := hasPositionColumn(ctx, r)
 	if err != nil {
@@ -64,7 +66,7 @@ func (r MySQLRepository) InitializePRLinks(ctx context.Context) error {
 				return err
 			}
 		}
-		return nil
+		return r.ensurePRURLLookupIndex(ctx)
 	}
 	// Leftover __new from a previous attempt: drop and rebuild so copy is complete.
 	if hasNew {
@@ -86,6 +88,20 @@ SELECT item_id, 0, pr_url FROM item_pr_links WHERE pr_url <> ''`); err != nil {
 	}
 	if _, err = r.DB.ExecContext(ctx, "RENAME TABLE item_pr_links__new TO item_pr_links"); err != nil {
 		return err
+	}
+	return r.ensurePRURLLookupIndex(ctx)
+}
+
+func (r MySQLRepository) ensurePRURLLookupIndex(ctx context.Context) error {
+	ok, err := r.indexExists(ctx, "item_pr_links", "idx_item_pr_links_pr_url")
+	if err != nil {
+		return fmt.Errorf("check idx_item_pr_links_pr_url: %w", err)
+	}
+	if ok {
+		return nil
+	}
+	if _, err = r.DB.ExecContext(ctx, `ALTER TABLE item_pr_links ADD INDEX idx_item_pr_links_pr_url (pr_url)`); err != nil {
+		return fmt.Errorf("add idx_item_pr_links_pr_url: %w", err)
 	}
 	return nil
 }

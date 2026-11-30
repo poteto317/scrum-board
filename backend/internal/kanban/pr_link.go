@@ -13,6 +13,7 @@ const cardPRLinksDDL = `CREATE TABLE item_pr_links (
  pr_url VARCHAR(2048) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
  PRIMARY KEY (item_id, position),
  UNIQUE KEY uq_item_pr_url (item_id, pr_url),
+ KEY idx_item_pr_links_pr_url (pr_url),
  CONSTRAINT fk_item_pr_links_item FOREIGN KEY(item_id) REFERENCES items(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`
 
@@ -22,6 +23,7 @@ const cardPRLinksNewDDL = `CREATE TABLE item_pr_links__new (
  pr_url VARCHAR(2048) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
  PRIMARY KEY (item_id, position),
  UNIQUE KEY uq_item_pr_url (item_id, pr_url),
+ KEY idx_item_pr_links_pr_url (pr_url),
  CONSTRAINT fk_item_pr_links_item_new FOREIGN KEY(item_id) REFERENCES items(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`
 
