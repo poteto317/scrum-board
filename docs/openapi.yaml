@@ -2460,6 +2460,56 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+  /api/security-audit:
+    get:
+      summary: セキュリティ監査イベント一覧（admin）
+      operationId: get_api_security_audit
+      description: admin のみ。パスワード変更（auth.password_change）を新しい順に返す。既定 limit 50、最大 200。
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 50
+      responses:
+        '200':
+          description: 監査イベント
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - events
+                properties:
+                  events:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SecurityAuditEvent'
+                additionalProperties: false
+        '400':
+          description: 不正な limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未認証
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: admin 以外
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+      - basicAuth: []
   /api/items/by-number/{number}/comments/{id}:
     patch:
       summary: コメント更新
@@ -5036,6 +5086,46 @@ components:
           - ai_busy
           - ai_failed
           - server_error
+      additionalProperties: false
+    SecurityAuditEvent:
+      type: object
+      required:
+      - id
+      - createdAt
+      - event
+      - outcome
+      - actorUserId
+      - targetUserId
+      - clientIp
+      - detail
+      properties:
+        id:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        event:
+          type: string
+          description: 当面は auth.password_change のみ
+        outcome:
+          type: string
+        actorUserId:
+          type: integer
+        targetUserId:
+          type: integer
+        actorLoginName:
+          type: string
+        targetLoginName:
+          type: string
+        clientIp:
+          type: string
+        detail:
+          type: object
+          description: 秘密情報なし。パスワード変更時は password_changed
+          properties:
+            password_changed:
+              type: boolean
+          additionalProperties: true
       additionalProperties: false
     AICredits:
       type: object
