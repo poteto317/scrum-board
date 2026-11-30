@@ -40,6 +40,7 @@ OPTIONAL = {
 # Cookie session required; HTTP Basic alone is rejected by the handler.
 COOKIE_ONLY = {
     ("POST", "/api/auth/change-password"),
+    ("POST", "/api/auth/logout-all"),
 }
 
 
