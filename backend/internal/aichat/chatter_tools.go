@@ -109,7 +109,11 @@ func (c *Chatter) chatWithTools(ctx context.Context, system string, messages []k
 	for call := 1; call <= maxModelCalls; call++ {
 		last := call == maxModelCalls
 		request := c.toolLoopRequest(system, params, toolDefs, last)
-		message, err := c.messageCall(ctx, request, delta)
+		var callDelta kanban.ProjectChatDeltaFn
+		if last {
+			callDelta = delta
+		}
+		message, err := c.messageCall(ctx, request, callDelta)
 		if err != nil {
 			total.estimateFailedCall()
 			return "", total.in, total.out, err

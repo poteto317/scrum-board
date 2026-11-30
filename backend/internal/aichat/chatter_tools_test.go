@@ -108,6 +108,64 @@ func toolResultText(block map[string]any) string {
 	return text.String()
 }
 
+func streamEndTurn(chunks ...string) func(http.ResponseWriter, *http.Request) {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		var b strings.Builder
+		b.WriteString("event: message_start\n")
+		b.WriteString(`data: {"type":"message_start","message":{"id":"msg_s","type":"message","role":"assistant","model":"claude-haiku-5-5","content":[],"stop_reason":null,"usage":{"input_tokens":11,"output_tokens":0}}}` + "\n\n")
+		b.WriteString("event: content_block_start\n")
+		b.WriteString(`data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}` + "\n\n")
+		for _, ch := range chunks {
+			raw, _ := json.Marshal(map[string]any{
+				"type": "content_block_delta", "index": 0,
+				"delta": map[string]any{"type": "text_delta", "text": ch},
+			})
+			b.WriteString("event: content_block_delta\ndata: ")
+			b.Write(raw)
+			b.WriteString("\n\n")
+		}
+		b.WriteString("event: content_block_stop\n")
+		b.WriteString(`data: {"type":"content_block_stop","index":0}` + "\n\n")
+		b.WriteString("event: message_delta\n")
+		b.WriteString(`data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":22}}` + "\n\n")
+		b.WriteString("event: message_stop\n")
+		b.WriteString(`data: {"type":"message_stop"}` + "\n\n")
+		w.WriteHeader(200)
+		_, _ = w.Write([]byte(b.String()))
+	}
+}
+
+func TestChatWithToolsStreamingDeltaOnlyOnLastCall(t *testing.T) {
+	s := newScripted(t,
+		reply(200, toolUseJSON(toolUse{"toolu_1", "search_items", `{"query":"x"}`})),
+		streamEndTurn("答", "え"),
+	)
+	var deltas strings.Builder
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	text, _, _, err := s.chatter().ChatWithToolsStreaming(ctx, "SYSTEM",
+		[]kanban.ChatTurn{{Role: kanban.AIRoleUser, Body: "q"}}, testTools,
+		func(context.Context, kanban.ToolCall) (string, error) { return `{}`, nil }, 4,
+		func(fragment string) error { deltas.WriteString(fragment); return nil })
+	if err != nil || text != "答え" {
+		t.Fatalf("text=%q err=%v", text, err)
+	}
+	if deltas.String() != "答え" || strings.Contains(deltas.String(), "調べます") {
+		t.Fatalf("deltas=%q", deltas.String())
+	}
+	reqs := s.requests()
+	if len(reqs) != 2 {
+		t.Fatalf("requests=%d", len(reqs))
+	}
+	if streamed, _ := reqs[0]["stream"].(bool); streamed {
+		t.Fatalf("tool round must not stream: %v", reqs[0])
+	}
+	if streamed, _ := reqs[1]["stream"].(bool); !streamed {
+		t.Fatalf("final call must stream: %v", reqs[1])
+	}
+}
+
 func TestChatWithToolsRunsToolAndReturnsFinalText(t *testing.T) {
 	s := newScripted(t,
 		reply(200, toolUseJSON(toolUse{"toolu_1", "search_items", `{"query":"認証"}`})),
