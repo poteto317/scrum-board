@@ -188,10 +188,103 @@ func TestItemTemplatesNonAdminForbidden(t *testing.T) {
 	assertAPIMessage(t, w.Code, w.Body.Bytes(), 403, msgForbidden)
 	w = requestWithCookie(h, "DELETE", "/api/item-templates/"+itoa(created.ID)+"?projectId=1", "", "member-session")
 	assertAPIMessage(t, w.Code, w.Body.Bytes(), 403, msgForbidden)
+	w = requestWithCookie(h, "PUT", "/api/item-templates/order?projectId=1",
+		`{"templateIds":[`+itoa(created.ID)+`]}`, "member-session")
+	assertAPIMessage(t, w.Code, w.Body.Bytes(), 403, msgForbidden)
 
 	list, err := r.ListItemTemplates(t.Context(), 1)
 	if err != nil || len(list) != 1 || list[0].Name != "keep" {
 		t.Fatalf("catalog after member writes: %+v err=%v", list, err)
+	}
+}
+
+func TestReorderItemTemplates(t *testing.T) {
+	r := fresh()
+	h := NewHandler(r)
+	if w := request(h, "GET", "/api/item-templates?projectId=1", ""); w.Code != 200 {
+		t.Fatalf("seed list: %d %s", w.Code, w.Body.String())
+	}
+	list, err := r.ListItemTemplates(t.Context(), 1)
+	if err != nil || len(list) < 2 {
+		t.Fatalf("need seeds: %+v err=%v", list, err)
+	}
+	reversed := []int64{list[1].ID, list[0].ID}
+	for i := 2; i < len(list); i++ {
+		reversed = append(reversed, list[i].ID)
+	}
+	body, _ := json.Marshal(map[string][]int64{"templateIds": reversed})
+	w := request(h, "PUT", "/api/item-templates/order?projectId=1", string(body))
+	if w.Code != 200 {
+		t.Fatalf("reorder: %d %s", w.Code, w.Body.String())
+	}
+	var out struct {
+		Templates []ItemTemplate `json:"templates"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Templates) != len(reversed) || out.Templates[0].ID != reversed[0] {
+		t.Fatalf("order %+v want first %d", out.Templates, reversed[0])
+	}
+
+	beforeMismatch, err := r.ListItemTemplates(t.Context(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// mismatch (drop one)
+	w = request(h, "PUT", "/api/item-templates/order?projectId=1",
+		`{"templateIds":[`+itoa(list[0].ID)+`]}`)
+	if w.Code != 409 {
+		t.Fatalf("mismatch: %d %s", w.Code, w.Body.String())
+	}
+	afterMismatch, err := r.ListItemTemplates(t.Context(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range beforeMismatch {
+		if beforeMismatch[i].ID != afterMismatch[i].ID || beforeMismatch[i].Position != afterMismatch[i].Position {
+			t.Fatalf("409 mutated order: before %+v after %+v", beforeMismatch, afterMismatch)
+		}
+	}
+	p2, err := r.CreateProject(t.Context(), "p2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	foreign, err := r.CreateItemTemplate(t.Context(), p2.ID, ItemTemplateInput{Name: "f", TitleTemplate: "t", DescriptionTemplate: ""})
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, err := r.ListItemTemplates(t.Context(), 1)
+	if err != nil || len(current) == 0 {
+		t.Fatalf("current: %+v err=%v", current, err)
+	}
+	mixed := make([]int64, len(current))
+	for i, item := range current {
+		mixed[i] = item.ID
+	}
+	mixed[0] = foreign.ID
+	body, _ = json.Marshal(map[string][]int64{"templateIds": mixed})
+	w = request(h, "PUT", "/api/item-templates/order?projectId=1", string(body))
+	if w.Code != 409 {
+		t.Fatalf("foreign id: %d %s", w.Code, w.Body.String())
+	}
+
+	for _, tc := range []struct {
+		name string
+		body string
+	}{
+		{"empty", `{"templateIds":[]}`},
+		{"dup", `{"templateIds":[` + itoa(current[0].ID) + `,` + itoa(current[0].ID) + `]}`},
+		{"unknown field", `{"templateIds":[` + itoa(current[0].ID) + `],"extra":1}`},
+		{"missing field", `{}`},
+		{"null ids", `{"templateIds":null}`},
+		{"non-positive", `{"templateIds":[0]}`},
+		{"malformed", `{`},
+	} {
+		w = request(h, "PUT", "/api/item-templates/order?projectId=1", tc.body)
+		if w.Code != 400 {
+			t.Fatalf("%s: %d %s", tc.name, w.Code, w.Body.String())
+		}
 	}
 }
 
@@ -205,6 +298,10 @@ func TestItemTemplatesUnauthorized(t *testing.T) {
 		`{"name":"x","titleTemplate":"t","descriptionTemplate":""}`)
 	if w.Code != 401 {
 		t.Fatalf("anon POST: %d %s", w.Code, w.Body.String())
+	}
+	w = requestAnon(h, "PUT", "/api/item-templates/order?projectId=1", `{"templateIds":[1]}`)
+	if w.Code != 401 {
+		t.Fatalf("anon PUT order: %d %s", w.Code, w.Body.String())
 	}
 }
 

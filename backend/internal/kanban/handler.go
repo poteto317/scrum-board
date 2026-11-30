@@ -251,6 +251,7 @@ func NewHandler(repo Repository, opts ...Option) http.Handler {
 	mux.HandleFunc("DELETE /api/labels/{id}", h.deleteLabel)
 	mux.HandleFunc("GET /api/item-templates", h.listItemTemplates)
 	mux.HandleFunc("POST /api/item-templates", h.createItemTemplate)
+	mux.HandleFunc("PUT /api/item-templates/order", h.reorderItemTemplates)
 	mux.HandleFunc("PATCH /api/item-templates/{id}", h.updateItemTemplate)
 	mux.HandleFunc("DELETE /api/item-templates/{id}", h.deleteItemTemplate)
 	mux.HandleFunc("POST /api/command-templates/apply-to-all-items", h.applyCommandTemplatesToAllItems)

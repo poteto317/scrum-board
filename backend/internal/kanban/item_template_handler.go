@@ -156,6 +156,39 @@ func (h handler) updateItemTemplate(w http.ResponseWriter, r *http.Request) {
 	reply(w, 200, updated)
 }
 
+func (h handler) reorderItemTemplates(w http.ResponseWriter, r *http.Request) {
+	if _, ok := requireAdmin(w, r); !ok {
+		return
+	}
+	pid, ok := h.requireItemTemplateProjectID(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		TemplateIDs []int64 `json:"templateIds"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if err := validateItemTemplateOrder(in.TemplateIDs); err != nil {
+		fail(w, err)
+		return
+	}
+	list, err := h.repo.ReorderItemTemplates(r.Context(), pid, in.TemplateIDs)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			failProject(w, err)
+			return
+		}
+		fail(w, err)
+		return
+	}
+	if list == nil {
+		list = []ItemTemplate{}
+	}
+	reply(w, 200, map[string][]ItemTemplate{"templates": list})
+}
+
 func (h handler) deleteItemTemplate(w http.ResponseWriter, r *http.Request) {
 	if _, ok := requireAdmin(w, r); !ok {
 		return

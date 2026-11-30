@@ -1327,6 +1327,38 @@ func (m *memoryRepo) DeleteItemTemplate(_ context.Context, projectID, id int64) 
 	return ErrNotFound
 }
 
+func (m *memoryRepo) ReorderItemTemplates(_ context.Context, projectID int64, ids []int64) ([]ItemTemplate, error) {
+	if err := validateItemTemplateOrder(ids); err != nil {
+		return nil, err
+	}
+	if !m.projectExists(projectID) {
+		return nil, ErrNotFound
+	}
+	existing, err := m.ListItemTemplates(context.Background(), projectID)
+	if err != nil {
+		return nil, err
+	}
+	if !sameItemTemplateIDSet(existing, ids) {
+		return nil, ErrItemTemplateMismatch
+	}
+	byID := make(map[int64]ItemTemplate, len(existing))
+	for _, item := range existing {
+		byID[item.ID] = item
+	}
+	for pos, id := range ids {
+		item := byID[id]
+		item.Position = pos
+		byID[id] = item
+		for i, cur := range m.itemTemplates {
+			if cur.ID == id && cur.ProjectID == projectID {
+				m.itemTemplates[i] = item
+				break
+			}
+		}
+	}
+	return m.ListItemTemplates(context.Background(), projectID)
+}
+
 func removeID(ids []int64, id int64) []int64 {
 	out := make([]int64, 0, len(ids))
 	for _, v := range ids {

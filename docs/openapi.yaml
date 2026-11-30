@@ -538,6 +538,78 @@ paths:
             schema:
               $ref: '#/components/schemas/JsonValue'
       description: ' requestBody は暫定 JsonValue。変更時に具体化する。'
+  /api/item-templates/order:
+    put:
+      summary: アイテムテンプレートの並び替え（管理者）
+      operationId: put_api_item_templates_order
+      parameters:
+      - name: projectId
+        in: query
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [templateIds]
+              properties:
+                templateIds:
+                  type: array
+                  items:
+                    type: integer
+                    format: int64
+                  description: 当該プロジェクトの全テンプレート ID を過不足なく並べた配列
+      responses:
+        '200':
+          description: 新しい position 順の一覧
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [templates]
+                properties:
+                  templates:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ItemTemplate'
+        '400':
+          description: 空・重複・非正・未知フィールド・不正 JSON・projectId 不正
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未認証
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 管理者以外
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: プロジェクトが無い
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: ID 集合が当該プロジェクトのテンプレートと不一致
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+      - basicAuth: []
   /api/item-templates:
     get:
       summary: アイテムテンプレート一覧（0件なら初期seed）
