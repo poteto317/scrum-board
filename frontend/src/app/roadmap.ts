@@ -227,6 +227,7 @@ export class Roadmap implements OnInit {
         error: (err) => {
           if (generation !== this.actionGeneration) return;
           this.editorError.set(errorMessage(err));
+          this.load();
         },
       });
   }
