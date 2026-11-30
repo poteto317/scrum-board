@@ -3,6 +3,7 @@ import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angula
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { Api, AICredits, AIUsage } from './api';
+import type { SecurityAuditEvent } from './models';
 import { errorMessage } from './api-error';
 import { AuthSession } from './auth-session';
 import { blockedReason, isLowRemaining } from './ai-credits-state';
@@ -79,6 +80,11 @@ export class SettingsPage implements OnInit {
   readonly passwordMaxAgeOk = signal('');
   private passwordMaxAgeGeneration = 0;
 
+  readonly securityAuditLoading = signal(false);
+  readonly securityAuditError = signal('');
+  readonly securityAuditEvents = signal<SecurityAuditEvent[]>([]);
+  private securityAuditGeneration = 0;
+
   get isAdmin() {
     return this.auth.isAdmin();
   }
@@ -87,6 +93,7 @@ export class SettingsPage implements OnInit {
     this.reload();
     if (this.isAdmin) {
       this.reloadPasswordMaxAge();
+      this.reloadSecurityAudit();
     }
   }
 
@@ -219,6 +226,35 @@ export class SettingsPage implements OnInit {
           this.passwordMaxAgeError.set(errorMessage(err));
         },
       });
+  }
+
+  reloadSecurityAudit() {
+    const generation = ++this.securityAuditGeneration;
+    this.securityAuditLoading.set(true);
+    this.securityAuditError.set('');
+    this.api
+      .getSecurityAudit()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (res) => {
+          if (generation !== this.securityAuditGeneration) return;
+          this.securityAuditEvents.set(res.events ?? []);
+          this.securityAuditLoading.set(false);
+        },
+        error: (err) => {
+          if (generation !== this.securityAuditGeneration) return;
+          this.securityAuditError.set(errorMessage(err));
+          this.securityAuditLoading.set(false);
+        },
+      });
+  }
+
+  formatAuditActor(ev: SecurityAuditEvent): string {
+    return ev.actorLoginName?.trim() || `ユーザー #${ev.actorUserId}`;
+  }
+
+  formatAuditTarget(ev: SecurityAuditEvent): string {
+    return ev.targetLoginName?.trim() || `ユーザー #${ev.targetUserId}`;
   }
 
   savePasswordMaxAge() {

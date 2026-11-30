@@ -42,6 +42,7 @@ function setup(opts: {
   logoutAll?: ReturnType<typeof vi.fn>;
   boardMeta?: ReturnType<typeof vi.fn>;
   patchBoardSettings?: ReturnType<typeof vi.fn>;
+  getSecurityAudit?: ReturnType<typeof vi.fn>;
 } = {}) {
   const getAIUsage = opts.getAIUsage ?? vi.fn(() => of(okUsage));
   const getAICredits = opts.getAICredits ?? vi.fn(() => of(credits()));
@@ -63,6 +64,7 @@ function setup(opts: {
         settings: { cardLayout: 'pack', passwordMaxAgeDays: 30 },
       }),
     );
+  const getSecurityAudit = opts.getSecurityAudit ?? vi.fn(() => of({ events: [] }));
   const user = signal({
     id: 1,
     loginName: 'u',
@@ -77,7 +79,15 @@ function setup(opts: {
       provideRouter([]),
       {
         provide: Api,
-        useValue: { getAIUsage, getAICredits, putAICredits, changePassword, boardMeta, patchBoardSettings },
+        useValue: {
+          getAIUsage,
+          getAICredits,
+          putAICredits,
+          changePassword,
+          boardMeta,
+          patchBoardSettings,
+          getSecurityAudit,
+        },
       },
       {
         provide: AuthSession,
