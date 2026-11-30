@@ -23,6 +23,8 @@ var (
 	ErrProjectConflict   = errors.New("project conflict")
 	ErrProjectOrder      = errors.New("invalid project order")
 	ErrProjectMismatch   = errors.New("project set mismatch")
+	ErrItemTemplateOrder    = errors.New("invalid item template order")
+	ErrItemTemplateMismatch = errors.New("item template set mismatch")
 	ErrSprint            = errors.New("invalid sprint")
 	ErrSprintConflict    = errors.New("sprint conflict")
 	ErrRecurring         = errors.New("invalid recurring rule")
@@ -278,6 +280,7 @@ type Repository interface {
 	CreateItemTemplate(context.Context, int64, ItemTemplateInput) (ItemTemplate, error)
 	UpdateItemTemplate(context.Context, int64, int64, ItemTemplatePatch) (ItemTemplate, error)
 	DeleteItemTemplate(context.Context, int64, int64) error
+	ReorderItemTemplates(context.Context, int64, []int64) ([]ItemTemplate, error)
 	ListLabels(context.Context) ([]Label, error)
 	CreateLabel(context.Context, LabelInput) (Label, error)
 	UpdateLabel(context.Context, int64, LabelPatch) (Label, error)

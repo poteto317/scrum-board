@@ -50,6 +50,23 @@ func validateProjectOrder(projectIDs []int64) error {
 	return nil
 }
 
+func validateItemTemplateOrder(ids []int64) error {
+	if len(ids) == 0 {
+		return ErrItemTemplateOrder
+	}
+	seen := make(map[int64]struct{}, len(ids))
+	for _, id := range ids {
+		if id <= 0 {
+			return ErrItemTemplateOrder
+		}
+		if _, exists := seen[id]; exists {
+			return ErrItemTemplateOrder
+		}
+		seen[id] = struct{}{}
+	}
+	return nil
+}
+
 func validateItemOrder(orders []ItemColumnOrder) error {
 	if len(orders) == 0 {
 		return ErrItemOrder
