@@ -193,6 +193,9 @@ export class Api {
   logout() {
     return this.http.post('/api/auth/logout', {}, { responseType: 'text' });
   }
+  logoutAll() {
+    return this.http.post('/api/auth/logout-all', {}, { responseType: 'text' });
+  }
   changePassword(currentPassword: string, newPassword: string) {
     return this.http.post<UserPublic>('/api/auth/change-password', {
       currentPassword,

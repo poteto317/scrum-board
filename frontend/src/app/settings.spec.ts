@@ -38,11 +38,13 @@ function setup(opts: {
   getAICredits?: ReturnType<typeof vi.fn>;
   putAICredits?: ReturnType<typeof vi.fn>;
   changePassword?: ReturnType<typeof vi.fn>;
+  logoutAll?: ReturnType<typeof vi.fn>;
 } = {}) {
   const getAIUsage = opts.getAIUsage ?? vi.fn(() => of(okUsage));
   const getAICredits = opts.getAICredits ?? vi.fn(() => of(credits()));
   const putAICredits = opts.putAICredits ?? vi.fn(() => of(credits({ limitTokens: 5000, remainingTokens: 4900 })));
   const changePassword = opts.changePassword ?? vi.fn(() => of({ id: 1, loginName: 'u', displayName: 'U', role: 'member' }));
+  const logoutAll = opts.logoutAll ?? vi.fn(() => of(undefined));
   TestBed.configureTestingModule({
     imports: [SettingsPage],
     providers: [
@@ -53,13 +55,14 @@ function setup(opts: {
         useValue: {
           isAdmin: () => opts.isAdmin ?? false,
           user: () => ({ role: opts.isAdmin ? 'admin' : 'member' }),
+          logoutAll,
         },
       },
     ],
   });
   const f = TestBed.createComponent(SettingsPage);
   f.detectChanges();
-  return { f, getAIUsage, getAICredits, putAICredits, changePassword };
+  return { f, getAIUsage, getAICredits, putAICredits, changePassword, logoutAll };
 }
 
 describe('SettingsPage', () => {
@@ -397,5 +400,17 @@ describe('SettingsPage', () => {
     f.componentInstance.confirmPassword.set('new-pass12');
     f.componentInstance.submitPasswordChange();
     expect(f.componentInstance.passwordError()).toBe('現在のパスワードが正しくありません。');
+  });
+
+  it('submits logoutAll from password section', () => {
+    const logoutAll = vi.fn(() => of(undefined));
+    const navigateByUrl = vi.fn(() => Promise.resolve(true));
+    const { f } = setup({ logoutAll });
+    vi.spyOn(f.componentInstance['router'], 'navigateByUrl').mockImplementation(navigateByUrl);
+    const btn = f.nativeElement.querySelector('.logout-all-block button') as HTMLButtonElement;
+    expect(btn?.textContent?.trim()).toBe('すべての端末からログアウト');
+    btn.click();
+    expect(logoutAll).toHaveBeenCalled();
+    expect(navigateByUrl).toHaveBeenCalledWith('/login');
   });
 });

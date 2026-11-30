@@ -1,7 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { Api, AICredits, AIUsage } from './api';
 import { errorMessage } from './api-error';
 import { AuthSession } from './auth-session';
@@ -29,6 +29,7 @@ import { AI_LOW_REMAINING_MESSAGE } from './ai-unavailable-copy';
 export class SettingsPage implements OnInit {
   private readonly api = inject(Api);
   private readonly auth = inject(AuthSession);
+  private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
 
   private usageGeneration = 0;
@@ -55,7 +56,10 @@ export class SettingsPage implements OnInit {
   readonly passwordSaving = signal(false);
   readonly passwordError = signal('');
   readonly passwordOk = signal('');
+  readonly logoutAllSaving = signal(false);
+  readonly logoutAllError = signal('');
   private passwordGeneration = 0;
+  private logoutAllGeneration = 0;
 
   readonly lowRemainingMessage = AI_LOW_REMAINING_MESSAGE;
   readonly approximateNote = AI_CREDITS_APPROXIMATE_NOTE;
@@ -221,6 +225,28 @@ export class SettingsPage implements OnInit {
           if (generation !== this.passwordGeneration) return;
           this.passwordSaving.set(false);
           this.passwordError.set(errorMessage(err));
+        },
+      });
+  }
+
+  logoutAllDevices() {
+    if (this.logoutAllSaving()) return;
+    this.logoutAllError.set('');
+    const generation = ++this.logoutAllGeneration;
+    this.logoutAllSaving.set(true);
+    this.auth
+      .logoutAll()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          if (generation !== this.logoutAllGeneration) return;
+          this.logoutAllSaving.set(false);
+          void this.router.navigateByUrl('/login');
+        },
+        error: (err) => {
+          if (generation !== this.logoutAllGeneration) return;
+          this.logoutAllSaving.set(false);
+          this.logoutAllError.set(errorMessage(err));
         },
       });
   }

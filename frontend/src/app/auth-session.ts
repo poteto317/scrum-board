@@ -97,6 +97,17 @@ export class AuthSession {
     );
   }
 
+  logoutAll(): Observable<void> {
+    return this.api.logoutAll().pipe(
+      tap(() => this.clearSubject()),
+      map(() => undefined),
+      catchError((err) => {
+        this.clearSubject();
+        return throwError(() => err);
+      }),
+    );
+  }
+
   isAdmin(): boolean {
     return this.user()?.role === 'admin';
   }
