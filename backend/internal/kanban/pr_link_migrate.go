@@ -48,7 +48,7 @@ func (r MySQLRepository) InitializePRLinks(ctx context.Context) error {
 		if _, err = r.DB.ExecContext(ctx, "RENAME TABLE item_pr_links__new TO item_pr_links"); err != nil {
 			return err
 		}
-		return nil
+		return r.ensurePRURLLookupIndex(ctx)
 	}
 	if !hasMain {
 		if _, err = r.DB.ExecContext(ctx, cardPRLinksDDL); err != nil {
