@@ -233,6 +233,8 @@ type Repository interface {
 	// but items belong to projectID. projectID must exist; otherwise ErrProject.
 	BoardForProject(context.Context, int64) (Board, error)
 	ListProjects(context.Context) ([]Project, error)
+	// ProjectExists is a one-row check (no full project list). Used by attachment content.
+	ProjectExists(ctx context.Context, id int64) (bool, error)
 	CreateProject(context.Context, string) (Project, error)
 	UpdateProject(context.Context, int64, string) (Project, error)
 	DeleteProject(context.Context, int64) error
@@ -242,6 +244,8 @@ type Repository interface {
 	History(context.Context, int64, int64, int64) (HistoryPage, error)
 	GetItem(context.Context, int64) (Item, error)
 	GetItemByNumber(context.Context, int64, int64) (Item, error)
+	// GetItemACLByNumber loads CanView columns only (no description, PR, related, labels).
+	GetItemACLByNumber(ctx context.Context, number, projectID int64) (Item, error)
 	// UserCanResolvePRURL is true when prURL is stored on an item (pr link or history evidence) the user may view.
 	UserCanResolvePRURL(context.Context, *User, string) (bool, error)
 	GetDeletedItem(context.Context, int64, int64) (Item, error)

@@ -146,6 +146,22 @@ func (r MySQLRepository) ListProjects(ctx context.Context) ([]Project, error) {
 	return listProjects(ctx, r.DB)
 }
 
+// ProjectExists reports whether a project row exists (single SELECT 1).
+func (r MySQLRepository) ProjectExists(ctx context.Context, id int64) (bool, error) {
+	if id <= 0 {
+		return false, nil
+	}
+	var one int
+	err := r.DB.QueryRowContext(ctx, `SELECT 1 FROM projects WHERE id=? LIMIT 1`, id).Scan(&one)
+	if err == sql.ErrNoRows {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 func (r MySQLRepository) CreateProject(ctx context.Context, name string) (Project, error) {
 	name, err := normalizeProjectName(name)
 	if err != nil {
