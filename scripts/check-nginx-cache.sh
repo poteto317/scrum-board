@@ -64,8 +64,9 @@ check_conf() {
   }
 
   # location: js/mjs/css block must 404 missing files; deploy also requires auth_basic off (#187).
-  local need_basic_off=0
+  local need_basic_off=0 loc_rc=0
   [[ "${3:-}" == "require_auth_basic_off" ]] && need_basic_off=1
+  set +e
   echo "$body" | awk -v need_basic_off="$need_basic_off" '
     /location[[:space:]]+~\*[[:space:]]+\^\/\(\?!api\/\)\.\+\\\.\(\?:js\|mjs\|css\)\$[[:space:]]*\{/ { in_loc=1; next }
     in_loc && /try_files[[:space:]]+\$uri[[:space:]]+=404;/ { ok_404=1 }
@@ -77,7 +78,9 @@ check_conf() {
       exit 0
     }
   '
-  case $? in
+  loc_rc=$?
+  set -e
+  case $loc_rc in
     0) ;;
     1) echo "error: $label js/mjs/css location (excluding /api/) must use 'try_files \$uri =404;'" >&2; return 1 ;;
     2) echo "error: $label js/mjs/css location must include 'auth_basic off;' (#187)" >&2; return 1 ;;
