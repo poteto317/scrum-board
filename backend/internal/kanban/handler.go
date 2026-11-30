@@ -263,6 +263,7 @@ func NewHandler(repo Repository, opts ...Option) http.Handler {
 	mux.HandleFunc("DELETE /api/roadmap-nodes/{id}/verify", h.clearRoadmapNodeVerify)
 	mux.HandleFunc("GET /api/roadmap-edges", h.listRoadmapEdges)
 	mux.HandleFunc("PUT /api/roadmap-edges", h.replaceRoadmapEdges)
+	mux.HandleFunc("GET /api/roadmap-export", h.exportRoadmapDrawMyMap)
 	mux.HandleFunc("POST /api/command-templates/apply-to-all-items", h.applyCommandTemplatesToAllItems)
 	mux.HandleFunc("GET /api/command-template-defaults", h.listCommandTemplateDefaults)
 	mux.HandleFunc("PUT /api/command-template-defaults", h.replaceCommandTemplateDefaults)
