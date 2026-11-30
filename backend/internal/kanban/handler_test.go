@@ -89,7 +89,10 @@ func fresh() *memoryRepo {
 		nextItemTemplateID: 1,
 		cardTemplateIDs:    map[int64][]int64{},
 		settings:        BoardSettings{CardLayout: CardLayoutPack, MobileBoardColumnID: 1, ActiveProjectID: 1},
-		projects:        []Project{{ID: 1, Name: "メイン", Position: 0}},
+		projects: []Project{{
+			ID: 1, Name: "メイン", Position: 0,
+			RoadmapView: RoadmapViewMembers, RoadmapEdit: RoadmapEditMembers,
+		}},
 		nextProject:     2,
 		comments:        map[int64]Comment{},
 		nextCommentID:   1,
@@ -803,24 +806,62 @@ func (m *memoryRepo) CreateProject(_ context.Context, name string) (Project, err
 		id = 1
 	}
 	m.nextProject = id + 1
-	p := Project{ID: id, Name: name, Position: maxPos + 1, CreatedAt: now, UpdatedAt: now}
+	p := Project{
+		ID: id, Name: name, Position: maxPos + 1,
+		RoadmapView: RoadmapViewMembers, RoadmapEdit: RoadmapEditMembers,
+		CreatedAt: now, UpdatedAt: now,
+	}
 	m.projects = append(m.projects, p)
 	return p, nil
 }
-func (m *memoryRepo) UpdateProject(_ context.Context, id int64, name string) (Project, error) {
-	name, err := normalizeProjectName(name)
-	if err != nil {
-		return Project{}, err
-	}
-	for i, p := range m.projects {
+
+func (m *memoryRepo) GetProject(_ context.Context, id int64) (Project, error) {
+	for _, p := range m.projects {
 		if p.ID == id {
-			p.Name = name
-			p.UpdatedAt = time.Now().UTC()
-			m.projects[i] = p
 			return p, nil
 		}
 	}
 	return Project{}, ErrNotFound
+}
+
+func (m *memoryRepo) PatchProject(_ context.Context, id int64, patch ProjectPatch) (Project, error) {
+	if patch.Empty() {
+		return Project{}, ErrProject
+	}
+	for i, p := range m.projects {
+		if p.ID != id {
+			continue
+		}
+		if patch.Name != nil {
+			name, err := normalizeProjectName(*patch.Name)
+			if err != nil {
+				return Project{}, err
+			}
+			p.Name = name
+		}
+		if patch.RoadmapView != nil {
+			v, ok := NormalizeRoadmapView(*patch.RoadmapView)
+			if !ok {
+				return Project{}, ErrProject
+			}
+			p.RoadmapView = v
+		}
+		if patch.RoadmapEdit != nil {
+			e, ok := NormalizeRoadmapEdit(*patch.RoadmapEdit)
+			if !ok {
+				return Project{}, ErrProject
+			}
+			p.RoadmapEdit = e
+		}
+		p.UpdatedAt = time.Now().UTC()
+		m.projects[i] = p
+		return p, nil
+	}
+	return Project{}, ErrNotFound
+}
+
+func (m *memoryRepo) UpdateProject(ctx context.Context, id int64, name string) (Project, error) {
+	return m.PatchProject(ctx, id, ProjectPatch{Name: &name})
 }
 func (m *memoryRepo) DeleteProject(_ context.Context, id int64) error {
 	found := false

@@ -102,10 +102,23 @@ type settingsQuery interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }
 
+const projectSelectCols = `id, name, position, roadmap_view, roadmap_edit, created_at, updated_at`
+
+func scanProjectRow(scan func(dest ...any) error) (Project, error) {
+	var p Project
+	var view, edit string
+	if err := scan(&p.ID, &p.Name, &p.Position, &view, &edit, &p.CreatedAt, &p.UpdatedAt); err != nil {
+		return Project{}, err
+	}
+	p.RoadmapView = roadmapViewDefault(view)
+	p.RoadmapEdit = roadmapEditDefault(edit)
+	return p, nil
+}
+
 func listProjects(ctx context.Context, q interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }) ([]Project, error) {
-	return queryProjects(ctx, q, `SELECT id, name, position, created_at, updated_at FROM projects ORDER BY position, id`)
+	return queryProjects(ctx, q, `SELECT `+projectSelectCols+` FROM projects ORDER BY position, id`)
 }
 
 func queryProjects(ctx context.Context, q interface {
@@ -118,8 +131,8 @@ func queryProjects(ctx context.Context, q interface {
 	defer rows.Close()
 	projects := []Project{}
 	for rows.Next() {
-		var p Project
-		if err = rows.Scan(&p.ID, &p.Name, &p.Position, &p.CreatedAt, &p.UpdatedAt); err != nil {
+		p, err := scanProjectRow(rows.Scan)
+		if err != nil {
 			return nil, err
 		}
 		projects = append(projects, p)
@@ -144,6 +157,61 @@ func resolvedActiveProjectID(ctx context.Context, q settingsQuery) (int64, error
 
 func (r MySQLRepository) ListProjects(ctx context.Context) ([]Project, error) {
 	return listProjects(ctx, r.DB)
+}
+
+func (r MySQLRepository) GetProject(ctx context.Context, id int64) (Project, error) {
+	return loadProject(ctx, r.DB, id)
+}
+
+func (r MySQLRepository) PatchProject(ctx context.Context, id int64, patch ProjectPatch) (Project, error) {
+	if patch.Empty() {
+		return Project{}, ErrProject
+	}
+	tx, err := r.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return Project{}, err
+	}
+	defer tx.Rollback()
+	cur, err := loadProject(ctx, tx, id)
+	if err != nil {
+		return Project{}, err
+	}
+	name := cur.Name
+	if patch.Name != nil {
+		name, err = normalizeProjectName(*patch.Name)
+		if err != nil {
+			return Project{}, err
+		}
+	}
+	view := cur.RoadmapView
+	if patch.RoadmapView != nil {
+		v, ok := NormalizeRoadmapView(*patch.RoadmapView)
+		if !ok {
+			return Project{}, ErrProject
+		}
+		view = v
+	}
+	edit := cur.RoadmapEdit
+	if patch.RoadmapEdit != nil {
+		e, ok := NormalizeRoadmapEdit(*patch.RoadmapEdit)
+		if !ok {
+			return Project{}, ErrProject
+		}
+		edit = e
+	}
+	if _, err = tx.ExecContext(ctx,
+		`UPDATE projects SET name=?, roadmap_view=?, roadmap_edit=? WHERE id=?`,
+		name, view, edit, id); err != nil {
+		return Project{}, err
+	}
+	p, err := loadProject(ctx, tx, id)
+	if err != nil {
+		return Project{}, err
+	}
+	if err = tx.Commit(); err != nil {
+		return Project{}, err
+	}
+	return p, nil
 }
 
 // ProjectExists reports whether a project row exists (single SELECT 1).
@@ -214,30 +282,7 @@ func (r MySQLRepository) CreateProject(ctx context.Context, name string) (Projec
 }
 
 func (r MySQLRepository) UpdateProject(ctx context.Context, id int64, name string) (Project, error) {
-	name, err := normalizeProjectName(name)
-	if err != nil {
-		return Project{}, err
-	}
-	tx, err := r.DB.BeginTx(ctx, nil)
-	if err != nil {
-		return Project{}, err
-	}
-	defer tx.Rollback()
-	var locked int64
-	if err = tx.QueryRowContext(ctx, `SELECT id FROM projects WHERE id=? FOR UPDATE`, id).Scan(&locked); err != nil {
-		return Project{}, dbError(err)
-	}
-	if _, err = tx.ExecContext(ctx, `UPDATE projects SET name=? WHERE id=?`, name, id); err != nil {
-		return Project{}, err
-	}
-	p, err := loadProject(ctx, tx, id)
-	if err != nil {
-		return Project{}, err
-	}
-	if err = tx.Commit(); err != nil {
-		return Project{}, err
-	}
-	return p, nil
+	return r.PatchProject(ctx, id, ProjectPatch{Name: &name})
 }
 
 func (r MySQLRepository) DeleteProject(ctx context.Context, id int64) error {
@@ -308,9 +353,8 @@ func assertProjectDeletable(ctx context.Context, tx *sql.Tx, id int64) error {
 func loadProject(ctx context.Context, q interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }, id int64) (Project, error) {
-	var p Project
-	err := q.QueryRowContext(ctx, `SELECT id, name, position, created_at, updated_at FROM projects WHERE id=?`, id).Scan(
-		&p.ID, &p.Name, &p.Position, &p.CreatedAt, &p.UpdatedAt)
+	row := q.QueryRowContext(ctx, `SELECT `+projectSelectCols+` FROM projects WHERE id=?`, id)
+	p, err := scanProjectRow(row.Scan)
 	if err != nil {
 		return Project{}, dbError(err)
 	}

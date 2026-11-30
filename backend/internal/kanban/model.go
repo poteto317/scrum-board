@@ -51,11 +51,13 @@ type Column struct {
 	Position int    `json:"position"`
 }
 type Project struct {
-	ID        int64     `json:"id"`
-	Name      string    `json:"name"`
-	Position  int       `json:"position"`
-	CreatedAt time.Time `json:"createdAt"`
-	UpdatedAt time.Time `json:"updatedAt"`
+	ID          int64     `json:"id"`
+	Name        string    `json:"name"`
+	Position    int       `json:"position"`
+	RoadmapView string    `json:"roadmapView"`
+	RoadmapEdit string    `json:"roadmapEdit"`
+	CreatedAt   time.Time `json:"createdAt"`
+	UpdatedAt   time.Time `json:"updatedAt"`
 }
 type Item struct {
 	Number          int64         `json:"number"`
@@ -244,6 +246,8 @@ type Repository interface {
 	// ProjectExists is a one-row check (no full project list). Used by attachment content.
 	ProjectExists(ctx context.Context, id int64) (bool, error)
 	CreateProject(context.Context, string) (Project, error)
+	GetProject(context.Context, int64) (Project, error)
+	PatchProject(context.Context, int64, ProjectPatch) (Project, error)
 	UpdateProject(context.Context, int64, string) (Project, error)
 	DeleteProject(context.Context, int64) error
 	ReorderProjects(context.Context, []int64) ([]Project, error)
