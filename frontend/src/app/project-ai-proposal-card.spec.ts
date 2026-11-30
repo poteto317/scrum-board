@@ -202,6 +202,34 @@ describe('ProjectAiProposalCard', () => {
     expect(api.createItem).toHaveBeenCalledWith({ title: '作る', description: '本文', columnId: 1, projectId: 1 });
   });
 
+  it('restores proposal draft when the selected template is removed from the list', async () => {
+    const { f, c } = setup(create, { listItemTemplates: vi.fn(() => of({ templates: [tpl()] })) });
+    await flush();
+    c.itemTemplates.onSelect('5');
+    c.onItemTemplateApplied(c.itemTemplates.appliedFields());
+    expect(c.draftTitle()).toBe('バグ: x');
+    c.itemTemplates.selectedId.set(null);
+    c.itemTemplates.templates.set([]);
+    f.detectChanges();
+    await flush();
+    expect(c.draftTitle()).toBe('作る');
+    expect(c.draftDescription()).toBe('本文');
+  });
+
+  it('ignores a second apply while busy on item_create', async () => {
+    const claim = new Subject<ProjectAIProposal>();
+    const { c, api } = setup(create, {
+      updateProjectAIProposal: vi.fn(() => claim as Observable<ProjectAIProposal>),
+    });
+    void c.apply();
+    void c.apply();
+    await flush();
+    expect(api.updateProjectAIProposal).toHaveBeenCalledTimes(1);
+    claim.next({ ...create, state: 'applied' });
+    claim.complete();
+    await flush();
+  });
+
   it('keeps template selection after create fails and claim is released', async () => {
     const { f, c, api } = setup(create, {
       listItemTemplates: vi.fn(() => of({ templates: [tpl()] })),
