@@ -17,6 +17,7 @@ describe('header-menu pure helpers', () => {
     expect(resolvePageKind('/users')).toBe('board');
     expect(resolvePageKind('/projects')).toBe('board');
     expect(resolvePageKind('/recurring')).toBe('board');
+    expect(resolvePageKind('/weekly-report')).toBe('board');
     expect(resolvePageKind('/settings')).toBe('board');
     expect(resolvePageKind('/login')).toBeNull();
     expect(resolvePageKind('/items/12')).toBe('itemDetail');
@@ -35,6 +36,7 @@ describe('header-menu pure helpers', () => {
       '/users',
       '/projects',
       '/recurring',
+      '/weekly-report',
       '/roadmap',
       '/settings',
     ]) {
@@ -55,6 +57,7 @@ describe('header-menu pure helpers', () => {
       'open_archive',
       'open_users',
       'open_recurring',
+      'open_weekly_report',
       'open_settings',
     ]);
     expect(catalogIdsForPageKind('itemDetail')).toEqual([
@@ -63,6 +66,7 @@ describe('header-menu pure helpers', () => {
       'open_archive',
       'open_users',
       'open_recurring',
+      'open_weekly_report',
       'open_settings',
       'item_history',
       'item_solution',
@@ -77,6 +81,7 @@ describe('header-menu pure helpers', () => {
       'open_archive',
       'open_users',
       'open_recurring',
+      'open_weekly_report',
       'open_settings',
     ]);
     expect(visibleMenuItemIds('itemDetail', prefs)).toEqual([
@@ -84,6 +89,7 @@ describe('header-menu pure helpers', () => {
       'open_archive',
       'open_users',
       'open_recurring',
+      'open_weekly_report',
       'open_settings',
       'item_solution',
       'item_favorite',
@@ -92,8 +98,8 @@ describe('header-menu pure helpers', () => {
 
   it('empty workspace has no hidden ids', () => {
     const empty = emptyWorkspaceHeaderMenu();
-    expect(visibleMenuItemIds('board', empty.board)).toHaveLength(6);
-    expect(visibleMenuItemIds('itemDetail', empty.itemDetail)).toHaveLength(9);
+    expect(visibleMenuItemIds('board', empty.board)).toHaveLength(7);
+    expect(visibleMenuItemIds('itemDetail', empty.itemDetail)).toHaveLength(10);
   });
 
   it('builds catalog and favorite labels', () => {

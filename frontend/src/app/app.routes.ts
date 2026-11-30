@@ -62,6 +62,11 @@ export const routes: Routes = [
     canActivate: [authGuard],
   },
   {
+    path: 'weekly-report',
+    loadComponent: () => import('./weekly-report').then((m) => m.WeeklyReportPage),
+    canActivate: [authGuard],
+  },
+  {
     path: 'ai-chat',
     loadComponent: () => import('./ai-chat-page').then((m) => m.AiChatPage),
     canActivate: [authGuard],
