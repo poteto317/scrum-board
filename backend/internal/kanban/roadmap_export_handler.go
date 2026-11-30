@@ -11,6 +11,9 @@ func (h handler) exportRoadmapDrawMyMap(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
+	if !h.requireRoadmapView(w, r, pid) {
+		return
+	}
 	records, err := h.repo.ListRoadmapNodes(r.Context(), pid)
 	if err != nil {
 		fail(w, err)

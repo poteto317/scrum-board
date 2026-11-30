@@ -80,6 +80,9 @@ func sessionOptional(r *http.Request) bool {
 		}
 		return true
 	}
+	if path == "/api/roadmap-nodes" || path == "/api/roadmap-edges" || path == "/api/roadmap-export" {
+		return true
+	}
 	return false
 }
 

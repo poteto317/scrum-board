@@ -22,6 +22,9 @@ func (h handler) listRoadmapEdges(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if !h.requireRoadmapView(w, r, pid) {
+		return
+	}
 	edges, err := h.repo.ListRoadmapEdges(r.Context(), pid)
 	if err != nil {
 		failRoadmapEdge(w, err)
@@ -36,6 +39,9 @@ func (h handler) listRoadmapEdges(w http.ResponseWriter, r *http.Request) {
 func (h handler) replaceRoadmapEdges(w http.ResponseWriter, r *http.Request) {
 	pid, ok := h.requireRoadmapProjectID(w, r)
 	if !ok {
+		return
+	}
+	if !h.requireRoadmapEdit(w, r, pid) {
 		return
 	}
 	var in struct {

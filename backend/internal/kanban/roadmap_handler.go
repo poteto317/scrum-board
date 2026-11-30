@@ -64,6 +64,9 @@ func (h handler) listRoadmapNodes(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if !h.requireRoadmapView(w, r, pid) {
+		return
+	}
 	records, err := h.repo.ListRoadmapNodes(r.Context(), pid)
 	if err != nil {
 		fail(w, err)
@@ -84,6 +87,9 @@ func (h handler) listRoadmapNodes(w http.ResponseWriter, r *http.Request) {
 func (h handler) createRoadmapNode(w http.ResponseWriter, r *http.Request) {
 	pid, ok := h.requireRoadmapProjectID(w, r)
 	if !ok {
+		return
+	}
+	if !h.requireRoadmapEdit(w, r, pid) {
 		return
 	}
 	var in RoadmapNodeInput
@@ -118,6 +124,9 @@ func (h handler) createRoadmapNode(w http.ResponseWriter, r *http.Request) {
 func (h handler) updateRoadmapNode(w http.ResponseWriter, r *http.Request) {
 	pid, ok := h.requireRoadmapProjectID(w, r)
 	if !ok {
+		return
+	}
+	if !h.requireRoadmapEdit(w, r, pid) {
 		return
 	}
 	id, ok := roadmapPathID(w, r)
@@ -216,6 +225,9 @@ func (h handler) deleteRoadmapNode(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if !h.requireRoadmapEdit(w, r, pid) {
+		return
+	}
 	id, ok := roadmapPathID(w, r)
 	if !ok {
 		return
@@ -230,6 +242,9 @@ func (h handler) deleteRoadmapNode(w http.ResponseWriter, r *http.Request) {
 func (h handler) replaceRoadmapNodeItems(w http.ResponseWriter, r *http.Request) {
 	pid, ok := h.requireRoadmapProjectID(w, r)
 	if !ok {
+		return
+	}
+	if !h.requireRoadmapEdit(w, r, pid) {
 		return
 	}
 	id, ok := roadmapPathID(w, r)
@@ -269,6 +284,9 @@ func (h handler) verifyRoadmapNode(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if !h.requireRoadmapEdit(w, r, pid) {
+		return
+	}
 	id, ok := roadmapPathID(w, r)
 	if !ok {
 		return
@@ -290,6 +308,9 @@ func (h handler) verifyRoadmapNode(w http.ResponseWriter, r *http.Request) {
 func (h handler) clearRoadmapNodeVerify(w http.ResponseWriter, r *http.Request) {
 	pid, ok := h.requireRoadmapProjectID(w, r)
 	if !ok {
+		return
+	}
+	if !h.requireRoadmapEdit(w, r, pid) {
 		return
 	}
 	id, ok := roadmapPathID(w, r)
