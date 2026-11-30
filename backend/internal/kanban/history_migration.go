@@ -2,6 +2,7 @@ package kanban
 
 import (
 	"context"
+	"fmt"
 	"time"
 )
 
@@ -12,9 +13,27 @@ func (r MySQLRepository) prepareHistory(ctx context.Context) error {
  changes JSON NOT NULL, note TEXT NOT NULL, evidence_url VARCHAR(2048) NOT NULL,
  event_key VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NULL,
  UNIQUE KEY history_import(item_id,event_key), INDEX history_order(item_id,occurred_at,id),
+ INDEX idx_item_history_evidence_url (evidence_url(768)),
  CONSTRAINT fk_history_item FOREIGN KEY(item_id) REFERENCES items(id) ON DELETE CASCADE
  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`)
-	return err
+	if err != nil {
+		return err
+	}
+	return r.ensureHistoryEvidenceURLIndex(ctx)
+}
+
+func (r MySQLRepository) ensureHistoryEvidenceURLIndex(ctx context.Context) error {
+	ok, err := r.indexExists(ctx, "item_history", "idx_item_history_evidence_url")
+	if err != nil {
+		return fmt.Errorf("check idx_item_history_evidence_url: %w", err)
+	}
+	if ok {
+		return nil
+	}
+	if _, err = r.DB.ExecContext(ctx, `ALTER TABLE item_history ADD INDEX idx_item_history_evidence_url (evidence_url(768))`); err != nil {
+		return fmt.Errorf("add idx_item_history_evidence_url: %w", err)
+	}
+	return nil
 }
 // itemIDsWithoutHistory lists, in id order, the items that have no history event yet
 // (trash included). Start-up runs this every time, so it is one statement however many
