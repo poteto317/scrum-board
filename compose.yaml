@@ -53,7 +53,7 @@ services:
   # または ./scripts/dev-web.sh
   web-dev:
     profiles: ["dev"]
-    image: node:24-alpine
+    image: node:26-alpine
     working_dir: /app
     volumes:
       - ./frontend:/app
