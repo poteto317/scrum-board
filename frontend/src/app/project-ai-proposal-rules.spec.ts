@@ -10,6 +10,7 @@ import {
   dismissLabel,
   loadFailureMessage,
   proposalBlockReason,
+  resolveItemCreateFields,
   proposalCopy,
   proposalHeading,
   proposalItemRequest,
@@ -86,6 +87,15 @@ describe('project-ai-proposal-rules', () => {
     });
     expect(proposalItemRequest(status, null, 1)).toBeNull();
     expect(proposalItemRequest({ ...create, columnId: undefined }, null, 1)).toBeNull();
+  });
+
+  it('resolves item_create fields from template selection and list membership', () => {
+    const p = { title: '作る', description: '本文' };
+    const applied = { title: '雛形題', description: '雛形本文' };
+    expect(resolveItemCreateFields(p, null, [5], applied)).toEqual(p);
+    expect(resolveItemCreateFields(p, 5, [5], applied)).toEqual(applied);
+    expect(resolveItemCreateFields(p, 5, [], applied)).toEqual(p);
+    expect(resolveItemCreateFields(p, null, [], { title: '', description: '' })).toEqual(p);
   });
 });
 
