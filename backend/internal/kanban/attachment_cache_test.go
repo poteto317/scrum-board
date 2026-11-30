@@ -61,6 +61,9 @@ func TestAttachmentContentRequiresRevalidationWithAnETag(t *testing.T) {
 	if got := rec.Header().Get("ETag"); got != want {
 		t.Fatalf("ETag=%q, want %q", got, want)
 	}
+	if got := rec.Header().Get("Content-Length"); got != strconv.FormatInt(att.ByteSize, 10) {
+		t.Fatalf("Content-Length=%q, want %d", got, att.ByteSize)
+	}
 }
 
 func TestAttachmentContentAnswers304WithoutABodyWhenTheETagMatches(t *testing.T) {
@@ -72,6 +75,9 @@ func TestAttachmentContentAnswers304WithoutABodyWhenTheETagMatches(t *testing.T)
 	}
 	if rec.Header().Get("ETag") != etag || rec.Header().Get("Cache-Control") != attachmentCacheControl || rec.Header().Get("Vary") != "Cookie, Authorization" || rec.Header().Get("Content-Type") != "" {
 		t.Fatalf("304 headers: %v", rec.Header())
+	}
+	if rec.Header().Get("Content-Length") != "" {
+		t.Fatalf("304 must not set Content-Length: %v", rec.Header())
 	}
 	if other := getContent(h, card.Number, att.ID, `"0-0"`, HandlerTestSessionID); other.Code != 200 || other.Body.Len() == 0 {
 		t.Fatalf("different ETag: %d", other.Code)

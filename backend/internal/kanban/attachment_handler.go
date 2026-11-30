@@ -3,9 +3,11 @@ package kanban
 import (
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const (
@@ -108,8 +110,15 @@ func (h handler) createAttachmentBody(w http.ResponseWriter, r *http.Request, ca
 	reply(w, http.StatusCreated, created)
 }
 
+// attachmentContentIOTimeout replaces TimeoutHandler for GET …/content so the body can stream
+// without buffering the whole response (card #188).
+const attachmentContentIOTimeout = 60 * time.Second
+
 func (h handler) getAttachmentContent(w http.ResponseWriter, r *http.Request) {
-	card, ok := h.commentParentItem(w, r, false)
+	if !setAttachmentContentDeadlines(w) {
+		return
+	}
+	card, ok := h.attachmentContentParent(w, r)
 	if !ok {
 		return
 	}
@@ -131,8 +140,54 @@ func (h handler) getAttachmentContent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.withAttachmentSlot(w, r, attachmentSlotWait, func() {
-		h.serveAttachmentContent(w, r, card.ID, attachmentID, etag, attachment.ContentType, attachment.OriginalName)
+		h.serveAttachmentContent(w, r, card.ID, attachmentID, etag, attachment.ContentType, attachment.OriginalName, attachment.ByteSize)
 	})
+}
+
+// setAttachmentContentDeadlines sets Read/Write deadlines via ResponseController.
+// ErrNotSupported (httptest) is ignored; other errors are a 500.
+func setAttachmentContentDeadlines(w http.ResponseWriter) bool {
+	rc := http.NewResponseController(w)
+	deadline := time.Now().Add(attachmentContentIOTimeout)
+	if err := rc.SetReadDeadline(deadline); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		slog.Error("attachment content SetReadDeadline", "error", err)
+		reply(w, http.StatusInternalServerError, map[string]string{"message": "処理に失敗しました。時間をおいて再試行してください。"})
+		return false
+	}
+	if err := rc.SetWriteDeadline(deadline); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		slog.Error("attachment content SetWriteDeadline", "error", err)
+		reply(w, http.StatusInternalServerError, map[string]string{"message": "処理に失敗しました。時間をおいて再試行してください。"})
+		return false
+	}
+	return true
+}
+
+// attachmentContentParent loads ACL columns only (no description) for GET content.
+func (h handler) attachmentContentParent(w http.ResponseWriter, r *http.Request) (Item, bool) {
+	number, ok := taskNumber(w, r)
+	if !ok {
+		return Item{}, false
+	}
+	pid, err := h.resolveProjectIDForAttachmentContent(r)
+	if err != nil {
+		fail(w, err)
+		return Item{}, false
+	}
+	card, err := h.repo.GetItemACLByNumber(r.Context(), number, pid)
+	if err != nil {
+		fail(w, err)
+		return Item{}, false
+	}
+	if _, _, ok := h.requireView(w, r, card); !ok {
+		return Item{}, false
+	}
+	return card, true
+}
+
+// resolveProjectIDForAttachmentContent matches resolveByNumberProjectID's ErrProject contract
+// but uses ProjectExists instead of ListProjects.
+func (h handler) resolveProjectIDForAttachmentContent(r *http.Request) (int64, error) {
+	return h.resolveByNumberProjectIDWith(r, h.repo.ProjectExists)
 }
 
 // attachmentCacheControl: bytes never change for an attachment id, so the browser may keep a
@@ -164,7 +219,7 @@ func etagMatches(header, etag string) bool {
 	return false
 }
 
-func (h handler) serveAttachmentContent(w http.ResponseWriter, r *http.Request, itemID, attachmentID int64, etag, contentType, originalName string) {
+func (h handler) serveAttachmentContent(w http.ResponseWriter, r *http.Request, itemID, attachmentID int64, etag, contentType, originalName string, byteSize int64) {
 	rc, storedType, err := h.repo.OpenAttachmentContent(r.Context(), h.blobs, itemID, attachmentID)
 	if err != nil {
 		failAttachment(w, err)
@@ -179,6 +234,9 @@ func (h handler) serveAttachmentContent(w http.ResponseWriter, r *http.Request, 
 		w.Header().Set("Content-Disposition", contentDispositionAttachment(originalName, contentType))
 	}
 	setAttachmentCacheHeaders(w, etag)
+	if byteSize >= 0 {
+		w.Header().Set("Content-Length", strconv.FormatInt(byteSize, 10))
+	}
 	w.WriteHeader(http.StatusOK)
 	_, _ = io.Copy(w, rc)
 }
