@@ -1254,7 +1254,12 @@ paths:
           description: |
             バイナリ。画像 MIME は Content-Disposition 無し（インライン）。
             画像以外（application/pdf）は `Content-Disposition: attachment`（filename / filename*）。
+            Content-Length は保存済みバイト数（Range 未対応）。本文はストリーム配信。
           headers:
+            Content-Length:
+              schema:
+                type: string
+              description: 添付の保存サイズ（ByteSize）。304 には付けない
             ETag:
               schema:
                 type: string
