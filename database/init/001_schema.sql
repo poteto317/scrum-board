@@ -270,10 +270,22 @@ CREATE TABLE IF NOT EXISTS roadmap_nodes (
  title VARCHAR(200) NOT NULL,
  description TEXT NOT NULL,
  position INT NOT NULL DEFAULT 0,
+ canvas_x INT NOT NULL DEFAULT 0,
+ canvas_y INT NOT NULL DEFAULT 0,
+ parent_id BIGINT NULL,
  verified_at DATETIME(6) NULL,
  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
  KEY idx_roadmap_nodes_project_position (project_id, position, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+CREATE TABLE IF NOT EXISTS roadmap_node_edges (
+ id BIGINT PRIMARY KEY AUTO_INCREMENT,
+ project_id BIGINT NOT NULL,
+ from_node_id BIGINT NOT NULL,
+ to_node_id BIGINT NOT NULL,
+ UNIQUE KEY uq_roadmap_node_edges_from_to (from_node_id, to_node_id),
+ KEY idx_roadmap_node_edges_project (project_id),
+ KEY idx_roadmap_node_edges_to (to_node_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 CREATE TABLE IF NOT EXISTS roadmap_node_items (
  node_id BIGINT NOT NULL,
