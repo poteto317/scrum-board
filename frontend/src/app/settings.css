@@ -36,6 +36,27 @@
   padding: 0.5rem 0;
   border-bottom: 1px solid var(--line);
 }
+.audit-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  margin-bottom: 0.75rem;
+}
+.audit-table th,
+.audit-table td {
+  text-align: left;
+  padding: 0.4rem 0.35rem;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+.audit-table th {
+  color: var(--muted);
+  font-weight: 600;
+}
+.muted-note {
+  color: var(--muted);
+  margin: 0 0 0.75rem;
+}
 .usage-grid dt {
   color: var(--muted);
   margin: 0;

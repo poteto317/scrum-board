@@ -29,6 +29,19 @@ export interface Project {
   updatedAt?: string;
 }
 
+export interface SecurityAuditEvent {
+  id: number;
+  createdAt: string;
+  event: string;
+  outcome: string;
+  actorUserId: number;
+  targetUserId: number;
+  actorLoginName?: string;
+  targetLoginName?: string;
+  clientIp: string;
+  detail: { password_changed?: boolean };
+}
+
 export interface BoardSettings {
   cardLayout: CardLayout;
   /** スマホ1列表示の列 ID。正規化後は number（欠落・無効は resolve 側で補完）。 */

@@ -12,6 +12,7 @@ import {
   BoardData,
   BoardMeta,
   BoardSettings,
+  SecurityAuditEvent,
   CardLayout,
   Item,
   ItemComment,
@@ -409,6 +410,11 @@ export class Api {
   }
   putAICredits(body: { limitTokens: number | null }) {
     return this.http.put<AICredits>('/api/ai/credits', body);
+  }
+  getSecurityAudit(limit = 50) {
+    return this.http.get<{ events: SecurityAuditEvent[] }>('/api/security-audit', {
+      params: { limit: String(limit) },
+    });
   }
   listAttachments(number: number, projectId?: number) {
     const params = projectId && projectId > 0 ? { projectId: String(projectId) } : undefined;
