@@ -66,6 +66,7 @@ func mysqlTestDB(t *testing.T, suffix string) *sql.DB {
 		"item_numbers", "card_numbers",
 		"item_number_sequence", "card_number_sequence",
 		"items", "cards",
+		"weekly_reports",
 		"users",
 		"projects",
 		"board_settings",
@@ -147,6 +148,9 @@ func mysqlTestDB(t *testing.T, suffix string) *sql.DB {
 		t.Fatal(err)
 	}
 	if err = repo.InitializeHeaderMenu(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err = repo.InitializeWeeklyReports(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if err = repo.InitializeComments(t.Context()); err != nil {

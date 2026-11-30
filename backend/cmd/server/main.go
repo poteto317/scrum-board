@@ -129,6 +129,9 @@ func run() error {
 		err = repo.InitializeHeaderMenu(migrationCtx)
 	}
 	if err == nil {
+		err = repo.InitializeWeeklyReports(migrationCtx)
+	}
+	if err == nil {
 		err = repo.InitializeComments(migrationCtx)
 	}
 	if err == nil {
