@@ -406,9 +406,20 @@ func (h handler) updateBoardSettings(w http.ResponseWriter, r *http.Request) {
 		invalid(w, "cardLayout、mobileBoardColumnId、activeProjectId、passwordMaxAgeDays のいずれかを指定してください。")
 		return
 	}
-	if in.PasswordMaxAgeDays != nil && *in.PasswordMaxAgeDays < 0 {
-		invalid(w, "passwordMaxAgeDays は 0 以上を指定してください。")
-		return
+	if in.PasswordMaxAgeDays != nil {
+		actor, ok := CurrentUser(r.Context())
+		if !ok {
+			reply(w, 401, map[string]string{"message": msgLoginRequired})
+			return
+		}
+		if actor.Role != RoleAdmin {
+			reply(w, 403, map[string]string{"message": msgForbidden})
+			return
+		}
+		if *in.PasswordMaxAgeDays < 0 {
+			invalid(w, "passwordMaxAgeDays は 0 以上を指定してください。")
+			return
+		}
 	}
 	if in.CardLayout != nil {
 		if *in.CardLayout != CardLayoutPack && *in.CardLayout != CardLayoutFree {
