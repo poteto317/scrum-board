@@ -1,5 +1,6 @@
 import { provideRouter } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
+import { HttpHeaders, HttpResponse } from '@angular/common/http';
 import { of, Subject, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Api } from './api';
@@ -122,6 +123,16 @@ describe('Roadmap page', () => {
         of(node({ id, title: '通知', position: 1, status: 'verified', items: [] })),
       ),
       clearRoadmapNodeVerify: vi.fn(),
+      downloadRoadmapExport: vi.fn(() =>
+        of(
+          new HttpResponse({
+            body: new Blob(['{"version":3}'], { type: 'application/json' }),
+            headers: new HttpHeaders({
+              'Content-Disposition': 'attachment; filename="roadmap-1-20261130.json"',
+            }),
+          }),
+        ),
+      ),
       ...apiOverrides,
     };
     TestBed.configureTestingModule({
@@ -205,6 +216,7 @@ describe('Roadmap page', () => {
             clearRoadmapNodeVerify: vi.fn(),
             listRoadmapEdges: vi.fn(() => of({ edges: [] })),
             putRoadmapEdges: vi.fn(() => of({ edges: [] })),
+            downloadRoadmapExport: vi.fn(),
           },
         },
       ],
@@ -312,6 +324,64 @@ describe('Roadmap page', () => {
     vi.advanceTimersByTime(300);
     expect(patchRoadmapNode).toHaveBeenCalledWith(1, 1, { canvasX: 120, canvasY: 80 });
     vi.useRealTimers();
+    f.destroy();
+  });
+
+  it('disables export while project is switching', () => {
+    const { f, session } = setup();
+    session.switching.set(true);
+    f.detectChanges();
+    const btn = [
+      ...f.nativeElement.querySelectorAll('.heading-actions button'),
+    ].find((el: Element) => (el.textContent ?? '').includes('draw-my-map')) as
+      | HTMLButtonElement
+      | undefined;
+    expect(btn?.disabled).toBe(true);
+    f.destroy();
+  });
+
+  it('drops stale export after action generation advances', () => {
+    const held = new Subject<HttpResponse<Blob>>();
+    const downloadRoadmapExport = vi
+      .fn()
+      .mockReturnValueOnce(held.asObservable());
+    const objectUrlSpy = vi
+      .spyOn(URL, 'createObjectURL')
+      .mockReturnValue('blob:stale-test');
+    const { f, session } = setup({ downloadRoadmapExport });
+    const exportBtn = [
+      ...f.nativeElement.querySelectorAll('.heading-actions button'),
+    ].find((el: Element) => (el.textContent ?? '').includes('draw-my-map')) as
+      | HTMLButtonElement
+      | undefined;
+    expect(exportBtn).toBeTruthy();
+    exportBtn!.click();
+    session.switching.set(true);
+    f.componentInstance.reloadForProjectSwitch();
+    held.next(
+      new HttpResponse({
+        body: new Blob(['stale'], { type: 'application/json' }),
+      }),
+    );
+    held.complete();
+    f.detectChanges();
+    expect(objectUrlSpy).not.toHaveBeenCalled();
+    objectUrlSpy.mockRestore();
+    f.destroy();
+  });
+
+  it('sets actionError when export fails', () => {
+    const { f } = setup({
+      downloadRoadmapExport: vi.fn(() => throwError(() => ({ status: 500 }))),
+    });
+    const exportBtn = [
+      ...f.nativeElement.querySelectorAll('.heading-actions button'),
+    ].find((el: Element) => (el.textContent ?? '').includes('draw-my-map')) as
+      | HTMLButtonElement
+      | undefined;
+    exportBtn!.click();
+    f.detectChanges();
+    expect(f.componentInstance.actionError()).toMatch(/失敗|エラー|通信/);
     f.destroy();
   });
 

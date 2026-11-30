@@ -29,6 +29,20 @@
         </button>
       </div>
       <button
+        type="button"
+        class="secondary"
+        (click)="exportDrawMyMap()"
+        [disabled]="
+          loading() ||
+          exporting() ||
+          !!error() ||
+          projectSwitching() ||
+          nodes().length === 0
+        "
+      >
+        draw-my-map 用に書き出す
+      </button>
+      <button
         class="primary"
         type="button"
         (click)="openCreate()"

@@ -68,6 +68,7 @@ export class Roadmap implements OnInit {
   readonly loading = signal(true);
   readonly error = signal('');
   readonly actionError = signal('');
+  readonly exporting = signal(false);
   readonly busyNodeId = signal<number | null>(null);
 
   readonly editorOpen = signal(false);
@@ -275,6 +276,54 @@ export class Roadmap implements OnInit {
 
   load() {
     this.fetchNodes(false);
+  }
+
+  exportDrawMyMap() {
+    const projectId = this.projectId();
+    if (
+      projectId == null ||
+      this.exporting() ||
+      this.projectSwitching() ||
+      this.loading() ||
+      !!this.error() ||
+      this.nodes().length === 0
+    ) {
+      return;
+    }
+    const generation = ++this.actionGeneration;
+    this.exporting.set(true);
+    this.actionError.set('');
+    this.api
+      .downloadRoadmapExport(projectId)
+      .pipe(
+        finalize(() => {
+          if (generation === this.actionGeneration) this.exporting.set(false);
+        }),
+      )
+      .subscribe({
+        next: (res) => {
+          if (generation !== this.actionGeneration) return;
+          const blob = res.body;
+          if (!blob) {
+            this.actionError.set('書き出しに失敗しました。');
+            return;
+          }
+          const name =
+            roadmapExportFilenameFromDisposition(res.headers.get('Content-Disposition')) ??
+            defaultRoadmapExportFilename(projectId);
+          const url = URL.createObjectURL(blob);
+          const anchor = document.createElement('a');
+          anchor.href = url;
+          anchor.download = name;
+          anchor.rel = 'noopener';
+          anchor.click();
+          URL.revokeObjectURL(url);
+        },
+        error: (err) => {
+          if (generation !== this.actionGeneration) return;
+          this.actionError.set(errorMessage(err));
+        },
+      });
   }
 
   /** @internal project-switch reload with stale-response protection. */
@@ -627,6 +676,28 @@ export function parseParentId(raw: string): number | null | undefined {
   if (!trimmed) return null;
   if (!/^[1-9]\d*$/.test(trimmed)) return undefined;
   return Number(trimmed);
+}
+
+export function roadmapExportFilenameFromDisposition(
+  header: string | null,
+): string | null {
+  if (!header) return null;
+  const star = /filename\*=UTF-8''([^;\s]+)/i.exec(header);
+  if (star?.[1]) {
+    try {
+      return decodeURIComponent(star[1]);
+    } catch {
+      return star[1];
+    }
+  }
+  const quoted = /filename="([^"]+)"/i.exec(header);
+  return quoted?.[1] ?? null;
+}
+
+export function defaultRoadmapExportFilename(projectId: number): string {
+  const d = new Date();
+  const ymd = `${d.getUTCFullYear()}${String(d.getUTCMonth() + 1).padStart(2, '0')}${String(d.getUTCDate()).padStart(2, '0')}`;
+  return `roadmap-${projectId}-${ymd}.json`;
 }
 
 /** Parse comma-separated positive item numbers; empty string → []. Invalid → null. */
