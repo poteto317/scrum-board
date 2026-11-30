@@ -380,3 +380,173 @@ func TestRoadmapDeleteItemDropsLinksAndVerified(t *testing.T) {
 		t.Fatalf("after delete: %+v", list.Nodes[0])
 	}
 }
+
+func TestRoadmapCanvasCoordinatesAndParent(t *testing.T) {
+	r := fresh()
+	h := NewHandler(r)
+	w := request(h, "POST", "/api/roadmap-nodes?projectId=1", `{"title":"親","description":""}`)
+	var parent RoadmapNode
+	_ = json.Unmarshal(w.Body.Bytes(), &parent)
+	w = request(h, "POST", "/api/roadmap-nodes?projectId=1", `{"title":"子","description":""}`)
+	var child RoadmapNode
+	_ = json.Unmarshal(w.Body.Bytes(), &child)
+	w = request(h, "POST", "/api/roadmap-nodes?projectId=1", `{"title":"孫候補","description":""}`)
+	var grand RoadmapNode
+	_ = json.Unmarshal(w.Body.Bytes(), &grand)
+
+	w = request(h, "PATCH", "/api/roadmap-nodes/"+itoa(parent.ID)+"?projectId=1", `{"canvasX":10,"canvasY":20}`)
+	if w.Code != 200 {
+		t.Fatalf("patch coords: %d %s", w.Code, w.Body.String())
+	}
+	_ = json.Unmarshal(w.Body.Bytes(), &parent)
+	if parent.CanvasX != 10 || parent.CanvasY != 20 {
+		t.Fatalf("coords %+v", parent)
+	}
+
+	w = request(h, "PATCH", "/api/roadmap-nodes/"+itoa(child.ID)+"?projectId=1", `{"parentId":`+itoa(parent.ID)+`}`)
+	if w.Code != 200 {
+		t.Fatalf("set parent: %d %s", w.Code, w.Body.String())
+	}
+	w = request(h, "PATCH", "/api/roadmap-nodes/"+itoa(grand.ID)+"?projectId=1", `{"parentId":`+itoa(child.ID)+`}`)
+	if w.Code != 400 {
+		t.Fatalf("second-level parent: %d %s", w.Code, w.Body.String())
+	}
+	// parent already has a child → cannot become someone else's child (would create depth 3)
+	w = request(h, "PATCH", "/api/roadmap-nodes/"+itoa(parent.ID)+"?projectId=1", `{"parentId":`+itoa(grand.ID)+`}`)
+	if w.Code != 400 {
+		t.Fatalf("parent-with-children under another root: %d %s", w.Code, w.Body.String())
+	}
+
+	w = request(h, "GET", "/api/roadmap-nodes?projectId=1", "")
+	var list struct {
+		Nodes []RoadmapNode `json:"nodes"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
+	var gotChild *RoadmapNode
+	for i := range list.Nodes {
+		if list.Nodes[i].ID == child.ID {
+			gotChild = &list.Nodes[i]
+			break
+		}
+	}
+	if gotChild == nil || gotChild.ParentID == nil || *gotChild.ParentID != parent.ID {
+		t.Fatalf("child parent %+v", gotChild)
+	}
+
+	w = request(h, "DELETE", "/api/roadmap-nodes/"+itoa(parent.ID)+"?projectId=1", "")
+	if w.Code != 204 {
+		t.Fatal(w.Code)
+	}
+	w = request(h, "GET", "/api/roadmap-nodes?projectId=1", "")
+	_ = json.Unmarshal(w.Body.Bytes(), &list)
+	for _, n := range list.Nodes {
+		if n.ID == child.ID && n.ParentID != nil {
+			t.Fatalf("parent cleared: %+v", n)
+		}
+	}
+}
+
+func TestRoadmapEdgesReplaceAndValidation(t *testing.T) {
+	r := fresh()
+	p2, _ := r.CreateProject(t.Context(), "他")
+	h := NewHandler(r)
+	w := request(h, "POST", "/api/roadmap-nodes?projectId=1", `{"title":"A","description":""}`)
+	var a RoadmapNode
+	_ = json.Unmarshal(w.Body.Bytes(), &a)
+	w = request(h, "POST", "/api/roadmap-nodes?projectId=1", `{"title":"B","description":""}`)
+	var b RoadmapNode
+	_ = json.Unmarshal(w.Body.Bytes(), &b)
+
+	w = requestAnon(h, "GET", "/api/roadmap-edges?projectId=1", "")
+	if w.Code != 401 {
+		t.Fatalf("unauth edges GET: %d", w.Code)
+	}
+	w = requestAnon(h, "PUT", "/api/roadmap-edges?projectId=1", `{"edges":[]}`)
+	if w.Code != 401 {
+		t.Fatalf("unauth edges PUT: %d", w.Code)
+	}
+
+	w = request(h, "GET", "/api/roadmap-edges?projectId=1", "")
+	if w.Code != 200 {
+		t.Fatal(w.Code)
+	}
+	w = request(h, "PUT", "/api/roadmap-edges?projectId=1", `{"edges":[{"fromNodeId":`+itoa(a.ID)+`,"toNodeId":`+itoa(b.ID)+`}]}`)
+	if w.Code != 200 {
+		t.Fatalf("put edges: %d %s", w.Code, w.Body.String())
+	}
+	var edgeList struct {
+		Edges []RoadmapNodeEdge `json:"edges"`
+	}
+	_ = json.Unmarshal(w.Body.Bytes(), &edgeList)
+	if len(edgeList.Edges) != 1 || edgeList.Edges[0].FromNodeID != a.ID {
+		t.Fatalf("edges %+v", edgeList.Edges)
+	}
+
+	w = request(h, "PUT", "/api/roadmap-edges?projectId=1", `{"edges":[{"fromNodeId":`+itoa(a.ID)+`,"toNodeId":`+itoa(a.ID)+`}]}`)
+	if w.Code != 400 {
+		t.Fatalf("self loop: %d", w.Code)
+	}
+	w = request(h, "PUT", "/api/roadmap-edges?projectId=1", `{"edges":[{"fromNodeId":`+itoa(a.ID)+`,"toNodeId":`+itoa(b.ID)+`},{"fromNodeId":`+itoa(a.ID)+`,"toNodeId":`+itoa(b.ID)+`}]}`)
+	if w.Code != 400 {
+		t.Fatalf("dup: %d", w.Code)
+	}
+	w = request(h, "PUT", "/api/roadmap-edges?projectId=999", `{"edges":[]}`)
+	if w.Code != 404 {
+		t.Fatalf("missing project: %d", w.Code)
+	}
+	w = request(h, "GET", "/api/roadmap-edges", "")
+	if w.Code != 400 {
+		t.Fatalf("missing projectId: %d", w.Code)
+	}
+
+	_ = p2
+	w = request(h, "POST", "/api/roadmap-nodes?projectId="+itoa(p2.ID), `{"title":"他","description":""}`)
+	var other RoadmapNode
+	_ = json.Unmarshal(w.Body.Bytes(), &other)
+	w = request(h, "PUT", "/api/roadmap-edges?projectId=1", `{"edges":[{"fromNodeId":`+itoa(a.ID)+`,"toNodeId":`+itoa(other.ID)+`}]}`)
+	if w.Code != 400 {
+		t.Fatalf("cross project: %d", w.Code)
+	}
+
+	w = request(h, "PUT", "/api/roadmap-edges?projectId=1", `{"edges":[]}`)
+	if w.Code != 200 {
+		t.Fatal(w.Code)
+	}
+	w = request(h, "GET", "/api/roadmap-edges?projectId=1", "")
+	_ = json.Unmarshal(w.Body.Bytes(), &edgeList)
+	if len(edgeList.Edges) != 0 {
+		t.Fatalf("clear edges %+v", edgeList.Edges)
+	}
+
+	w = request(h, "PUT", "/api/roadmap-edges?projectId=1", `{"edges":[{"fromNodeId":`+itoa(a.ID)+`,"toNodeId":`+itoa(b.ID)+`}]}`)
+	w = request(h, "DELETE", "/api/roadmap-nodes/"+itoa(a.ID)+"?projectId=1", "")
+	w = request(h, "GET", "/api/roadmap-edges?projectId=1", "")
+	_ = json.Unmarshal(w.Body.Bytes(), &edgeList)
+	if len(edgeList.Edges) != 0 {
+		t.Fatalf("edges after node delete %+v", edgeList.Edges)
+	}
+}
+
+func TestRoadmapDeleteProjectCleansEdges(t *testing.T) {
+	r := fresh()
+	p2, _ := r.CreateProject(t.Context(), "一時")
+	h := NewHandler(r)
+	w := request(h, "POST", "/api/roadmap-nodes?projectId="+itoa(p2.ID), `{"title":"n1","description":""}`)
+	var n1 RoadmapNode
+	_ = json.Unmarshal(w.Body.Bytes(), &n1)
+	w = request(h, "POST", "/api/roadmap-nodes?projectId="+itoa(p2.ID), `{"title":"n2","description":""}`)
+	var n2 RoadmapNode
+	_ = json.Unmarshal(w.Body.Bytes(), &n2)
+	w = request(h, "PUT", "/api/roadmap-edges?projectId="+itoa(p2.ID), `{"edges":[{"fromNodeId":`+itoa(n1.ID)+`,"toNodeId":`+itoa(n2.ID)+`}]}`)
+	if w.Code != 200 {
+		t.Fatal(w.Body.String())
+	}
+	if err := r.DeleteProject(t.Context(), p2.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.roadmapEdges) != 0 {
+		t.Fatalf("orphan edges: %+v", r.roadmapEdges)
+	}
+}
