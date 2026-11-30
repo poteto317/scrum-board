@@ -27,6 +27,8 @@ var (
 	ErrItemTemplateMismatch = errors.New("item template set mismatch")
 	ErrRoadmapVerify        = errors.New("roadmap verify not ready")
 	ErrRoadmapItem          = errors.New("roadmap item invalid")
+	ErrRoadmapParent        = errors.New("roadmap parent invalid")
+	ErrRoadmapEdge          = errors.New("roadmap edge invalid")
 	ErrSprint            = errors.New("invalid sprint")
 	ErrSprintConflict    = errors.New("sprint conflict")
 	ErrRecurring         = errors.New("invalid recurring rule")
@@ -296,6 +298,8 @@ type Repository interface {
 	SetRoadmapNodeVerified(context.Context, int64, int64) (RoadmapNodeRecord, error)
 	ClearRoadmapNodeVerified(context.Context, int64, int64) (RoadmapNodeRecord, error)
 	ClearRoadmapVerifiedIfNeededForItems(context.Context, []int64) error
+	ListRoadmapEdges(context.Context, int64) ([]RoadmapNodeEdge, error)
+	ReplaceRoadmapEdges(context.Context, int64, []RoadmapEdgeInput) ([]RoadmapNodeEdge, error)
 	ListLabels(context.Context) ([]Label, error)
 	CreateLabel(context.Context, LabelInput) (Label, error)
 	UpdateLabel(context.Context, int64, LabelPatch) (Label, error)

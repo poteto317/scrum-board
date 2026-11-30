@@ -10,6 +10,47 @@ func (m *memoryRepo) ensureRoadmap() {
 	if m.roadmapNodeItems == nil {
 		m.roadmapNodeItems = map[int64][]int64{}
 	}
+	if m.roadmapEdges == nil {
+		m.roadmapEdges = []RoadmapNodeEdge{}
+	}
+}
+
+func roadmapNodeByID(nodes []RoadmapNodeRecord, id int64) RoadmapNodeRecord {
+	for _, n := range nodes {
+		if n.ID == id {
+			return n
+		}
+	}
+	return RoadmapNodeRecord{}
+}
+
+func (m *memoryRepo) memoryRoadmapNodeIDs(projectID int64) map[int64]struct{} {
+	ids := map[int64]struct{}{}
+	for _, n := range m.roadmapNodes {
+		if n.ProjectID == projectID {
+			ids[n.ID] = struct{}{}
+		}
+	}
+	return ids
+}
+
+func (m *memoryRepo) memoryValidateRoadmapParent(projectID, nodeID, parentID int64) error {
+	if parentID == nodeID {
+		return ErrRoadmapParent
+	}
+	parent, err := m.GetRoadmapNode(context.Background(), projectID, parentID)
+	if err != nil {
+		return ErrRoadmapParent
+	}
+	if parent.ParentID != nil {
+		return ErrRoadmapParent
+	}
+	for _, n := range m.roadmapNodes {
+		if n.ProjectID == projectID && n.ParentID != nil && *n.ParentID == nodeID {
+			return ErrRoadmapParent
+		}
+	}
+	return nil
 }
 
 func (m *memoryRepo) columnName(columnID int64) string {
@@ -136,6 +177,21 @@ func (m *memoryRepo) UpdateRoadmapNode(_ context.Context, projectID, id int64, p
 		if p.Position != nil {
 			n.Position = *p.Position
 		}
+		if p.CanvasX != nil {
+			n.CanvasX = *p.CanvasX
+		}
+		if p.CanvasY != nil {
+			n.CanvasY = *p.CanvasY
+		}
+		if p.ClearParent {
+			n.ParentID = nil
+		} else if p.ParentID != nil {
+			if err := m.memoryValidateRoadmapParent(projectID, id, *p.ParentID); err != nil {
+				return RoadmapNodeRecord{}, err
+			}
+			pid := *p.ParentID
+			n.ParentID = &pid
+		}
 		n.UpdatedAt = time.Now().UTC()
 		m.roadmapNodes[i] = n
 		return n, nil
@@ -147,12 +203,70 @@ func (m *memoryRepo) DeleteRoadmapNode(_ context.Context, projectID, id int64) e
 	m.ensureRoadmap()
 	for i, n := range m.roadmapNodes {
 		if n.ID == id && n.ProjectID == projectID {
+			for j := range m.roadmapNodes {
+				if m.roadmapNodes[j].ProjectID == projectID && m.roadmapNodes[j].ParentID != nil && *m.roadmapNodes[j].ParentID == id {
+					m.roadmapNodes[j].ParentID = nil
+				}
+			}
+			nextEdges := make([]RoadmapNodeEdge, 0, len(m.roadmapEdges))
+			for _, e := range m.roadmapEdges {
+				if e.FromNodeID == id || e.ToNodeID == id {
+					continue
+				}
+				nextEdges = append(nextEdges, e)
+			}
+			m.roadmapEdges = nextEdges
 			m.roadmapNodes = append(m.roadmapNodes[:i], m.roadmapNodes[i+1:]...)
 			delete(m.roadmapNodeItems, id)
 			return nil
 		}
 	}
 	return ErrNotFound
+}
+
+func (m *memoryRepo) ListRoadmapEdges(_ context.Context, projectID int64) ([]RoadmapNodeEdge, error) {
+	if !m.projectExists(projectID) {
+		return nil, ErrNotFound
+	}
+	m.ensureRoadmap()
+	out := make([]RoadmapNodeEdge, 0)
+	for _, e := range m.roadmapEdges {
+		from := roadmapNodeByID(m.roadmapNodes, e.FromNodeID)
+		if from.ProjectID == projectID {
+			out = append(out, e)
+		}
+	}
+	slices.SortFunc(out, func(a, b RoadmapNodeEdge) int {
+		return cmpCompare64(a.ID, b.ID)
+	})
+	return out, nil
+}
+
+func (m *memoryRepo) ReplaceRoadmapEdges(ctx context.Context, projectID int64, inputs []RoadmapEdgeInput) ([]RoadmapNodeEdge, error) {
+	if !m.projectExists(projectID) {
+		return nil, ErrNotFound
+	}
+	m.ensureRoadmap()
+	nodeIDs := m.memoryRoadmapNodeIDs(projectID)
+	if err := validateRoadmapEdgeInputs(inputs, nodeIDs); err != nil {
+		return nil, err
+	}
+	next := make([]RoadmapNodeEdge, 0, len(m.roadmapEdges))
+	for _, e := range m.roadmapEdges {
+		if roadmapNodeByID(m.roadmapNodes, e.FromNodeID).ProjectID != projectID {
+			next = append(next, e)
+		}
+	}
+	if m.nextRoadmapEdgeID == 0 {
+		m.nextRoadmapEdgeID = 1
+	}
+	for _, in := range inputs {
+		rec := RoadmapNodeEdge{ID: m.nextRoadmapEdgeID, FromNodeID: in.FromNodeID, ToNodeID: in.ToNodeID}
+		m.nextRoadmapEdgeID++
+		next = append(next, rec)
+	}
+	m.roadmapEdges = next
+	return m.ListRoadmapEdges(ctx, projectID)
 }
 
 func (m *memoryRepo) ListRoadmapItemLinks(_ context.Context, nodeID int64) ([]RoadmapItemLink, error) {
