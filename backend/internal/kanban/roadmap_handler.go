@@ -21,6 +21,10 @@ func failRoadmapNode(w http.ResponseWriter, err error) {
 		invalid(w, "紐づけるPBIを確認してください。")
 		return
 	}
+	if errors.Is(err, ErrRoadmapParent) {
+		invalid(w, "親ノードを確認してください。")
+		return
+	}
 	fail(w, err)
 }
 
@@ -124,6 +128,9 @@ func (h handler) updateRoadmapNode(w http.ResponseWriter, r *http.Request) {
 		Title       json.RawMessage `json:"title"`
 		Description json.RawMessage `json:"description"`
 		Position    json.RawMessage `json:"position"`
+		CanvasX     json.RawMessage `json:"canvasX"`
+		CanvasY     json.RawMessage `json:"canvasY"`
+		ParentID    json.RawMessage `json:"parentId"`
 	}
 	if !decode(w, r, &body) {
 		return
@@ -157,8 +164,37 @@ func (h handler) updateRoadmapNode(w http.ResponseWriter, r *http.Request) {
 		}
 		patch.Position = &pos
 	}
-	if patch.Title == nil && patch.Description == nil && patch.Position == nil {
-		invalid(w, "title・description・position のいずれかを指定してください。")
+	if len(body.CanvasX) > 0 {
+		var x int
+		if err := json.Unmarshal(body.CanvasX, &x); err != nil {
+			invalid(w, "canvasX を確認してください。")
+			return
+		}
+		patch.CanvasX = &x
+	}
+	if len(body.CanvasY) > 0 {
+		var y int
+		if err := json.Unmarshal(body.CanvasY, &y); err != nil {
+			invalid(w, "canvasY を確認してください。")
+			return
+		}
+		patch.CanvasY = &y
+	}
+	if len(body.ParentID) > 0 {
+		if string(body.ParentID) == "null" {
+			patch.ClearParent = true
+		} else {
+			var parentID int64
+			if err := json.Unmarshal(body.ParentID, &parentID); err != nil || parentID <= 0 {
+				invalid(w, "parentId を確認してください。")
+				return
+			}
+			patch.ParentID = &parentID
+		}
+	}
+	if patch.Title == nil && patch.Description == nil && patch.Position == nil &&
+		patch.CanvasX == nil && patch.CanvasY == nil && !patch.ClearParent && patch.ParentID == nil {
+		invalid(w, "title・description・position・canvasX・canvasY・parentId のいずれかを指定してください。")
 		return
 	}
 	rec, err := h.repo.UpdateRoadmapNode(r.Context(), pid, id, patch)
@@ -340,6 +376,9 @@ func (h handler) enrichRoadmapNode(ctx context.Context, rec RoadmapNodeRecord, u
 		Title:       rec.Title,
 		Description: rec.Description,
 		Position:    rec.Position,
+		CanvasX:     rec.CanvasX,
+		CanvasY:     rec.CanvasY,
+		ParentID:    rec.ParentID,
 		VerifiedAt:  verifiedAt,
 		Status:      status,
 		Items:       visible,
