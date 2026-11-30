@@ -172,9 +172,10 @@ func (r MySQLRepository) PatchProject(ctx context.Context, id int64, patch Proje
 		return Project{}, err
 	}
 	defer tx.Rollback()
-	cur, err := loadProject(ctx, tx, id)
+	row := tx.QueryRowContext(ctx, `SELECT `+projectSelectCols+` FROM projects WHERE id=? FOR UPDATE`, id)
+	cur, err := scanProjectRow(row.Scan)
 	if err != nil {
-		return Project{}, err
+		return Project{}, dbError(err)
 	}
 	name := cur.Name
 	if patch.Name != nil {
