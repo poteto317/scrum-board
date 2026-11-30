@@ -751,7 +751,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '401':
-          description: 未認証
+          description: 未認証（プロジェクトの roadmapView=members のとき）
           content:
             application/json:
               schema:
@@ -762,9 +762,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-      security:
-      - cookieAuth: []
-      - basicAuth: []
+      security: []
+      description: |
+        projectId 必須。roadmapView=public のプロジェクトでは未ログインでも 200。
+        roadmapView=members（既定）では未ログイン 401。リンク PBI は ACL に従いマスク。
     post:
       summary: ロードマップノード作成
       operationId: post_api_roadmap_nodes
@@ -797,6 +798,12 @@ paths:
                 $ref: '#/components/schemas/RoadmapNode'
         '400':
           description: 不正な入力
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: roadmapEdit=admins でメンバーが変更しようとした
           content:
             application/json:
               schema:
@@ -1072,6 +1079,7 @@ paths:
       description: |
         応答本体は MapDocumentV3 相当（`version: 3`, `layoutMode: manual`）の JSON。
         ノードの note は一覧 API と同じ ACL で enrich した PBI のみ含む。
+        roadmapView=public のプロジェクトでは未ログインでも 200。members では未ログイン 401。
       parameters:
       - name: projectId
         in: query
@@ -1147,7 +1155,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '401':
-          description: 未認証
+          description: 未認証（roadmapView=members のとき）
           content:
             application/json:
               schema:
@@ -1158,13 +1166,14 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-      security:
-      - cookieAuth: []
-      - basicAuth: []
+      security: []
   /api/roadmap-edges:
     get:
       summary: ロードマップ依存線一覧
       operationId: get_api_roadmap_edges
+      description: |
+        roadmapView=public のプロジェクトでは未ログインでも 200。
+        roadmapView=members（既定）では未ログイン 401。
       parameters:
       - name: projectId
         in: query
@@ -1192,7 +1201,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '401':
-          description: 未認証
+          description: 未認証（roadmapView=members のとき）
           content:
             application/json:
               schema:
@@ -1203,9 +1212,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-      security:
-      - cookieAuth: []
-      - basicAuth: []
+      security: []
     put:
       summary: ロードマップ依存線を置換
       operationId: put_api_roadmap_edges
@@ -3422,12 +3429,24 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      description: |
+        name の変更はログイン済みユーザーなら誰でも可（従来どおり）。
+        roadmapView（members|public）と roadmapEdit（members|admins）は管理者のみ変更可。未知値は 400。
       requestBody:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/JsonValue'
-      description: ' requestBody は暫定 JsonValue。変更時に具体化する。'
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                roadmapView:
+                  type: string
+                  enum: [members, public]
+                roadmapEdit:
+                  type: string
+                  enum: [members, admins]
     delete:
       summary: プロジェクト削除
       operationId: delete_api_projects_id
