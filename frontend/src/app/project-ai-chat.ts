@@ -562,6 +562,7 @@ export class ProjectAiChat implements OnChanges {
           onDone: (res) => {
             if (!this.stillCurrent(scope)) {
               this.restorePreStreamMessages();
+              this.setSending(false);
               return;
             }
             this.streamRestoreMessages = null;
@@ -571,6 +572,7 @@ export class ProjectAiChat implements OnChanges {
           onError: (err) => {
             if (!this.stillCurrent(scope)) {
               this.restorePreStreamMessages();
+              this.setSending(false);
               return;
             }
             this.restorePreStreamMessages();

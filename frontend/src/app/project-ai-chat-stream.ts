@@ -65,15 +65,30 @@ export async function postProjectAIChatStream(
     return;
   }
   const decoder = new TextDecoder();
+  let settled = false;
+  const streamHandlers: ProjectAIChatStreamHandlers = {
+    onDelta: handlers.onDelta,
+    onDone: (res) => {
+      settled = true;
+      handlers.onDone(res);
+    },
+    onError: (err) => {
+      settled = true;
+      handlers.onError(err);
+    },
+  };
   let buf = '';
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
     buf += decoder.decode(value, { stream: true });
-    buf = consumeSSE(buf, handlers);
+    buf = consumeSSE(buf, streamHandlers);
   }
   buf += decoder.decode();
-  buf = consumeSSE(buf, handlers);
+  buf = consumeSSE(buf, streamHandlers);
+  if (!settled) {
+    handlers.onError({ status: 0, error: { message: 'ストリームが途中で終了しました。' } });
+  }
 }
 
 async function readJsonBody(res: Response): Promise<unknown> {
