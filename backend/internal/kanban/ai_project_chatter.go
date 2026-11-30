@@ -45,6 +45,14 @@ type ProjectChatter interface {
 	ChatWithTools(ctx context.Context, system string, messages []ChatTurn, tools []ChatTool, run ToolRunner, maxModelCalls int) (text string, inTok, outTok int64, err error)
 }
 
+// ProjectChatDeltaFn receives successive text fragments of the model's final answer.
+type ProjectChatDeltaFn func(text string) error
+
+// ProjectChatStreamer extends ProjectChatter with streaming model output.
+type ProjectChatStreamer interface {
+	ChatWithToolsStreaming(ctx context.Context, system string, messages []ChatTurn, tools []ChatTool, run ToolRunner, maxModelCalls int, delta ProjectChatDeltaFn) (text string, inTok, outTok int64, err error)
+}
+
 // MaxToolCallsPerResponse is how many tool calls of one model response are run. The rest
 // are answered with ToolResultTooManyCalls() without running anything.
 const MaxToolCallsPerResponse = 5

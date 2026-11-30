@@ -82,7 +82,17 @@ func (u *usageTotal) estimateFailedCall() {
 // tool_choice to none, so it has to answer in text. Token counts are the totals over all
 // calls. Every model failure becomes a *Failure without upstream text; an error from run is
 // returned as it is (it is the caller's own error, not upstream text).
+// ChatWithTools is the non-streaming entry point.
 func (c *Chatter) ChatWithTools(ctx context.Context, system string, messages []kanban.ChatTurn, tools []kanban.ChatTool, run kanban.ToolRunner, maxModelCalls int) (string, int64, int64, error) {
+	return c.chatWithTools(ctx, system, messages, tools, run, maxModelCalls, nil)
+}
+
+// ChatWithToolsStreaming forwards each answer text fragment to delta.
+func (c *Chatter) ChatWithToolsStreaming(ctx context.Context, system string, messages []kanban.ChatTurn, tools []kanban.ChatTool, run kanban.ToolRunner, maxModelCalls int, delta kanban.ProjectChatDeltaFn) (string, int64, int64, error) {
+	return c.chatWithTools(ctx, system, messages, tools, run, maxModelCalls, delta)
+}
+
+func (c *Chatter) chatWithTools(ctx context.Context, system string, messages []kanban.ChatTurn, tools []kanban.ChatTool, run kanban.ToolRunner, maxModelCalls int, delta kanban.ProjectChatDeltaFn) (string, int64, int64, error) {
 	if len(messages) == 0 || maxModelCalls < 1 || (len(tools) > 0 && run == nil) {
 		return "", 0, 0, &Failure{Kind: kindInvalidReq}
 	}
@@ -99,10 +109,10 @@ func (c *Chatter) ChatWithTools(ctx context.Context, system string, messages []k
 	for call := 1; call <= maxModelCalls; call++ {
 		last := call == maxModelCalls
 		request := c.toolLoopRequest(system, params, toolDefs, last)
-		message, err := c.client.Messages.New(ctx, request)
+		message, err := c.messageCall(ctx, request, delta)
 		if err != nil {
 			total.estimateFailedCall()
-			return "", total.in, total.out, classify(err)
+			return "", total.in, total.out, err
 		}
 		if message == nil {
 			total.estimateFailedCall()
@@ -140,6 +150,38 @@ func (c *Chatter) ChatWithTools(ctx context.Context, system string, messages []k
 		}
 	}
 	return "", total.in, total.out, &Failure{Kind: kindInvalidOutput}
+}
+
+// messageCall runs one model request, streaming text fragments when delta is set.
+func (c *Chatter) messageCall(ctx context.Context, request anthropic.MessageNewParams, delta kanban.ProjectChatDeltaFn) (*anthropic.Message, error) {
+	if delta == nil {
+		message, err := c.client.Messages.New(ctx, request)
+		if err != nil {
+			return nil, classify(err)
+		}
+		return message, nil
+	}
+	stream := c.client.Messages.NewStreaming(ctx, request)
+	defer stream.Close()
+	var acc anthropic.Message
+	for stream.Next() {
+		event := stream.Current()
+		if err := acc.Accumulate(event); err != nil {
+			return nil, &Failure{Kind: kindInvalidOutput}
+		}
+		if event.Type == "content_block_delta" {
+			block := event.AsContentBlockDelta()
+			if td := block.Delta.AsTextDelta(); td.Text != "" {
+				if err := delta(td.Text); err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
+	if err := stream.Err(); err != nil {
+		return nil, classify(err)
+	}
+	return &acc, nil
 }
 
 // turnParams turns the stored conversation into SDK messages, with room for extra more.

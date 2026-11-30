@@ -76,7 +76,11 @@ func (h handler) postProjectAIChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	admission.keepRateReservation() // model call starts; reservation counts even if the chat fails
-	answer, ok := h.askProjectChat(chatCtx, w, r, project.ID, &user, in)
+	stream := (*projectChatSSE)(nil)
+	if projectChatWantsStream(r) {
+		stream = newProjectChatSSE(w)
+	}
+	answer, ok := h.askProjectChat(chatCtx, w, stream, r, project.ID, &user, in)
 	if !ok {
 		return
 	}
@@ -92,10 +96,19 @@ func (h handler) postProjectAIChat(w http.ResponseWriter, r *http.Request) {
 		if req.ReplaceFromMessageID != nil {
 			stage = "replace"
 		}
+		if stream != nil {
+			_ = stream.writeEvent("error", map[string]string{"code": "server_error", "message": "処理に失敗しました。時間をおいて再試行してください。"})
+			slog.Error("project ai chat storage failed", "stage", stage)
+			return
+		}
 		projectChatStorageFailed(w, stage)
 		return
 	}
 	before := projectChatHistoryInStored(stored.ID, projectChatConversationID(conversation), in.history)
+	if stream != nil {
+		h.replyProjectChatTurnSSE(stream, r, project.ID, user.ID, stored, before, turn)
+		return
+	}
 	h.replyProjectChatTurn(w, r, project.ID, user.ID, stored, before, turn)
 }
 
@@ -409,12 +422,33 @@ type projectChatAnswer struct {
 
 // askProjectChat runs the model with the tools and records the usage. On a failure it
 // answers the request itself (ok is false) and nothing may be stored.
-func (h handler) askProjectChat(chatCtx context.Context, w http.ResponseWriter, r *http.Request, projectID int64, user *User, in projectChatInput) (projectChatAnswer, bool) {
+func (h handler) askProjectChat(chatCtx context.Context, w http.ResponseWriter, stream *projectChatSSE, r *http.Request, projectID int64, user *User, in projectChatInput) (projectChatAnswer, bool) {
 	tools := newProjectToolExecutor(h.repo, projectID, user, in.columns, in.labels, in.crossProject, in.projectNames)
-	text, inTok, outTok, err := h.projectChatter.ChatWithTools(chatCtx, in.system, in.turns, projectChatTools(in.crossProject), tools.Run, maxProjectChatModelCalls)
+	chatTools := projectChatTools(in.crossProject)
+	var text string
+	var inTok, outTok int64
+	var err error
+	if stream != nil {
+		var delta ProjectChatDeltaFn
+		if streamer, ok := h.projectChatter.(ProjectChatStreamer); ok {
+			delta = func(fragment string) error { return stream.writeDelta(fragment) }
+			text, inTok, outTok, err = streamer.ChatWithToolsStreaming(chatCtx, in.system, in.turns, chatTools, tools.Run, maxProjectChatModelCalls, delta)
+		} else {
+			text, inTok, outTok, err = h.projectChatter.ChatWithTools(chatCtx, in.system, in.turns, chatTools, tools.Run, maxProjectChatModelCalls)
+		}
+	} else {
+		text, inTok, outTok, err = h.projectChatter.ChatWithTools(chatCtx, in.system, in.turns, chatTools, tools.Run, maxProjectChatModelCalls)
+	}
 	h.recordProjectChatUsage(r.Context(), err, inTok, outTok, AIChatEstimateInput(in.system, in.turns))
 	if failure := classifyProjectChatFailure(chatCtx.Err() != nil, tools.failure(), err); failure != projectChatSucceeded {
-		writeProjectChatFailure(w, failure, err)
+		if stream != nil {
+			_ = stream.writeFailure(failure)
+			if failure == projectChatModelFailed {
+				logChatFailure(err)
+			}
+		} else {
+			writeProjectChatFailure(w, failure, err)
+		}
 		return projectChatAnswer{}, false
 	}
 	return projectChatAnswer{text: text, inTok: inTok, outTok: outTok, proposals: tools.Proposals()}, true
@@ -506,17 +540,25 @@ func (h handler) storeProjectChatTurn(ctx context.Context, projectID, userID int
 // of its messages. When reading them back fails, the answer is built from what is known
 // instead; before is the history that belongs to that conversation (projectChatHistoryInStored).
 func (h handler) replyProjectChatTurn(w http.ResponseWriter, r *http.Request, projectID, userID int64, stored ProjectAIConversation, before []ProjectAIMessage, turn ProjectAITurn) {
+	reply(w, http.StatusOK, h.projectChatTurnPayload(r, projectID, userID, stored, before, turn))
+}
+
+func (h handler) replyProjectChatTurnSSE(stream *projectChatSSE, r *http.Request, projectID, userID int64, stored ProjectAIConversation, before []ProjectAIMessage, turn ProjectAITurn) {
+	_ = stream.writeDone(h.projectChatTurnPayload(r, projectID, userID, stored, before, turn))
+}
+
+func (h handler) projectChatTurnPayload(r *http.Request, projectID, userID int64, stored ProjectAIConversation, before []ProjectAIMessage, turn ProjectAITurn) map[string]any {
 	list, err := h.repo.ListProjectAIMessages(r.Context(), projectID, userID, stored.ID)
 	if err != nil || len(list) == 0 {
 		// Turn is already stored; avoid 500 so clients do not retry and duplicate.
 		slog.Error("project ai chat list after append failed", "stage", "list")
 		list = unstoredProjectChatTurn(projectID, stored.ID, before, turn)
 	}
-	reply(w, http.StatusOK, map[string]any{
+	return map[string]any{
 		"conversation": stored,
 		"assistant":    list[len(list)-1],
 		"messages":     list,
-	})
+	}
 }
 
 // unstoredProjectChatTurn is the conversation's messages as the client should see them when
