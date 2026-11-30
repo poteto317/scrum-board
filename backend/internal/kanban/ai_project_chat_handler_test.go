@@ -32,6 +32,14 @@ func (f *fakeProjectChatter) Chat(context.Context, string, []ChatTurn) (string, 
 }
 
 func (f *fakeProjectChatter) ChatWithTools(ctx context.Context, system string, turns []ChatTurn, tools []ChatTool, run ToolRunner, maxModelCalls int) (string, int64, int64, error) {
+	return f.chatWithTools(ctx, system, turns, tools, run, maxModelCalls, nil)
+}
+
+func (f *fakeProjectChatter) ChatWithToolsStreaming(ctx context.Context, system string, turns []ChatTurn, tools []ChatTool, run ToolRunner, maxModelCalls int, delta ProjectChatDeltaFn) (string, int64, int64, error) {
+	return f.chatWithTools(ctx, system, turns, tools, run, maxModelCalls, delta)
+}
+
+func (f *fakeProjectChatter) chatWithTools(ctx context.Context, system string, turns []ChatTurn, tools []ChatTool, run ToolRunner, maxModelCalls int, delta ProjectChatDeltaFn) (string, int64, int64, error) {
 	f.mu.Lock()
 	f.calls++
 	f.systems = append(f.systems, system)
@@ -40,7 +48,16 @@ func (f *fakeProjectChatter) ChatWithTools(ctx context.Context, system string, t
 	f.maxCalls = append(f.maxCalls, maxModelCalls)
 	fn := f.fn
 	f.mu.Unlock()
-	return fn(ctx, system, turns, run)
+	text, inTok, outTok, err := fn(ctx, system, turns, run)
+	if err != nil || delta == nil || text == "" {
+		return text, inTok, outTok, err
+	}
+	for _, ch := range text {
+		if err := delta(string(ch)); err != nil {
+			return "", inTok, outTok, err
+		}
+	}
+	return text, inTok, outTok, err
 }
 
 func (f *fakeProjectChatter) callCount() int {
