@@ -88,7 +88,7 @@ func fresh() *memoryRepo {
 		nextTemplateID:     1,
 		nextItemTemplateID: 1,
 		cardTemplateIDs:    map[int64][]int64{},
-		settings:        BoardSettings{CardLayout: CardLayoutPack, MobileBoardColumnID: 1, ActiveProjectID: 1},
+		settings:        BoardSettings{CardLayout: CardLayoutPack, MobileBoardColumnID: 1, ActiveProjectID: 1, PasswordMaxAgeDays: DefaultPasswordMaxAgeDays},
 		projects: []Project{{
 			ID: 1, Name: "メイン", Position: 0,
 			RoadmapView: RoadmapViewMembers, RoadmapEdit: RoadmapEditMembers,
@@ -101,7 +101,7 @@ func fresh() *memoryRepo {
 		users: []User{{
 			ID: 1, LoginName: "admin", DisplayName: "admin",
 			PasswordHash: hash, Role: RoleAdmin, Disabled: false,
-			CreatedAt: now, UpdatedAt: now,
+			PasswordChangedAt: now, CreatedAt: now, UpdatedAt: now,
 		}},
 		nextUserID: 2,
 		sessions:   map[string]Session{},
@@ -208,6 +208,9 @@ func (m *memoryRepo) PatchBoardSettings(_ context.Context, patch BoardSettingsPa
 	if patch.ActiveProjectID != nil {
 		m.settings.ActiveProjectID = next.ActiveProjectID
 	}
+	if patch.PasswordMaxAgeDays != nil {
+		m.settings.PasswordMaxAgeDays = next.PasswordMaxAgeDays
+	}
 	settings := m.resolvedSettings(m.columns)
 	if !(prev == CardLayoutFree && m.settings.CardLayout == CardLayoutPack) {
 		return settings, nil, nil
@@ -263,6 +266,7 @@ func (m *memoryRepo) resolvedSettings(cols []Column) BoardSettings {
 		CardLayout:          normalizeCardLayout(layout),
 		MobileBoardColumnID: resolveMobileBoardColumnID(m.settings.MobileBoardColumnID, cols),
 		ActiveProjectID:     m.resolvedActive(),
+		PasswordMaxAgeDays:  m.settings.PasswordMaxAgeDays,
 	}
 }
 func (m *memoryRepo) cardProjectID(c Item) int64 {

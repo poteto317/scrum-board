@@ -3,6 +3,7 @@ package kanban
 import (
 	"context"
 	"fmt"
+	"strconv"
 )
 
 // InitializeBoardSettings creates board_settings when missing and ensures card_layout=pack
@@ -24,6 +25,15 @@ SELECT ?, ?
 )`, settingKeyCardLayout, CardLayoutPack, settingKeyCardLayout)
 	if err != nil {
 		return fmt.Errorf("seed board_settings.card_layout: %w", err)
+	}
+	_, err = r.DB.ExecContext(ctx, `
+INSERT INTO board_settings(setting_key, setting_value)
+SELECT ?, ?
+ WHERE NOT EXISTS (
+  SELECT 1 FROM board_settings WHERE setting_key=?
+)`, settingKeyPasswordMaxAgeDays, strconv.Itoa(DefaultPasswordMaxAgeDays), settingKeyPasswordMaxAgeDays)
+	if err != nil {
+		return fmt.Errorf("seed board_settings.password_max_age_days: %w", err)
 	}
 	tx, err := r.DB.BeginTx(ctx, nil)
 	if err != nil {

@@ -402,8 +402,12 @@ func (h handler) updateBoardSettings(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	if in.CardLayout == nil && in.MobileBoardColumnID == nil && in.ActiveProjectID == nil {
-		invalid(w, "cardLayout、mobileBoardColumnId、activeProjectId のいずれかを指定してください。")
+	if in.CardLayout == nil && in.MobileBoardColumnID == nil && in.ActiveProjectID == nil && in.PasswordMaxAgeDays == nil {
+		invalid(w, "cardLayout、mobileBoardColumnId、activeProjectId、passwordMaxAgeDays のいずれかを指定してください。")
+		return
+	}
+	if in.PasswordMaxAgeDays != nil && *in.PasswordMaxAgeDays < 0 {
+		invalid(w, "passwordMaxAgeDays は 0 以上を指定してください。")
 		return
 	}
 	if in.CardLayout != nil {

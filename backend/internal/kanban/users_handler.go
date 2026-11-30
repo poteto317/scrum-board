@@ -17,9 +17,10 @@ func (h handler) listUsers(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	out := make([]UserPublic, 0, len(users))
-	for _, u := range users {
-		out = append(out, u.Public())
+	out, err := h.userPublics(r.Context(), users)
+	if err != nil {
+		fail(w, err)
+		return
 	}
 	reply(w, 200, out)
 }
@@ -58,7 +59,12 @@ func (h handler) createUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	auditUserCreate(actor.ID, clientIP(r), created)
-	reply(w, 201, created.Public())
+	pub, err := h.userPublic(r.Context(), created)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	reply(w, 201, pub)
 }
 
 func (h handler) patchUser(w http.ResponseWriter, r *http.Request) {
@@ -109,7 +115,12 @@ func (h handler) patchUser(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			return
 		}
-		reply(w, 200, user.Public())
+		pub, err := h.userPublic(r.Context(), user)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		reply(w, 200, pub)
 		return
 	}
 	needPrivAudit := in.Role != nil || in.Disabled != nil || in.Password != nil
@@ -135,7 +146,12 @@ func (h handler) patchUser(w http.ResponseWriter, r *http.Request) {
 	if needPrivAudit {
 		auditUserUpdateIfNeeded(actor.ID, clientIP(r), before, updated, in.Role != nil, in.Disabled != nil, in.Password != nil)
 	}
-	reply(w, 200, updated.Public())
+	pub, err := h.userPublic(r.Context(), updated)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	reply(w, 200, pub)
 }
 
 func failUserWrite(w http.ResponseWriter, err error) {
