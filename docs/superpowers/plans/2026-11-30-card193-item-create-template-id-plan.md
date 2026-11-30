@@ -3,8 +3,8 @@
 ## Task 1 — ドメイン: 置換と templateId 解決
 
 - [x] `resolveItemTemplatePlaceholders` 相当を BE に追加（字面 `{{url}}` のみ→空。#190 と同契約）。単体試験。
-- [x] `ItemInput` に `TemplateID *int64`（`templateId`）。JSON null → 400。
-- [x] `Repository` + memoryRepo に `GetItemTemplate(ctx, projectID, id)`（無ければ `ErrItemTemplateNotFound` 系）。
+- [x] `ItemInput` に `TemplateIDRaw json.RawMessage`（`templateId`）。省略以外の null/不正 → 400。
+- [x] `Repository` + memoryRepo に `GetItemTemplate(ctx, projectID, id)`（無ければ `ErrNotFound` → `failItemTemplate`）。
 - [x] handler `createItem`: decode 後、`templateId` があれば **先に** project 解決（`ListProjects`+`BoardSettings` / `resolveCreateProjectID`）→ GetItemTemplate → 置換で title/description 上書き → **その後** 既存 validTitle/validDescription ほか。欠番は `failItemTemplate`。検証をテンプレ適用より前に置かない。
 
 ## Task 2 — OpenAPI + 試験
