@@ -59,10 +59,12 @@ const (
 
 // verifyCredentials is the rate-limited password check shared by POST /api/auth/login and
 // Authorization: Basic. loginName must already be trimmed and non-empty; callers decide how
-// to reply. Order: Allow → lookup → always one compare (dummy hash when missing/disabled/lookup
-// error — do not short-circuit, L-085) → RecordFailure or RecordSuccess on the given limiter.
-// authMethod is "login" or "basic" for security audit attrs. Success is not audited here
-// (form login audits after CreateSession; Basic success is not audited per request).
+// to reply. Order: Allow → lookup → success-cache hit (skip compare) or one compare
+// (dummy hash when missing/disabled/lookup error — do not short-circuit reject paths, L-085)
+// → RecordFailure or RecordSuccess on the given limiter. A successful cache hit skips bcrypt;
+// reject paths and first-time success still compare once. authMethod is "login" or "basic"
+// for security audit attrs. Success is not audited here (form login audits after CreateSession;
+// Basic success is not audited per request).
 func (h handler) verifyCredentials(r *http.Request, limiter LoginAttemptLimiter, loginName, password, authMethod string, now time.Time) (User, credentialResult) {
 	loginKey := strings.ToLower(loginName)
 	ip := clientIP(r)
@@ -72,12 +74,18 @@ func (h handler) verifyCredentials(r *http.Request, limiter LoginAttemptLimiter,
 	}
 	user, err := h.repo.GetUserByLoginName(r.Context(), loginName)
 	okUser := err == nil && !user.Disabled
-	match := h.checkPassword(loginPasswordHash(user, err), password)
+	hash := loginPasswordHash(user, err)
+	if okUser && h.credSuccessCache.get(loginKey, password, hash, now) {
+		limiter.RecordSuccess(loginKey, ip)
+		return user, credentialAccepted
+	}
+	match := h.checkPassword(hash, password)
 	if !okUser || !match {
 		limiter.RecordFailure(loginKey, ip, now)
 		auditAuthLoginWarn("failure", authMethod, loginKey, ip)
 		return User{}, credentialRejected
 	}
+	h.credSuccessCache.put(loginKey, password, hash, now)
 	limiter.RecordSuccess(loginKey, ip)
 	return user, credentialAccepted
 }

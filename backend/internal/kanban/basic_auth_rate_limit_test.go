@@ -273,7 +273,8 @@ func TestVerifyCredentialsOutcomes(t *testing.T) {
 			repo := &lookupRepo{memoryRepo: mem, err: tc.lookupErr}
 			lim := &recordingLimiter{allow: !tc.locked}
 			chk := &recordingChecker{}
-			h := handler{repo: repo, checkPassword: chk.check}
+			// Outcomes rows are single-shot; cache must not turn a later revisit into 0 compares here.
+			h := handler{repo: repo, checkPassword: chk.check, credSuccessCache: newCredentialSuccessCache()}
 			r := httptest.NewRequest("GET", "/", nil)
 			user, got := h.verifyCredentials(r, lim, tc.user, tc.pass, "basic", time.Now().UTC())
 			if got != tc.want {

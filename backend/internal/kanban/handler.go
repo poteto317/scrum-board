@@ -25,8 +25,11 @@ type handler struct {
 	// so edge Basic resent by browsers cannot lock the login form — L-1001).
 	basicAttempts LoginAttemptLimiter
 	// checkPassword compares a bcrypt hash; injectable so tests can pin "always compare once" (L-085).
-	checkPassword     func(hash, password string) bool
-	messageMax        int
+	checkPassword func(hash, password string) bool
+	// credSuccessCache skips bcrypt after a recent success when the DB hash is unchanged.
+	// nil disables the cache (get/put no-ops); NewHandler always installs one.
+	credSuccessCache *credentialSuccessCache
+	messageMax       int
 	historyTurns      int
 	schedulerJobToken string
 	attachmentSlots   chan struct{}
@@ -151,6 +154,7 @@ func NewHandler(repo Repository, opts ...Option) http.Handler {
 		loginAttempts:     NewMemoryLoginAttemptLimiter(),
 		basicAttempts:     NewMemoryLoginAttemptLimiter(),
 		checkPassword:     CheckPassword,
+		credSuccessCache:  newCredentialSuccessCache(),
 		messageMax:        maxAIChatMessageLen,
 		historyTurns:      maxAIChatHistoryTurns,
 		schedulerJobToken: HandlerTestSchedulerToken,
