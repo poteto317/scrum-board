@@ -1570,6 +1570,129 @@ paths:
             schema:
               $ref: '#/components/schemas/JsonValue'
       description: ' requestBody は暫定 JsonValue。変更時に具体化する。'
+  /api/weekly-reports:
+    get:
+      summary: 週報取得
+      operationId: get_api_weekly_reports
+      description: ログインユーザー自身の週報。`weekStart` は日曜始まりの YYYY-MM-DD。未保存時は空の fields。
+      parameters:
+      - name: weekStart
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WeeklyReport'
+        '400':
+          description: weekStart 不正
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未認証
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+    put:
+      summary: 週報保存
+      operationId: put_api_weekly_reports
+      description: ログインユーザー自身の週報を upsert。各欄は 10000 文字以内。
+      parameters:
+      - name: weekStart
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - fields
+              properties:
+                fields:
+                  $ref: '#/components/schemas/WeeklyReportFields'
+              additionalProperties: false
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WeeklyReport'
+        '400':
+          description: 不正な入力
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未認証
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+  /api/weekly-reports/suggestions:
+    get:
+      summary: 週報 Done 候補
+      operationId: get_api_weekly_reports_suggestions
+      description: |
+        指定期間（weekStart から 7 日間）に Done になり、当該週に更新され、
+        作成者または assignee がログインユーザーに一致する閲覧可能アイテムのタイトル候補。
+      parameters:
+      - name: weekStart
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - suggestions
+                properties:
+                  suggestions:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/WeeklyReportSuggestion'
+                additionalProperties: false
+        '400':
+          description: weekStart 不正
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未認証
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+      - basicAuth: []
   /api/health:
     get:
       summary: 起動確認
@@ -5492,4 +5615,53 @@ components:
           $ref: '#/components/schemas/ListFilter'
         backlog:
           $ref: '#/components/schemas/ListFilter'
+      additionalProperties: false
+    WeeklyReportFields:
+      type: object
+      required:
+      - accomplishments
+      - nextWeek
+      - blockers
+      properties:
+        accomplishments:
+          type: string
+          maxLength: 10000
+          description: やったこと
+        nextWeek:
+          type: string
+          maxLength: 10000
+          description: 次週
+        blockers:
+          type: string
+          maxLength: 10000
+          description: 困りごと
+      additionalProperties: false
+    WeeklyReport:
+      type: object
+      required:
+      - weekStart
+      - fields
+      properties:
+        weekStart:
+          type: string
+          format: date
+          description: 当該週の日曜（YYYY-MM-DD）
+        fields:
+          $ref: '#/components/schemas/WeeklyReportFields'
+        updatedAt:
+          type: string
+          format: date-time
+          description: 保存済み行のみ。未保存時は省略またはゼロ値。
+      additionalProperties: false
+    WeeklyReportSuggestion:
+      type: object
+      required:
+      - number
+      - title
+      properties:
+        number:
+          type: integer
+          minimum: 1
+        title:
+          type: string
       additionalProperties: false
