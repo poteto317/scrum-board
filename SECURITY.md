@@ -22,7 +22,7 @@ The HTTP API is **not** open. Behavior depends on the layer:
 | Roles | `admin` / `member` (and related checks in handlers) |
 | Item ACL | Per-item view/edit access where configured |
 | CSRF | State-changing requests (not GET/HEAD/OPTIONS) must carry an `Origin` equal to `PUBLIC_ORIGIN` (or, when unset, the request's own origin); without `Origin`, `Sec-Fetch-Site: cross-site`/`same-site` is rejected and non-browser clients (no fetch metadata) pass. JSON bodies require `Content-Type: application/json`. SameSite=Lax cookies remain as a second layer (#172) |
-| Production nginx Basic (`AUTH_USER` / `AUTH_PASSWORD`) | Edge gate on the **UI** (`location /`) in the Cloud Run image; `/api/` is app session / app Basic only (mobile browsers often omit `Authorization` on XHR). **Not** the same secret as the app admin password |
+| Production nginx Basic (`AUTH_USER` / `AUTH_PASSWORD`) | Edge gate on **HTML / `location /`** in the Cloud Run image; the js/mjs/css extension location has `auth_basic off` (production uses `outputHashing`; nginx does not check for hashes in the URI). `/api/` is app session / app Basic only (mobile browsers often omit `Authorization` on XHR). **Not** the same secret as the app admin password |
 
 Cookie session storage and cleanup:
 
