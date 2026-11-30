@@ -7,6 +7,15 @@ describe('API error presentation', () => {
     );
     expect(errorMessage({ status: 0 })).toContain('通信に失敗');
     expect(errorMessage(null)).toContain('通信に失敗');
+    expect(errorMessage(null, '読み込みに失敗しました。')).toBe('読み込みに失敗しました。');
+    expect(errorMessage({ status: 0 }, '保存に失敗しました。')).toBe('保存に失敗しました。');
+    expect(errorMessage({ error: { message: 'サーバ' } }, '読み込みに失敗しました。')).toBe('サーバ');
+    expect(errorMessage({ error: { message: '' } }, '読み込みに失敗しました。')).toBe(
+      '読み込みに失敗しました。',
+    );
+    expect(errorMessage({ error: { message: 123 } }, '読み込みに失敗しました。')).toBe(
+      '読み込みに失敗しました。',
+    );
   });
 
   it('tells a 404 response from every other failure', () => {
