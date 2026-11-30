@@ -286,6 +286,10 @@ func TestReorderItemTemplates(t *testing.T) {
 			t.Fatalf("%s: %d %s", tc.name, w.Code, w.Body.String())
 		}
 	}
+	w = request(h, "PUT", "/api/item-templates/order?projectId=999", `{"templateIds":[1]}`)
+	if w.Code != 404 {
+		t.Fatalf("missing project: %d %s", w.Code, w.Body.String())
+	}
 }
 
 func TestItemTemplatesUnauthorized(t *testing.T) {
