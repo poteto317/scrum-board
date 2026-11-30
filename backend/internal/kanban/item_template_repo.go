@@ -32,6 +32,18 @@ FROM item_templates WHERE project_id=? ORDER BY position ASC, id ASC`, projectID
 	return list, rows.Err()
 }
 
+func (r MySQLRepository) GetItemTemplate(ctx context.Context, projectID, id int64) (ItemTemplate, error) {
+	var item ItemTemplate
+	err := r.DB.QueryRowContext(ctx, `
+SELECT id, project_id, name, title_template, description_template, position
+FROM item_templates WHERE id=? AND project_id=?`, id, projectID).
+		Scan(&item.ID, &item.ProjectID, &item.Name, &item.TitleTemplate, &item.DescriptionTemplate, &item.Position)
+	if err != nil {
+		return ItemTemplate{}, dbError(err)
+	}
+	return item, nil
+}
+
 func (r MySQLRepository) EnsureItemTemplateSeeds(ctx context.Context, projectID int64) error {
 	tx, err := r.DB.BeginTx(ctx, nil)
 	if err != nil {

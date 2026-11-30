@@ -135,6 +135,8 @@ type ItemInput struct {
 	Assignee     string        `json:"assignee"`
 	CloseReason  string        `json:"closeReason"`
 	Favorite     bool          `json:"favorite"`
+	// TemplateIDRaw is templateId as sent; omit = none, null/invalid = 400, else apply before create.
+	TemplateIDRaw json.RawMessage `json:"templateId"`
 	// LabelIDsRaw is the labelIds key as sent; the handler validates it into LabelIDs.
 	LabelIDsRaw json.RawMessage `json:"labelIds"`
 	LabelIDs    []int64         `json:"-"`
@@ -275,6 +277,7 @@ type Repository interface {
 	UpdateCommandTemplate(context.Context, int64, CommandTemplatePatch) (CommandTemplate, error)
 	DeleteCommandTemplate(context.Context, int64) error
 	ListItemTemplates(context.Context, int64) ([]ItemTemplate, error)
+	GetItemTemplate(context.Context, int64, int64) (ItemTemplate, error)
 	EnsureItemTemplateSeeds(context.Context, int64) error
 	ListItemTemplatesEnsuringSeeds(context.Context, int64) ([]ItemTemplate, error)
 	CreateItemTemplate(context.Context, int64, ItemTemplateInput) (ItemTemplate, error)

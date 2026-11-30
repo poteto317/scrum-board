@@ -1247,6 +1247,15 @@ func (m *memoryRepo) ListItemTemplates(_ context.Context, projectID int64) ([]It
 	return out, nil
 }
 
+func (m *memoryRepo) GetItemTemplate(_ context.Context, projectID, id int64) (ItemTemplate, error) {
+	for _, item := range m.itemTemplates {
+		if item.ID == id && item.ProjectID == projectID {
+			return item, nil
+		}
+	}
+	return ItemTemplate{}, ErrNotFound
+}
+
 func (m *memoryRepo) EnsureItemTemplateSeeds(_ context.Context, projectID int64) error {
 	if m.itemTemplateSeedFail != nil {
 		return m.itemTemplateSeedFail
