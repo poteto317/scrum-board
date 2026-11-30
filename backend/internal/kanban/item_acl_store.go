@@ -81,6 +81,46 @@ WHERE c.deleted_at IS NULL AND n.project_id=? AND n.item_number=?`
 	return it, nil
 }
 
+// listItemACLByIDs loads CanView columns for living items by id (no description).
+func (r MySQLRepository) listItemACLByIDs(ctx context.Context, ids []int64) (map[int64]Item, error) {
+	out := make(map[int64]Item, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	placeholders := make([]string, len(ids))
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		placeholders[i] = "?"
+		args[i] = id
+	}
+	q := `SELECT id, view_access, edit_access, created_by_user_id
+FROM items WHERE deleted_at IS NULL AND id IN (` + strings.Join(placeholders, ",") + `)`
+	rows, err := r.DB.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var it Item
+		var created sql.NullInt64
+		if err := rows.Scan(&it.ID, &it.ViewAccess, &it.EditAccess, &created); err != nil {
+			return nil, err
+		}
+		if created.Valid {
+			id := created.Int64
+			it.CreatedByUserID = &id
+		}
+		if it.ViewAccess == "" {
+			it.ViewAccess = ViewAccessOpen
+		}
+		if it.EditAccess == "" {
+			it.EditAccess = EditAccessOpen
+		}
+		out[it.ID] = it
+	}
+	return out, rows.Err()
+}
+
 // ListRelatedPeersForView loads CanView columns for (project, number) keys.
 // Deleted and unknown keys are omitted. Queries are chunked at relatedPeerBatchSize.
 func (r MySQLRepository) ListRelatedPeersForView(ctx context.Context, keys []RelatedPeerKey) (map[RelatedPeerKey]Item, error) {
