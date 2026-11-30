@@ -1065,6 +1065,102 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+  /api/roadmap-export:
+    get:
+      summary: ロードマップを draw-my-map MapDocumentV3 JSON で書き出し
+      operationId: get_api_roadmap_export
+      description: |
+        応答本体は MapDocumentV3 相当（`version: 3`, `layoutMode: manual`）の JSON。
+        ノードの note は一覧 API と同じ ACL で enrich した PBI のみ含む。
+      parameters:
+      - name: projectId
+        in: query
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: MapDocumentV3 JSON（ダウンロード用 `Content-Disposition` 付き）
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version, layoutMode, nodes, relations]
+                properties:
+                  version:
+                    type: integer
+                    const: 3
+                  layoutMode:
+                    type: string
+                    const: manual
+                  nodes:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, label, x, y, width, height, importance, parentId, note]
+                      properties:
+                        id:
+                          type: integer
+                          format: int64
+                        label:
+                          type: string
+                        x:
+                          type: integer
+                        y:
+                          type: integer
+                        width:
+                          type: integer
+                        height:
+                          type: integer
+                        importance:
+                          type: string
+                        parentId:
+                          type: integer
+                          format: int64
+                          nullable: true
+                        note:
+                          type: string
+                  relations:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, fromId, toId, kind, directed]
+                      properties:
+                        id:
+                          type: integer
+                          format: int64
+                        fromId:
+                          type: integer
+                          format: int64
+                        toId:
+                          type: integer
+                          format: int64
+                        kind:
+                          type: string
+                        directed:
+                          type: boolean
+        '400':
+          description: projectId 欠落・不正
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未認証
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: プロジェクトが無い
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+      - basicAuth: []
   /api/roadmap-edges:
     get:
       summary: ロードマップ依存線一覧
