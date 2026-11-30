@@ -119,6 +119,7 @@ func (h handler) logout(w http.ResponseWriter, r *http.Request) {
 		_ = h.repo.DeleteSession(r.Context(), c.Value)
 	}
 	clearSessionCookie(w, r)
+	w.Header().Set("Clear-Site-Data", `"cache"`)
 	w.WriteHeader(204)
 }
 
@@ -141,6 +142,7 @@ func (h handler) logoutAll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	clearSessionCookie(w, r)
+	w.Header().Set("Clear-Site-Data", `"cache"`)
 	w.WriteHeader(204)
 }
 

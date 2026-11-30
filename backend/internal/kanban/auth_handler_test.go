@@ -60,6 +60,9 @@ func TestAuthLoginLogoutMe(t *testing.T) {
 	if out.Code != 204 {
 		t.Fatalf("logout=%d", out.Code)
 	}
+	if got := out.Header().Get("Clear-Site-Data"); got != `"cache"` {
+		t.Fatalf("Clear-Site-Data=%q", got)
+	}
 	me = requestWithCookie(h, "GET", "/api/auth/me", "", cookie.Value)
 	if me.Code != 401 {
 		t.Fatalf("me after logout=%d", me.Code)
