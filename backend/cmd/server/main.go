@@ -117,6 +117,9 @@ func run() error {
 		err = repo.InitializeItemTemplates(migrationCtx)
 	}
 	if err == nil {
+		err = repo.InitializeRoadmapNodes(migrationCtx)
+	}
+	if err == nil {
 		err = repo.InitializeItemCommandTemplates(migrationCtx)
 	}
 	if err == nil {
