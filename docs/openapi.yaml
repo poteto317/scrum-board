@@ -119,7 +119,14 @@ paths:
       operationId: post_api_auth_logout
       responses:
         '204':
-          description: ログアウト成功（本文なし。sessionExempt）
+          description: >-
+            ログアウト成功（本文なし。sessionExempt。
+            Clear-Site-Data: "cache" を付与し HTTP キャッシュを消す。cookies は付けない）
+          headers:
+            Clear-Site-Data:
+              schema:
+                type: string
+                example: '"cache"'
       security: []
       description: セッション Cookie 不要（sessionExempt）。
   /api/auth/logout-all:
@@ -128,7 +135,14 @@ paths:
       operationId: post_api_auth_logout_all
       responses:
         '204':
-          description: 全セッション削除成功（Set-Cookie で sb_session をクリア。本文なし）
+          description: >-
+            全セッション削除成功（Set-Cookie で sb_session をクリア。本文なし。
+            Clear-Site-Data: "cache" を付与）
+          headers:
+            Clear-Site-Data:
+              schema:
+                type: string
+                example: '"cache"'
         '401':
           description: Cookie 無し／無効、または HTTP Basic のみ（有効な sb_session 必須）
           content:
