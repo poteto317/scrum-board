@@ -8,7 +8,7 @@
 
 - 新ファイル: `backend/internal/kanban/credential_success_cache.go`
 - `credentialSuccessCache`: map + mutex、TTL 5m、上限 1024
-- API: `get(loginKey, pwSHA256, currentHash, now) bool` / `put(loginKey, pwSHA256, hash, now)`
+- API: `get(loginKey, password, currentHash, now) bool` / `put(loginKey, password, hash, now)`（内部で SHA-256）
 - キーは loginKey + hex(SHA-256(password))。値は hash + expiresAt + 挿入順（追い出し用）
 - 超過時: **期限切れ優先**、足りなければ **挿入順が古いもの**から捨てる
 - テストで TTL を差し替えられるよう `ttl` フィールド

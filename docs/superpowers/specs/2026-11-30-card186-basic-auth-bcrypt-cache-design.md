@@ -40,14 +40,15 @@ Cookie 無しのリクエストは毎回 `verifyCredentials` → bcrypt（コス
 | 変化 | 結果 |
 |------|------|
 | パスワード変更（hash 更新） | hash 不一致 → 再 bcrypt |
-| 無効化（Disabled） | ヒット不可 → dummy compare → 拒否 |
+| 無効化（Disabled） | ヒット不可 → dummy compare → 拒否（エントリは残してよい） |
+| 再有効化（同一パスワード・TTL 内） | 残エントリがあればヒット可（bcrypt 省略）。無効化**中**の受理はしない |
 | 削除／lookup 失敗 | ヒット不可 → dummy compare → 拒否 |
 | 試行ロック | Allow で拒否（キャッシュ未参照） |
 
 ## 完了条件（受入）
 
 - MCP 相当の連続 Basic で、同一資格情報の **2 回目以降は bcrypt（`checkPassword`）を呼ばない**
-- パスワード変更・無効化・削除（lookup 失敗）のあと、旧キャッシュでは **受理しない**
+- パスワード変更・削除（lookup 失敗）のあと、旧キャッシュでは **受理しない**。無効化**中**も受理しない（再有効化後の同一パスワード TTL 内ヒットは可）
 - ロック中はキャッシュ有無に関わらず **lookup/compare なし**
 - OpenAPI / MCP クライアントは変更しない
 
