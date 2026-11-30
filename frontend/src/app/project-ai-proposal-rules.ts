@@ -156,3 +156,21 @@ export function proposalItemRequest(p: ProjectAIProposal, item: Item | null, pro
         : null;
   }
 }
+
+/**
+ * item_create の title/description（表示ドラフト・適用ペイロード共通）。
+ * 選択なし、または selectedId が一覧に無い → 提案原文（空にしない）。
+ * それ以外 → candidate（テンプレ適用結果または現在の draft）。
+ */
+export function resolveItemCreateFields(
+  p: Pick<ProjectAIProposal, 'title' | 'description'>,
+  selectedId: number | null,
+  listedIds: readonly number[],
+  candidate: { title: string; description: string },
+): { title: string; description: string } {
+  const usable = selectedId != null && listedIds.includes(selectedId);
+  if (!usable) {
+    return { title: p.title ?? '', description: p.description ?? '' };
+  }
+  return candidate;
+}
