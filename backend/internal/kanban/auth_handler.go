@@ -44,12 +44,13 @@ func (h handler) login(w http.ResponseWriter, r *http.Request) {
 	auditAuthLoginSuccess(user.LoginName, ip, user.ID)
 	// Opportunistic expired-session cleanup; failure is best-effort and must not block login.
 	h.purgeExpiredSessionsBestEffort(r.Context(), now)
-	setSessionCookie(w, r, sess.ID, sess.ExpiresAt)
 	pub, err := h.userPublic(r.Context(), user)
 	if err != nil {
+		_ = h.repo.DeleteSession(r.Context(), sess.ID)
 		fail(w, err)
 		return
 	}
+	setSessionCookie(w, r, sess.ID, sess.ExpiresAt)
 	reply(w, 200, pub)
 }
 
