@@ -33,6 +33,9 @@ OPTIONAL = {
     ("GET", "/api/items/by-number/{number}"),
     ("GET", "/api/items/by-number/{number}/attachments"),
     ("GET", "/api/items/by-number/{number}/attachments/{id}/content"),
+    ("GET", "/api/roadmap-nodes"),
+    ("GET", "/api/roadmap-edges"),
+    ("GET", "/api/roadmap-export"),
 }
 # Cookie session required; HTTP Basic alone is rejected by the handler.
 COOKIE_ONLY = {
@@ -70,8 +73,12 @@ def main() -> int:
         elif key in EXEMPT or key in OPTIONAL:
             if sec != []:
                 security_bad.append(f"{method} {path}: expected security [], got {sec!r}")
-            if key in OPTIONAL and "viewAccess=public" not in (op.get("description") or ""):
-                security_bad.append(f"{method} {path}: optional description missing viewAccess=public")
+            if key in OPTIONAL:
+                desc = op.get("description") or ""
+                if "viewAccess=public" not in desc and "roadmapView=public" not in desc:
+                    security_bad.append(
+                        f"{method} {path}: optional description missing viewAccess=public or roadmapView=public"
+                    )
         elif key in COOKIE_ONLY:
             required = [{"cookieAuth": []}]
             if sec != required:
