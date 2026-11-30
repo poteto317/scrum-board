@@ -75,7 +75,7 @@
 - #218 cloud.google.com/go/storage 1.71.0→1.71.1
 
 ### 失敗（種別・理由）
-なし（成功時は「なし」。失敗時は衝突 / CI 未 SUCCESS / merge エラーの種別と理由を書く）
+なし
 
 ### 起票した Todo
 - #222 Angular 21→22 — https://scrum-board-ajs5phscdq-an.a.run.app/items/222?project=1
