@@ -216,6 +216,7 @@ export class Roadmap implements OnInit {
   onNodeDragStart(node: RoadmapNode, event: PointerEvent) {
     if (this.linkingEdges() || this.projectSwitching()) return;
     event.stopPropagation();
+    (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
     this.dragNodeId = node.id;
     this.dragOriginX = event.clientX;
     this.dragOriginY = event.clientY;
@@ -385,14 +386,14 @@ export class Roadmap implements OnInit {
       this.editorError.set('PBI 番号はカンマ区切りの正の整数で入力してください。');
       return;
     }
-    const generation = ++this.actionGeneration;
-    this.editorSaving.set(true);
-    this.editorError.set('');
     const parentPatch = parseParentId(parentId);
     if (parentPatch === undefined) {
       this.editorError.set('親ノードを確認してください。');
       return;
     }
+    const generation = ++this.actionGeneration;
+    this.editorSaving.set(true);
+    this.editorError.set('');
     const finish = (node: RoadmapNode) => {
       if (generation !== this.actionGeneration) return;
       this.upsertNode(node);
