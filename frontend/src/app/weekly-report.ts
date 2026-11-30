@@ -1,4 +1,11 @@
-import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  OnInit,
+  inject,
+  signal,
+  ChangeDetectionStrategy,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
@@ -17,6 +24,7 @@ const emptyFields = (): WeeklyReportFields => ({
   selector: 'app-weekly-report',
   imports: [RouterLink, FormsModule],
   templateUrl: './weekly-report.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './weekly-report.css',
 })
 export class WeeklyReportPage implements OnInit {
@@ -65,11 +73,13 @@ export class WeeklyReportPage implements OnInit {
     const ws = this.weekStart();
     this.api
       .getWeeklyReport(ws)
-      .pipe(finalize(() => {
-        if (gen === this.loadGen) {
-          this.loading.set(false);
-        }
-      }))
+      .pipe(
+        finalize(() => {
+          if (gen === this.loadGen) {
+            this.loading.set(false);
+          }
+        }),
+      )
       .subscribe({
         next: (report) => {
           if (gen !== this.loadGen) return;

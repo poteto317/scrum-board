@@ -11,7 +11,9 @@ export function conflictBody<T>(error: unknown): T | null {
   return response?.status === 409 && response.error ? (response.error as T) : null;
 }
 
-export function errorMessage(error: unknown): string {
+export function errorMessage(error: unknown, fallback?: string): string {
   const response = error as HttpErrorResponse;
-  return response?.error?.message || '通信に失敗しました。接続を確認して再試行してください。';
+  const server = response?.error?.message;
+  if (typeof server === 'string' && server.length > 0) return server;
+  return fallback || '通信に失敗しました。接続を確認して再試行してください。';
 }
