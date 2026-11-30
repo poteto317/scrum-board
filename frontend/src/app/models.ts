@@ -202,12 +202,21 @@ export interface RoadmapNodeItemSummary {
   columnName: string;
 }
 
+export interface RoadmapNodeEdge {
+  id: number;
+  fromNodeId: number;
+  toNodeId: number;
+}
+
 export interface RoadmapNode {
   id: number;
   projectId: number;
   title: string;
   description: string;
   position: number;
+  canvasX: number;
+  canvasY: number;
+  parentId?: number | null;
   verifiedAt?: string | null;
   status: RoadmapNodeStatus;
   items: RoadmapNodeItemSummary[];
