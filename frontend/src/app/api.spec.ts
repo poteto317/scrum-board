@@ -216,6 +216,22 @@ describe('Api', () => {
     req.flush(payload);
     expect(result).toEqual(payload);
   });
+  it('sends PUT /api/item-templates/order with projectId and templateIds', () => {
+    let result: unknown;
+    api.reorderItemTemplates(1, [2, 1]).subscribe((res) => (result = res));
+    const req = http.expectOne((r) => r.url.startsWith('/api/item-templates/order'));
+    expect(req.request.method).toBe('PUT');
+    expect(req.request.params.get('projectId')).toBe('1');
+    expect(req.request.body).toEqual({ templateIds: [2, 1] });
+    const payload = {
+      templates: [
+        { id: 2, projectId: 1, name: 'b', titleTemplate: '', descriptionTemplate: '', position: 0 },
+        { id: 1, projectId: 1, name: 'a', titleTemplate: '', descriptionTemplate: '', position: 1 },
+      ],
+    };
+    req.flush(payload);
+    expect(result).toEqual(payload);
+  });
   it('propagates project reorder conflict errors', () => {
     let status = 0;
     api.reorderProjects([1, 2]).subscribe({ error: (e) => (status = e.status) });
