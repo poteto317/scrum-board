@@ -15,10 +15,23 @@ export const ITEM_TEMPLATE_DELETE_SUCCESS = 'テンプレートを削除しま�
 export const ITEM_TEMPLATE_DELETE_CONFIRM = 'このテンプレートを削除しますか？';
 export const ITEM_TEMPLATE_MANAGE_LABEL = 'テンプレート管理';
 
-/** null = 「テンプレートなし」→ 空文字。それ以外は雛形フィールドを返す。 */
+/** 字面 `{{url}}` のみ置換（resolveCommand と同契約）。未知・大文字・空白入り・未閉じは残す。 */
+export function resolveItemTemplatePlaceholders(
+  text: string,
+  vars: { url?: string | null } = {},
+): string {
+  const url = vars.url ?? '';
+  return text.split('{{url}}').join(url);
+}
+
+/** null = 「テンプレートなし」→ 空文字。適用時は常に `{ url: '' }` で置換。 */
 export function applyItemTemplate(
   t: Pick<ItemTemplate, 'titleTemplate' | 'descriptionTemplate'> | null,
 ): { title: string; description: string } {
   if (!t) return { title: '', description: '' };
-  return { title: t.titleTemplate, description: t.descriptionTemplate };
+  const vars = { url: '' };
+  return {
+    title: resolveItemTemplatePlaceholders(t.titleTemplate, vars),
+    description: resolveItemTemplatePlaceholders(t.descriptionTemplate, vars),
+  };
 }
