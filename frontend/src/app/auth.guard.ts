@@ -8,7 +8,12 @@ export const authGuard: CanActivateFn = (_route, state) => {
   const auth = inject(AuthSession);
   const router = inject(Router);
   return auth.ensureMe().pipe(
-    map(() => true),
+    map((user) => {
+      if (user?.passwordExpired && !state.url.startsWith('/settings')) {
+        return router.createUrlTree(['/settings']);
+      }
+      return true;
+    }),
     catchError((err) => {
       if (isUnauthorized(err)) {
         const returnUrl = safeReturnUrl(state.url);
@@ -31,7 +36,12 @@ export const roadmapGuard: CanActivateFn = (_route, state) => {
   const router = inject(Router);
   const project = _route.queryParamMap.get('project');
   return auth.ensureMe().pipe(
-    map(() => true),
+    map((user) => {
+      if (user?.passwordExpired && !state.url.startsWith('/settings')) {
+        return router.createUrlTree(['/settings']);
+      }
+      return true;
+    }),
     catchError((err) => {
       if (isUnauthorized(err)) {
         if (project != null && /^\d+$/.test(project) && Number(project) > 0) {

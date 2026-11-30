@@ -28,7 +28,7 @@ import { AI_LOW_REMAINING_MESSAGE } from './ai-unavailable-copy';
 })
 export class SettingsPage implements OnInit {
   private readonly api = inject(Api);
-  private readonly auth = inject(AuthSession);
+  readonly auth = inject(AuthSession);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -73,12 +73,21 @@ export class SettingsPage implements OnInit {
   readonly lowRemaining = computed(() => isLowRemaining(this.credits()));
   readonly creditBlockReason = computed(() => blockedReason(this.credits()));
 
+  readonly passwordMaxAgeDraft = signal('90');
+  readonly passwordMaxAgeSaving = signal(false);
+  readonly passwordMaxAgeError = signal('');
+  readonly passwordMaxAgeOk = signal('');
+  private passwordMaxAgeGeneration = 0;
+
   get isAdmin() {
     return this.auth.isAdmin();
   }
 
   ngOnInit() {
     this.reload();
+    if (this.isAdmin) {
+      this.reloadPasswordMaxAge();
+    }
   }
 
   reload() {
@@ -193,6 +202,55 @@ export class SettingsPage implements OnInit {
     }
   }
 
+  reloadPasswordMaxAge() {
+    const generation = ++this.passwordMaxAgeGeneration;
+    this.passwordMaxAgeError.set('');
+    this.api
+      .boardMeta()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (meta) => {
+          if (generation !== this.passwordMaxAgeGeneration) return;
+          const days = meta.settings?.passwordMaxAgeDays;
+          this.passwordMaxAgeDraft.set(days == null ? '90' : String(days));
+        },
+        error: (err) => {
+          if (generation !== this.passwordMaxAgeGeneration) return;
+          this.passwordMaxAgeError.set(errorMessage(err));
+        },
+      });
+  }
+
+  savePasswordMaxAge() {
+    if (!this.isAdmin || this.passwordMaxAgeSaving()) return;
+    this.passwordMaxAgeError.set('');
+    this.passwordMaxAgeOk.set('');
+    const n = Number(this.passwordMaxAgeDraft().trim());
+    if (!Number.isInteger(n) || n < 0) {
+      this.passwordMaxAgeError.set('0 以上の整数を入力してください（0 で無効）。');
+      return;
+    }
+    const generation = ++this.passwordMaxAgeGeneration;
+    this.passwordMaxAgeSaving.set(true);
+    this.api
+      .patchBoardSettings({ passwordMaxAgeDays: n })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (res) => {
+          if (generation !== this.passwordMaxAgeGeneration) return;
+          this.passwordMaxAgeSaving.set(false);
+          const days = res.settings?.passwordMaxAgeDays;
+          this.passwordMaxAgeDraft.set(days == null ? String(n) : String(days));
+          this.passwordMaxAgeOk.set('パスワード有効期限の設定を保存しました。');
+        },
+        error: (err) => {
+          if (generation !== this.passwordMaxAgeGeneration) return;
+          this.passwordMaxAgeSaving.set(false);
+          this.passwordMaxAgeError.set(errorMessage(err));
+        },
+      });
+  }
+
   submitPasswordChange() {
     this.passwordError.set('');
     this.passwordOk.set('');
@@ -213,8 +271,9 @@ export class SettingsPage implements OnInit {
       .changePassword(current, next)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: () => {
+        next: (user) => {
           if (generation !== this.passwordGeneration) return;
+          this.auth.user.set(user);
           this.passwordSaving.set(false);
           this.currentPassword.set('');
           this.newPassword.set('');

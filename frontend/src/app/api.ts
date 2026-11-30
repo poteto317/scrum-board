@@ -242,17 +242,22 @@ export class Api {
     cardLayout?: CardLayout;
     mobileBoardColumnId?: number;
     activeProjectId?: number;
+    passwordMaxAgeDays?: number;
   }) {
     const payload: {
       cardLayout?: CardLayout;
       mobileBoardColumnId?: number;
       activeProjectId?: number;
+      passwordMaxAgeDays?: number;
     } = {};
     if (body.cardLayout !== undefined) payload.cardLayout = body.cardLayout;
     if (body.mobileBoardColumnId !== undefined) {
       payload.mobileBoardColumnId = body.mobileBoardColumnId;
     }
     if (body.activeProjectId !== undefined) payload.activeProjectId = body.activeProjectId;
+    if (body.passwordMaxAgeDays !== undefined) {
+      payload.passwordMaxAgeDays = body.passwordMaxAgeDays;
+    }
     return this.http.patch<BoardSettingsPatchResponse>('/api/board/settings', payload);
   }
   listProjects() {
