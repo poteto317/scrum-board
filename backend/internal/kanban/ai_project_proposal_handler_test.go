@@ -74,6 +74,39 @@ func TestUpdateProjectAIProposalAPI(t *testing.T) {
 	}
 }
 
+func TestUpdateProjectAIProposalCreatedRecurringRuleID(t *testing.T) {
+	f := newToolFixture(t)
+	h := NewHandler(f.repo)
+	cid := proposalTurn(t, f.repo, 1, f.admin.ID, ProjectAIProposalDraft{
+		Kind: ProposalKindRecurringCreate, RecurringName: ptrTo("週次"), Title: ptrTo("点検"),
+		Cron: ptrTo("0 9 * * 6"), Timezone: ptrTo("Asia/Tokyo"), ColumnID: ptrTo(int64(1)), ColumnName: ptrTo("Todo"),
+	})
+	list := assistantProposals(t, f.repo, 1, f.admin.ID, cid)
+	rec := list[0]
+	if rec.Kind != ProposalKindRecurringCreate {
+		t.Fatalf("kind=%s", rec.Kind)
+	}
+	if w := request(h, "PATCH", proposalPath(1, rec.ID), `{"state":"applied","createdRecurringRuleId":0}`); w.Code != 400 {
+		t.Fatalf("id 0: %d %s", w.Code, w.Body.String())
+	}
+	if w := request(h, "PATCH", proposalPath(1, rec.ID), `{"state":"applied"}`); w.Code != 200 {
+		t.Fatalf("claim: %d %s", w.Code, w.Body.String())
+	}
+	if w := request(h, "PATCH", proposalPath(1, rec.ID), `{"state":"applied","createdRecurringRuleId":42}`); w.Code != 200 {
+		t.Fatalf("record: %d %s", w.Code, w.Body.String())
+	}
+	if w := request(h, "PATCH", proposalPath(1, rec.ID), `{"state":"applied","createdRecurringRuleId":43}`); w.Code != 409 {
+		t.Fatalf("double record: %d", w.Code)
+	}
+	if w := request(h, "PATCH", proposalPath(1, rec.ID), `{"state":"pending"}`); w.Code != 409 {
+		t.Fatalf("release after record: %d", w.Code)
+	}
+	got := assistantProposals(t, f.repo, 1, f.admin.ID, cid)[0]
+	if got.CreatedRecurringRuleID == nil || *got.CreatedRecurringRuleID != 42 {
+		t.Fatalf("stored=%+v", got)
+	}
+}
+
 // 受け入れ条件（保存と再読み込み・二重適用・新旧の同居）: MySQL。
 func TestProjectAIProposalsMySQL(t *testing.T) {
 	repo, admin := mysqlConversationRepo(t)
