@@ -3680,6 +3680,113 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+  /api/projects/{id}/ai-chat-images:
+    post:
+      summary: プロジェクト AI チャット用画像のアップロード
+      operationId: post_api_projects_id_ai_chat_images
+      description: |
+        ログインが必要。compose 用に jpeg/png/gif/webp を 1 件アップロードする（各 5MiB 以下）。
+        応答の `id` を続く `POST /api/projects/{id}/ai-chat` の `imageIds` に渡す。
+        PDF 不可。フィールド名は `file` のみ。
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+              additionalProperties: false
+      responses:
+        '201':
+          description: アップロード成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectAIChatImage'
+        '400':
+          description: 形式・MIME・サイズ不正
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+        '401':
+          description: 未ログイン
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+        '404':
+          description: プロジェクトが無い
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+  /api/projects/{id}/ai-chat-images/{iid}/content:
+    get:
+      summary: プロジェクト AI チャット画像の本体
+      operationId: get_api_projects_id_ai_chat_images_iid_content
+      description: |
+        ログインが必要。画像行の所有者（user_id）かつ同一プロジェクトのみ 200。
+        未ログインは 401。他人・不存在は 404。
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: iid
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: 画像バイト
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/gif:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '401':
+          description: 未ログイン
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+        '404':
+          description: 無い、または他人の画像
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+      security:
+      - cookieAuth: []
+      - basicAuth: []
   /api/projects/{id}/ai-chat:
     get:
       summary: プロジェクト AI チャットの、いちばん新しい会話
@@ -5133,6 +5240,30 @@ components:
           type: string
           format: date-time
           description: 最後にやりとりを保存した時刻。一覧の並びに使う。
+      additionalProperties: false
+    ProjectAIChatImage:
+      type: object
+      description: プロジェクト AI チャット compose 用にアップロードした画像（未紐づけまたはメッセージ紐づけ後）。
+      required:
+      - id
+      - contentType
+      - byteSize
+      - contentUrl
+      - createdAt
+      properties:
+        id:
+          type: integer
+        contentType:
+          type: string
+          enum: [image/jpeg, image/png, image/gif, image/webp]
+        byteSize:
+          type: integer
+        contentUrl:
+          type: string
+          description: 本体取得パス（所有者のみ）
+        createdAt:
+          type: string
+          format: date-time
       additionalProperties: false
     ProjectAIMessage:
       type: object

@@ -77,6 +77,10 @@ func (r MySQLRepository) initializeProjectAIChat(ctx context.Context, lockWaitSe
 	if _, err = conn.ExecContext(ctx, projectAIProposalsDDL); err != nil {
 		return fmt.Errorf("create project_ai_proposals: %w", err)
 	}
+	// Chat compose images reference messages (CASCADE) and projects (orphan-free pending rows).
+	if _, err = conn.ExecContext(ctx, projectAIChatImagesDDL); err != nil {
+		return fmt.Errorf("create project_ai_chat_images: %w", err)
+	}
 	// 3. – 5. a table from before the conversations gets the column, the index and the foreign key.
 	if err = migrateProjectAIMessages(ctx, conn); err != nil {
 		return err
