@@ -36,6 +36,11 @@ import {
   proposalPrecheck,
   proposalTargetsItem,
 } from './project-ai-proposal-rules';
+import {
+  ProposalUndoSlot,
+  snapshotAfterCreate,
+  snapshotBeforeClaim,
+} from './project-ai-proposal-undo';
 
 /** 要求を出したときの、プロジェクト・ユーザー・世代（L-571）。比べ方はチャットと同じ */
 type CardScope = ChatScope;
@@ -58,6 +63,8 @@ class Stopped extends Error {}
 export class ProjectAiProposalCard {
   readonly proposal = input.required<ProjectAIProposal>();
   readonly projectId = input.required<number>();
+  /** 即時適用成功時に共有する Undo スロット（親が渡す。無ければ Undo なし） */
+  readonly undoSlot = input<ProposalUndoSlot | null>(null);
   /** 提案の状態が変わった（サーバーが返した提案） */
   readonly changed = output<ProjectAIProposal>();
   /** 適用でアイテムが変わった（3 種類とも、本体の API が成功したとき） */
@@ -225,16 +232,26 @@ export class ProjectAiProposalCard {
   }
 
   async apply() {
-    if (this.busy() || !this.pending() || this.blockReason() || this.stale()) return;
+    await this.runApply({ proposalFieldsOnly: false });
+  }
+
+  /** 親（onDone）からの即時適用。テンプレ／draft を無視して提案フィールドで create する */
+  async applyFromAuto(): Promise<boolean> {
+    return this.runApply({ proposalFieldsOnly: true });
+  }
+
+  private async runApply(opts: { proposalFieldsOnly: boolean }): Promise<boolean> {
+    if (this.busy() || !this.pending() || this.blockReason() || this.stale()) return false;
     const p = this.proposal();
     const scope = this.scope();
     this.busy.set(true);
     this.failure.set('');
     this.status.set(proposalCopy.applying);
+    let ok = false;
     try {
-      await this.applyProposal(p, scope);
+      ok = await this.applyProposal(p, scope, opts);
     } catch (err) {
-      if (err instanceof Stopped) return;
+      if (err instanceof Stopped) return false;
       throw err;
     } finally {
       if (this.sameScope(scope)) {
@@ -242,9 +259,14 @@ export class ProjectAiProposalCard {
         if (this.status() === proposalCopy.applying) this.status.set('');
       }
     }
+    return ok;
   }
 
-  private async applyProposal(p: ProjectAIProposal, scope: CardScope) {
+  private async applyProposal(
+    p: ProjectAIProposal,
+    scope: CardScope,
+    opts: { proposalFieldsOnly: boolean },
+  ): Promise<boolean> {
     // 1. 対象を読み直して確かめる（作成は対象が無い）。表示時に読んだ item は使わない（L-018）
     let item: Item | null = null;
     if (proposalTargetsItem(p)) {
@@ -253,7 +275,7 @@ export class ProjectAiProposalCard {
       } catch (err) {
         this.ensureCurrent(scope);
         this.failure.set(loadFailureMessage(err));
-        return;
+        return false;
       }
       this.ensureCurrent(scope);
       this.check.set({ kind: 'loaded', item });
@@ -261,25 +283,39 @@ export class ProjectAiProposalCard {
       if (pre.kind === 'stale') {
         this.stale.set(true);
         this.failure.set(pre.message);
-        return;
+        return false;
       }
       if (pre.kind === 'blocked') {
         this.failure.set(pre.message);
-        return;
+        return false;
       }
     }
+    // Undo 理由は即時適用（auto）のみ。手動 apply では snap 計算もスロットも触らない。
+    const recordUndo = opts.proposalFieldsOnly;
+    const undoSlot = recordUndo ? this.undoSlot() : undefined;
+    const beforeSnap =
+      recordUndo && undoSlot && proposalTargetsItem(p)
+        ? snapshotBeforeClaim(p, item, scope.projectId)
+        : null;
     // 2. 確保（pending → applied）。409 は、ほかで処理済み
-    if (!(await this.updateState(p, scope, { state: 'applied' }))) return;
+    if (!(await this.updateState(p, scope, { state: 'applied' }))) return false;
     // 3. 本体（既存の API を利用者の権限で）
     let created: Item | null = null;
     try {
-      created = await this.applyToItem(p, item, scope.projectId);
+      created = await this.applyToItem(p, item, scope.projectId, opts.proposalFieldsOnly);
     } catch (err) {
       this.ensureCurrent(scope);
       await this.release(p, scope, errorMessage(err));
-      return;
+      return false;
     }
     this.ensureCurrent(scope);
+    if (undoSlot) {
+      if (p.kind === 'item_create' && created) {
+        undoSlot.set(snapshotAfterCreate(scope.projectId, created));
+      } else if (beforeSnap) {
+        undoSlot.set(beforeSnap);
+      }
+    }
     this.itemsChanged.emit();
     // 4. 作成は結果を記録する。失敗しても release しない（もう一度作らない）
     if (p.kind === 'item_create' && created) {
@@ -297,6 +333,7 @@ export class ProjectAiProposalCard {
         this.status.set(createdUnrecordedMessage(created.number));
       }
     }
+    return true;
   }
 
   /** 状態を変える。409 はサーバーの提案に置き換え、false を返す */
@@ -325,17 +362,30 @@ export class ProjectAiProposalCard {
     }
   }
 
-  private applyToItem(p: ProjectAIProposal, item: Item | null, projectId: number): Promise<Item> {
+  private applyToItem(
+    p: ProjectAIProposal,
+    item: Item | null,
+    projectId: number,
+    proposalFieldsOnly: boolean,
+  ): Promise<Item> {
     const request = proposalItemRequest(p, item, projectId);
     if (!request) return Promise.reject(new Error(proposalCopy.notFound));
     if (request.kind === 'create' && p.kind === 'item_create') {
-      const fields = this.resolveCreateFields({
-        title: this.draftTitle(),
-        description: this.draftDescription(),
-      });
-      this.draftTitle.set(fields.title);
-      this.draftDescription.set(fields.description);
-      request.input = { ...request.input, ...fields };
+      if (proposalFieldsOnly) {
+        request.input = {
+          ...request.input,
+          title: p.title ?? '',
+          description: p.description ?? '',
+        };
+      } else {
+        const fields = this.resolveCreateFields({
+          title: this.draftTitle(),
+          description: this.draftDescription(),
+        });
+        this.draftTitle.set(fields.title);
+        this.draftDescription.set(fields.description);
+        request.input = { ...request.input, ...fields };
+      }
     }
     return firstValueFrom(
       request.kind === 'create'

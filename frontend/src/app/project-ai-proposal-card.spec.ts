@@ -9,6 +9,7 @@ import { ITEM_TEMPLATE_LIST_LOAD_FAILURE, type ItemTemplate } from './item-templ
 import type { Item } from './models';
 import { ProjectAiProposalCard } from './project-ai-proposal-card';
 import { proposalCopy } from './project-ai-proposal-rules';
+import { ProposalUndoSlot } from './project-ai-proposal-undo';
 
 const base = { id: 1, messageId: 2, state: 'pending', createdAt: '', updatedAt: '' } as const;
 const status: ProjectAIProposal = { ...base, kind: 'status_change', itemNumber: 7, itemTitle: 'ログイン', columnId: 2, columnName: 'Doing' };
@@ -164,6 +165,48 @@ describe('ProjectAiProposalCard', () => {
     expect(c.draftDescription()).toBe('再現\n');
     await c.apply();
     expect(api.createItem).toHaveBeenCalledWith({ title: 'バグ: x', description: '再現\n', columnId: 1, projectId: 1 });
+  });
+
+  it('applyFromAuto creates from proposal fields and ignores the template draft', async () => {
+    const slot = new ProposalUndoSlot();
+    const { f, c, api } = setup(create, { listItemTemplates: vi.fn(() => of({ templates: [tpl()] })) });
+    f.componentRef.setInput('undoSlot', slot);
+    await flush();
+    c.itemTemplates.onSelect('5');
+    c.onItemTemplateApplied(c.itemTemplates.appliedFields());
+    f.detectChanges();
+    expect(await c.applyFromAuto()).toBe(true);
+    expect(api.createItem).toHaveBeenCalledWith({ title: '作る', description: '本文', columnId: 1, projectId: 1 });
+    expect(slot.peek()).toEqual({ kind: 'item_create', projectId: 1, itemId: 90 });
+  });
+
+  it('applyFromAuto snapshots columnId before claim for status_change', async () => {
+    const slot = new ProposalUndoSlot();
+    const { f, c, api } = setup(status, {
+      itemByNumber: vi.fn(() => of(item({ columnId: 3 }))),
+    });
+    f.componentRef.setInput('undoSlot', slot);
+    f.detectChanges();
+    expect(await c.applyFromAuto()).toBe(true);
+    expect(api.updateItem).toHaveBeenCalledWith(70, { columnId: 2 });
+    expect(slot.peek()).toEqual({ kind: 'status_change', projectId: 1, itemId: 70, columnId: 3 });
+  });
+
+  it('applyFromAuto snapshots description before claim for description_edit', async () => {
+    const slot = new ProposalUndoSlot();
+    const { f, c, api } = setup(edit, {
+      itemByNumber: vi.fn(() => of(item({ description: '目的\n古い手順' }))),
+    });
+    f.componentRef.setInput('undoSlot', slot);
+    f.detectChanges();
+    expect(await c.applyFromAuto()).toBe(true);
+    expect(api.updateItem).toHaveBeenCalledWith(70, { description: '目的\n新しい手順' });
+    expect(slot.peek()).toEqual({
+      kind: 'description_edit',
+      projectId: 1,
+      itemId: 70,
+      description: '目的\n古い手順',
+    });
   });
 
   it('restores proposal text when none is selected after a template', async () => {

@@ -136,6 +136,7 @@
                   <app-project-ai-proposal-card
                     [proposal]="proposal"
                     [projectId]="projectId()"
+                    [undoSlot]="proposalUndo"
                     (changed)="onProposalChanged($event)"
                     (itemsChanged)="itemsChanged.emit()"
                   />
@@ -177,6 +178,13 @@
 
         @if (error()) {
           <p class="ai-chat-error" role="alert">{{ error() }}</p>
+        }
+        @if (undoAvailable()) {
+          <p class="ai-chat-undo" role="status">
+            <button type="button" class="secondary" (click)="undoLastProposalApply()">
+              提案の適用を元に戻す
+            </button>
+          </p>
         }
 
         <form class="ai-chat-compose" (ngSubmit)="send()">
