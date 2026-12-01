@@ -144,6 +144,24 @@ WHERE project_id=? AND user_id=? AND message_id IN (%s) ORDER BY id`, strings.Jo
 	return out, nil
 }
 
+func listProjectAIChatImageIDsByMessageTx(ctx context.Context, tx *sql.Tx, projectID, userID, messageID int64) ([]int64, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT id FROM project_ai_chat_images
+WHERE project_id=? AND user_id=? AND message_id=? ORDER BY id`, projectID, userID, messageID)
+	if err != nil {
+		return nil, fmt.Errorf("list project ai chat image ids: %w", err)
+	}
+	defer rows.Close()
+	var out []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
 func linkProjectAIChatImagesTx(ctx context.Context, tx *sql.Tx, projectID, userID, messageID int64, ids []int64) error {
 	if len(ids) == 0 {
 		return nil

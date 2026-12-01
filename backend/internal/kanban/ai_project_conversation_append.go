@@ -195,6 +195,10 @@ func insertProjectAITurnMessages(ctx context.Context, tx *sql.Tx, projectID, use
 	if err := linkProjectAIChatImagesTx(ctx, tx, projectID, userID, userMsgID, turn.ImageIDs); err != nil {
 		return err
 	}
+	sourceImageIDs, err := listProjectAIChatImageIDsByMessageTx(ctx, tx, projectID, userID, userMsgID)
+	if err != nil {
+		return err
+	}
 	res, err := tx.ExecContext(ctx, `INSERT INTO project_ai_messages(project_id, user_id, conversation_id, role, body, input_tokens, output_tokens) VALUES (?,?,?,?,?,?,?)`,
 		projectID, userID, conversationID, AIRoleAssistant, turn.AssistantBody, tokenCountPtr(turn.InputTokens), tokenCountPtr(turn.OutputTokens))
 	if err != nil {
@@ -207,7 +211,7 @@ func insertProjectAITurnMessages(ctx context.Context, tx *sql.Tx, projectID, use
 	if err != nil {
 		return fmt.Errorf("append assistant project ai message: %w", err)
 	}
-	return insertProjectAIProposals(ctx, tx, projectID, userID, assistantID, turn.Proposals)
+	return insertProjectAIProposals(ctx, tx, projectID, userID, assistantID, turn.Proposals, sourceImageIDs)
 }
 
 // touchProjectAIConversation sets updated_at to now and returns the conversation as stored.

@@ -164,3 +164,37 @@ func TestProjectAIProposalsMySQL(t *testing.T) {
 		t.Fatalf("after deleting the conversation: %d", c)
 	}
 }
+
+func TestMySQLItemCreateProposalSourceImageIDs(t *testing.T) {
+	repo, admin := mysqlConversationRepo(t)
+	ctx := context.Background()
+	if err := repo.InitializeProjectAIChat(ctx); err != nil {
+		t.Fatal(err)
+	}
+	img1, err := repo.CreateProjectAIChatImage(ctx, 1, admin.ID, "image/png", []byte{1, 2, 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	img2, err := repo.CreateProjectAIChatImage(ctx, 1, admin.ID, "image/png", []byte{4, 5, 6})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := repo.AppendProjectAITurn(ctx, 1, admin.ID, nil, ProjectAITurn{
+		Title: "q", UserBody: "img", AssistantBody: "a",
+		ImageIDs: []int64{img1.ID, img2.ID},
+		Proposals: []ProjectAIProposalDraft{createDraft("A"), createDraft("B")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := assistantProposals(t, repo, 1, admin.ID, c.ID)
+	if len(got) != 2 {
+		t.Fatalf("proposals=%+v", got)
+	}
+	want := []int64{img1.ID, img2.ID}
+	for i, p := range got {
+		if len(p.SourceImageIDs) != 2 || p.SourceImageIDs[0] != want[0] || p.SourceImageIDs[1] != want[1] {
+			t.Fatalf("[%d] sourceImageIds=%v want %v", i, p.SourceImageIDs, want)
+		}
+	}
+}

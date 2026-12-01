@@ -3,6 +3,7 @@ package kanban
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 )
@@ -34,6 +35,7 @@ const projectAIProposalsDDL = `CREATE TABLE IF NOT EXISTS project_ai_proposals (
   created_recurring_rule_id BIGINT NULL,
   target_enabled TINYINT(1) NULL,
   base_enabled TINYINT(1) NULL,
+  source_image_ids JSON NULL,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   CONSTRAINT fk_project_ai_proposal_message FOREIGN KEY (message_id) REFERENCES project_ai_messages(id) ON DELETE CASCADE,
@@ -46,7 +48,7 @@ const projectAIProposalsDDL = `CREATE TABLE IF NOT EXISTS project_ai_proposals (
 const projectAIProposalColumns = `p.id, p.message_id, p.kind, p.state, p.item_number, p.item_title, p.column_id, p.column_name,
  p.title, p.description, p.base_description, p.recurring_name, p.recurring_cron, p.recurring_timezone,
  p.created_item_number, p.recurring_rule_id, p.created_recurring_rule_id, p.target_enabled, p.base_enabled,
- p.created_at, p.updated_at`
+ p.source_image_ids, p.created_at, p.updated_at`
 
 func scanProjectAIProposal(row scanner) (ProjectAIProposal, error) {
 	var (
@@ -54,12 +56,18 @@ func scanProjectAIProposal(row scanner) (ProjectAIProposal, error) {
 		itemNumber, columnID, createdItemNumber, recurringRuleID, createdRecurringRuleID sql.NullInt64
 		itemTitle, columnName, title, description, baseDescrip, recurringName, cron, timezone sql.NullString
 		targetEnabled, baseEnabled                                                        sql.NullBool
+		sourceImageIDsRaw                                                                 []byte
 	)
 	if err := row.Scan(&p.ID, &p.MessageID, &p.Kind, &p.State, &itemNumber, &itemTitle, &columnID, &columnName,
 		&title, &description, &baseDescrip, &recurringName, &cron, &timezone,
 		&createdItemNumber, &recurringRuleID, &createdRecurringRuleID, &targetEnabled, &baseEnabled,
-		&p.CreatedAt, &p.UpdatedAt); err != nil {
+		&sourceImageIDsRaw, &p.CreatedAt, &p.UpdatedAt); err != nil {
 		return ProjectAIProposal{}, err
+	}
+	if len(sourceImageIDsRaw) > 0 {
+		if err := json.Unmarshal(sourceImageIDsRaw, &p.SourceImageIDs); err != nil {
+			return ProjectAIProposal{}, fmt.Errorf("decode source_image_ids: %w", err)
+		}
 	}
 	p.ItemNumber = nullInt64Ptr(itemNumber)
 	p.ColumnID = nullInt64Ptr(columnID)
@@ -103,15 +111,33 @@ func nullBoolPtr(v sql.NullBool) *bool {
 	return &b
 }
 
+func proposalSourceImageIDsJSON(kind string, ids []int64) (any, error) {
+	if kind != ProposalKindItemCreate {
+		return nil, nil
+	}
+	if ids == nil {
+		ids = []int64{}
+	}
+	raw, err := json.Marshal(ids)
+	if err != nil {
+		return nil, err
+	}
+	return raw, nil
+}
+
 // insertProjectAIProposals stores the proposals of one answer, in the transaction that stores
-// the answer (messageID), with the same owner.
-func insertProjectAIProposals(ctx context.Context, tx *sql.Tx, projectID, userID, messageID int64, drafts []ProjectAIProposalDraft) error {
+// the answer (messageID), with the same owner. sourceImageIDs is from the turn's user message.
+func insertProjectAIProposals(ctx context.Context, tx *sql.Tx, projectID, userID, messageID int64, drafts []ProjectAIProposalDraft, sourceImageIDs []int64) error {
 	for _, d := range drafts {
+		srcJSON, err := proposalSourceImageIDsJSON(d.Kind, sourceImageIDs)
+		if err != nil {
+			return fmt.Errorf("marshal source_image_ids: %w", err)
+		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO project_ai_proposals(message_id, project_id, user_id, kind, item_number, item_title,
  column_id, column_name, title, description, base_description, recurring_name, recurring_cron, recurring_timezone,
- recurring_rule_id, target_enabled, base_enabled) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+ recurring_rule_id, target_enabled, base_enabled, source_image_ids) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			messageID, projectID, userID, d.Kind, d.ItemNumber, d.ItemTitle, d.ColumnID, d.ColumnName, d.Title, d.Description, d.BaseDescription,
-			d.RecurringName, d.Cron, d.Timezone, d.RecurringRuleID, d.TargetEnabled, d.BaseEnabled); err != nil {
+			d.RecurringName, d.Cron, d.Timezone, d.RecurringRuleID, d.TargetEnabled, d.BaseEnabled, srcJSON); err != nil {
 			return fmt.Errorf("append project ai proposal: %w", err)
 		}
 	}
