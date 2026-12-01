@@ -5,6 +5,7 @@ import { of } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Api } from './api';
 import { App } from './app';
+import { AuthSession } from './auth-session';
 import { HeaderMenu } from './header-menu.component';
 
 @Component({ standalone: true, template: '' })
@@ -211,5 +212,59 @@ describe('HeaderMenu component', () => {
     f.detectChanges();
     const select = f.nativeElement.querySelector('#header-menu-page-kind') as HTMLSelectElement;
     expect(select?.value).toBe('board');
+  });
+
+  it('shows template manage and navigates for admin', async () => {
+    const api = { headerMenu: vi.fn(() => of(menuPrefs)) };
+    TestBed.configureTestingModule({
+      imports: [HeaderMenu],
+      providers: [
+        provideRouter([
+          { path: '', component: BlankRoute },
+          { path: 'item-templates', component: BlankRoute },
+        ]),
+        { provide: Api, useValue: api },
+        { provide: AuthSession, useValue: { isAdmin: () => true } },
+      ],
+    });
+    const router = TestBed.inject(Router);
+    const nav = vi.spyOn(router, 'navigate');
+    const f = TestBed.createComponent(HeaderMenu);
+    f.detectChanges();
+    const btn = f.nativeElement.querySelector('#header-menu-trigger') as HTMLButtonElement;
+    btn.click();
+    f.detectChanges();
+    const item = f.nativeElement.querySelector(
+      '#header-menu-item-open_item_templates',
+    ) as HTMLButtonElement;
+    expect(item).toBeTruthy();
+    expect(item.textContent?.trim()).toBe('テンプレート管理');
+    item.click();
+    f.detectChanges();
+    expect(nav).toHaveBeenCalledWith(['/item-templates']);
+  });
+
+  it('hides template manage from actions and settings for non-admin', async () => {
+    const api = { headerMenu: vi.fn(() => of(menuPrefs)) };
+    TestBed.configureTestingModule({
+      imports: [HeaderMenu],
+      providers: [
+        provideRouter([{ path: '', component: BlankRoute }]),
+        { provide: Api, useValue: api },
+        { provide: AuthSession, useValue: { isAdmin: () => false } },
+      ],
+    });
+    const f = TestBed.createComponent(HeaderMenu);
+    f.detectChanges();
+    const btn = f.nativeElement.querySelector('#header-menu-trigger') as HTMLButtonElement;
+    btn.click();
+    f.detectChanges();
+    expect(f.nativeElement.textContent).not.toContain('テンプレート管理');
+    const settingsBtn = [...f.nativeElement.querySelectorAll('[role="menuitem"]')].find(
+      (el) => el.textContent?.trim() === 'メニュー設定',
+    ) as HTMLButtonElement;
+    settingsBtn.click();
+    f.detectChanges();
+    expect(f.nativeElement.textContent).not.toContain('テンプレート管理');
   });
 });

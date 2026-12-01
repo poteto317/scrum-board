@@ -18,10 +18,8 @@
   } @else if (proposal().kind === 'item_create' && pending()) {
     <app-item-template-create-panel
       [selectId]="'item-template-ai-' + proposal().id"
-      [isAdmin]="isItemTemplateAdmin()"
       [busy]="busy()"
       [saving]="saving"
-      [projectId]="projectId()"
       (applied)="onItemTemplateApplied($event)"
     />
     @if (draftDescription()) {

@@ -22,6 +22,25 @@ func TestHeaderMenuGETDefaults(t *testing.T) {
 	}
 }
 
+func TestHeaderMenuPUTAcceptsOpenItemTemplates(t *testing.T) {
+	h := NewHandler(fresh())
+	body := `{"board":{"hiddenIds":["open_item_templates"]},"backlog":{"hiddenIds":[]},"itemDetail":{"hiddenIds":["open_item_templates"]}}`
+	rec := request(h, "PUT", "/api/header-menu", body)
+	if rec.Code != 200 {
+		t.Fatalf("put status %d body %s", rec.Code, rec.Body.String())
+	}
+	var put WorkspaceHeaderMenu
+	if err := json.Unmarshal(rec.Body.Bytes(), &put); err != nil {
+		t.Fatal(err)
+	}
+	if len(put.Board.HiddenIDs) != 1 || put.Board.HiddenIDs[0] != "open_item_templates" {
+		t.Fatalf("board %+v", put.Board)
+	}
+	if len(put.ItemDetail.HiddenIDs) != 1 || put.ItemDetail.HiddenIDs[0] != "open_item_templates" {
+		t.Fatalf("itemDetail %+v", put.ItemDetail)
+	}
+}
+
 func TestHeaderMenuPUTRoundTrip(t *testing.T) {
 	repo := fresh()
 	h := NewHandler(repo)

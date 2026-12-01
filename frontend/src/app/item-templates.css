@@ -1,0 +1,36 @@
+.item-templates-page {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 16px 20px 48px;
+}
+
+.item-template-manage {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.item-template-manage-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.item-template-manage-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 8px;
+  border: 1px solid var(--border, #ddd);
+}
+
+.drag-handle {
+  cursor: grab;
+}
+
+.field-note {
+  margin: 8px 0;
+}

@@ -15,12 +15,15 @@ import { NavigationEnd, Router } from '@angular/router';
 import { filter } from 'rxjs';
 import {
   catalogForPageKind,
+  catalogIdsForPageKind,
   catalogLabel,
+  filterMenuIdsForRole,
   HeaderMenuItemId,
   PageKind,
   resolvePageKind,
   visibleMenuItemIds,
 } from './header-menu';
+import { AuthSession } from './auth-session';
 import { HeaderMenuSession } from './header-menu-session';
 import { ItemMenuActions } from './item-menu-actions';
 
@@ -38,6 +41,7 @@ export class HeaderMenu implements OnInit {
 
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly auth = inject(AuthSession);
   readonly session = inject(HeaderMenuSession);
   readonly itemActions = inject(ItemMenuActions);
 
@@ -112,11 +116,16 @@ export class HeaderMenu implements OnInit {
   visibleIds(): HeaderMenuItemId[] {
     const kind = this.pageKind();
     if (!kind) return [];
-    return visibleMenuItemIds(kind, this.session.pagePrefs(kind));
+    return this.filterAdminOnly(visibleMenuItemIds(kind, this.session.pagePrefs(kind)));
   }
 
   settingsCatalog() {
-    return catalogForPageKind(this.settingsPageKind());
+    const allowed = new Set(this.filterAdminOnly(catalogIdsForPageKind(this.settingsPageKind())));
+    return catalogForPageKind(this.settingsPageKind()).filter((e) => allowed.has(e.id));
+  }
+
+  private filterAdminOnly(ids: HeaderMenuItemId[]): HeaderMenuItemId[] {
+    return filterMenuIdsForRole(ids, this.auth.isAdmin());
   }
 
   itemLabel(id: HeaderMenuItemId): string {
@@ -196,6 +205,11 @@ export class HeaderMenu implements OnInit {
           void this.router.navigate(['/settings']);
         });
         break;
+      case 'open_item_templates':
+        this.runAction(id, () => {
+          void this.router.navigate(['/item-templates']);
+        });
+        break;
       case 'item_history':
         this.runAction(id, () => this.itemActions.scrollToHistory());
         break;
@@ -220,7 +234,8 @@ export class HeaderMenu implements OnInit {
       id === 'open_users' ||
       id === 'open_recurring' ||
       id === 'open_weekly_report' ||
-      id === 'open_settings'
+      id === 'open_settings' ||
+      id === 'open_item_templates'
     ) {
       return this.projectSwitching();
     }

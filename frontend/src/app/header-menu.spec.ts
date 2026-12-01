@@ -3,6 +3,7 @@ import {
   catalogIdsForPageKind,
   catalogLabel,
   emptyWorkspaceHeaderMenu,
+  filterMenuIdsForRole,
   resolvePageKind,
   visibleMenuItemIds,
 } from './header-menu';
@@ -19,6 +20,7 @@ describe('header-menu pure helpers', () => {
     expect(resolvePageKind('/recurring')).toBe('board');
     expect(resolvePageKind('/weekly-report')).toBe('board');
     expect(resolvePageKind('/settings')).toBe('board');
+    expect(resolvePageKind('/item-templates')).toBe('board');
     expect(resolvePageKind('/login')).toBeNull();
     expect(resolvePageKind('/items/12')).toBe('itemDetail');
     expect(resolvePageKind('/items/12/solution')).toBe('itemDetail');
@@ -39,6 +41,7 @@ describe('header-menu pure helpers', () => {
       '/weekly-report',
       '/roadmap',
       '/settings',
+      '/item-templates',
     ]) {
       const kind = resolvePageKind(url);
       expect(kind).toBe('board');
@@ -59,6 +62,7 @@ describe('header-menu pure helpers', () => {
       'open_recurring',
       'open_weekly_report',
       'open_settings',
+      'open_item_templates',
     ]);
     expect(catalogIdsForPageKind('itemDetail')).toEqual([
       'open_projects',
@@ -68,6 +72,7 @@ describe('header-menu pure helpers', () => {
       'open_recurring',
       'open_weekly_report',
       'open_settings',
+      'open_item_templates',
       'item_history',
       'item_solution',
       'item_favorite',
@@ -83,6 +88,7 @@ describe('header-menu pure helpers', () => {
       'open_recurring',
       'open_weekly_report',
       'open_settings',
+      'open_item_templates',
     ]);
     expect(visibleMenuItemIds('itemDetail', prefs)).toEqual([
       'open_projects',
@@ -91,6 +97,7 @@ describe('header-menu pure helpers', () => {
       'open_recurring',
       'open_weekly_report',
       'open_settings',
+      'open_item_templates',
       'item_solution',
       'item_favorite',
     ]);
@@ -98,8 +105,14 @@ describe('header-menu pure helpers', () => {
 
   it('empty workspace has no hidden ids', () => {
     const empty = emptyWorkspaceHeaderMenu();
-    expect(visibleMenuItemIds('board', empty.board)).toHaveLength(7);
-    expect(visibleMenuItemIds('itemDetail', empty.itemDetail)).toHaveLength(10);
+    expect(visibleMenuItemIds('board', empty.board)).toHaveLength(8);
+    expect(visibleMenuItemIds('itemDetail', empty.itemDetail)).toHaveLength(11);
+  });
+
+  it('hides open_item_templates for non-admin roles', () => {
+    const ids = catalogIdsForPageKind('board');
+    expect(filterMenuIdsForRole(ids, true)).toContain('open_item_templates');
+    expect(filterMenuIdsForRole(ids, false)).not.toContain('open_item_templates');
   });
 
   it('builds catalog and favorite labels', () => {

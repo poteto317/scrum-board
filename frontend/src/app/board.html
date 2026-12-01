@@ -390,10 +390,8 @@
       } @else {
         <app-item-template-create-panel
           selectId="item-template"
-          [isAdmin]="isItemTemplateAdmin()"
           [busy]="saving()"
           [saving]="saving"
-          [projectId]="projectSession.activeId()"
           (applied)="onItemTemplateApplied($event)"
         />
         <form [formGroup]="itemForm" (ngSubmit)="addItem()">
