@@ -26,8 +26,6 @@ import {
   Sprint,
   SprintPatch,
   SprintSummary,
-  RoadmapNode,
-  RoadmapNodeEdge,
   normalizeComment,
 } from './models';
 import { map, Observable } from 'rxjs';
@@ -306,7 +304,12 @@ export class Api {
   }
   patchProject(
     id: number,
-    body: { name?: string; roadmapView?: RoadmapView; roadmapEdit?: RoadmapEdit },
+    body: {
+      name?: string;
+      roadmapView?: RoadmapView;
+      roadmapEdit?: RoadmapEdit;
+      drawMyMapEmbedUrl?: string | null;
+    },
   ) {
     return this.http.patch<Project>(`/api/projects/${id}`, body);
   }
@@ -799,69 +802,8 @@ export class Api {
       params: { weekStart },
     });
   }
-  listRoadmapNodes(projectId: number) {
-    return this.http.get<{ nodes: RoadmapNode[] }>('/api/roadmap-nodes', {
-      params: { projectId: String(projectId) },
-    });
-  }
-  createRoadmapNode(
-    projectId: number,
-    input: { title: string; description?: string },
-  ) {
-    return this.http.post<RoadmapNode>('/api/roadmap-nodes', input, {
-      params: { projectId: String(projectId) },
-    });
-  }
-  listRoadmapEdges(projectId: number) {
-    return this.http.get<{ edges: RoadmapNodeEdge[] }>('/api/roadmap-edges', {
-      params: { projectId: String(projectId) },
-    });
-  }
-  putRoadmapEdges(
-    projectId: number,
-    edges: { fromNodeId: number; toNodeId: number }[],
-  ) {
-    return this.http.put<{ edges: RoadmapNodeEdge[] }>(
-      '/api/roadmap-edges',
-      { edges },
-      { params: { projectId: String(projectId) } },
-    );
-  }
-  patchRoadmapNode(
-    projectId: number,
-    id: number,
-    patch: {
-      title?: string;
-      description?: string;
-      position?: number;
-      canvasX?: number;
-      canvasY?: number;
-      parentId?: number | null;
-    },
-  ) {
-    return this.http.patch<RoadmapNode>(`/api/roadmap-nodes/${id}`, patch, {
-      params: { projectId: String(projectId) },
-    });
-  }
-  deleteRoadmapNode(projectId: number, id: number) {
-    return this.http.delete<void>(`/api/roadmap-nodes/${id}`, {
-      params: { projectId: String(projectId) },
-    });
-  }
-  putRoadmapNodeItems(projectId: number, id: number, itemNumbers: number[]) {
-    return this.http.put<RoadmapNode>(
-      `/api/roadmap-nodes/${id}/items`,
-      { itemNumbers },
-      { params: { projectId: String(projectId) } },
-    );
-  }
-  verifyRoadmapNode(projectId: number, id: number) {
-    return this.http.post<RoadmapNode>(`/api/roadmap-nodes/${id}/verify`, null, {
-      params: { projectId: String(projectId) },
-    });
-  }
-  clearRoadmapNodeVerify(projectId: number, id: number) {
-    return this.http.delete<RoadmapNode>(`/api/roadmap-nodes/${id}/verify`, {
+  getRoadmapEmbed(projectId: number) {
+    return this.http.get<{ embedUrl: string | null }>('/api/roadmap-embed', {
       params: { projectId: String(projectId) },
     });
   }

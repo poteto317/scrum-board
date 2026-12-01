@@ -46,54 +46,16 @@
     <div>
       <p class="eyebrow">ROADMAP</p>
       <h1>ロードマップ<span class="heading-dot">.</span></h1>
-      <p>機能ノードに PBI を紐付け、完了状況と動作確認で進捗を把握します。</p>
+      <p>draw-my-map の共有マップを埋め込み、エクスポートで draw-my-map に取り込めます。</p>
     </div>
     <div class="heading-actions">
-      <div class="view-toggle" role="group" aria-label="表示切替">
-        <button
-          type="button"
-          class="secondary"
-          [class.active]="viewMode() === 'list'"
-          (click)="setViewMode('list')"
-        >
-          一覧
-        </button>
-        <button
-          type="button"
-          class="secondary"
-          [class.active]="viewMode() === 'canvas'"
-          (click)="setViewMode('canvas')"
-        >
-          キャンバス
-        </button>
-      </div>
       <button
         type="button"
         class="secondary"
         (click)="exportDrawMyMap()"
-        [disabled]="
-          loading() ||
-          exporting() ||
-          !!error() ||
-          projectSwitching() ||
-          nodes().length === 0
-        "
+        [disabled]="loading() || exporting() || !!error() || projectSwitching()"
       >
         draw-my-map 用に書き出す
-      </button>
-      <button
-        class="primary"
-        type="button"
-        (click)="openCreate()"
-        [disabled]="
-          !canEditRoadmap() ||
-          loading() ||
-          editorSaving() ||
-          !!error() ||
-          projectSwitching()
-        "
-      >
-        ノードを追加
       </button>
     </div>
   </div>
@@ -110,231 +72,62 @@
         再読み込み
       </button>
     </div>
-  } @else if (nodes().length === 0) {
-    <div class="state-panel" role="status">ロードマップノードはまだありません。</div>
-  } @else if (viewMode() === 'list') {
-    <ul class="roadmap-list" aria-label="ロードマップノード一覧">
-      @for (node of nodes(); track node.id) {
-        <li class="roadmap-row" [attr.data-status]="node.status">
-          <div class="roadmap-band" aria-hidden="true"></div>
-          <div class="roadmap-body">
-            <h2 class="roadmap-title">{{ node.title }}</h2>
-            @if (parentTitle(node); as parentLabel) {
-              <p class="roadmap-parent">親: {{ parentLabel }}</p>
-            }
-            @if (node.description) {
-              <p class="roadmap-desc">{{ node.description }}</p>
-            }
-            <p class="roadmap-meta">
-              <span class="roadmap-status" [attr.data-status]="node.status">{{
-                statusLabel(node.status)
-              }}</span>
-            </p>
-            @if (node.items.length > 0) {
-              <ul class="roadmap-items" aria-label="紐付け PBI">
-                @for (item of node.items; track item.number) {
-                  <li>
-                    <a
-                      class="roadmap-chip"
-                      [routerLink]="['/items', item.number]"
-                      [queryParams]="{ project: node.projectId }"
-                      >#{{ formatItemNumber(item.number) }} {{ item.title }}</a
-                    >
-                  </li>
-                }
-              </ul>
-            }
-            <div class="roadmap-actions">
-              <button
-                class="secondary"
-                type="button"
-                (click)="openEdit(node)"
-                [disabled]="!canEditRoadmap() || busyNodeId() !== null || projectSwitching()"
-              >
-                編集
-              </button>
-              <button
-                class="secondary"
-                type="button"
-                (click)="moveUp(node)"
-                [disabled]="
-                  !canEditRoadmap() || !canMoveUp(node) || busyNodeId() !== null || projectSwitching()
-                "
-                aria-label="上へ"
-              >
-                ↑
-              </button>
-              <button
-                class="secondary"
-                type="button"
-                (click)="moveDown(node)"
-                [disabled]="
-                  !canEditRoadmap() ||
-                  !canMoveDown(node) ||
-                  busyNodeId() !== null ||
-                  projectSwitching()
-                "
-                aria-label="下へ"
-              >
-                ↓
-              </button>
-              <button
-                class="primary"
-                type="button"
-                (click)="verify(node)"
-                [disabled]="
-                  !canEditRoadmap() ||
-                  !canVerify(node.status) ||
-                  busyNodeId() === node.id ||
-                  projectSwitching()
-                "
-              >
-                動作確認する
-              </button>
-              @if (node.status === 'verified') {
-                <button
-                  class="secondary"
-                  type="button"
-                  (click)="clearVerify(node)"
-                  [disabled]="!canEditRoadmap() || busyNodeId() === node.id || projectSwitching()"
-                >
-                  確認を解除
-                </button>
-              }
-              <button
-                class="danger-button"
-                type="button"
-                (click)="deleteNode(node)"
-                [disabled]="!canEditRoadmap() || busyNodeId() === node.id || projectSwitching()"
-              >
-                削除
-              </button>
-            </div>
-          </div>
-        </li>
-      }
-    </ul>
-  } @else {
-    <div class="canvas-toolbar">
-      <button
-        type="button"
-        class="secondary"
-        [class.active]="linkingEdges()"
-        (click)="toggleEdgeLinking()"
-        [disabled]="!canEditRoadmap() || canvasBusy() || projectSwitching()"
-      >
-        {{ linkingEdges() ? '線の追加をキャンセル' : '依存線を追加' }}
-      </button>
-      @if (linkingEdges() && edgeLinkFrom() != null) {
-        <span class="canvas-hint">接続先ノードをクリック</span>
-      }
+  } @else if (embedUrl(); as url) {
+    <div class="roadmap-embed-wrap">
+      <iframe
+        class="roadmap-embed"
+        [src]="safeEmbedUrl()!"
+        title="draw-my-map ロードマップ"
+        loading="lazy"
+        referrerpolicy="no-referrer-when-downgrade"
+      ></iframe>
     </div>
-    <div
-      class="roadmap-canvas"
-      (pointerdown)="onCanvasPanStart($event)"
-      (pointermove)="onCanvasPanMove($event)"
-      (pointerup)="onCanvasPanEnd()"
-      (pointerleave)="onCanvasPanEnd()"
-      (pointercancel)="onCanvasPanEnd()"
-    >
-      <svg class="canvas-edges" aria-hidden="true">
-        <defs>
-          <marker
-            id="roadmap-arrow"
-            viewBox="0 0 10 10"
-            refX="9"
-            refY="5"
-            markerWidth="6"
-            markerHeight="6"
-            orient="auto-start-reverse"
-          >
-            <path d="M 0 0 L 10 5 L 0 10 z" fill="currentColor" />
-          </marker>
-        </defs>
-        @for (edge of edges(); track edge.id) {
-          @if (nodeById(edge.fromNodeId); as from) {
-            @if (nodeById(edge.toNodeId); as to) {
-              <path class="canvas-edge" [attr.d]="edgePath(from, to)" />
-            }
-          }
-        }
-      </svg>
-      @for (node of nodes(); track node.id) {
-        <div
-          class="canvas-node"
-          [class.canvas-node--child]="node.parentId != null"
-          [class.canvas-node--link-source]="edgeLinkFrom() === node.id"
-          [attr.data-status]="node.status"
-          [style.left.px]="nodeCanvasLeft(node)"
-          [style.top.px]="nodeCanvasTop(node)"
-          (pointerdown)="onNodeDragStart(node, $event)"
-          (click)="onCanvasNodeClick(node, $event)"
-        >
-          <span class="canvas-node-title">{{ node.title }}</span>
-          <span class="canvas-node-status">{{ statusLabel(node.status) }}</span>
-        </div>
+  } @else {
+    <div class="state-panel roadmap-empty" role="status">
+      <p>ロードマップはまだ設定されていません。</p>
+      @if (isGuestViewer()) {
+        <p class="field-note">公開用の埋め込みマップが未設定です。</p>
+      } @else {
+        <p class="field-note">
+          draw-my-map の<strong>共有閲覧 URL</strong>（https・パスに <code>/share/</code>
+          を含む）を登録すると、ここにマップが表示されます。
+        </p>
       }
     </div>
   }
-</main>
-
-@if (editorOpen()) {
-  <dialog
-    appModal
-    class="modal-backdrop"
-    aria-labelledby="roadmap-editor-title"
-    (cancel)="$event.preventDefault(); closeEditor()"
-  >
-    <section
-      class="modal"
-      (click)="$event.stopPropagation()"
-      (keydown.escape)="closeEditor()"
-      tabindex="-1"
-    >
-      <header class="modal-header">
-        <h2 id="roadmap-editor-title">{{ editingId() == null ? 'ノードを追加' : 'ノードを編集' }}</h2>
-        <button
-          class="icon-button"
-          type="button"
-          (click)="closeEditor()"
-          [disabled]="editorSaving()"
-          aria-label="閉じる"
-        >
-          ×
-        </button>
-      </header>
-      <form class="modal-form" [formGroup]="editorForm" (ngSubmit)="submitEditor()">
-        @if (editorError()) {
-          <p class="form-error" role="alert">{{ editorError() }}</p>
+  @if (!loading() && !error() && canEditRoadmap()) {
+    <section class="embed-settings panel" aria-label="埋め込み URL の設定">
+      <h2 class="embed-settings-title">埋め込み URL</h2>
+      <form class="embed-form" (submit)="$event.preventDefault(); saveEmbedUrl()">
+        <label>
+          共有閲覧 URL
+          <input
+            type="url"
+            [formControl]="embedUrlInput"
+            placeholder="https://…/share/…"
+            autocomplete="off"
+            [disabled]="embedSaving() || projectSwitching()"
+          />
+        </label>
+        @if (embedError()) {
+          <p class="form-error" role="alert">{{ embedError() }}</p>
         }
-        <label>
-          タイトル
-          <input type="text" formControlName="title" autocomplete="off" />
-        </label>
-        <label>
-          説明
-          <textarea formControlName="description" rows="4"></textarea>
-        </label>
-        <label>
-          親ノード（任意）
-          <select formControlName="parentId">
-            <option value="">なし</option>
-            @for (opt of parentOptions(editingId()); track opt.id) {
-              <option [value]="opt.id">{{ opt.title }}</option>
-            }
-          </select>
-        </label>
-        <label>
-          紐付け PBI 番号（カンマ区切り）
-          <input type="text" formControlName="itemNumbers" placeholder="例: 1, 2, 3" autocomplete="off" />
-        </label>
-        <div class="modal-actions">
-          <button class="secondary" type="button" (click)="closeEditor()" [disabled]="editorSaving()">
-            キャンセル
+        <div class="embed-form-actions">
+          <button class="primary" type="submit" [disabled]="embedSaving() || projectSwitching()">
+            {{ embedUrl() ? '更新' : '保存' }}
           </button>
-          <button class="primary" type="submit" [disabled]="editorSaving()">保存</button>
+          @if (embedUrl()) {
+            <button
+              class="secondary"
+              type="button"
+              (click)="clearEmbedUrl()"
+              [disabled]="embedSaving() || projectSwitching()"
+            >
+              クリア
+            </button>
+          }
         </div>
       </form>
     </section>
-  </dialog>
-}
+  }
+</main>
