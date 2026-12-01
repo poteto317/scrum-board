@@ -72,7 +72,8 @@ func (u *usageTotal) add(usage anthropic.Usage) {
 	u.out += usage.OutputTokens
 }
 
-// estimateFailedCall counts a call that returned no usage, by the same rule as kanban's estimate.
+// estimateFailedCall counts a call that returned no usage, by the same rule as
+// kanban.EstimateAIUsageTokens (runeCount+3)/4 without materializing a huge string.
 func (u *usageTotal) estimateFailedCall() {
 	n := utf8.RuneCountInString(u.sent.String()) + u.sentExtraRunes
 	inTok := int64((n + 3) / 4)
