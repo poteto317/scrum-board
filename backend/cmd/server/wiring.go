@@ -82,7 +82,7 @@ func withRouteTimeouts(inner http.Handler) http.Handler {
 		case isAttachmentContentGET(r), isProjectAIChatImageContentGET(r):
 			// No TimeoutHandler: it buffers the whole response in memory.
 			inner.ServeHTTP(w, r)
-		case isAttachmentHeavyPath(r):
+		case isAttachmentHeavyPath(r), isProjectAIChatImageUploadPOST(r):
 			attachmentTO.ServeHTTP(w, r)
 		case isProjectAIChatPost(r):
 			projectChatTO.ServeHTTP(w, r)
@@ -108,6 +108,15 @@ func projectAIChatImageContentPath(path string) bool {
 
 func isProjectAIChatImageContentGET(r *http.Request) bool {
 	return r.Method == http.MethodGet && projectAIChatImageContentPath(r.URL.Path)
+}
+
+// isProjectAIChatImageUploadPOST is multipart image upload (same 60s budget as attachments).
+func isProjectAIChatImageUploadPOST(r *http.Request) bool {
+	if r.Method != http.MethodPost {
+		return false
+	}
+	path := r.URL.Path
+	return strings.Contains(path, "/ai-chat-images") && !strings.HasSuffix(path, "/content")
 }
 
 func isAttachmentHeavyPath(r *http.Request) bool {
