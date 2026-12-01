@@ -158,7 +158,8 @@ func (m *memoryRepo) persistProjectAITurnOnce(ctx context.Context, projectID, us
 		ID: aid, ProjectID: projectID, ConversationID: conversation.ID, Role: AIRoleAssistant, Body: turn.AssistantBody, CreatedAt: now.Add(time.Nanosecond),
 		InputTokens: tokenCountPtr(turn.InputTokens), OutputTokens: tokenCountPtr(turn.OutputTokens),
 	}}
-	m.storeProjectAIProposals(projectID, userID, aid, now, turn.Proposals)
+	// ImageIDs match the set MySQL loads via listProjectAIChatImageIDsByMessageTx after link.
+	m.storeProjectAIProposals(projectID, userID, aid, now, turn.Proposals, turn.ImageIDs)
 	conversation.UpdatedAt = m.projectAINow()
 	m.projectAIConversations[conversation.ID] = conversation
 	return conversation.ProjectAIConversation, nil
@@ -355,19 +356,23 @@ type memoryProjectAIProposal struct {
 }
 
 // storeProjectAIProposals mirrors insertProjectAIProposals.
-func (m *memoryRepo) storeProjectAIProposals(projectID, userID, messageID int64, now time.Time, drafts []ProjectAIProposalDraft) {
+func (m *memoryRepo) storeProjectAIProposals(projectID, userID, messageID int64, now time.Time, drafts []ProjectAIProposalDraft, sourceImageIDs []int64) {
 	if m.projectAIProposals == nil {
 		m.projectAIProposals = map[int64]memoryProjectAIProposal{}
 	}
 	for _, d := range drafts {
 		m.nextProjectAIProposalID++
-		m.projectAIProposals[m.nextProjectAIProposalID] = memoryProjectAIProposal{projectID: projectID, userID: userID, ProjectAIProposal: ProjectAIProposal{
+		prop := ProjectAIProposal{
 			ID: m.nextProjectAIProposalID, MessageID: messageID, Kind: d.Kind, State: ProposalStatePending,
 			ItemNumber: d.ItemNumber, ItemTitle: d.ItemTitle, ColumnID: d.ColumnID, ColumnName: d.ColumnName,
 			Title: d.Title, Description: d.Description, BaseDescription: d.BaseDescription,
 			RecurringName: d.RecurringName, Cron: d.Cron, Timezone: d.Timezone, RecurringRuleID: d.RecurringRuleID,
 			TargetEnabled: d.TargetEnabled, BaseEnabled: d.BaseEnabled, CreatedAt: now, UpdatedAt: now,
-		}}
+		}
+		if d.Kind == ProposalKindItemCreate && len(sourceImageIDs) > 0 {
+			prop.SourceImageIDs = append([]int64(nil), sourceImageIDs...)
+		}
+		m.projectAIProposals[m.nextProjectAIProposalID] = memoryProjectAIProposal{projectID: projectID, userID: userID, ProjectAIProposal: prop}
 	}
 }
 

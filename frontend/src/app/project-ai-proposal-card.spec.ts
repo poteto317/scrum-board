@@ -2,6 +2,7 @@ import { signal } from '@angular/core';
 import { ProjectSession } from './project-session';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { HttpHeaders, HttpResponse } from '@angular/common/http';
 import { Observable, of, Subject, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Api, ProjectAIProposal } from './api';
@@ -9,7 +10,7 @@ import { AuthSession } from './auth-session';
 import { ITEM_TEMPLATE_LIST_LOAD_FAILURE, type ItemTemplate } from './item-template';
 import type { Item } from './models';
 import { ProjectAiProposalCard } from './project-ai-proposal-card';
-import { proposalCopy } from './project-ai-proposal-rules';
+import { attachImagesFailureMessage, proposalCopy } from './project-ai-proposal-rules';
 import { ProposalUndoSlot } from './project-ai-proposal-undo';
 
 const base = { id: 1, messageId: 2, state: 'pending', createdAt: '', updatedAt: '' } as const;
@@ -41,6 +42,8 @@ type Stubs = {
   createRecurringRule: Stub;
   patchRecurringRule: Stub;
   deleteRecurringRule: Stub;
+  getProjectAIChatImageContent: Stub;
+  uploadAttachment: Stub;
 };
 
 function setup(proposal: ProjectAIProposal, api: Partial<Stubs> = {}, admin = false) {
@@ -72,6 +75,15 @@ function setup(proposal: ProjectAIProposal, api: Partial<Stubs> = {}, admin = fa
     ),
     patchRecurringRule: vi.fn(() => of({ id: 3, enabled: false })),
     deleteRecurringRule: vi.fn(() => of(undefined)),
+    getProjectAIChatImageContent: vi.fn(() =>
+      of(
+        new HttpResponse({
+          body: new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' }),
+          headers: new HttpHeaders({ 'Content-Type': 'image/png' }),
+        }),
+      ),
+    ),
+    uploadAttachment: vi.fn(() => of({ id: 1, originalName: 'chat-image-1.png', contentType: 'image/png', field: 'description' })),
     ...api,
   };
   const activeId = signal<number | null>(1);
@@ -556,6 +568,43 @@ describe('ProjectAiProposalCard', () => {
     f.detectChanges();
     expect(api.updateProjectAIProposal).not.toHaveBeenCalled();
     expect(el(f).textContent).toContain(proposalCopy.recurringEnabledStale);
+  });
+
+  it('uploads each sourceImageId after item_create (manual apply)', async () => {
+    const proposal: ProjectAIProposal = { ...create, sourceImageIds: [11, 22] };
+    const { c, api } = setup(proposal);
+    await c.apply();
+    expect(api.getProjectAIChatImageContent).toHaveBeenCalledTimes(2);
+    expect(api.getProjectAIChatImageContent).toHaveBeenNthCalledWith(1, 1, 11);
+    expect(api.getProjectAIChatImageContent).toHaveBeenNthCalledWith(2, 1, 22);
+    expect(api.uploadAttachment).toHaveBeenCalledTimes(2);
+    expect(api.uploadAttachment).toHaveBeenCalledWith(12, expect.any(File), 'description', 1);
+  });
+
+  it('does not upload when sourceImageIds is empty', async () => {
+    const { c, api } = setup(create);
+    await c.apply();
+    expect(api.getProjectAIChatImageContent).not.toHaveBeenCalled();
+    expect(api.uploadAttachment).not.toHaveBeenCalled();
+  });
+
+  it('keeps the item and shows attach failure separately (L-001)', async () => {
+    const proposal: ProjectAIProposal = { ...create, sourceImageIds: [11] };
+    const { c, api, f } = setup(proposal, {
+      uploadAttachment: vi.fn(() => throwError(() => new Error('fail'))),
+    });
+    await c.apply();
+    f.detectChanges();
+    expect(api.createItem).toHaveBeenCalled();
+    expect(c.failure()).toBe(attachImagesFailureMessage(1, 1));
+    expect(c.status()).not.toContain('失敗');
+  });
+
+  it('applyFromAuto uses the same chat image upload path', async () => {
+    const proposal: ProjectAIProposal = { ...create, sourceImageIds: [5] };
+    const { c, api } = setup(proposal);
+    expect(await c.applyFromAuto()).toBe(true);
+    expect(api.uploadAttachment).toHaveBeenCalledTimes(1);
   });
 
   it('does nothing more after it is destroyed during the apply', async () => {

@@ -74,8 +74,10 @@ type ProjectAIProposal struct {
 	CreatedRecurringRuleID *int64    `json:"createdRecurringRuleId,omitempty"`
 	TargetEnabled          *bool     `json:"targetEnabled,omitempty"`
 	BaseEnabled            *bool     `json:"baseEnabled,omitempty"`
-	CreatedAt              time.Time `json:"createdAt"`
-	UpdatedAt         time.Time `json:"updatedAt"`
+	// SourceImageIDs are chat images from the turn's user message (item_create only).
+	SourceImageIDs []int64   `json:"sourceImageIds,omitempty"`
+	CreatedAt      time.Time `json:"createdAt"`
+	UpdatedAt      time.Time `json:"updatedAt"`
 }
 
 // ProjectAIProposalChange is a requested change of a proposal's state. CreatedItemNumber is

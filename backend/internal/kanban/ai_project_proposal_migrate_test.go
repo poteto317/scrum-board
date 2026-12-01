@@ -55,7 +55,7 @@ SELECT cc.CHECK_CLAUSE FROM information_schema.TABLE_CONSTRAINTS tc
 	if clause == "" || clause != projectAIProposalKindCheck {
 		t.Fatalf("kind check=%q", clause)
 	}
-	for _, col := range []string{"recurring_name", "recurring_cron", "recurring_timezone", "recurring_rule_id", "created_recurring_rule_id", "target_enabled", "base_enabled"} {
+	for _, col := range []string{"recurring_name", "recurring_cron", "recurring_timezone", "recurring_rule_id", "created_recurring_rule_id", "target_enabled", "base_enabled", "source_image_ids"} {
 		var count int
 		if err := db.QueryRow(`SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'project_ai_proposals' AND COLUMN_NAME = ?`, col).Scan(&count); err != nil || count != 1 {
 			t.Fatalf("column %s: count=%d err=%v", col, count, err)

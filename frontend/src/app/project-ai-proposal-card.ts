@@ -22,6 +22,7 @@ import { sameChatScope, type ChatScope } from './project-ai-chat-rules';
 import { diffLines } from './project-ai-proposal-diff';
 import {
   applyLabel,
+  attachImagesFailureMessage,
   checkBlockReason,
   createdRecurringSuffix,
   createdRecurringUnrecordedMessage,
@@ -42,6 +43,7 @@ import {
   recurringSetEnabledStale,
   resolveItemCreateFields,
 } from './project-ai-proposal-rules';
+import { attachProposalChatImages } from './project-ai-proposal-chat-images';
 import {
   ProposalUndoSlot,
   snapshotAfterCreate,
@@ -329,6 +331,21 @@ export class ProjectAiProposalCard {
       return false;
     }
     this.ensureCurrent(scope);
+    // 3b. item_create: attach chat images after create, before recording createdItemNumber.
+    if (p.kind === 'item_create' && created) {
+      const total = p.sourceImageIds?.length ?? 0;
+      if (total > 0) {
+        const failed = await attachProposalChatImages(
+          this.api,
+          scope.projectId,
+          created.number,
+          p.sourceImageIds,
+        );
+        const attachMsg = attachImagesFailureMessage(failed, total);
+        if (attachMsg) this.failure.set(attachMsg);
+        this.ensureCurrent(scope);
+      }
+    }
     if (undoSlot) {
       if (p.kind === 'item_create' && created) {
         undoSlot.set(snapshotAfterCreate(scope.projectId, created));

@@ -251,6 +251,7 @@ CREATE TABLE IF NOT EXISTS project_ai_proposals (
  created_recurring_rule_id BIGINT NULL,
  target_enabled TINYINT(1) NULL,
  base_enabled TINYINT(1) NULL,
+ source_image_ids JSON NULL,
  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
  CONSTRAINT fk_project_ai_proposal_message FOREIGN KEY (message_id) REFERENCES project_ai_messages(id) ON DELETE CASCADE,

@@ -43,6 +43,10 @@ func migrateProjectAIProposals(ctx context.Context, conn *sql.Conn) error {
 			`SELECT COUNT(*) FROM information_schema.COLUMNS
  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'project_ai_proposals' AND COLUMN_NAME = 'base_enabled'`,
 			`ALTER TABLE project_ai_proposals ADD COLUMN base_enabled TINYINT(1) NULL AFTER target_enabled`},
+		{"project_ai_proposals.source_image_ids",
+			`SELECT COUNT(*) FROM information_schema.COLUMNS
+ WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'project_ai_proposals' AND COLUMN_NAME = 'source_image_ids'`,
+			`ALTER TABLE project_ai_proposals ADD COLUMN source_image_ids JSON NULL AFTER base_enabled`},
 	}
 	for _, col := range columns {
 		var count int

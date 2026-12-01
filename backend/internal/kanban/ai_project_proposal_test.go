@@ -126,6 +126,48 @@ func TestMemoryProjectAIProposalsStoredUpdatedAndDropped(t *testing.T) {
 	}
 }
 
+func TestMemoryItemCreateProposalSourceImageIDs(t *testing.T) {
+	repo := fresh()
+	ctx := context.Background()
+	img1, err := repo.CreateProjectAIChatImage(ctx, 1, 1, "image/png", []byte{1, 2, 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	img2, err := repo.CreateProjectAIChatImage(ctx, 1, 1, "image/png", []byte{4, 5, 6})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := repo.AppendProjectAITurn(ctx, 1, 1, nil, ProjectAITurn{
+		Title: "q", UserBody: "with image", AssistantBody: "ok",
+		ImageIDs: []int64{img1.ID, img2.ID},
+		Proposals: []ProjectAIProposalDraft{createDraft("A"), createDraft("B")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := assistantProposals(t, repo, 1, 1, c.ID)
+	if len(got) != 2 {
+		t.Fatalf("proposals=%+v", got)
+	}
+	want := []int64{img1.ID, img2.ID}
+	for i, p := range got {
+		if p.Kind != ProposalKindItemCreate {
+			t.Fatalf("[%d] kind=%s", i, p.Kind)
+		}
+		if len(p.SourceImageIDs) != 2 || p.SourceImageIDs[0] != want[0] || p.SourceImageIDs[1] != want[1] {
+			t.Fatalf("[%d] sourceImageIds=%v want %v", i, p.SourceImageIDs, want)
+		}
+	}
+}
+
+func TestMemoryItemCreateProposalWithoutImagesOmitsSourceIDs(t *testing.T) {
+	repo := fresh()
+	got := assistantProposals(t, repo, 1, 1, proposalTurn(t, repo, 1, 1, createDraft("solo")))
+	if len(got) != 1 || len(got[0].SourceImageIDs) != 0 {
+		t.Fatalf("proposals=%+v", got)
+	}
+}
+
 func decodeProposed(t *testing.T, out string) {
 	t.Helper()
 	var v map[string]any
