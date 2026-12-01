@@ -17,7 +17,11 @@ export function validateSprintMetaForSave(
   if (!validateSprintGoalScalars(goal)) {
     return `ゴールは${SPRINT_GOAL_MAX_SCALARS}文字以内にしてください。`;
   }
-  if (!startDate || !endDate || startDate > endDate) {
+  if (!startDate) {
+    return '開始日は終了日以前にしてください。';
+  }
+  // empty endDate = 期限なし（週次インスタンス）。終了日ありのときは開始≤終了。
+  if (endDate && startDate > endDate) {
     return '開始日は終了日以前にしてください。';
   }
   return '';
