@@ -17,6 +17,10 @@ import {
   AI_CREDITS_LIMIT_INVALID,
 } from './ai-credits-settings-copy';
 import { SettingsPage } from './settings';
+import {
+  AI_CHAT_REOPEN_MODE_KEY,
+  setAiChatReopenModeReadOverrideForTests,
+} from './project-ai-chat-reopen-prefs';
 
 const okUsage = { requestCount: 2, inputTokens: 10, outputTokens: 20, configured: true };
 
@@ -106,6 +110,8 @@ function setup(opts: {
 
 describe('SettingsPage', () => {
   afterEach(() => {
+    setAiChatReopenModeReadOverrideForTests(null);
+    localStorage.removeItem(AI_CHAT_REOPEN_MODE_KEY);
     TestBed.resetTestingModule();
     vi.restoreAllMocks();
   });
@@ -451,5 +457,46 @@ describe('SettingsPage', () => {
     btn.click();
     expect(logoutAll).toHaveBeenCalled();
     expect(navigateByUrl).toHaveBeenCalledWith('/login');
+  });
+
+  it('shows AI chat reopen radios when AI is unconfigured', () => {
+    const { f } = setup({
+      getAIUsage: vi.fn(() =>
+        of({ requestCount: 0, inputTokens: 0, outputTokens: 0, configured: false }),
+      ),
+      getAICredits: vi.fn(() => of(credits({ configured: false }))),
+    });
+    const text = (f.nativeElement.textContent as string).replace(/\s+/g, ' ');
+    expect(text).toContain('再表示時の初期画面');
+    expect(text).toContain('新しい会話');
+    expect(f.nativeElement.querySelector('#ai-chat-reopen-heading')?.textContent).toBe('AI チャット');
+  });
+
+  it('checks the new-conversation radio by default', () => {
+    const { f } = setup();
+    const radios = Array.from(
+      f.nativeElement.querySelectorAll('input[name="ai-chat-reopen-mode"]') as NodeListOf<HTMLInputElement>,
+    );
+    expect(radios.find((r) => r.value === 'new')?.checked).toBe(true);
+    expect(radios.find((r) => r.value === 'latest')?.checked).toBe(false);
+  });
+
+  it('persists latest reopen mode when the latest radio is selected', () => {
+    const { f } = setup();
+    const latest = f.nativeElement.querySelector(
+      'input[name="ai-chat-reopen-mode"][value="latest"]',
+    ) as HTMLInputElement;
+    latest.click();
+    f.detectChanges();
+    expect(localStorage.getItem(AI_CHAT_REOPEN_MODE_KEY)).toBe('latest');
+    expect(latest.checked).toBe(true);
+    expect(
+      (
+        f.nativeElement.querySelector(
+          'input[name="ai-chat-reopen-mode"][value="new"]',
+        ) as HTMLInputElement
+      ).checked,
+    ).toBe(false);
+    expect(f.componentInstance.aiChatReopenMode()).toBe('latest');
   });
 });
