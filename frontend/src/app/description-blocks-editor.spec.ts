@@ -86,6 +86,89 @@ describe('DescriptionBlocksEditor', () => {
     expect(list[0]!.getAttribute('aria-label')).toBe('説明ブロック 1');
   });
 
+  it('shows initial multi-block text without [value] binding', async () => {
+    const { f } = mount('alpha\nbeta');
+    await f.whenStable();
+    f.detectChanges();
+    const list = [...areas(f)];
+    expect(list.map((el) => el.value)).toEqual(['alpha', 'beta']);
+  });
+
+  it('keeps a mid-string caret after the same value is re-bound', async () => {
+    const { f, host } = mount('abcdef');
+    await f.whenStable();
+    f.detectChanges();
+    const area = areas(f)[0]!;
+    area.focus();
+    area.setSelectionRange(3, 3);
+    host.value = 'abcdef';
+    f.detectChanges();
+    await f.whenStable();
+    f.detectChanges();
+    expect(areas(f)[0]!.selectionStart).toBe(3);
+    expect(areas(f)[0]!.selectionEnd).toBe(3);
+  });
+
+  it('keeps a mid-string caret across noise change detection', async () => {
+    const { f, editor } = mount('abcdef');
+    await f.whenStable();
+    f.detectChanges();
+    const area = areas(f)[0]!;
+    area.focus();
+    area.setSelectionRange(2, 2);
+    editor.attachments.set([
+      {
+        id: 1,
+        itemId: 1,
+        field: 'description',
+        contentType: 'image/png',
+        byteSize: 1,
+        originalName: 'n.png',
+        createdAt: '',
+      },
+    ]);
+    f.detectChanges();
+    await f.whenStable();
+    f.detectChanges();
+    expect(areas(f)[0]!.selectionStart).toBe(2);
+  });
+
+  it('inserts at a mid-string caret without jumping to the end', async () => {
+    const { f, host } = mount('abcdef');
+    await f.whenStable();
+    f.detectChanges();
+    const area = areas(f)[0]!;
+    area.focus();
+    area.setSelectionRange(3, 3);
+    area.value = 'abcXdef';
+    area.setSelectionRange(4, 4);
+    area.dispatchEvent(new Event('input', { bubbles: true }));
+    f.detectChanges();
+    await f.whenStable();
+    f.detectChanges();
+    expect(host.texts.at(-1)).toBe('abcXdef');
+    expect(areas(f)[0]!.selectionStart).toBe(4);
+  });
+
+  it('defers external value while composing and applies after compositionend', async () => {
+    const f = TestBed.createComponent(DescriptionBlocksEditor);
+    f.componentRef.setInput('value', 'hello');
+    f.detectChanges();
+    await f.whenStable();
+    const editor = f.componentInstance;
+    editor.onComposition(true);
+    f.componentRef.setInput('value', 'from-server');
+    f.detectChanges();
+    expect(editor.blocks()).toEqual(['hello']);
+    editor.onComposition(false);
+    f.detectChanges();
+    await f.whenStable();
+    f.detectChanges();
+    expect(editor.blocks()).toEqual(['from-server']);
+    const area = f.nativeElement.querySelector('textarea.block-input') as HTMLTextAreaElement;
+    expect(area.value).toBe('from-server');
+  });
+
   it('does not set placeholder on empty trailing blocks', () => {
     const { f } = mount('a\n');
     const list = [...areas(f)];

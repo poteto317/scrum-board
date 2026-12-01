@@ -11,6 +11,7 @@ import {
   input,
   output,
   signal,
+  untracked,
   viewChild,
   viewChildren,
   ChangeDetectionStrategy,
@@ -133,21 +134,46 @@ export class DescriptionBlocksEditor {
 
   /** When set, skip the next value() update only if it equals this string (echo). */
   private pendingEcho: string | null = null;
+  /** External value() while IME composing; applied after compositionend. */
+  private deferredExternalValue: string | null = null;
   private focusedIndex = 0;
   private composing = false;
+  /** Pending caret restore after external blocks sync (null = none). */
+  private restoreSelection: { index: number; start: number; end: number } | null = null;
 
   constructor() {
     effect(() => {
       const next = this.value();
+      // Do not track blocks() here — local edits would re-run this effect and a
+      // stale parent value would wipe inserts before the echo arrives (#243).
+      const current = untracked(() => serializeDescriptionBlocks(this.blocks()));
       if (this.pendingEcho !== null && next === this.pendingEcho) {
         this.pendingEcho = null;
         return;
       }
+      if (next === current) {
+        this.pendingEcho = null;
+        return;
+      }
+      if (this.composing) {
+        this.deferredExternalValue = next;
+        this.pendingEcho = null;
+        return;
+      }
       this.pendingEcho = null;
-      this.blocks.set(parseDescriptionBlocks(next));
-      this.lengthError.set('');
-      this.closeInsertMenu();
-      this.resizeAllSoon();
+      this.deferredExternalValue = null;
+      this.applyExternalValue(next);
+    });
+    effect(() => {
+      // Keep textarea DOM in sync without always rewriting focused caret (#243).
+      this.blocks();
+      this.syncDomSoon();
+    });
+    effect(() => {
+      // Card switch: drop caret restore / deferred external from the previous item.
+      this.itemNumber();
+      this.restoreSelection = null;
+      this.deferredExternalValue = null;
     });
     effect(() => {
       const number = this.itemNumber();
@@ -166,6 +192,30 @@ export class DescriptionBlocksEditor {
       this.linkPreviewSub?.unsubscribe();
       this.linkPreviewSub = null;
     });
+  }
+
+  /** Snapshot caret on the actually focused textarea, if any. */
+  private captureRestoreSelection(): void {
+    const areas = this.areas();
+    for (let i = 0; i < areas.length; i++) {
+      const el = areas[i]?.nativeElement;
+      if (!el || document.activeElement !== el) continue;
+      this.restoreSelection = {
+        index: i,
+        start: el.selectionStart ?? 0,
+        end: el.selectionEnd ?? 0,
+      };
+      return;
+    }
+    this.restoreSelection = null;
+  }
+
+  /** Apply a parent value that differs from current blocks (not an echo). */
+  private applyExternalValue(next: string): void {
+    this.captureRestoreSelection();
+    this.blocks.set(parseDescriptionBlocks(next));
+    this.lengthError.set('');
+    this.closeInsertMenu();
   }
 
   private refreshLinkPreviews(itemNumber: number, text: string): void {
@@ -220,14 +270,16 @@ export class DescriptionBlocksEditor {
   /** Apply serialized text from outside (e.g. link insert) without waiting on value echo. */
   syncFromSerialized(text: string): void {
     this.pendingEcho = text;
+    this.deferredExternalValue = null;
+    this.captureRestoreSelection();
     this.blocks.set(parseDescriptionBlocks(text));
     this.lengthError.set('');
-    this.resizeAllSoon();
   }
 
   focusBlock(blockIndex: number, caret: number): void {
     afterNextRender(
       () => {
+        this.syncTextareaDom();
         const el = this.areas().at(blockIndex)?.nativeElement;
         if (!el) return;
         el.focus();
@@ -246,6 +298,8 @@ export class DescriptionBlocksEditor {
   onInput(index: number, event: Event): void {
     // Match Angular DefaultValueAccessor: do not push to the form mid-IME (composition).
     if (this.composing) return;
+    // Drop pending external caret restore — user input owns the caret now.
+    this.restoreSelection = null;
     const el = event.target as HTMLTextAreaElement;
     const next = [...this.blocks()];
     next[index] = el.value;
@@ -315,19 +369,36 @@ export class DescriptionBlocksEditor {
   onComposition(start: boolean): void {
     this.composing = start;
     this.compositionChange.emit(start);
-    if (start) return;
+    if (start) {
+      this.restoreSelection = null;
+      return;
+    }
+    this.flushCompositionEnd();
+  }
+
+  /** Confirm DOM → blocks after IME, then apply any deferred external value. */
+  private flushCompositionEnd(): void {
     const next = this.areas().map((ref) => ref.nativeElement.value);
     const normalized = normalizeDescriptionBlocks(next.length ? next : this.blocks());
     if (descriptionLength(serializeDescriptionBlocks(normalized)) > DESCRIPTION_MAX_LEN) {
       this.lengthError.set(this.lengthErrorMessage());
-      this.areas().forEach((ref, i) => {
-        ref.nativeElement.value = this.blocks()[i] ?? '';
-        this.resize(ref.nativeElement);
-      });
+      this.writeTextareaValuesFromBlocks({ force: true });
+      this.applyDeferredExternalAfterComposition();
       return;
     }
     this.lengthError.set('');
     this.blocks.set(normalized);
+    this.emitText();
+    this.applyDeferredExternalAfterComposition();
+  }
+
+  private applyDeferredExternalAfterComposition(): void {
+    const deferred = this.deferredExternalValue;
+    if (deferred === null) return;
+    this.deferredExternalValue = null;
+    if (deferred === serializeDescriptionBlocks(this.blocks())) return;
+    this.applyExternalValue(deferred);
+    // Parent may have been overwritten by the local emitText above; push deferred.
     this.emitText();
   }
 
@@ -647,12 +718,54 @@ export class DescriptionBlocksEditor {
     el.style.height = `${el.scrollHeight}px`;
   }
 
-  private resizeAllSoon(): void {
-    afterNextRender(
-      () => {
-        for (const ref of this.areas()) this.resize(ref.nativeElement);
-      },
-      { injector: this.injector },
-    );
+  /**
+   * Write blocks → textarea DOM only when unfocused or content differs
+   * (unless `force`). Avoids [value] rebinding that resets mid-string carets (#243).
+   */
+  private writeTextareaValuesFromBlocks(opts?: { force?: boolean }): void {
+    const force = opts?.force === true;
+    const blocks = this.blocks();
+    const areas = this.areas();
+    for (let i = 0; i < areas.length; i++) {
+      const el = areas[i]?.nativeElement;
+      if (!el) continue;
+      const next = blocks[i] ?? '';
+      const focused = document.activeElement === el;
+      if (!force && focused && el.value === next) continue;
+      if (!force && !focused && el.value === next) {
+        this.resize(el);
+        continue;
+      }
+      el.value = next;
+      this.resize(el);
+    }
+  }
+
+  private restorePendingSelection(): void {
+    const restore = this.restoreSelection;
+    if (!restore) return;
+    this.restoreSelection = null;
+    const blocks = this.blocks();
+    const areas = this.areas();
+    const maxIndex = Math.max(0, blocks.length - 1);
+    const index = Math.max(0, Math.min(restore.index, maxIndex));
+    const el = areas.at(index)?.nativeElement;
+    if (!el || !el.isConnected) return;
+    const len = el.value.length;
+    const start = Math.max(0, Math.min(restore.start, len));
+    const end = Math.max(0, Math.min(restore.end, len));
+    // Do not steal focus if the user moved elsewhere before afterNextRender.
+    if (document.activeElement !== el) return;
+    el.setSelectionRange(start, end);
+    this.focusedIndex = index;
+  }
+
+  private syncTextareaDom(): void {
+    this.writeTextareaValuesFromBlocks();
+    this.restorePendingSelection();
+  }
+
+  private syncDomSoon(): void {
+    afterNextRender(() => this.syncTextareaDom(), { injector: this.injector });
   }
 }
