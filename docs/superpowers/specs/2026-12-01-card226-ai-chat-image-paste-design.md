@@ -89,4 +89,6 @@
 
 ## 結果
 
-- （実装後に追記）
+- 方針 A' どおり実装: multipart 先アップロード → `imageIds` → tx で `message_id` 紐づけ → Anthropic image block（text→images、履歴画像 N=1）
+- FE: compose ペースト／ファイル選択、pending サムネ、busy ヒント、履歴 `images[]` サムネ、`checkDraft(text, pendingCount)`
+- 一般 `decode()` 128KiB / nginx 6m は変更なし
