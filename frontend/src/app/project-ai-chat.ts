@@ -305,6 +305,8 @@ export class ProjectAiChat implements OnChanges {
     this.switching.set(false);
     this.deleting.set(false);
     this.setSending(false);
+    this.proposalUndo.clear();
+    this.undoAvailable.set(false);
     this.credits.set(null);
     this.creditsLoading.set(false);
     if (this.currentUserId() == null) {
@@ -798,20 +800,26 @@ export class ProjectAiChat implements OnChanges {
     this.clearPendingImages();
     this.clearEditing();
     this.showConversation(res.conversation.id);
-    void this.autoApplyNewPendings(before, res.messages).catch((err) => {
+    void this.autoApplyNewPendings(sentTo, before, res.messages).catch((err) => {
       this.error.set(errorMessage(err) || '提案の即時適用に失敗しました');
     });
   }
 
   /** onDone で新たに付いた pending だけ直列即時適用（履歴 GET では呼ばない） */
-  private async autoApplyNewPendings(before: ProjectAIMessage[], after: ProjectAIMessage[]) {
+  private async autoApplyNewPendings(
+    sentTo: number | null,
+    before: ProjectAIMessage[],
+    after: ProjectAIMessage[],
+  ) {
     const beforeIds = pendingProposalIds(before);
     const newIds = [...pendingProposalIds(after)].filter((id) => !beforeIds.has(id));
     if (newIds.length === 0) return;
     await new Promise<void>((resolve) => {
       afterNextRender(() => resolve(), { injector: this.injector });
     });
+    if (!sameConversation(sentTo, this.conversationId())) return;
     for (const id of newIds) {
+      if (!sameConversation(sentTo, this.conversationId())) return;
       const card = this.proposalCards().find((c) => c.proposal().id === id);
       if (!card) {
         this.error.set('提案カードを表示できず、即時適用できませんでした');
