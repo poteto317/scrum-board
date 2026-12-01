@@ -4,6 +4,23 @@
   align-items: center;
   gap: 10px 14px;
 }
+/* タイトル入力・管理・クリアの高さと垂直中心を揃える（他画面の .secondary は触らない） */
+.list-filter-query,
+.list-filter-query input,
+.list-filter-manage-btn,
+.list-filter > .secondary {
+  box-sizing: border-box;
+  min-height: 34px;
+}
+.list-filter-query {
+  display: inline-flex;
+  align-items: center;
+}
+.list-filter-manage-btn,
+.list-filter > .secondary {
+  display: inline-flex;
+  align-items: center;
+}
 :host-context(.board-page.board-mobile) .list-filter-query,
 :host-context(.board-page.board-mobile) .list-filter-query input {
   min-width: 0;
@@ -22,10 +39,12 @@
 .list-filter-statuses {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px 12px;
   margin: 0;
   padding: 0;
   border: 0;
+  min-inline-size: 0;
 }
 .list-filter-status {
   display: inline-flex;
@@ -89,9 +108,16 @@
   background: var(--paper);
   color: var(--ink);
   border-radius: 6px;
-  padding: 3px 9px;
-  font-size: 12px;
+  padding: 7px 10px;
+  font: inherit;
+  font-size: 13px;
   cursor: pointer;
+}
+.list-filter > .secondary {
+  padding: 7px 10px;
+  font-size: 13px;
+  font-weight: inherit;
+  border-radius: 6px;
 }
 .list-filter-error {
   flex-basis: 100%;
