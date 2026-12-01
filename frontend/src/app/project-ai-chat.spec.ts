@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { isObservable, of, Subject, throwError } from 'rxjs';
 import type { ProjectAIChatStreamHandlers } from './project-ai-chat-stream';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AiChatFocusItem } from './ai-chat-target';
 import {
   Api,
@@ -23,6 +23,10 @@ import {
 import { AuthSession } from './auth-session';
 import { ProjectAiChat } from './project-ai-chat';
 import { CROSS_PROJECT_SEARCH_KEY } from './project-ai-chat-cross-project-prefs';
+import {
+  AI_CHAT_REOPEN_MODE_KEY,
+  setAiChatReopenModeReadOverrideForTests,
+} from './project-ai-chat-reopen-prefs';
 import type { ConversationRef } from './api';
 
 const c5: ProjectAIConversation = {
@@ -237,8 +241,14 @@ function actionsDisabled(f: Fixture) {
 }
 
 describe('ProjectAiChat', () => {
+  function useLatestReopen() {
+    setAiChatReopenModeReadOverrideForTests('latest');
+  }
+
   afterEach(() => {
+    setAiChatReopenModeReadOverrideForTests(null);
     localStorage.removeItem(CROSS_PROJECT_SEARCH_KEY);
+    localStorage.removeItem(AI_CHAT_REOPEN_MODE_KEY);
     TestBed.resetTestingModule();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
@@ -274,7 +284,20 @@ describe('ProjectAiChat', () => {
   });
 
   describe('first load', () => {
-    it('loads the latest conversation, the conversation list and credits on init', () => {
+    it('opens a new conversation and loads the list and credits without getLatest on init', () => {
+      const { c, api } = setup();
+      expect(api.getLatestProjectAIChat).not.toHaveBeenCalled();
+      expect(api.listProjectAIConversations).toHaveBeenCalledTimes(1);
+      expect(api.listProjectAIConversations).toHaveBeenCalledWith(1);
+      expect(api.getProjectAIConversation).not.toHaveBeenCalled();
+      expect(api.getAICredits).toHaveBeenCalledTimes(1);
+      expect(c.conversationId()).toBeNull();
+      expect(c.messages()).toEqual([]);
+      expect(c.conversations()).toEqual([c5, c4]);
+    });
+
+    it('loads the latest conversation, the conversation list and credits when reopen prefs are latest', () => {
+      useLatestReopen();
       const { c, api } = setup();
       expect(api.getLatestProjectAIChat).toHaveBeenCalledTimes(1);
       expect(api.getLatestProjectAIChat).toHaveBeenCalledWith(1);
@@ -288,6 +311,7 @@ describe('ProjectAiChat', () => {
     });
 
     it('opens an empty new conversation when there is no conversation yet', () => {
+      useLatestReopen();
       const { f, c } = setup({ getLatestProjectAIChat: vi.fn(() => of(noChat)) });
       expect(c.conversationId()).toBeNull();
       expect(f.nativeElement.querySelector('.ai-chat-empty')?.textContent).toBe(
@@ -296,6 +320,7 @@ describe('ProjectAiChat', () => {
     });
 
     it('shows the load error and reloads on retry (L-001)', () => {
+      useLatestReopen();
       const getLatestProjectAIChat = vi
         .fn()
         .mockReturnValueOnce(httpError(500, '失敗'))
@@ -311,6 +336,7 @@ describe('ProjectAiChat', () => {
     });
 
     it('applies credits and the list that return after the conversation, and enables the input (L-571)', () => {
+      useLatestReopen();
       const credits = new Subject<AICredits>();
       const conversations = new Subject<ProjectAIConversation[]>();
       const { f, c } = setup({
@@ -329,6 +355,7 @@ describe('ProjectAiChat', () => {
     });
 
     it('cannot send until the first load settles which conversation is shown (L-669)', () => {
+      useLatestReopen();
       const pending = new Subject<ProjectAIChatView>();
       const { f, c, api } = setup({ getLatestProjectAIChat: vi.fn(() => pending) });
       c.draft.set('hi');
@@ -343,6 +370,7 @@ describe('ProjectAiChat', () => {
     });
 
     it('cannot send after the first load failed', () => {
+      useLatestReopen();
       const { c, api } = setup({ getLatestProjectAIChat: vi.fn(() => httpError(500, '失敗')) });
       c.draft.set('hi');
       c.send();
@@ -374,7 +402,18 @@ describe('ProjectAiChat', () => {
       expect(api.postProjectAIChat).toHaveBeenCalledWith(1, 'hi', 'new', 3, undefined, false);
     });
 
-    it('falls back to the latest conversation when the given one is gone (404)', () => {
+    it('opens a new conversation when the given one is gone (404) and reopen prefs are new', () => {
+      const getProjectAIConversation = vi.fn(() => httpError(404, '会話が見つかりません。'));
+      const { c, api, shown } = setup({ getProjectAIConversation }, { initialConversationId: 99 });
+      expect(getProjectAIConversation).toHaveBeenCalledWith(1, 99);
+      expect(api.getLatestProjectAIChat).not.toHaveBeenCalled();
+      expect(c.conversationId()).toBeNull();
+      expect(c.loadError()).toBe('');
+      expect(shown).toEqual(['new']);
+    });
+
+    it('falls back to the latest conversation when the given one is gone (404) and prefs are latest', () => {
+      useLatestReopen();
       const getProjectAIConversation = vi.fn(() => httpError(404, '会話が見つかりません。'));
       const { c, api, shown } = setup({ getProjectAIConversation }, { initialConversationId: 99 });
       expect(getProjectAIConversation).toHaveBeenCalledWith(1, 99);
@@ -402,7 +441,8 @@ describe('ProjectAiChat', () => {
       for (const value of [0, -1, 1.5, 'abc']) {
         const { c, api } = setup({}, { initialConversationId: value });
         expect(api.getProjectAIConversation).not.toHaveBeenCalled();
-        expect(c.conversationId()).toBe(5);
+        expect(api.getLatestProjectAIChat).not.toHaveBeenCalled();
+        expect(c.conversationId()).toBeNull();
         TestBed.resetTestingModule();
       }
     });
@@ -412,11 +452,22 @@ describe('ProjectAiChat', () => {
       f.componentRef.setInput('projectId', 2);
       f.detectChanges();
       expect(api.getProjectAIConversation).toHaveBeenCalledTimes(1);
+      expect(api.getLatestProjectAIChat).not.toHaveBeenCalled();
+      expect(c.conversationId()).toBeNull();
+    });
+
+    it('reloads latest on projectId change when reopen prefs are latest', () => {
+      useLatestReopen();
+      const { f, c, api } = setup({}, { initialConversationId: 4 });
+      f.componentRef.setInput('projectId', 2);
+      f.detectChanges();
+      expect(api.getProjectAIConversation).toHaveBeenCalledTimes(1);
       expect(api.getLatestProjectAIChat).toHaveBeenCalledWith(2);
       expect(c.conversationId()).toBe(5);
     });
 
     it('is dropped when projectId changes before the first load finishes', () => {
+      useLatestReopen();
       const pending = new Subject<ProjectAIConversationView>();
       const getProjectAIConversation = vi.fn(() => pending);
       const { f, c, api } = setup({ getProjectAIConversation }, { initialConversationId: 4 });
@@ -429,6 +480,7 @@ describe('ProjectAiChat', () => {
     });
 
     it('is dropped when the user changes before the first load finishes', () => {
+      useLatestReopen();
       const getProjectAIConversation = vi.fn(() => new Subject<ProjectAIConversationView>());
       const { f, c, api, user } = setup({ getProjectAIConversation }, { initialConversationId: 4 });
       user.set(userOf(2));
@@ -448,6 +500,10 @@ describe('ProjectAiChat', () => {
   });
 
   describe('conversationChange', () => {
+    beforeEach(() => {
+      useLatestReopen();
+    });
+
     it('does not emit until the first load finishes', () => {
       const pending = new Subject<ProjectAIChatView>();
       const { shown } = setup({ getLatestProjectAIChat: vi.fn(() => pending) });
@@ -489,6 +545,10 @@ describe('ProjectAiChat', () => {
   });
 
   describe('conversation list', () => {
+    beforeEach(() => {
+      useLatestReopen();
+    });
+
     it('lists titles and update times, newest first, as buttons', () => {
       const { f } = setup({}, { layout: 'page' });
       openHistory(f);
@@ -567,6 +627,10 @@ describe('ProjectAiChat', () => {
   });
 
   describe('history toggle', () => {
+    beforeEach(() => {
+      useLatestReopen();
+    });
+
     it('swaps the messages for the list in the dock, and back', () => {
       const { f } = setup({}, { layout: 'dock' });
       const toggle = button(f, '.ai-chat-history-toggle');
@@ -644,6 +708,10 @@ describe('ProjectAiChat', () => {
   });
 
   describe('new conversation', () => {
+    beforeEach(() => {
+      useLatestReopen();
+    });
+
     it('empties the view without calling the server and moves focus to the input', () => {
       const { f, c, api } = setup();
       const calls = () =>
@@ -707,6 +775,10 @@ describe('ProjectAiChat', () => {
   });
 
   describe('pick a conversation', () => {
+    beforeEach(() => {
+      useLatestReopen();
+    });
+
     it('shows its messages and continues it', () => {
       const { f, c, api } = setup({}, { layout: 'page' });
       openHistory(f);
@@ -806,6 +878,10 @@ describe('ProjectAiChat', () => {
   });
 
   describe('delete a conversation', () => {
+    beforeEach(() => {
+      useLatestReopen();
+    });
+
     it('hides the header delete on the default ask-AI layout (AC2)', () => {
       const { f } = setup();
       expect(f.nativeElement.textContent).not.toContain('この会話を削除');
@@ -919,6 +995,10 @@ describe('ProjectAiChat', () => {
   });
 
   describe('locked while busy', () => {
+    beforeEach(() => {
+      useLatestReopen();
+    });
+
     it('disables switch, new and delete while sending, and enables them after', () => {
       const pending = new Subject<ProjectAIChatPostResponse>();
       const { f, c, api } = setup(
@@ -1029,6 +1109,10 @@ describe('ProjectAiChat', () => {
   });
 
   describe('cross-project search', () => {
+    beforeEach(() => {
+      useLatestReopen();
+    });
+
     it('defaults off when localStorage throws (L-056)', () => {
       vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
         throw new Error('quota');
@@ -1077,6 +1161,10 @@ describe('ProjectAiChat', () => {
   });
 
   describe('send', () => {
+    beforeEach(() => {
+      useLatestReopen();
+    });
+
     it('continues the shown conversation without focusItemNumber when no item is open', () => {
       const { c, api } = setup({}, { focusItem: null });
       c.draft.set('期限が近いものは');
@@ -1368,6 +1456,10 @@ describe('ProjectAiChat', () => {
   });
 
   describe('edit last user message', () => {
+    beforeEach(() => {
+      useLatestReopen();
+    });
+
     it('shows edit only on the last user message when compose is active', () => {
       const { f } = setup();
       f.detectChanges();
@@ -1482,6 +1574,10 @@ describe('ProjectAiChat', () => {
   });
 
   describe('message list autoscroll', () => {
+    beforeEach(() => {
+      useLatestReopen();
+    });
+
     const flushRender = () => {
       TestBed.inject(ApplicationRef).tick();
     };
@@ -1640,6 +1736,10 @@ describe('ProjectAiChat', () => {
   });
 
   describe('credits', () => {
+    beforeEach(() => {
+      useLatestReopen();
+    });
+
     it('blocks compose when unconfigured and does not POST', () => {
       const getAICredits = vi.fn(() =>
         of({ ...okCredits, configured: false, remainingTokens: 0, limitTokens: 100, unlimited: false }),
@@ -1724,6 +1824,10 @@ describe('ProjectAiChat', () => {
   });
 
   describe('apply to the open item', () => {
+    beforeEach(() => {
+      useLatestReopen();
+    });
+
     it('shows apply buttons only when the open item is editable', () => {
       const { f } = setup();
       expect(applyButtons(f)).toEqual(['説明に反映', 'コメント追加']);
@@ -1810,6 +1914,10 @@ describe('ProjectAiChat', () => {
   });
 
   describe('stale responses: projectId', () => {
+    beforeEach(() => {
+      useLatestReopen();
+    });
+
     it('reloads the conversation, the list and credits when projectId changes', () => {
       const getLatestProjectAIChat = vi.fn().mockReturnValueOnce(of(latest)).mockReturnValueOnce(of(otherChat));
       const listProjectAIConversations = vi
@@ -1945,6 +2053,10 @@ describe('ProjectAiChat', () => {
   describe('stale responses: focusItem only', () => {
     const other: AiChatFocusItem = { number: 4, itemId: 20, title: '別のアイテム', canEdit: true };
 
+    beforeEach(() => {
+      useLatestReopen();
+    });
+
     it('does not reload history or credits when only focusItem changes', () => {
       const { f, c, api } = setup();
       c.draft.set('書きかけ');
@@ -2021,6 +2133,10 @@ describe('ProjectAiChat', () => {
   });
 
   describe('stale responses: signed-in user', () => {
+    beforeEach(() => {
+      useLatestReopen();
+    });
+
     it('empties the previous user conversation and list, and reloads when the user changes', () => {
       const pending = new Subject<ProjectAIChatView>();
       const pendingList = new Subject<ProjectAIConversation[]>();
@@ -2131,6 +2247,10 @@ describe('ProjectAiChat', () => {
   });
 
   describe('destroy', () => {
+    beforeEach(() => {
+      useLatestReopen();
+    });
+
     it('unsubscribes in-flight loads when destroyed', () => {
       const chat = new Subject<ProjectAIChatView>();
       const conversations = new Subject<ProjectAIConversation[]>();
@@ -2198,6 +2318,10 @@ describe('ProjectAiChat', () => {
   });
 
   describe('proposals', () => {
+    beforeEach(() => {
+      useLatestReopen();
+    });
+
     it('shows the proposals under the answer and keeps their new state', async () => {
       const proposal: ProjectAIProposal = {
         id: 31, messageId: 2, kind: 'item_create', state: 'pending', title: '作る', columnId: 1, columnName: 'Todo',

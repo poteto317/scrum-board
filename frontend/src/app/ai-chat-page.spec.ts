@@ -10,6 +10,10 @@ import { Api, AICredits } from './api';
 import { AuthSession } from './auth-session';
 import { ProjectAiChat } from './project-ai-chat';
 import { ProjectSession } from './project-session';
+import {
+  AI_CHAT_REOPEN_MODE_KEY,
+  setAiChatReopenModeReadOverrideForTests,
+} from './project-ai-chat-reopen-prefs';
 import { routes } from './app.routes';
 import { authGuard } from './auth.guard';
 
@@ -121,7 +125,13 @@ const chatOf = (f: { debugElement: DebugElement }) =>
   f.debugElement.query(By.directive(ProjectAiChat)).componentInstance as ProjectAiChat;
 
 describe('AiChatPage', () => {
+  function useLatestReopen() {
+    setAiChatReopenModeReadOverrideForTests('latest');
+  }
+
   afterEach(() => {
+    setAiChatReopenModeReadOverrideForTests(null);
+    localStorage.removeItem(AI_CHAT_REOPEN_MODE_KEY);
     TestBed.resetTestingModule();
     vi.restoreAllMocks();
   });
@@ -184,7 +194,16 @@ describe('AiChatPage', () => {
       expect(router.url).toBe('/ai-chat?project=7&conversation=new');
     });
 
-    it('opens the latest conversation when the query is absent, and writes it to the URL', async () => {
+    it('opens a new conversation when the query is absent, and writes conversation=new to the URL', async () => {
+      const { f, api, router } = await setupAt('/ai-chat?project=7');
+      expect(api.getLatestProjectAIChat).not.toHaveBeenCalled();
+      expect(api.getProjectAIConversation).not.toHaveBeenCalled();
+      expect(chatOf(f).conversationId()).toBeNull();
+      expect(router.url).toBe('/ai-chat?project=7&conversation=new');
+    });
+
+    it('opens the latest conversation when the query is absent (latest reopen), and writes it to the URL', async () => {
+      useLatestReopen();
       const { f, api, router } = await setupAt('/ai-chat?project=7');
       expect(api.getLatestProjectAIChat).toHaveBeenCalledWith(7);
       expect(api.getProjectAIConversation).not.toHaveBeenCalled();
@@ -192,7 +211,17 @@ describe('AiChatPage', () => {
       expect(router.url).toBe('/ai-chat?project=7&conversation=5');
     });
 
-    it('treats an invalid query as absent', async () => {
+    it('treats an invalid query as absent (new reopen)', async () => {
+      for (const raw of ['abc', '0', '-3', '01']) {
+        const { api } = await setupAt(`/ai-chat?project=7&conversation=${raw}`);
+        expect(api.getLatestProjectAIChat).not.toHaveBeenCalled();
+        expect(api.getProjectAIConversation).not.toHaveBeenCalled();
+        TestBed.resetTestingModule();
+      }
+    });
+
+    it('treats an invalid query as absent (latest reopen)', async () => {
+      useLatestReopen();
       for (const raw of ['abc', '0', '-3', '01']) {
         const { api } = await setupAt(`/ai-chat?project=7&conversation=${raw}`);
         expect(api.getLatestProjectAIChat).toHaveBeenCalledWith(7);
@@ -244,7 +273,7 @@ describe('AiChatPage', () => {
     it('keeps the path without project when it was opened without one', async () => {
       const { f, router } = await setupAt('/ai-chat');
       await f.whenStable();
-      expect(router.url).toBe('/ai-chat?conversation=5');
+      expect(router.url).toBe('/ai-chat?conversation=new');
     });
   });
 

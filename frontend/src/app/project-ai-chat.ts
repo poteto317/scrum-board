@@ -90,6 +90,7 @@ import {
   readCrossProjectSearch,
   writeCrossProjectSearch,
 } from './project-ai-chat-cross-project-prefs';
+import { readAiChatReopenMode } from './project-ai-chat-reopen-prefs';
 import {
   STREAMING_ASSISTANT_MESSAGE_ID,
   STREAMING_USER_MESSAGE_ID,
@@ -110,7 +111,7 @@ export class ProjectAiChat implements OnChanges {
   readonly focusItem = input<AiChatFocusItem | null>(null);
   /** fab=従来の高さ制限、dock/page=一覧を伸ばす */
   readonly layout = input<'fab' | 'dock' | 'page'>('fab');
-  /** 最初の読み込みだけで使う、開く会話の指定（ID、'new'=空の新しい会話、null=いちばん新しい会話） */
+  /** 最初の読み込みだけで使う、開く会話の指定（ID、'new'=空、null=再表示 prefs） */
   readonly initialConversationId = input<ConversationRef | null>(null);
   readonly descriptionApplied = output<Item>();
   readonly commentApplied = output<void>();
@@ -328,7 +329,7 @@ export class ProjectAiChat implements OnChanges {
     this.deleteRequest?.unsubscribe();
   }
 
-  /** 最初に表示する会話を決める: 指定の会話、空の新しい会話、いちばん新しい会話のどれか */
+  /** 最初に表示する会話を決める: 明示指定 ＞ Settings の再表示モード（new / latest） */
   private loadShownConversation(scope: ChatScope) {
     this.shownRequest?.unsubscribe();
     this.loading.set(true);
@@ -339,7 +340,7 @@ export class ProjectAiChat implements OnChanges {
       return;
     }
     if (target == null) {
-      this.loadLatestConversation(scope);
+      this.openByReopenPrefs(scope);
       return;
     }
     this.shownRequest = this.api.getProjectAIConversation(scope.projectId, target).subscribe({
@@ -353,11 +354,20 @@ export class ProjectAiChat implements OnChanges {
           this.failLoad(err);
           return;
         }
-        // 指定の会話はもう無い。いちばん新しい会話に落ちる
+        // 指定の会話はもう無い。再表示モードと同じ既定へ落ちる
         this.initialTarget = null;
-        this.loadLatestConversation(scope);
+        this.openByReopenPrefs(scope);
       },
     });
+  }
+
+  /** prefs を毎回読み、new なら空、latest なら最新会話（チャット再マウント時に効く） */
+  private openByReopenPrefs(scope: ChatScope) {
+    if (readAiChatReopenMode() === 'latest') {
+      this.loadLatestConversation(scope);
+      return;
+    }
+    this.showLoaded(null, []);
   }
 
   private loadLatestConversation(scope: ChatScope) {
