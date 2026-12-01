@@ -83,6 +83,16 @@ func (r MySQLRepository) migrateSprintsEndDateNull(ctx context.Context) error {
 	if !exists {
 		return nil
 	}
+	var nullable string
+	err = r.DB.QueryRowContext(ctx, `
+SELECT IS_NULLABLE FROM information_schema.COLUMNS
+WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sprints' AND COLUMN_NAME = 'end_date'`).Scan(&nullable)
+	if err != nil {
+		return fmt.Errorf("sprints end_date nullability: %w", err)
+	}
+	if nullable == "YES" {
+		return nil
+	}
 	if _, err = r.DB.ExecContext(ctx, `ALTER TABLE sprints MODIFY end_date DATE NULL`); err != nil {
 		return fmt.Errorf("sprints end_date null: %w", err)
 	}

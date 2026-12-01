@@ -116,14 +116,8 @@ export class Sprints implements OnInit {
     const sub = req.subscribe({
       next: (res) => {
         if (generation !== this.loadGeneration) return;
-        if ('sprints' in res && 'rules' in res) {
-          this.sprints.set(sortSprintSummaries(res.sprints.sprints ?? []));
-          this.weeklyRules.set(res.rules.rules ?? []);
-        } else {
-          const list = res as { sprints: SprintSummary[] };
-          this.sprints.set(sortSprintSummaries(list.sprints ?? []));
-          this.weeklyRules.set([]);
-        }
+        this.sprints.set(sortSprintSummaries(res.sprints.sprints ?? []));
+        this.weeklyRules.set(res.rules.rules ?? []);
         this.error.set('');
         this.projectSession.endSwitch();
       },
@@ -245,8 +239,12 @@ export class Sprints implements OnInit {
             return sortSprintSummaries(next);
           });
           if (weekly && projectId) {
+            const rulesGen = this.loadGeneration;
             this.api.listSprintWeeklyRules(projectId).subscribe({
-              next: (res) => this.weeklyRules.set(res.rules ?? []),
+              next: (res) => {
+                if (rulesGen !== this.loadGeneration) return;
+                this.weeklyRules.set(res.rules ?? []);
+              },
             });
           }
         },

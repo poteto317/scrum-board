@@ -10,7 +10,7 @@ info:
     が無く `Sec-Fetch-Site` が cross-site / same-site の場合も 403。`Origin` も `Sec-Fetch-Site` も無い要求（curl・MCP・定期ジョブ）は検証しない。この
     403 は、各 operation に書いた「エラーの順序」より先に判定する。JSON の本文を受け取る API は `Content-Type: application/json`
     でないと 415（本文 `{message}`。`POST /api/items/refined`・アイテムとプロジェクトの ai-chat・`PUT /api/ai/credits` だけは `{code:
-    "unsupported_media_type", message}`）。定期ジョブの 4 ルート（auto-archive・recurring/run・trash/purge・sessions/purge）は本文が無くても `application/json`
+    "unsupported_media_type", message}`）。    定期ジョブの 5 ルート（auto-archive・recurring/run・trash/purge・sessions/purge・sprints/run-weekly）は本文が無くても `application/json`
     必須。'
 servers:
 - url: http://127.0.0.1:4200

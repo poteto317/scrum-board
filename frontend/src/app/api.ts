@@ -610,17 +610,25 @@ export class Api {
     weekly?: boolean;
     projectId?: number;
   }) {
-    const body: Record<string, unknown> = {
+    type CreateBody = {
+      name: string;
+      startDate: string;
+      goal?: string;
+      endDate?: string;
+      weekly?: boolean;
+      projectId?: number;
+    };
+    const body: CreateBody = {
       name: input.name,
       startDate: input.startDate,
     };
     if (input.weekly) {
-      body['weekly'] = true;
+      body.weekly = true;
     } else if (input.endDate !== undefined && input.endDate !== null) {
-      body['endDate'] = input.endDate;
+      body.endDate = input.endDate;
     }
-    if (input.goal !== undefined) body['goal'] = input.goal;
-    if (input.projectId !== undefined && input.projectId > 0) body['projectId'] = input.projectId;
+    if (input.goal !== undefined) body.goal = input.goal;
+    if (input.projectId !== undefined && input.projectId > 0) body.projectId = input.projectId;
     return this.http.post<Sprint>('/api/sprints', body);
   }
   listSprintWeeklyRules(projectId: number) {
