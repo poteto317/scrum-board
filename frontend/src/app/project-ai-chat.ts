@@ -100,6 +100,16 @@ import {
 
 export { CROSS_PROJECT_SEARCH_KEY };
 
+type QueuedSend = {
+  text: string;
+  imageIds?: number[];
+  pendingForStream?: PendingChatImage[];
+  conversation: ConversationRef;
+  sentTo: number | null;
+  replaceFrom: number | null;
+  scope: ChatScope;
+};
+
 @Component({
   selector: 'app-project-ai-chat',
   imports: [FormsModule, RouterLink, ProjectAiProposalCard],
@@ -1072,16 +1082,6 @@ export class ProjectAiChat implements OnChanges {
     writeCrossProjectSearch(on);
   }
 }
-
-type QueuedSend = {
-  text: string;
-  imageIds?: number[];
-  pendingForStream?: PendingChatImage[];
-  conversation: ConversationRef;
-  sentTo: number | null;
-  replaceFrom: number | null;
-  scope: ChatScope;
-};
 
 function pendingProposalIds(messages: readonly ProjectAIMessage[]): Set<number> {
   const ids = new Set<number>();

@@ -15,7 +15,7 @@ export const PROJECT_AI_EDIT_NEEDS_CONVERSATION = '編集のやり直しには�
 /** 待機中の送信を会話切替などで破棄したとき */
 export const PROJECT_AI_QUEUED_SEND_DROPPED_SWITCH =
   '会話が切り替わったため、待機中の送信を取り消しました。';
-/** 待機中の送信を credits / apply 等で送れなくなったとき */
+/** 待機中の送信を破棄したとき（credits / apply / unsettled 等。詳細は blockedMessage 優先） */
 export const PROJECT_AI_QUEUED_SEND_DROPPED_BLOCKED = '送信できません。';
 
 /** 履歴はプロジェクト全体なので、別のアイテムについての回答にも反映のボタンが出る */
