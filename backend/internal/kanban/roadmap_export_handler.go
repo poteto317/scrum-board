@@ -7,14 +7,11 @@ import (
 )
 
 func (h handler) exportRoadmapDrawMyMap(w http.ResponseWriter, r *http.Request) {
-	pid, ok := h.requireRoadmapProjectID(w, r)
+	p, ok := h.requireRoadmapProjectView(w, r)
 	if !ok {
 		return
 	}
-	if !h.requireRoadmapView(w, r, pid) {
-		return
-	}
-	records, err := h.repo.ListRoadmapNodes(r.Context(), pid)
+	records, err := h.repo.ListRoadmapNodes(r.Context(), p.ID)
 	if err != nil {
 		fail(w, err)
 		return
@@ -28,16 +25,16 @@ func (h handler) exportRoadmapDrawMyMap(w http.ResponseWriter, r *http.Request) 
 	if nodes == nil {
 		nodes = []RoadmapNode{}
 	}
-	edges, err := h.repo.ListRoadmapEdges(r.Context(), pid)
+	edges, err := h.repo.ListRoadmapEdges(r.Context(), p.ID)
 	if err != nil {
-		failRoadmapEdge(w, err)
+		fail(w, err)
 		return
 	}
 	if edges == nil {
 		edges = []RoadmapNodeEdge{}
 	}
 	doc := BuildDrawMyMapDocument(nodes, edges)
-	name := roadmapExportFilename(pid, time.Now())
+	name := roadmapExportFilename(p.ID, time.Now())
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Content-Disposition", contentDispositionAttachment(name, "application/json"))
 	w.WriteHeader(http.StatusOK)

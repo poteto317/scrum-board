@@ -759,10 +759,15 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
-  /api/roadmap-nodes:
+  /api/roadmap-embed:
     get:
-      summary: ロードマップノード一覧
-      operationId: get_api_roadmap_nodes
+      summary: draw-my-map 埋込用共有 URL
+      operationId: get_api_roadmap_embed
+      description: |
+        プロジェクトに設定した draw-my-map 共有閲覧 URL を返す。未設定は embedUrl=null。
+        roadmapView=public のプロジェクトでは未ログインでも 200。
+        roadmapView=members（既定）では未ログイン 401。
+        一覧 API の Project JSON には embed URL を載せない。
       parameters:
       - name: projectId
         in: query
@@ -777,12 +782,11 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [nodes]
+                required: [embedUrl]
                 properties:
-                  nodes:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/RoadmapNode'
+                  embedUrl:
+                    type: string
+                    nullable: true
         '400':
           description: projectId 欠落・不正
           content:
@@ -790,7 +794,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '401':
-          description: 未認証（プロジェクトの roadmapView=members のとき）
+          description: 未認証（roadmapView=members のとき）
           content:
             application/json:
               schema:
@@ -802,315 +806,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       security: []
-      description: |
-        projectId 必須。roadmapView=public のプロジェクトでは未ログインでも 200。
-        roadmapView=members（既定）では未ログイン 401。リンク PBI は ACL に従いマスク。
-    post:
-      summary: ロードマップノード作成
-      operationId: post_api_roadmap_nodes
-      parameters:
-      - name: projectId
-        in: query
-        required: true
-        schema:
-          type: integer
-          format: int64
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [title]
-              additionalProperties: false
-              properties:
-                title:
-                  type: string
-                description:
-                  type: string
-      responses:
-        '201':
-          description: 作成成功
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/RoadmapNode'
-        '400':
-          description: 不正な入力
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '403':
-          description: roadmapEdit=admins でメンバーが変更しようとした
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '401':
-          description: 未認証
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '404':
-          description: プロジェクトが無い
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-      security:
-      - cookieAuth: []
-      - basicAuth: []
-  /api/roadmap-nodes/{id}:
-    patch:
-      summary: ロードマップノード更新
-      operationId: patch_api_roadmap_nodes_id
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: integer
-          format: int64
-      - name: projectId
-        in: query
-        required: true
-        schema:
-          type: integer
-          format: int64
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              properties:
-                title:
-                  type: string
-                description:
-                  type: string
-                position:
-                  type: integer
-                canvasX:
-                  type: integer
-                canvasY:
-                  type: integer
-                parentId:
-                  type: integer
-                  format: int64
-                  nullable: true
-      responses:
-        '200':
-          description: 成功
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/RoadmapNode'
-        '400':
-          description: 不正な入力
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '401':
-          description: 未認証
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '404':
-          description: ノードまたはプロジェクトが無い
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-      security:
-      - cookieAuth: []
-      - basicAuth: []
-    delete:
-      summary: ロードマップノード削除
-      operationId: delete_api_roadmap_nodes_id
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: integer
-          format: int64
-      - name: projectId
-        in: query
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        '204':
-          description: 削除成功
-        '400':
-          description: projectId 不正
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '401':
-          description: 未認証
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '404':
-          description: ノードまたはプロジェクトが無い
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-      security:
-      - cookieAuth: []
-      - basicAuth: []
-  /api/roadmap-nodes/{id}/items:
-    put:
-      summary: ロードマップノードのPBI紐付け（置換）
-      operationId: put_api_roadmap_nodes_id_items
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: integer
-          format: int64
-      - name: projectId
-        in: query
-        required: true
-        schema:
-          type: integer
-          format: int64
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [itemNumbers]
-              additionalProperties: false
-              properties:
-                itemNumbers:
-                  type: array
-                  items:
-                    type: integer
-                    format: int64
-      responses:
-        '200':
-          description: 成功
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/RoadmapNode'
-        '400':
-          description: 不正な itemNumbers
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '401':
-          description: 未認証
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '404':
-          description: ノードまたはプロジェクトが無い
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-      security:
-      - cookieAuth: []
-      - basicAuth: []
-  /api/roadmap-nodes/{id}/verify:
-    post:
-      summary: ロードマップノードを動作確認済みにする
-      operationId: post_api_roadmap_nodes_id_verify
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: integer
-          format: int64
-      - name: projectId
-        in: query
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        '200':
-          description: 成功
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/RoadmapNode'
-        '401':
-          description: 未認証
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '404':
-          description: ノードまたはプロジェクトが無い
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '409':
-          description: すべて Done でない
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-      security:
-      - cookieAuth: []
-      - basicAuth: []
-    delete:
-      summary: ロードマップノードの動作確認を解除
-      operationId: delete_api_roadmap_nodes_id_verify
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: integer
-          format: int64
-      - name: projectId
-        in: query
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        '200':
-          description: 成功
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/RoadmapNode'
-        '401':
-          description: 未認証
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '404':
-          description: ノードまたはプロジェクトが無い
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-      security:
-      - cookieAuth: []
-      - basicAuth: []
   /api/roadmap-export:
     get:
       summary: ロードマップを draw-my-map MapDocumentV3 JSON で書き出し
@@ -1206,109 +901,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       security: []
-  /api/roadmap-edges:
-    get:
-      summary: ロードマップ依存線一覧
-      operationId: get_api_roadmap_edges
-      description: |
-        roadmapView=public のプロジェクトでは未ログインでも 200。
-        roadmapView=members（既定）では未ログイン 401。
-      parameters:
-      - name: projectId
-        in: query
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        '200':
-          description: 成功
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [edges]
-                properties:
-                  edges:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/RoadmapNodeEdge'
-        '400':
-          description: projectId 欠落・不正
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '401':
-          description: 未認証（roadmapView=members のとき）
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '404':
-          description: プロジェクトが無い
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-      security: []
-    put:
-      summary: ロードマップ依存線を置換
-      operationId: put_api_roadmap_edges
-      parameters:
-      - name: projectId
-        in: query
-        required: true
-        schema:
-          type: integer
-          format: int64
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [edges]
-              additionalProperties: false
-              properties:
-                edges:
-                  type: array
-                  items:
-                    $ref: '#/components/schemas/RoadmapEdgeInput'
-      responses:
-        '200':
-          description: 成功
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [edges]
-                properties:
-                  edges:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/RoadmapNodeEdge'
-        '400':
-          description: 不正な入力
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '401':
-          description: 未認証
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '404':
-          description: プロジェクトが無い
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-      security:
-      - cookieAuth: []
-      - basicAuth: []
   /api/item-templates/{id}:
     patch:
       summary: アイテムテンプレート更新
@@ -3632,6 +3224,14 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '403':
+          description: |
+            権限不足。roadmapView/roadmapEdit は管理者以外、drawMyMapEmbedUrl は
+            roadmapEdit=admins のとき管理者以外が 403。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
       parameters:
       - name: id
         in: path
@@ -3644,6 +3244,7 @@ paths:
       description: |
         name の変更はログイン済みユーザーなら誰でも可（従来どおり）。
         roadmapView（members|public）と roadmapEdit（members|admins）は管理者のみ変更可。未知値は 400。
+        drawMyMapEmbedUrl は roadmapEdit に従う（https・パスに /share/ を含む共有閲覧 URL。空文字でクリア。最大 2048 文字。任意ホスト可・CSP frame-src https: と整合）。
       requestBody:
         content:
           application/json:
@@ -3659,6 +3260,10 @@ paths:
                 roadmapEdit:
                   type: string
                   enum: [members, admins]
+                drawMyMapEmbedUrl:
+                  type: string
+                  nullable: true
+                  maxLength: 2048
     delete:
       summary: プロジェクト削除
       operationId: delete_api_projects_id
@@ -5116,84 +4721,6 @@ components:
         position:
           type: integer
       additionalProperties: false
-    RoadmapNodeItemSummary:
-      type: object
-      required: [number, title, columnName]
-      additionalProperties: false
-      properties:
-        number:
-          type: integer
-          format: int64
-        title:
-          type: string
-        columnName:
-          type: string
-    RoadmapNode:
-      type: object
-      required: [id, projectId, title, description, position, canvasX, canvasY, status, items, createdAt, updatedAt]
-      additionalProperties: false
-      properties:
-        id:
-          type: integer
-          format: int64
-        projectId:
-          type: integer
-          format: int64
-        title:
-          type: string
-        description:
-          type: string
-        position:
-          type: integer
-        canvasX:
-          type: integer
-        canvasY:
-          type: integer
-        parentId:
-          type: integer
-          format: int64
-          nullable: true
-        verifiedAt:
-          type: string
-          format: date-time
-        status:
-          type: string
-          enum: [incomplete, items_done, verified]
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/RoadmapNodeItemSummary'
-        createdAt:
-          type: string
-          format: date-time
-        updatedAt:
-          type: string
-          format: date-time
-    RoadmapNodeEdge:
-      type: object
-      required: [id, fromNodeId, toNodeId]
-      additionalProperties: false
-      properties:
-        id:
-          type: integer
-          format: int64
-        fromNodeId:
-          type: integer
-          format: int64
-        toNodeId:
-          type: integer
-          format: int64
-    RoadmapEdgeInput:
-      type: object
-      required: [fromNodeId, toNodeId]
-      additionalProperties: false
-      properties:
-        fromNodeId:
-          type: integer
-          format: int64
-        toNodeId:
-          type: integer
-          format: int64
     AIMessage:
       type: object
       required:

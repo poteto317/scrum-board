@@ -1,6 +1,7 @@
 package kanban
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -30,16 +31,25 @@ func TestRoadmapExportProjectValidation(t *testing.T) {
 func TestRoadmapExportDocumentAndHeaders(t *testing.T) {
 	r := fresh()
 	h := NewHandler(r)
-	w := request(h, "POST", "/api/roadmap-nodes?projectId=1", `{"title":"A","description":""}`)
-	var a RoadmapNode
-	_ = json.Unmarshal(w.Body.Bytes(), &a)
-	w = request(h, "POST", "/api/roadmap-nodes?projectId=1", `{"title":"B","description":""}`)
-	var b RoadmapNode
-	_ = json.Unmarshal(w.Body.Bytes(), &b)
-	w = request(h, "PATCH", "/api/roadmap-nodes/"+itoa(b.ID)+"?projectId=1", `{"parentId":`+itoa(a.ID)+`,"canvasX":5,"canvasY":6}`)
-	w = request(h, "PUT", "/api/roadmap-edges?projectId=1", `{"edges":[{"fromNodeId":`+itoa(a.ID)+`,"toNodeId":`+itoa(b.ID)+`}]}`)
+	ctx := context.Background()
+	a, err := r.CreateRoadmapNode(ctx, 1, RoadmapNodeInput{Title: "A", Description: ""})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := r.CreateRoadmapNode(ctx, 1, RoadmapNodeInput{Title: "B", Description: ""})
+	if err != nil {
+		t.Fatal(err)
+	}
+	parentID := a.ID
+	cx, cy := 5, 6
+	if _, err = r.UpdateRoadmapNode(ctx, 1, b.ID, RoadmapNodePatch{ParentID: &parentID, CanvasX: &cx, CanvasY: &cy}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = r.ReplaceRoadmapEdges(ctx, 1, []RoadmapEdgeInput{{FromNodeID: a.ID, ToNodeID: b.ID}}); err != nil {
+		t.Fatal(err)
+	}
 
-	w = request(h, "GET", "/api/roadmap-export?projectId=1", "")
+	w := request(h, "GET", "/api/roadmap-export?projectId=1", "")
 	if w.Code != 200 {
 		t.Fatalf("export: %d %s", w.Code, w.Body.String())
 	}
@@ -99,14 +109,16 @@ func TestRoadmapExportACLNoteHidesRestricted(t *testing.T) {
 	r.cards[2] = secret
 	r.aclEntries[2] = ItemACL{ViewUserIDs: []int64{1}, EditUserIDs: []int64{1}}
 
-	w := request(h, "POST", "/api/roadmap-nodes?projectId=1", `{"title":"n","description":""}`)
-	var node RoadmapNode
-	_ = json.Unmarshal(w.Body.Bytes(), &node)
-	if w := request(h, "PUT", "/api/roadmap-nodes/"+itoa(node.ID)+"/items?projectId=1", `{"itemNumbers":[1,2]}`); w.Code != 200 {
-		t.Fatal(w.Body.String())
+	ctx := context.Background()
+	node, err := r.CreateRoadmapNode(ctx, 1, RoadmapNodeInput{Title: "n", Description: ""})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = r.ReplaceRoadmapNodeItems(ctx, 1, node.ID, []int64{1, 2}); err != nil {
+		t.Fatal(err)
 	}
 
-	w = requestWithCookie(h, "GET", "/api/roadmap-export?projectId=1", "", "mem-sess")
+	w := requestWithCookie(h, "GET", "/api/roadmap-export?projectId=1", "", "mem-sess")
 	if w.Code != 200 {
 		t.Fatalf("export: %d %s", w.Code, w.Body.String())
 	}

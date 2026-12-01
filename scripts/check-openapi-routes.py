@@ -33,8 +33,7 @@ OPTIONAL = {
     ("GET", "/api/items/by-number/{number}"),
     ("GET", "/api/items/by-number/{number}/attachments"),
     ("GET", "/api/items/by-number/{number}/attachments/{id}/content"),
-    ("GET", "/api/roadmap-nodes"),
-    ("GET", "/api/roadmap-edges"),
+    ("GET", "/api/roadmap-embed"),
     ("GET", "/api/roadmap-export"),
 }
 # Cookie session required; HTTP Basic alone is rejected by the handler.

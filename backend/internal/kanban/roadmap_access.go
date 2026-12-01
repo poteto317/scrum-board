@@ -56,3 +56,30 @@ func (h handler) requireRoadmapEdit(w http.ResponseWriter, r *http.Request, proj
 	}
 	return true
 }
+
+// requireRoadmapProject parses ?projectId= and loads the project in one GetProject
+// (existence + auth payload). Invalid/missing query → 400; missing row → 404.
+func (h handler) requireRoadmapProject(w http.ResponseWriter, r *http.Request) (Project, bool) {
+	pid, ok, err := optionalQueryProjectID(r)
+	if err != nil {
+		invalid(w, "projectId は正の整数で指定してください。")
+		return Project{}, false
+	}
+	if !ok {
+		invalid(w, "projectId を指定してください。")
+		return Project{}, false
+	}
+	return h.loadRoadmapProject(w, r, pid)
+}
+
+// requireRoadmapProjectView loads ?projectId= and enforces roadmap view ACL.
+func (h handler) requireRoadmapProjectView(w http.ResponseWriter, r *http.Request) (Project, bool) {
+	p, ok := h.requireRoadmapProject(w, r)
+	if !ok {
+		return Project{}, false
+	}
+	if !h.allowRoadmapView(w, r, p) {
+		return Project{}, false
+	}
+	return p, true
+}
