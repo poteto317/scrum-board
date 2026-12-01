@@ -13,6 +13,7 @@ import {
   signal,
   untracked,
   viewChild,
+  viewChildren,
   afterNextRender,
   ChangeDetectionStrategy,
 } from '@angular/core';
@@ -36,6 +37,7 @@ import { AI_LOW_REMAINING_MESSAGE } from './ai-unavailable-copy';
 import { clipboardFilesToAttach } from './paste-content';
 import { Item } from './models';
 import { AI_CHAT_IMAGE_ACCEPT } from './prepare-ai-chat-image-uploads';
+import { executeProposalUndo, ProposalUndoSlot } from './project-ai-proposal-undo';
 import {
   AI_CHAT_IMAGE_BUSY_HINT,
   AI_CHAT_IMAGE_TURN_MAX,
@@ -123,6 +125,10 @@ export class ProjectAiChat implements OnChanges {
   private readonly auth = inject(AuthSession);
   private readonly inputRef = viewChild<ElementRef<HTMLTextAreaElement>>('messageInput');
   private readonly messageList = viewChild<ElementRef<HTMLElement>>('messageList');
+  private readonly proposalCards = viewChildren(ProjectAiProposalCard);
+  /** 即時適用の Undo（タブ内・単一スロット） */
+  readonly proposalUndo = new ProposalUndoSlot();
+  readonly undoAvailable = signal(false);
   /** 最下部付近にいるときだけ自動スクロールする */
   private stickToBottom = true;
   private generation = 0;
@@ -786,11 +792,49 @@ export class ProjectAiChat implements OnChanges {
     }
     // 表示中の会話が送ったときと違えば、回答は別の会話のものなので表示しない
     if (!sameConversation(sentTo, this.conversationId())) return;
+    const before = this.messages();
     this.messages.set(res.messages);
     this.draft.set('');
     this.clearPendingImages();
     this.clearEditing();
     this.showConversation(res.conversation.id);
+    void this.autoApplyNewPendings(before, res.messages).catch((err) => {
+      this.error.set(errorMessage(err) || '提案の即時適用に失敗しました');
+    });
+  }
+
+  /** onDone で新たに付いた pending だけ直列即時適用（履歴 GET では呼ばない） */
+  private async autoApplyNewPendings(before: ProjectAIMessage[], after: ProjectAIMessage[]) {
+    const beforeIds = pendingProposalIds(before);
+    const newIds = [...pendingProposalIds(after)].filter((id) => !beforeIds.has(id));
+    if (newIds.length === 0) return;
+    await new Promise<void>((resolve) => {
+      afterNextRender(() => resolve(), { injector: this.injector });
+    });
+    for (const id of newIds) {
+      const card = this.proposalCards().find((c) => c.proposal().id === id);
+      if (!card) {
+        this.error.set('提案カードを表示できず、即時適用できませんでした');
+        continue;
+      }
+      await card.applyFromAuto();
+      this.undoAvailable.set(this.proposalUndo.peek() != null);
+    }
+  }
+
+  async undoLastProposalApply() {
+    const snap = this.proposalUndo.take();
+    this.undoAvailable.set(false);
+    if (!snap) return;
+    try {
+      await executeProposalUndo(this.api, snap);
+      this.error.set('');
+      this.itemsChanged.emit();
+    } catch (err) {
+      this.error.set(errorMessage(err) || 'Undo できませんでした');
+      this.proposalUndo.set(snap);
+      this.undoAvailable.set(true);
+    }
   }
 
   /** 送信が失敗した。送った先がまだ表示中なら、理由を出す */
@@ -940,4 +984,14 @@ export class ProjectAiChat implements OnChanges {
     this.crossProjectSearch.set(on);
     writeCrossProjectSearch(on);
   }
+}
+
+function pendingProposalIds(messages: readonly ProjectAIMessage[]): Set<number> {
+  const ids = new Set<number>();
+  for (const msg of messages) {
+    for (const p of msg.proposals ?? []) {
+      if (p.state === 'pending') ids.add(p.id);
+    }
+  }
+  return ids;
 }

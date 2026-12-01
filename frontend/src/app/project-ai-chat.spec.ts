@@ -2216,5 +2216,216 @@ describe('ProjectAiChat', () => {
       expect(text(f)).toContain('破棄しました。');
       expect(changedItems).toBe(0);
     });
+
+    it('auto-applies new pending proposals after send and exposes undo', async () => {
+      const proposal: ProjectAIProposal = {
+        id: 41,
+        messageId: 2,
+        kind: 'item_create',
+        state: 'pending',
+        title: '即時',
+        columnId: 1,
+        columnName: 'Todo',
+        description: 'd',
+        createdAt: '',
+        updatedAt: '',
+      };
+      const assistantWithProposal = { ...m2, proposals: [proposal] };
+      const createItem = vi.fn(() => of({ id: 90, number: 12, columnId: 1, title: '即時' }));
+      const updateProjectAIProposal = vi.fn((_p: number, _id: number, body: { state: string; createdItemNumber?: number }) =>
+        of({ ...proposal, state: body.state, createdItemNumber: body.createdItemNumber }),
+      );
+      const deleteItem = vi.fn(() => of(undefined));
+      const { f, c, api } = setup({
+        postProjectAIChat: vi.fn(() =>
+          of({ conversation: c5, assistant: assistantWithProposal, messages: [m1, assistantWithProposal] }),
+        ),
+        createItem: createItem as never,
+        updateProjectAIProposal: updateProjectAIProposal as never,
+        deleteItem: deleteItem as never,
+      } as never);
+      c.draft.set('作って');
+      c.send();
+      await Promise.resolve();
+      await Promise.resolve();
+      f.detectChanges();
+      await new Promise((r) => setTimeout(r, 0));
+      f.detectChanges();
+      expect(createItem).toHaveBeenCalledWith({
+        title: '即時',
+        description: 'd',
+        columnId: 1,
+        projectId: 1,
+      });
+      expect(c.undoAvailable()).toBe(true);
+      await c.undoLastProposalApply();
+      expect(deleteItem).toHaveBeenCalledWith(90);
+      expect(c.undoAvailable()).toBe(false);
+      expect(api.postProjectAIChat).toHaveBeenCalled();
+    });
+
+    it('applies multiple new pendings in order and keeps only the latest undo slot', async () => {
+      const p1: ProjectAIProposal = {
+        id: 61,
+        messageId: 2,
+        kind: 'item_create',
+        state: 'pending',
+        title: '一件目',
+        columnId: 1,
+        columnName: 'Todo',
+        description: 'a',
+        createdAt: '',
+        updatedAt: '',
+      };
+      const p2: ProjectAIProposal = {
+        id: 62,
+        messageId: 2,
+        kind: 'item_create',
+        state: 'pending',
+        title: '二件目',
+        columnId: 1,
+        columnName: 'Todo',
+        description: 'b',
+        createdAt: '',
+        updatedAt: '',
+      };
+      const assistantWithTwo = { ...m2, proposals: [p1, p2] };
+      const createOrder: string[] = [];
+      const createItem = vi.fn((body: { title: string }) => {
+        createOrder.push(body.title);
+        return of({
+          id: body.title === '一件目' ? 101 : 102,
+          number: body.title === '一件目' ? 21 : 22,
+          columnId: 1,
+          title: body.title,
+        });
+      });
+      const updateProjectAIProposal = vi.fn((_p: number, id: number, body: { state: string; createdItemNumber?: number }) => {
+        const src = id === 61 ? p1 : p2;
+        return of({ ...src, state: body.state, createdItemNumber: body.createdItemNumber });
+      });
+      const deleteItem = vi.fn(() => of(undefined));
+      const { f, c } = setup({
+        postProjectAIChat: vi.fn(() =>
+          of({ conversation: c5, assistant: assistantWithTwo, messages: [m1, assistantWithTwo] }),
+        ),
+        createItem: createItem as never,
+        updateProjectAIProposal: updateProjectAIProposal as never,
+        deleteItem: deleteItem as never,
+      } as never);
+      c.draft.set('二つ作って');
+      c.send();
+      await Promise.resolve();
+      await Promise.resolve();
+      f.detectChanges();
+      await new Promise((r) => setTimeout(r, 0));
+      f.detectChanges();
+      expect(createOrder).toEqual(['一件目', '二件目']);
+      expect(c.undoAvailable()).toBe(true);
+      await c.undoLastProposalApply();
+      expect(deleteItem).toHaveBeenCalledWith(102);
+      expect(deleteItem).not.toHaveBeenCalledWith(101);
+    });
+
+    it('skips auto-apply when the proposal is stale', async () => {
+      const proposal: ProjectAIProposal = {
+        id: 71,
+        messageId: 2,
+        kind: 'description_edit',
+        state: 'pending',
+        itemNumber: 7,
+        itemTitle: 'ログイン',
+        description: '新しい',
+        baseDescription: '古い基準',
+        createdAt: '',
+        updatedAt: '',
+      };
+      const assistantWithProposal = { ...m2, proposals: [proposal] };
+      const updateItem = vi.fn(() => of({ id: 70, number: 7 }));
+      const updateProjectAIProposal = vi.fn((_p: number, _id: number, body: { state: string }) =>
+        of({ ...proposal, state: body.state }),
+      );
+      const { f, c } = setup({
+        postProjectAIChat: vi.fn(() =>
+          of({ conversation: c5, assistant: assistantWithProposal, messages: [m1, assistantWithProposal] }),
+        ),
+        itemByNumber: vi.fn(() => of({ id: 70, number: 7, description: 'いまの本文', canEdit: true })),
+        updateItem: updateItem as never,
+        updateProjectAIProposal: updateProjectAIProposal as never,
+      } as never);
+      c.draft.set('直して');
+      c.send();
+      await Promise.resolve();
+      await Promise.resolve();
+      f.detectChanges();
+      await new Promise((r) => setTimeout(r, 0));
+      f.detectChanges();
+      expect(updateItem).not.toHaveBeenCalled();
+      expect(updateProjectAIProposal).not.toHaveBeenCalled();
+      expect(c.undoAvailable()).toBe(false);
+    });
+
+    it('restores the undo slot when undo API fails', async () => {
+      const proposal: ProjectAIProposal = {
+        id: 42,
+        messageId: 2,
+        kind: 'item_create',
+        state: 'pending',
+        title: '失敗Undo',
+        columnId: 1,
+        columnName: 'Todo',
+        description: 'd',
+        createdAt: '',
+        updatedAt: '',
+      };
+      const assistantWithProposal = { ...m2, proposals: [proposal] };
+      const { f, c } = setup({
+        postProjectAIChat: vi.fn(() =>
+          of({ conversation: c5, assistant: assistantWithProposal, messages: [m1, assistantWithProposal] }),
+        ),
+        createItem: vi.fn(() => of({ id: 92, number: 14, columnId: 1, title: '失敗Undo' })) as never,
+        updateProjectAIProposal: vi.fn((_p: number, _id: number, body: { state: string; createdItemNumber?: number }) =>
+          of({ ...proposal, state: body.state, createdItemNumber: body.createdItemNumber }),
+        ) as never,
+        deleteItem: vi.fn(() => throwError(() => ({ status: 500, error: { message: '削除失敗' } }))) as never,
+      } as never);
+      c.draft.set('作って');
+      c.send();
+      await Promise.resolve();
+      await Promise.resolve();
+      f.detectChanges();
+      await new Promise((r) => setTimeout(r, 0));
+      f.detectChanges();
+      expect(c.undoAvailable()).toBe(true);
+      await c.undoLastProposalApply();
+      expect(c.undoAvailable()).toBe(true);
+      expect(c.error()).toMatch(/削除失敗|Undo/);
+    });
+
+    it('does not auto-apply pending proposals that were only loaded from history', async () => {
+      const proposal: ProjectAIProposal = {
+        id: 51,
+        messageId: 2,
+        kind: 'item_create',
+        state: 'pending',
+        title: '履歴',
+        columnId: 1,
+        columnName: 'Todo',
+        description: '',
+        createdAt: '',
+        updatedAt: '',
+      };
+      const createItem = vi.fn(() => of({ id: 91, number: 13 }));
+      const { f } = setup({
+        getLatestProjectAIChat: vi.fn(() =>
+          of({ conversation: c5, messages: [m1, { ...m2, proposals: [proposal] }] }),
+        ),
+        createItem: createItem as never,
+      } as never);
+      f.detectChanges();
+      await new Promise((r) => setTimeout(r, 0));
+      expect(createItem).not.toHaveBeenCalled();
+      expect(f.nativeElement.querySelector('app-project-ai-proposal-card')).toBeTruthy();
+    });
   });
 });
