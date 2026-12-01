@@ -24,8 +24,6 @@ import {
   Api,
   AICredits,
   ConversationRef,
-  ProjectAIChatImage,
-  ProjectAIChatImageRef,
   ProjectAIChatPostResponse,
   ProjectAIConversation,
   ProjectAIMessage,
@@ -37,13 +35,16 @@ import { blockedReason, isComposeBlocked, isLowRemaining } from './ai-credits-st
 import { AI_LOW_REMAINING_MESSAGE } from './ai-unavailable-copy';
 import { clipboardFilesToAttach } from './paste-content';
 import { Item } from './models';
+import { AI_CHAT_IMAGE_ACCEPT } from './prepare-ai-chat-image-uploads';
 import {
-  AI_CHAT_IMAGE_ACCEPT,
   AI_CHAT_IMAGE_BUSY_HINT,
   AI_CHAT_IMAGE_TURN_MAX,
-  aiChatImagePlanNotice,
-  prepareAiChatImageUploads,
-} from './prepare-ai-chat-image-uploads';
+  clearPendingChatImages,
+  removePendingChatImage,
+  toStreamingUserImages,
+  uploadAiChatComposeImages,
+  type PendingChatImage,
+} from './project-ai-chat-compose-images';
 import {
   PROJECT_AI_CHAT_EMPTY_MESSAGE,
   PROJECT_AI_CHAT_SENDING_MESSAGE,
@@ -91,11 +92,6 @@ import {
   STREAMING_ASSISTANT_MESSAGE_ID,
   STREAMING_USER_MESSAGE_ID,
 } from './project-ai-chat-stream';
-import { imageUploadFailureMessage } from './attachment-image';
-import { uploadImagesInOrder } from './upload-images-in-order';
-
-/** Compose 用の pending 画像（ローカル previewUrl を含む）。 */
-type PendingChatImage = ProjectAIChatImageRef & { previewUrl: string };
 
 export { CROSS_PROJECT_SEARCH_KEY };
 
@@ -158,7 +154,6 @@ export class ProjectAiChat implements OnChanges {
   /** アップロード済み・未送信の画像 */
   readonly pendingImages = signal<PendingChatImage[]>([]);
   readonly imageBusy = signal(false);
-  private imageUploadGuard = false;
   readonly imageAccept = AI_CHAT_IMAGE_ACCEPT;
   /** プロジェクト横断検索（localStorage に保存。送信中も変更可） */
   readonly crossProjectSearch = signal(readCrossProjectSearch());
@@ -531,80 +526,48 @@ export class ProjectAiChat implements OnChanges {
   }
 
   removePendingImage(id: number) {
-    const next = this.pendingImages().filter((img) => {
-      if (img.id !== id) return true;
-      if (img.previewUrl.startsWith('blob:')) URL.revokeObjectURL(img.previewUrl);
-      return false;
-    });
-    this.pendingImages.set(next);
+    this.pendingImages.set(removePendingChatImage(this.pendingImages(), id));
   }
 
   private clearPendingImages() {
-    for (const img of this.pendingImages()) {
-      if (img.previewUrl.startsWith('blob:')) URL.revokeObjectURL(img.previewUrl);
-    }
-    this.pendingImages.set([]);
+    this.pendingImages.set(clearPendingChatImages(this.pendingImages()));
     this.imageBusy.set(false);
-    this.imageUploadGuard = false;
   }
 
   private attachImages(files: readonly File[]): Promise<void> {
     if (this.editing()) return Promise.resolve();
-    if (this.composeInactive() || this.imageBusy() || this.imageUploadGuard) {
+    if (this.composeInactive() || this.imageBusy()) {
       this.error.set(AI_CHAT_IMAGE_BUSY_HINT);
       return Promise.resolve();
     }
-    this.imageUploadGuard = true;
     this.imageBusy.set(true);
     this.error.set('');
     return this.attachImagesAfterPrepare(files);
   }
 
   private async attachImagesAfterPrepare(files: readonly File[]): Promise<void> {
-    const remaining = AI_CHAT_IMAGE_TURN_MAX - this.pendingImages().length;
-    const plan = await prepareAiChatImageUploads(files, remaining);
-    if (!plan.accepted.length) {
-      this.imageUploadGuard = false;
-      this.imageBusy.set(false);
-      this.error.set(aiChatImagePlanNotice(plan));
-      return;
-    }
     const scope = this.scope();
-    const notice = aiChatImagePlanNotice(plan);
-    await new Promise<void>((resolve) => {
-      uploadImagesInOrder({
-        files: plan.accepted,
+    try {
+      const result = await uploadAiChatComposeImages(files, {
+        remainingSlots: AI_CHAT_IMAGE_TURN_MAX - this.pendingImages().length,
         upload: (file) => this.api.uploadProjectAIChatImage(scope.projectId, file),
-        onUploaded: (uploaded: ProjectAIChatImage, file: File) => {
-          if (!this.stillCurrent(scope)) return 'stop';
-          const previewUrl = URL.createObjectURL(file);
+        stillCurrent: () => this.stillCurrent(scope),
+        onUploaded: (uploaded, file) => {
           this.pendingImages.update((list) => [
             ...list,
             {
               id: uploaded.id,
               contentType: uploaded.contentType,
               contentUrl: uploaded.contentUrl,
-              previewUrl,
+              previewUrl: URL.createObjectURL(file),
             },
           ]);
-          return 'continue';
-        },
-        onDone: (outcome) => {
-          this.imageUploadGuard = false;
-          this.imageBusy.set(false);
-          if (!this.stillCurrent(scope)) {
-            resolve();
-            return;
-          }
-          if (outcome.failed) {
-            this.error.set(imageUploadFailureMessage(outcome.added, outcome.total, outcome.error));
-          } else if (notice) {
-            this.error.set(notice);
-          }
-          resolve();
         },
       });
-    });
+      if (result.message) this.error.set(result.message);
+    } finally {
+      this.imageBusy.set(false);
+    }
   }
 
   selectConversation(conversationId: number) {
@@ -750,13 +713,7 @@ export class ProjectAiChat implements OnChanges {
       const idx = base.findIndex((m) => m.id === replaceFrom);
       base = idx >= 0 ? base.slice(0, idx) : base;
     }
-    const images: ProjectAIChatImageRef[] | undefined = pending?.length
-      ? pending.map((img) => ({
-          id: img.id,
-          contentType: img.contentType,
-          contentUrl: img.previewUrl,
-        }))
-      : undefined;
+    const images = pending ? toStreamingUserImages(pending) : undefined;
     const userMsg: ProjectAIMessage = {
       id: STREAMING_USER_MESSAGE_ID,
       projectId,
@@ -844,10 +801,16 @@ export class ProjectAiChat implements OnChanges {
       // 表示中の会話が外で消えていた。下書きを残して、新しい会話として送り直せるようにする
       this.loadConversations();
       this.clearEditing();
+      this.clearPendingImages();
       this.messages.set([]);
       this.showConversation(null);
       this.error.set(PROJECT_AI_CONVERSATION_GONE_ON_SEND);
       return;
+    }
+    // 保存成功後にクライアントだけ失敗した場合、imageIds は紐づき済みで再送できない。
+    // 再添付を促すため pending を捨てる（モデル失敗で未紐づけのときは再アップロードが必要になるトレードオフ）。
+    if (this.pendingImages().length) {
+      this.clearPendingImages();
     }
     this.error.set(errorMessage(err));
   }
