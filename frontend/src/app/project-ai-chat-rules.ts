@@ -16,9 +16,12 @@ export function sameChatScope(a: ChatScope, b: ChatScope): boolean {
 /** 送る本文（前後の空白を除いたもの）か、送れない理由 */
 export type DraftCheck = { ok: true; text: string } | { ok: false; error: string };
 
-export function checkDraft(draft: string): DraftCheck {
+/** pendingCount はアップロード済みで未送信の画像枚数。本文空でも 1 枚以上なら送れる。 */
+export function checkDraft(draft: string, pendingCount = 0): DraftCheck {
   const text = draft.trim();
-  if (!text) return { ok: false, error: 'メッセージを入力してください。' };
+  if (!text && pendingCount < 1) {
+    return { ok: false, error: 'メッセージを入力してください。' };
+  }
   if ([...text].length > AI_CHAT_MESSAGE_MAX) {
     return { ok: false, error: `メッセージは${AI_CHAT_MESSAGE_MAX}文字以内にしてください。` };
   }
