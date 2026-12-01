@@ -515,6 +515,7 @@ func TestWithRouteTimeoutsPicksTheLimitByRoute(t *testing.T) {
 		{http.MethodPost, "/api/items/1/attachments", 60 * time.Second},
 		{http.MethodGet, "/api/items/by-number/1/attachments", 60 * time.Second}, // list
 		{http.MethodDelete, "/api/items/1/attachments/2", 60 * time.Second},
+		{http.MethodPost, "/api/projects/1/ai-chat-images", 60 * time.Second},
 		{http.MethodGet, "/api/board", kanban.RequestTimeout},
 	}
 	for _, tc := range cases {
@@ -531,12 +532,18 @@ func TestWithRouteTimeoutsPicksTheLimitByRoute(t *testing.T) {
 		}
 	}
 	// Content GET skips TimeoutHandler so the body is not buffered. L-1492: slot limits stay in the handler.
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/items/by-number/1/attachments/2/content", nil))
-	if w.Code != http.StatusNoContent {
-		t.Fatalf("content GET: status=%d", w.Code)
-	}
-	if hadDeadline {
-		t.Fatalf("content GET must not get a TimeoutHandler context deadline")
+	for _, target := range []string{
+		"/api/items/by-number/1/attachments/2/content",
+		"/api/projects/1/ai-chat-images/2/content",
+	} {
+		hadDeadline = false
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, target, nil))
+		if w.Code != http.StatusNoContent {
+			t.Fatalf("content GET %s: status=%d", target, w.Code)
+		}
+		if hadDeadline {
+			t.Fatalf("content GET %s must not get a TimeoutHandler context deadline", target)
+		}
 	}
 }
