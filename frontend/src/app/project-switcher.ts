@@ -1,6 +1,7 @@
 import {
   Component,
   computed,
+  DestroyRef,
   effect,
   ElementRef,
   HostListener,
@@ -10,7 +11,9 @@ import {
   viewChild,
   ChangeDetectionStrategy,
 } from '@angular/core';
-import { Router } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NavigationStart, Router } from '@angular/router';
+import { filter } from 'rxjs';
 import { Api } from './api';
 import { Project } from './models';
 import { ProjectBoardCache } from './project-board-cache';
@@ -25,8 +28,8 @@ import { ProjectSession } from './project-session';
 import { projectStatusAriaLabel, projectStatusDots, StatusKind } from './project-status-dots';
 
 /**
- * 選択中のプロジェクトを切り替える listbox（ボード・バックログの右上に置く）。
- * 開閉の状態はこの部品のローカルに持ち、ページを離れると破棄される。
+ * 選択中のプロジェクトを切り替える listbox（グローバルヘッダー中央の単一インスタンス）。
+ * 開閉はローカル state。NavigationStart で閉じる（?project= の replaceUrl 含む）。
  */
 @Component({
   selector: 'app-project-switcher',
@@ -39,6 +42,7 @@ export class ProjectSwitcher {
   private readonly api = inject(Api);
   private readonly projectBoardCache = inject(ProjectBoardCache);
   private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly projectSwitcherRef = viewChild<ElementRef<HTMLElement>>('projectSwitcher');
   private readonly projectSelectTriggerRef =
     viewChild<ElementRef<HTMLElement>>('projectSelectTrigger');
@@ -85,6 +89,20 @@ export class ProjectSwitcher {
         this.highlightedProjectId.set(next);
       }
     });
+
+    this.registerCloseOnNavigationStart();
+  }
+
+  /** ヘッダー単一インスタンス: 任意の NavigationStart（?project= replace 含む）で listbox を閉じる。 */
+  private registerCloseOnNavigationStart() {
+    this.router.events
+      .pipe(
+        filter((e): e is NavigationStart => e instanceof NavigationStart),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(() => {
+        if (this.projectMenuOpen()) this.closeProjectMenu(false);
+      });
   }
 
   optionAriaLabel(project: Project): string {
@@ -172,7 +190,7 @@ export class ProjectSwitcher {
     if (id === this.projectSession.activeId() && !this.projectSession.ephemeralActiveView()) {
       return;
     }
-    // This component is destroyed with its page; skip the URL sync if the user left before the switch finished.
+    // Skip URL sync if the path changed before switchTo finished (shouldSyncProjectQuery).
     const startUrl = this.router.url;
     this.projectSession.switchTo(id).subscribe({
       next: (resolved) => {
@@ -263,6 +281,7 @@ export class ProjectSwitcher {
     const tree = this.router.parseUrl(this.router.url);
     tree.queryParams = withProjectQueryParam(tree.queryParams, id);
     // Merge into a UrlTree (pure) and navigateByUrl; navigate([], merge) does not update the URL from a non-routed host.
+    // replaceUrl still emits NavigationStart → registerCloseOnNavigationStart closes an open listbox.
     void this.router.navigateByUrl(tree, { replaceUrl: true });
   }
 }

@@ -361,6 +361,23 @@ describe('ProjectSwitcher', () => {
     expect(document.activeElement).toBe(projectTrigger(f));
   });
 
+  it('closes the menu on NavigationStart without restoring focus', async () => {
+    const { f } = setup({}, [
+      { path: '', component: SpecStubPage },
+      { path: 'backlog', component: SpecStubPage },
+    ]);
+    openProjectMenu(f);
+    expect(f.nativeElement.querySelector('#project-select-list')).toBeTruthy();
+    // Blur trigger first: restoreFocus=false must not pull focus back (unlike Escape).
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    expect(document.activeElement).not.toBe(projectTrigger(f));
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/backlog');
+    f.detectChanges();
+    expect(f.nativeElement.querySelector('#project-select-list')).toBeNull();
+    expect(document.activeElement).not.toBe(projectTrigger(f));
+  });
+
   it('closes on outside mousedown without selecting', () => {
     const { f, api } = setup();
     openProjectMenu(f);
