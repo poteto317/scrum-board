@@ -6,7 +6,7 @@ import {
 } from './attachment-image';
 import { isResizableImageType, resizeImageForUpload } from './resize-image-for-upload';
 
-/** 1 送信ターンに載せられる画像の上限（サーバと同値）。 */
+/** 1 送信ターンに載せられる画像の上限（OpenAPI maxItems / BE projectAIChatImageMaxCount と同値）。 */
 export const AI_CHAT_IMAGE_TURN_MAX = 4;
 
 /** ファイル選択の accept（PDF 不可）。 */
