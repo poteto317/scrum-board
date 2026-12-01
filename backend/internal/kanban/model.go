@@ -189,7 +189,7 @@ type Sprint struct {
 	Name              string       `json:"name"`
 	Goal              string       `json:"goal"`
 	StartDate         string       `json:"startDate"` // YYYY-MM-DD
-	EndDate           string       `json:"endDate"`
+	EndDate           *string      `json:"endDate"`   // YYYY-MM-DD or null
 	Status            SprintStatus `json:"status"`
 	Velocity          *int         `json:"velocity"`
 	SuggestedVelocity int          `json:"suggestedVelocity,omitempty"`
@@ -216,8 +216,20 @@ type SprintCreateInput struct {
 	Name      string
 	Goal      string
 	StartDate string
-	EndDate   string
+	EndDate   string // required when Weekly is false
+	Weekly    bool
 	ProjectID int64
+}
+
+// SprintWeeklyRule is the project-level weekly sprint creation rule (at most one enabled per project).
+type SprintWeeklyRule struct {
+	ID        int64     `json:"id"`
+	ProjectID int64     `json:"projectId"`
+	Name      string    `json:"name"`
+	Goal      string    `json:"goal"`
+	Enabled   bool      `json:"enabled"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 // SprintPatch uses Velocity + ClearVelocity like ItemPatch.DueAt (L-002). Never **int.
@@ -414,6 +426,9 @@ type Repository interface {
 	CompleteSprint(context.Context, int64, *int) (Sprint, error)
 	CountSprintsForProject(context.Context, int64) (int64, error)
 	DeleteSprintItemsForItem(context.Context, int64) error
+	ListSprintWeeklyRules(context.Context, int64) ([]SprintWeeklyRule, error)
+	DisableSprintWeeklyRule(context.Context, int64, int64) (SprintWeeklyRule, error)
+	RunWeeklySprints(context.Context) (created int, err error)
 	ListRecurringRules(context.Context, int64) ([]RecurringRule, error)
 	CreateRecurringRule(context.Context, int64, RecurringRuleInput) (RecurringRule, error)
 	UpdateRecurringRule(context.Context, int64, int64, RecurringRulePatch) (RecurringRule, error)

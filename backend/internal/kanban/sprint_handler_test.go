@@ -120,7 +120,7 @@ func TestSprintGetPatchDeleteAndPathID(t *testing.T) {
 		t.Fatalf("patch: %d %s", w.Code, w.Body)
 	}
 	_ = json.Unmarshal(w.Body.Bytes(), &got)
-	if got.Goal != "g2" || got.EndDate != "2026-12-10" {
+	if got.Goal != "g2" || sprintEndString(got.EndDate) != "2026-12-10" {
 		t.Fatalf("patched: %+v", got)
 	}
 	if w = request(h, "DELETE", "/api/sprints/"+itoa(s.ID), ""); w.Code != 204 {

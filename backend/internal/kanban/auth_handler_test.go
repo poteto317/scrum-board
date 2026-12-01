@@ -150,6 +150,12 @@ func TestSessionMiddlewareExemptAndRequired(t *testing.T) {
 	if w := requestScheduler(h, "POST", "/api/archive/auto-archive", "{}"); w.Code != 200 {
 		t.Fatalf("archive auto-run scheduler=%d body=%s", w.Code, w.Body)
 	}
+	if w := requestAnon(h, "POST", "/api/sprints/run-weekly", "{}"); w.Code != 403 {
+		t.Fatalf("sprints run-weekly anon=%d body=%s", w.Code, w.Body)
+	}
+	if w := requestScheduler(h, "POST", "/api/sprints/run-weekly", "{}"); w.Code != 200 {
+		t.Fatalf("sprints run-weekly scheduler=%d body=%s", w.Code, w.Body)
+	}
 	if w := requestWithCookie(h, "POST", "/api/archive/auto-archive", "{}", HandlerTestSessionID); w.Code != 200 {
 		t.Fatalf("archive auto-run admin=%d body=%s", w.Code, w.Body)
 	}

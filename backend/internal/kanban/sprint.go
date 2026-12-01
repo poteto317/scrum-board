@@ -38,10 +38,20 @@ func parseSprintDate(s string) (string, error) {
 }
 
 func validateSprintDateRange(start, end string) error {
+	if start == "" || end == "" {
+		return nil
+	}
 	if start > end {
 		return ErrSprint
 	}
 	return nil
+}
+
+func sprintEndString(end *string) string {
+	if end == nil {
+		return ""
+	}
+	return *end
 }
 
 // buildFinalSprintItemIDs orders visible IDs first, then retain IDs in previousOrder relative order.
@@ -121,6 +131,9 @@ func (r MySQLRepository) GetSprint(ctx context.Context, id int64) (Sprint, error
 }
 
 func (r MySQLRepository) CreateSprint(ctx context.Context, in SprintCreateInput) (Sprint, error) {
+	if in.Weekly {
+		return r.createWeeklySprint(ctx, in)
+	}
 	name, err := normalizeSprintName(in.Name)
 	if err != nil {
 		return Sprint{}, err
@@ -144,8 +157,8 @@ func (r MySQLRepository) CreateSprint(ctx context.Context, in SprintCreateInput)
 		return Sprint{}, ErrProject
 	}
 	res, err := r.DB.ExecContext(ctx, `
-INSERT INTO sprints(project_id, name, goal, start_date, end_date, status, velocity)
-VALUES(?,?,?,?,?,?,NULL)`, in.ProjectID, name, goal, start, end, SprintStatusPlanned)
+INSERT INTO sprints(project_id, name, goal, start_date, end_date, status, velocity, weekly_rule_id)
+VALUES(?,?,?,?,?,?,NULL,NULL)`, in.ProjectID, name, goal, start, end, SprintStatusPlanned)
 	if err != nil {
 		return Sprint{}, dbError(err)
 	}
@@ -180,23 +193,30 @@ func (r MySQLRepository) UpdateSprint(ctx context.Context, id int64, p SprintPat
 		}
 		s.Goal = goal
 	}
-	start, end := s.StartDate, s.EndDate
+	start := s.StartDate
+	endStr := sprintEndString(s.EndDate)
 	if p.StartDate != nil {
 		start, err = parseSprintDate(*p.StartDate)
 		if err != nil {
 			return Sprint{}, err
 		}
 	}
+	var endPtr *string
 	if p.EndDate != nil {
-		end, err = parseSprintDate(*p.EndDate)
+		parsed, err := parseSprintDate(*p.EndDate)
 		if err != nil {
 			return Sprint{}, err
 		}
+		endStr = parsed
 	}
-	if err = validateSprintDateRange(start, end); err != nil {
+	if err = validateSprintDateRange(start, endStr); err != nil {
 		return Sprint{}, err
 	}
-	s.StartDate, s.EndDate = start, end
+	s.StartDate = start
+	if endStr != "" {
+		endPtr = &endStr
+	}
+	s.EndDate = endPtr
 	if p.ClearVelocity {
 		if s.Status != SprintStatusCompleted {
 			return Sprint{}, ErrSprint
@@ -214,7 +234,7 @@ func (r MySQLRepository) UpdateSprint(ctx context.Context, id int64, p SprintPat
 	}
 	_, err = tx.ExecContext(ctx, `
 UPDATE sprints SET name=?, goal=?, start_date=?, end_date=?, velocity=? WHERE id=?`,
-		s.Name, s.Goal, s.StartDate, s.EndDate, nullInt(s.Velocity), id)
+		s.Name, s.Goal, s.StartDate, sprintEndDateArg(s.EndDate), nullInt(s.Velocity), id)
 	if err != nil {
 		return Sprint{}, err
 	}
@@ -643,7 +663,8 @@ ORDER BY si.sprint_id, si.position ASC, c.id ASC`, int64Args(chunk)...)
 
 func scanSprint(s scanner) (Sprint, error) {
 	var sp Sprint
-	var start, end time.Time
+	var start time.Time
+	var end sql.NullTime
 	var vel sql.NullInt64
 	var status string
 	err := s.Scan(&sp.ID, &sp.ProjectID, &sp.Name, &sp.Goal, &start, &end, &status, &vel, &sp.CreatedAt, &sp.UpdatedAt)
@@ -651,7 +672,10 @@ func scanSprint(s scanner) (Sprint, error) {
 		return Sprint{}, dbError(err)
 	}
 	sp.StartDate = start.Format("2006-01-02")
-	sp.EndDate = end.Format("2006-01-02")
+	if end.Valid {
+		formatted := end.Time.Format("2006-01-02")
+		sp.EndDate = &formatted
+	}
 	sp.Status = SprintStatus(status)
 	if vel.Valid {
 		v := int(vel.Int64)
