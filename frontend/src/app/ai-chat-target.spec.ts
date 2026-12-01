@@ -75,7 +75,7 @@ describe('ai-chat-target', () => {
     });
   });
 
-  it('shows FAB on chrome routes except login ai-chat and solution', () => {
+  it('is true except login, ai-chat, and solution routes', () => {
     expect(isAiChatRoute('/')).toBe(true);
     expect(isAiChatRoute('/?project=1')).toBe(true);
     expect(isAiChatRoute('/backlog')).toBe(true);

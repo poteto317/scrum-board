@@ -9,7 +9,7 @@
 - アイテム詳細は既に対象。`/items/:n/solution`・`/ai-chat`・settings 等は対象外
 
 ## 方針（決めたこと）
-1. **`isAiChatRoute`**: 除外リスト方式。次以外は true（クエリは無視）: `/login`、`/ai-chat`、`/items/:number/solution`。`App.showChrome`（login 以外かつ認証 chrome）と揃えるが、FAB 表示自体は従来どおり `authenticated`＋`projectId` 必須。
+1. **`isAiChatRoute`**: 除外リスト方式。次以外は true（クエリ無視・末尾 `/` 除去）: `/login`、`/ai-chat`、`/items/:number/solution`。auth は見ない（実表示は `showEntry` の `authenticated`＋`projectId`）。
 2. **`resolveChatProjectId`**: detail のみ `detailProjectId`。**それ以外（board / backlog / other）はすべて `activeProjectId`**（変更の実体は other を含めること。board/backlog は現状維持）。
 3. **フォーカスアイテム**: detail 以外は無し。pageKind が一時的に board のまま他画面へ残っても、プロジェクト解決は active なので FAB は動く。新規 pageKind は不要。`clear()` しても `activeProjectId` がある限り FAB／チャットは破棄しない（送信中も継続）。
 4. **`activeProjectId` が無いとき**: FAB は非表示（現状の `showEntry` と同じ）。

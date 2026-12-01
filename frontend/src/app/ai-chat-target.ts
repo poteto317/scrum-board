@@ -15,8 +15,8 @@ export type AiChatFocusItem = {
 export type AiChatPageKind = 'board' | 'backlog' | 'detail' | 'other';
 
 /**
- * 右下「AIに聞く」FAB を出すルート。除外: login・専用 /ai-chat・solution。
- * それ以外の認証 chrome 画面（settings / sprints 等）は true。
+ * 右下「AIに聞く」FAB をマウントするルート（除外リスト）。
+ * 除外: login・専用 /ai-chat・solution。それ以外は true（auth は見ない）。
  */
 export function isAiChatRoute(url: string): boolean {
   let path = url.split('?')[0] || '/';

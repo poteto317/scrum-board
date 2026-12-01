@@ -273,6 +273,13 @@ describe('AiChatFab', () => {
       expect(entry(f)).toBeTruthy();
     });
 
+    it('hides entry on settings while no project is active', () => {
+      const { f, ctx } = setup({ url: '/settings', activeId: null });
+      ctx.clear();
+      f.detectChanges();
+      expect(entry(f)).toBeNull();
+    });
+
     it('shows entry with default other when a project is active', () => {
       const { f } = setup();
       expect(entry(f)).toBeTruthy();
