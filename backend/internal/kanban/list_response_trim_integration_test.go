@@ -6,7 +6,8 @@ import (
 	"testing"
 )
 
-// 一覧（Board / Backlog / Archive）は説明を先頭 listDescriptionRunes 文字に切り、ソリューションを返さない。
+// Backlog / Archive / ordered は説明を先頭 listDescriptionRunes（500）文字に切る。
+// Board（loadBoard）は boardListDescriptionRunes（160）。いずれもソリューションは空。
 // 詳細（GetItem）は全文のまま。
 func TestListReadsTrimDescriptionAndDropSolutionMySQL(t *testing.T) {
 	db := mysqlTestDB(t, "")
@@ -18,14 +19,14 @@ func TestListReadsTrimDescriptionAndDropSolutionMySQL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	check := func(name string, items []Item) {
+	check := func(name string, items []Item, wantRunes int) {
 		t.Helper()
 		for _, it := range items {
 			if it.ID != created.ID {
 				continue
 			}
-			if want := strings.Repeat("あ", listDescriptionRunes); it.Description != want {
-				t.Fatalf("%s: description runes=%d", name, len([]rune(it.Description)))
+			if want := strings.Repeat("あ", wantRunes); it.Description != want {
+				t.Fatalf("%s: description runes=%d want=%d", name, len([]rune(it.Description)), wantRunes)
 			}
 			if it.Solution != "" {
 				t.Fatalf("%s: solution=%q", name, it.Solution)
@@ -38,12 +39,12 @@ func TestListReadsTrimDescriptionAndDropSolutionMySQL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	check("board", board.Items)
+	check("board", board.Items, boardListDescriptionRunes)
 	backlog, err := r.Backlog(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	check("backlog", backlog)
+	check("backlog", backlog, listDescriptionRunes)
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -53,7 +54,7 @@ func TestListReadsTrimDescriptionAndDropSolutionMySQL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	check("ordered", ordered)
+	check("ordered", ordered, listDescriptionRunes)
 	full, err := r.GetItem(ctx, created.ID)
 	if err != nil {
 		t.Fatal(err)

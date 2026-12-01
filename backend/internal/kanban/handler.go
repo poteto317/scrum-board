@@ -343,7 +343,12 @@ func (h handler) board(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b.Items = filtered
-	replyJSONWithETag(w, r, b)
+	body, err := boardResponse(b)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	replyJSONWithETag(w, r, body)
 }
 
 // boardMeta returns columns and resolved settings without items (no per-item ACL applies).
