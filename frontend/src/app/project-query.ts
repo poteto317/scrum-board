@@ -79,7 +79,7 @@ export function urlPathOf(url: string): string {
 
 /**
  * Whether to write ?project= after a switch completes: only while still on the path where it started
- * (the switcher is destroyed with its page, so a finished switch must not rewrite another page's URL).
+ * (the switcher outlives page routes in the header; a finished switch must not rewrite another page's URL).
  */
 export function shouldSyncProjectQuery(startUrl: string, currentUrl: string): boolean {
   return urlPathOf(startUrl) === urlPathOf(currentUrl);
