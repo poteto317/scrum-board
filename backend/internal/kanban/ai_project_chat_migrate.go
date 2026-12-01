@@ -85,6 +85,9 @@ func (r MySQLRepository) initializeProjectAIChat(ctx context.Context, lockWaitSe
 	if err = migrateProjectAIMessages(ctx, conn); err != nil {
 		return err
 	}
+	if err = migrateProjectAIProposals(ctx, conn); err != nil {
+		return err
+	}
 	// 6. messages without a conversation become one conversation per project × user.
 	if err = adoptProjectAIMessages(ctx, conn); err != nil {
 		return err
