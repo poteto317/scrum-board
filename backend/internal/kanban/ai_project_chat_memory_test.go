@@ -356,7 +356,9 @@ func (m *memoryRepo) storeProjectAIProposals(projectID, userID, messageID int64,
 		m.projectAIProposals[m.nextProjectAIProposalID] = memoryProjectAIProposal{projectID: projectID, userID: userID, ProjectAIProposal: ProjectAIProposal{
 			ID: m.nextProjectAIProposalID, MessageID: messageID, Kind: d.Kind, State: ProposalStatePending,
 			ItemNumber: d.ItemNumber, ItemTitle: d.ItemTitle, ColumnID: d.ColumnID, ColumnName: d.ColumnName,
-			Title: d.Title, Description: d.Description, BaseDescription: d.BaseDescription, CreatedAt: now, UpdatedAt: now,
+			Title: d.Title, Description: d.Description, BaseDescription: d.BaseDescription,
+			RecurringName: d.RecurringName, Cron: d.Cron, Timezone: d.Timezone, RecurringRuleID: d.RecurringRuleID,
+			TargetEnabled: d.TargetEnabled, BaseEnabled: d.BaseEnabled, CreatedAt: now, UpdatedAt: now,
 		}}
 	}
 }
@@ -391,6 +393,10 @@ func applyProposalChange(p ProjectAIProposal, change ProjectAIProposalChange) Pr
 	if change.CreatedItemNumber != nil {
 		n := *change.CreatedItemNumber
 		p.CreatedItemNumber = &n
+	}
+	if change.CreatedRecurringRuleID != nil {
+		n := *change.CreatedRecurringRuleID
+		p.CreatedRecurringRuleID = &n
 	}
 	return p
 }

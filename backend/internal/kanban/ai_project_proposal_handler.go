@@ -18,8 +18,9 @@ const (
 )
 
 type projectAIProposalRequest struct {
-	State             string `json:"state"`
-	CreatedItemNumber *int64 `json:"createdItemNumber"`
+	State                  string `json:"state"`
+	CreatedItemNumber      *int64 `json:"createdItemNumber"`
+	CreatedRecurringRuleID *int64 `json:"createdRecurringRuleId"`
 }
 
 // projectAIProposalChange checks the body: one of the three states, and a created item number
@@ -34,7 +35,13 @@ func projectAIProposalChange(req projectAIProposalRequest) (ProjectAIProposalCha
 	if req.CreatedItemNumber != nil && (*req.CreatedItemNumber <= 0 || req.State != ProposalStateApplied) {
 		return ProjectAIProposalChange{}, false
 	}
-	return ProjectAIProposalChange{State: req.State, CreatedItemNumber: req.CreatedItemNumber}, true
+	if req.CreatedRecurringRuleID != nil && (*req.CreatedRecurringRuleID <= 0 || req.State != ProposalStateApplied) {
+		return ProjectAIProposalChange{}, false
+	}
+	if req.CreatedItemNumber != nil && req.CreatedRecurringRuleID != nil {
+		return ProjectAIProposalChange{}, false
+	}
+	return ProjectAIProposalChange{State: req.State, CreatedItemNumber: req.CreatedItemNumber, CreatedRecurringRuleID: req.CreatedRecurringRuleID}, true
 }
 
 func (h handler) updateProjectAIProposal(w http.ResponseWriter, r *http.Request) {

@@ -11,9 +11,16 @@ import (
 // model of a proposal and the rule of its state; storing it is ai_project_proposal_repo.go.
 
 const (
-	ProposalKindStatusChange    = "status_change"
-	ProposalKindDescriptionEdit = "description_edit"
-	ProposalKindItemCreate      = "item_create"
+	ProposalKindStatusChange       = "status_change"
+	ProposalKindDescriptionEdit    = "description_edit"
+	ProposalKindItemCreate         = "item_create"
+	ProposalKindRecurringCreate    = "recurring_create"
+	ProposalKindRecurringSetEnabled = "recurring_set_enabled"
+
+	// projectAIProposalKindCheck is the CHECK body for kind (no CONSTRAINT wrapper).
+	// Keep database/init/001_schema.sql in sync manually.
+	projectAIProposalKindCheck = `kind IN ('status_change', 'description_edit', 'item_create', 'recurring_create', 'recurring_set_enabled', 'recurring_delete')`
+	ProposalKindRecurringDelete    = "recurring_delete"
 
 	ProposalStatePending   = "pending"
 	ProposalStateApplied   = "applied"
@@ -37,6 +44,12 @@ type ProjectAIProposalDraft struct {
 	Title           *string
 	Description     *string
 	BaseDescription *string
+	RecurringName   *string
+	Cron            *string
+	Timezone        *string
+	RecurringRuleID *int64
+	TargetEnabled   *bool
+	BaseEnabled     *bool
 }
 
 // ProjectAIProposal is a stored proposal. Like the messages it is always the caller's own: the
@@ -52,17 +65,26 @@ type ProjectAIProposal struct {
 	ColumnName        *string   `json:"columnName,omitempty"`
 	Title             *string   `json:"title,omitempty"`
 	Description       *string   `json:"description,omitempty"`
-	BaseDescription   *string   `json:"baseDescription,omitempty"`
-	CreatedItemNumber *int64    `json:"createdItemNumber,omitempty"`
-	CreatedAt         time.Time `json:"createdAt"`
+	BaseDescription        *string   `json:"baseDescription,omitempty"`
+	RecurringName          *string   `json:"recurringName,omitempty"`
+	Cron                   *string   `json:"cron,omitempty"`
+	Timezone               *string   `json:"timezone,omitempty"`
+	RecurringRuleID        *int64    `json:"recurringRuleId,omitempty"`
+	CreatedItemNumber      *int64    `json:"createdItemNumber,omitempty"`
+	CreatedRecurringRuleID *int64    `json:"createdRecurringRuleId,omitempty"`
+	TargetEnabled          *bool     `json:"targetEnabled,omitempty"`
+	BaseEnabled            *bool     `json:"baseEnabled,omitempty"`
+	CreatedAt              time.Time `json:"createdAt"`
 	UpdatedAt         time.Time `json:"updatedAt"`
 }
 
 // ProjectAIProposalChange is a requested change of a proposal's state. CreatedItemNumber is
 // only given with ProposalStateApplied, to record the item an applied item_create made.
+// CreatedRecurringRuleID records an applied recurring_create.
 type ProjectAIProposalChange struct {
-	State             string
-	CreatedItemNumber *int64
+	State                  string
+	CreatedItemNumber      *int64
+	CreatedRecurringRuleID *int64
 }
 
 // proposalTransitionAllowed is the transition table of the design:
@@ -73,13 +95,22 @@ type ProjectAIProposalChange struct {
 func proposalTransitionAllowed(current ProjectAIProposal, change ProjectAIProposalChange) bool {
 	switch {
 	case current.State == ProposalStatePending && change.State == ProposalStateApplied:
-		return change.CreatedItemNumber == nil
+		return change.CreatedItemNumber == nil && change.CreatedRecurringRuleID == nil
 	case current.State == ProposalStatePending && change.State == ProposalStateDismissed:
-		return change.CreatedItemNumber == nil
+		return change.CreatedItemNumber == nil && change.CreatedRecurringRuleID == nil
 	case current.State == ProposalStateApplied && change.State == ProposalStatePending:
-		return change.CreatedItemNumber == nil && current.CreatedItemNumber == nil
+		return change.CreatedItemNumber == nil && change.CreatedRecurringRuleID == nil &&
+			current.CreatedItemNumber == nil && current.CreatedRecurringRuleID == nil
 	case current.State == ProposalStateApplied && change.State == ProposalStateApplied:
-		return change.CreatedItemNumber != nil && current.Kind == ProposalKindItemCreate && current.CreatedItemNumber == nil
+		if change.CreatedItemNumber != nil && change.CreatedRecurringRuleID != nil {
+			return false
+		}
+		if change.CreatedItemNumber != nil {
+			return current.Kind == ProposalKindItemCreate && current.CreatedItemNumber == nil
+		}
+		if change.CreatedRecurringRuleID != nil {
+			return current.Kind == ProposalKindRecurringCreate && current.CreatedRecurringRuleID == nil
+		}
 	}
 	return false
 }

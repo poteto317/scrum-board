@@ -7,7 +7,7 @@ import (
 	"fmt"
 )
 
-// Keep in sync with database/init/001_schema.sql (project_ai_proposals).
+// Keep in sync with database/init/001_schema.sql (project_ai_proposals; kind CHECK uses projectAIProposalKindCheck).
 // The only foreign key is the message: deleting the message (trimming, deleting the
 // conversation, clearing, also by an older server that does not know this table) deletes its
 // proposals. project_id and user_id repeat the message's owner so that every read and write
@@ -25,38 +25,57 @@ const projectAIProposalsDDL = `CREATE TABLE IF NOT EXISTS project_ai_proposals (
   title VARCHAR(200) NULL,
   description TEXT NULL,
   base_description TEXT NULL,
+  recurring_name VARCHAR(80) NULL,
+  recurring_cron VARCHAR(64) NULL,
+  recurring_timezone VARCHAR(64) NULL,
   state VARCHAR(16) NOT NULL DEFAULT 'pending',
   created_item_number BIGINT NULL,
+  recurring_rule_id BIGINT NULL,
+  created_recurring_rule_id BIGINT NULL,
+  target_enabled TINYINT(1) NULL,
+  base_enabled TINYINT(1) NULL,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   CONSTRAINT fk_project_ai_proposal_message FOREIGN KEY (message_id) REFERENCES project_ai_messages(id) ON DELETE CASCADE,
-  CONSTRAINT chk_project_ai_proposal_kind CHECK (kind IN ('status_change', 'description_edit', 'item_create')),
+  CONSTRAINT chk_project_ai_proposal_kind CHECK (` + projectAIProposalKindCheck + `),
   CONSTRAINT chk_project_ai_proposal_state CHECK (state IN ('pending', 'applied', 'dismissed')),
   INDEX project_ai_proposals_message (message_id, id),
   INDEX project_ai_proposals_scope (project_id, user_id, id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`
 
 const projectAIProposalColumns = `p.id, p.message_id, p.kind, p.state, p.item_number, p.item_title, p.column_id, p.column_name,
- p.title, p.description, p.base_description, p.created_item_number, p.created_at, p.updated_at`
+ p.title, p.description, p.base_description, p.recurring_name, p.recurring_cron, p.recurring_timezone,
+ p.created_item_number, p.recurring_rule_id, p.created_recurring_rule_id, p.target_enabled, p.base_enabled,
+ p.created_at, p.updated_at`
 
 func scanProjectAIProposal(row scanner) (ProjectAIProposal, error) {
 	var (
-		p                                                      ProjectAIProposal
-		itemNumber, columnID, createdItemNumber                sql.NullInt64
-		itemTitle, columnName, title, description, baseDescrip sql.NullString
+		p                                                                 ProjectAIProposal
+		itemNumber, columnID, createdItemNumber, recurringRuleID, createdRecurringRuleID sql.NullInt64
+		itemTitle, columnName, title, description, baseDescrip, recurringName, cron, timezone sql.NullString
+		targetEnabled, baseEnabled                                                        sql.NullBool
 	)
 	if err := row.Scan(&p.ID, &p.MessageID, &p.Kind, &p.State, &itemNumber, &itemTitle, &columnID, &columnName,
-		&title, &description, &baseDescrip, &createdItemNumber, &p.CreatedAt, &p.UpdatedAt); err != nil {
+		&title, &description, &baseDescrip, &recurringName, &cron, &timezone,
+		&createdItemNumber, &recurringRuleID, &createdRecurringRuleID, &targetEnabled, &baseEnabled,
+		&p.CreatedAt, &p.UpdatedAt); err != nil {
 		return ProjectAIProposal{}, err
 	}
 	p.ItemNumber = nullInt64Ptr(itemNumber)
 	p.ColumnID = nullInt64Ptr(columnID)
 	p.CreatedItemNumber = nullInt64Ptr(createdItemNumber)
+	p.RecurringRuleID = nullInt64Ptr(recurringRuleID)
+	p.CreatedRecurringRuleID = nullInt64Ptr(createdRecurringRuleID)
 	p.ItemTitle = nullStringPtr(itemTitle)
 	p.ColumnName = nullStringPtr(columnName)
 	p.Title = nullStringPtr(title)
 	p.Description = nullStringPtr(description)
 	p.BaseDescription = nullStringPtr(baseDescrip)
+	p.RecurringName = nullStringPtr(recurringName)
+	p.Cron = nullStringPtr(cron)
+	p.Timezone = nullStringPtr(timezone)
+	p.TargetEnabled = nullBoolPtr(targetEnabled)
+	p.BaseEnabled = nullBoolPtr(baseEnabled)
 	return p, nil
 }
 
@@ -76,13 +95,23 @@ func nullStringPtr(v sql.NullString) *string {
 	return &s
 }
 
+func nullBoolPtr(v sql.NullBool) *bool {
+	if !v.Valid {
+		return nil
+	}
+	b := v.Bool
+	return &b
+}
+
 // insertProjectAIProposals stores the proposals of one answer, in the transaction that stores
 // the answer (messageID), with the same owner.
 func insertProjectAIProposals(ctx context.Context, tx *sql.Tx, projectID, userID, messageID int64, drafts []ProjectAIProposalDraft) error {
 	for _, d := range drafts {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO project_ai_proposals(message_id, project_id, user_id, kind, item_number, item_title,
- column_id, column_name, title, description, base_description) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
-			messageID, projectID, userID, d.Kind, d.ItemNumber, d.ItemTitle, d.ColumnID, d.ColumnName, d.Title, d.Description, d.BaseDescription); err != nil {
+ column_id, column_name, title, description, base_description, recurring_name, recurring_cron, recurring_timezone,
+ recurring_rule_id, target_enabled, base_enabled) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			messageID, projectID, userID, d.Kind, d.ItemNumber, d.ItemTitle, d.ColumnID, d.ColumnName, d.Title, d.Description, d.BaseDescription,
+			d.RecurringName, d.Cron, d.Timezone, d.RecurringRuleID, d.TargetEnabled, d.BaseEnabled); err != nil {
 			return fmt.Errorf("append project ai proposal: %w", err)
 		}
 	}
@@ -149,7 +178,8 @@ func (r MySQLRepository) UpdateProjectAIProposal(ctx context.Context, projectID,
 		return current, ErrProposalConflict
 	}
 	if _, err = tx.ExecContext(ctx, `UPDATE project_ai_proposals SET state=?, created_item_number=COALESCE(?, created_item_number),
- updated_at=CURRENT_TIMESTAMP(6) WHERE id=?`, change.State, change.CreatedItemNumber, current.ID); err != nil {
+ created_recurring_rule_id=COALESCE(?, created_recurring_rule_id), updated_at=CURRENT_TIMESTAMP(6) WHERE id=?`,
+		change.State, change.CreatedItemNumber, change.CreatedRecurringRuleID, current.ID); err != nil {
 		return ProjectAIProposal{}, fmt.Errorf("update project ai proposal: %w", err)
 	}
 	updated, err := scanProjectAIProposal(tx.QueryRowContext(ctx, `SELECT `+projectAIProposalColumns+` FROM project_ai_proposals p WHERE p.id=?`, current.ID))

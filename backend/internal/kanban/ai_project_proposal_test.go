@@ -34,6 +34,11 @@ func TestProposalTransitionAllowed(t *testing.T) {
 		{"release recorded", appliedWithNumber, ProjectAIProposalChange{State: ProposalStatePending}, false},
 		{"record twice", appliedWithNumber, ProjectAIProposalChange{State: ProposalStateApplied, CreatedItemNumber: &n}, false},
 		{"record status change", appliedStatus, ProjectAIProposalChange{State: ProposalStateApplied, CreatedItemNumber: &n}, false},
+		{"recurring record", ProjectAIProposal{Kind: ProposalKindRecurringCreate, State: ProposalStateApplied},
+			ProjectAIProposalChange{State: ProposalStateApplied, CreatedRecurringRuleID: &n}, true},
+		{"recurring claim with rule id", ProjectAIProposal{Kind: ProposalKindRecurringCreate, State: ProposalStatePending},
+			ProjectAIProposalChange{State: ProposalStateApplied, CreatedRecurringRuleID: &n}, false},
+		{"both record ids", applied, ProjectAIProposalChange{State: ProposalStateApplied, CreatedItemNumber: &n, CreatedRecurringRuleID: &n}, false},
 		{"from dismissed", dismissed, ProjectAIProposalChange{State: ProposalStateApplied}, false},
 		{"undismiss", dismissed, ProjectAIProposalChange{State: ProposalStatePending}, false},
 	}
@@ -243,7 +248,7 @@ func TestProjectAIChatStoresProposalsWithTheAnswer(t *testing.T) {
 	if len(out.Assistant.Proposals) != maxProposalsPerQuestion || out.Assistant.Proposals[0].ID == 0 || out.Messages[1].Proposals == nil {
 		t.Fatalf("assistant=%+v", out.Assistant)
 	}
-	if len(chatter.tools) != 5 {
+	if len(chatter.tools) != 9 {
 		t.Fatalf("tools=%d", len(chatter.tools))
 	}
 	for _, path := range []string{projectChatPath(1), fmt.Sprintf("/api/projects/1/ai-conversations/%d", out.Conversation.ID)} {
