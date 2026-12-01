@@ -84,7 +84,7 @@ func projectChatTools(crossProject bool) []ChatTool {
 		},
 		{
 			Name: toolProposeStatusChange,
-			Description: "アイテム 1 件のステータス（列）の変更を提案する。アイテムは変わらない。利用者が画面で適用したときに変わる。" +
+			Description: "アイテム 1 件のステータス（列）の変更を提案する。ツール実行時点ではアイテムは変わらない。画面が応答後に即時適用する（利用者は Undo できる）。" +
 				"利用者が頼んだときだけ使う。結果は {proposed, kind}。" + proposeScope,
 			InputSchema: map[string]any{
 				"type":                 "object",
@@ -98,7 +98,7 @@ func projectChatTools(crossProject bool) []ChatTool {
 		},
 		{
 			Name: toolProposeDescriptionEdit,
-			Description: "アイテム 1 件の説明の書き換えを提案する。アイテムは変わらない。利用者が画面で差分を見て適用したときに変わる。" +
+			Description: "アイテム 1 件の説明の書き換えを提案する。ツール実行時点ではアイテムは変わらない。画面が応答後に即時適用する（利用者は Undo できる）。" +
 				"利用者が頼んだときだけ使う。先に get_item で今の説明を読む。結果は {proposed, kind}。" + proposeScope,
 			InputSchema: map[string]any{
 				"type":                 "object",
@@ -112,7 +112,7 @@ func projectChatTools(crossProject bool) []ChatTool {
 		},
 		{
 			Name: toolProposeItemCreate,
-			Description: "アイテムの新規作成を提案する。作られるのは Todo の列（列は選べない）。利用者が画面で適用したときに作られる。" +
+			Description: "アイテムの新規作成を提案する。作られるのは Todo の列（列は選べない）。ツール実行時点では作られない。画面が応答後に即時適用する（利用者は Undo できる）。" +
 				"利用者が頼んだときだけ使う。結果は {proposed, kind}。",
 			InputSchema: map[string]any{
 				"type":                 "object",
