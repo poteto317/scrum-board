@@ -324,10 +324,10 @@ func TestSearchItemsMatchesFieldsStatusAndLimit(t *testing.T) {
 	if len(numbers) != 0 || out.Total != 0 || out.Truncated || !slices.Equal(out.AvailableStatuses, []string{"Todo", "Doing", "Done"}) {
 		t.Fatalf("unknown status: %+v", out)
 	}
-	// limit。
+	// limit: fetch=offset+limit+1 so total is the fetched window, not the full match count.
 	out, numbers = searchNumbers(t, e, `{"query":"oauth","limit":2}`)
-	if len(numbers) != 2 || out.Total != 4 {
-		t.Fatalf("limit: %v total=%d", numbers, out.Total)
+	if len(numbers) != 2 || out.Total != 3 || !out.Truncated {
+		t.Fatalf("limit: %v total=%d truncated=%v", numbers, out.Total, out.Truncated)
 	}
 	// スニペットは説明の一致の前後。
 	out, _ = searchNumbers(t, e, `{"query":"使う"}`)
@@ -424,7 +424,7 @@ func TestSearchItemsReadsAllowlistsOnceForTheSecondCheck(t *testing.T) {
 	}
 	before := f.repo.aclListCalls.Load()
 	out, numbers := searchNumbers(t, f.exec(f.member, 1), `{"query":"許可","limit":20}`)
-	if out.Truncated || out.Total != 30 || len(numbers) != 20 {
+	if !out.Truncated || out.Total != 21 || len(numbers) != 20 {
 		t.Fatalf("truncated=%v total=%d items=%d", out.Truncated, out.Total, len(numbers))
 	}
 	if calls := f.repo.aclListCalls.Load() - before; calls != 1 {
@@ -461,15 +461,15 @@ func checkSearchCountsOnlyViewableMatches(t *testing.T, repo Repository, admin, 
 	for i := range 10 {
 		hidden[mk(fmt.Sprintf("ZZLEAK 見えない %02d", i), true).Number] = true
 	}
-	// メンバー: 見えない 10 件は、201 件目にも total にも数えない。見える 200 件は、枠を奪われずに全部数える。
+	// メンバー: 見えない行は fetch 枠も total も奪わない。ページ fetch=21 → truncated。
 	out, _ := search(member, `{"query":"zzleak","limit":20}`)
-	if out.Truncated || out.Total != 200 || len(out.Items) != 20 {
+	if !out.Truncated || out.Total != 21 || len(out.Items) != 20 {
 		t.Fatalf("member: truncated=%v total=%d items=%d", out.Truncated, out.Total, len(out.Items))
 	}
-	// 最後のページまで、見える一致が届く（見えない一致に押し出されない）。
+	// 最後のページまで、見える一致が届く（見えない一致に押し出されない）。fetch=201 → 見える 200。
 	out, numbers := search(member, `{"query":"zzleak","limit":20,"offset":190}`)
-	if out.Total != 200 || len(numbers) != 10 {
-		t.Fatalf("member last page: total=%d items=%d", out.Total, len(numbers))
+	if out.Truncated || out.Total != 200 || len(numbers) != 10 {
+		t.Fatalf("member last page: truncated=%v total=%d items=%d", out.Truncated, out.Total, len(numbers))
 	}
 	for _, n := range numbers {
 		if hidden[n] {
@@ -486,16 +486,21 @@ func checkSearchCountsOnlyViewableMatches(t *testing.T, repo Repository, admin, 
 			t.Fatalf("the search returned hidden item #%d", it.Number)
 		}
 	}
-	// 管理者には 210 件が見えるので、200 件で打ち切り。
+	// 管理者には 210 件が見える。既定 limit の fetch=11 で打ち切り（hidden を数えない）。
 	out, _ = search(admin, `{"query":"zzleak"}`)
-	if !out.Truncated || out.Total != 200 {
+	if !out.Truncated || out.Total != 11 {
 		t.Fatalf("admin: truncated=%v total=%d", out.Truncated, out.Total)
 	}
-	// 見える一致が 201 件になって初めて、メンバーにも truncated が付く。
+	// 見える一致が 201 件でも、メンバーの既定ページは fetch=11 のまま。
 	mk("ZZLEAK 見える 201 件目", false)
 	out, _ = search(member, `{"query":"zzleak"}`)
-	if !out.Truncated || out.Total != 200 {
+	if !out.Truncated || out.Total != 11 {
 		t.Fatalf("member with 201 viewable: truncated=%v total=%d", out.Truncated, out.Total)
+	}
+	// max 窓（tool limit 上限は 20）: offset で fetch=201。管理者は hidden 込みでも 201 行取れる。
+	out, numbers = search(admin, `{"query":"zzleak","limit":20,"offset":190}`)
+	if !out.Truncated || out.Total != 201 || len(numbers) != 11 {
+		t.Fatalf("admin max window: truncated=%v total=%d items=%d", out.Truncated, out.Total, len(numbers))
 	}
 }
 
@@ -564,8 +569,9 @@ func TestToolResultsStayWithinPerCallAndTotalLimits(t *testing.T) {
 		t.Fatalf("search result=%d", n)
 	}
 	var page searchItemsOut
-	if err := json.Unmarshal([]byte(search), &page); err != nil || !page.Truncated || page.Total != 25 || len(page.Items) == 0 || len(page.Items) >= 20 {
-		t.Fatalf("search must drop items to fit: err=%v truncated=%v items=%d", err, page.Truncated, len(page.Items))
+	// fetch window is 21; fitSearchItems then drops rows until the JSON fits.
+	if err := json.Unmarshal([]byte(search), &page); err != nil || !page.Truncated || page.Total != 21 || len(page.Items) == 0 || len(page.Items) >= 20 {
+		t.Fatalf("search must drop items to fit: err=%v truncated=%v total=%d items=%d", err, page.Truncated, page.Total, len(page.Items))
 	}
 	total := utf8.RuneCountInString(search)
 	budgetErr := toolErrorResult(toolErrBudget)

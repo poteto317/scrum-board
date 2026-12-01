@@ -106,6 +106,7 @@ func (e *projectToolExecutor) searchItems(ctx context.Context, raw json.RawMessa
 		return searchItemsResultText(unknownLabelResult(e.labels), limit), nil
 	}
 	plan.Search.Viewer = itemSearchViewer(e.user)
+	plan.Search.FetchLimit = searchItemsFetchLimit(plan.Offset, plan.Limit)
 	var (
 		matches []Item
 		err     error
@@ -118,7 +119,7 @@ func (e *projectToolExecutor) searchItems(ctx context.Context, raw json.RawMessa
 	if err != nil {
 		return "", err
 	}
-	matches, more := lookedAtMatches(matches)
+	matches, more := searchFetchWindow(matches, plan.Search.FetchLimit)
 	visible, err := e.viewable(ctx, matches)
 	if err != nil {
 		return "", err

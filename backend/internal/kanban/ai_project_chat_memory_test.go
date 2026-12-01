@@ -254,17 +254,19 @@ func (m *memoryRepo) searchViewerCanView(card Item, v ItemSearchViewer) bool {
 	return CanView(state, &viewer)
 }
 
-// SearchProjectItems mirrors projectItemSearchSQL: same filters (the view check included), same order, at most 201 rows.
+// SearchProjectItems mirrors projectItemSearchSQL: same filters (the view check included), same order, fetch limit.
 func (m *memoryRepo) SearchProjectItems(_ context.Context, projectID int64, s ItemSearch) ([]Item, error) {
 	return m.searchItems(projectID, s)
 }
 
-// SearchViewableItems mirrors projectItemSearchSQL with projectID 0 (all projects).
+// SearchViewableItems mirrors projectItemSearchSQL with projectID 0 (all projects; no comment-body match).
 func (m *memoryRepo) SearchViewableItems(_ context.Context, s ItemSearch) ([]Item, error) {
+	s.OmitCommentMatch = true
 	return m.searchItems(0, s)
 }
 
 func (m *memoryRepo) searchItems(projectID int64, s ItemSearch) ([]Item, error) {
+	matchComments := !s.OmitCommentMatch
 	out := make([]Item, 0)
 	for _, card := range m.cards {
 		if !m.living(card) {
@@ -288,7 +290,7 @@ func (m *memoryRepo) searchItems(projectID int64, s ItemSearch) ([]Item, error) 
 		if s.DueTo != nil && (card.DueAt == nil || !card.DueAt.Before(*s.DueTo)) {
 			continue
 		}
-		if !m.matchesAllTerms(card, s.Terms) {
+		if !m.matchesAllTerms(card, s.Terms, matchComments) {
 			continue
 		}
 		if !itemHasAllLabels(card, s.LabelIDs) {
@@ -315,23 +317,29 @@ func (m *memoryRepo) searchItems(projectID int64, s ItemSearch) ([]Item, error) 
 		}
 		return cmp.Compare(b.ID, a.ID)
 	})
-	if len(out) > maxItemSearchMatches+1 {
-		out = out[:maxItemSearchMatches+1]
+	limit := itemSearchFetchLimit(s)
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	for i := range out {
+		out[i] = shapeItemSearchList(out[i])
 	}
 	return out, nil
 }
 
-func (m *memoryRepo) matchesAllTerms(card Item, terms []string) bool {
+func (m *memoryRepo) matchesAllTerms(card Item, terms []string, matchComments bool) bool {
 	for _, term := range terms {
 		hit := containsFold(card.Title, term) || containsFold(card.Description, term) || containsFold(card.Solution, term)
 		if n, ok := searchTermNumber(term); ok && card.Number == n {
 			hit = true
 		}
-		for _, c := range m.comments {
-			if hit {
-				break
+		if matchComments {
+			for _, c := range m.comments {
+				if hit {
+					break
+				}
+				hit = c.ItemID == card.ID && containsFold(c.Body, term)
 			}
-			hit = c.ItemID == card.ID && containsFold(c.Body, term)
 		}
 		if !hit {
 			return false
