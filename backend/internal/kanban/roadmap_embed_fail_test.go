@@ -16,6 +16,9 @@ func TestRoadmapEmbedMissingAndBadProjectID(t *testing.T) {
 	if w := request(h, "GET", "/api/roadmap-embed?projectId=0", ""); w.Code != 400 {
 		t.Fatalf("projectId=0 want 400 got=%d %s", w.Code, w.Body)
 	}
+	if w := request(h, "GET", "/api/roadmap-embed?projectId=-1", ""); w.Code != 400 {
+		t.Fatalf("projectId=-1 want 400 got=%d %s", w.Code, w.Body)
+	}
 	if w := request(h, "GET", "/api/roadmap-embed?projectId=99999", ""); w.Code != 404 {
 		t.Fatalf("missing project want 404 got=%d %s", w.Code, w.Body)
 	}
