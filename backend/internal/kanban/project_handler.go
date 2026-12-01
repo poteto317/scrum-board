@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 )
 
 func projectPathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
@@ -66,6 +67,17 @@ func (h handler) updateProject(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.RoadmapView != nil || in.RoadmapEdit != nil {
 		if _, ok := requireAdmin(w, r); !ok {
+			return
+		}
+	}
+	if in.DrawMyMapEmbedURL != nil {
+		if !h.requireRoadmapEdit(w, r, n) {
+			return
+		}
+		trimmed := strings.TrimSpace(*in.DrawMyMapEmbedURL)
+		in.DrawMyMapEmbedURL = &trimmed
+		if trimmed != "" && !validateDrawMyMapEmbedURL(trimmed) {
+			invalid(w, "draw-my-map の共有閲覧 URL（https・パスに /share/ を含む）を指定してください。")
 			return
 		}
 	}
