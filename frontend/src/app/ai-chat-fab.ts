@@ -217,7 +217,7 @@ export class AiChatFab implements OnInit {
       });
       const url = this.location.prepareExternalUrl(this.router.serializeUrl(tree));
       // 第3引数に noopener を付けると成功時も null になるブラウザがあるため、
-      // 戻り値で成否を見てから opener を切る（noreferrer 相当の切断）。
+      // 戻り値で成否を見てから opener を切る（tabnabbing 防止。Referer は残る）。
       const opened = window.open(url, '_blank');
       if (opened) {
         opened.opener = null;
