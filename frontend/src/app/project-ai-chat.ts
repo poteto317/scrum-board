@@ -24,6 +24,8 @@ import {
   Api,
   AICredits,
   ConversationRef,
+  ProjectAIChatImage,
+  ProjectAIChatImageRef,
   ProjectAIChatPostResponse,
   ProjectAIConversation,
   ProjectAIMessage,
@@ -33,7 +35,15 @@ import { errorMessage, isNotFound } from './api-error';
 import { AuthSession } from './auth-session';
 import { blockedReason, isComposeBlocked, isLowRemaining } from './ai-credits-state';
 import { AI_LOW_REMAINING_MESSAGE } from './ai-unavailable-copy';
+import { clipboardFilesToAttach } from './paste-content';
 import { Item } from './models';
+import {
+  AI_CHAT_IMAGE_ACCEPT,
+  AI_CHAT_IMAGE_BUSY_HINT,
+  AI_CHAT_IMAGE_TURN_MAX,
+  aiChatImagePlanNotice,
+  prepareAiChatImageUploads,
+} from './prepare-ai-chat-image-uploads';
 import {
   PROJECT_AI_CHAT_EMPTY_MESSAGE,
   PROJECT_AI_CHAT_SENDING_MESSAGE,
@@ -81,6 +91,11 @@ import {
   STREAMING_ASSISTANT_MESSAGE_ID,
   STREAMING_USER_MESSAGE_ID,
 } from './project-ai-chat-stream';
+import { imageUploadFailureMessage } from './attachment-image';
+import { uploadImagesInOrder } from './upload-images-in-order';
+
+/** Compose 用の pending 画像（ローカル previewUrl を含む）。 */
+type PendingChatImage = ProjectAIChatImageRef & { previewUrl: string };
 
 export { CROSS_PROJECT_SEARCH_KEY };
 
@@ -140,6 +155,11 @@ export class ProjectAiChat implements OnChanges {
   readonly listError = this.conversationList.error.asReadonly();
   readonly historyOpen = signal(false);
   readonly draft = signal('');
+  /** アップロード済み・未送信の画像 */
+  readonly pendingImages = signal<PendingChatImage[]>([]);
+  readonly imageBusy = signal(false);
+  private imageUploadGuard = false;
+  readonly imageAccept = AI_CHAT_IMAGE_ACCEPT;
   /** プロジェクト横断検索（localStorage に保存。送信中も変更可） */
   readonly crossProjectSearch = signal(readCrossProjectSearch());
   /** 編集中の直前 user メッセージ id。null は通常送信 */
@@ -178,6 +198,14 @@ export class ProjectAiChat implements OnChanges {
       this.applying() ||
       this.creditsLoading() ||
       this.composeBlocked(),
+  );
+  /** 画像の追加 UI（編集再送では画像差し替え不可） */
+  readonly imageAttachInactive = computed(
+    () =>
+      this.composeInactive() ||
+      this.editing() ||
+      this.imageBusy() ||
+      this.pendingImages().length >= AI_CHAT_IMAGE_TURN_MAX,
   );
   readonly actionsLocked = computed(() =>
     conversationActionsLocked({
@@ -233,6 +261,7 @@ export class ProjectAiChat implements OnChanges {
     destroyRef.onDestroy(() => {
       this.cancelScopedRequests();
       this.applyRequest?.unsubscribe();
+      this.clearPendingImages();
     });
   }
 
@@ -267,6 +296,7 @@ export class ProjectAiChat implements OnChanges {
     this.conversationList.reset();
     this.historyOpen.set(false);
     this.clearEditing();
+    this.clearPendingImages();
     this.draft.set('');
     this.error.set('');
     this.loadError.set('');
@@ -456,6 +486,7 @@ export class ProjectAiChat implements OnChanges {
   startNew() {
     if (this.actionsLocked()) return;
     this.clearEditing();
+    this.clearPendingImages();
     this.enableStickToBottom();
     this.messages.set([]);
     this.error.set('');
@@ -467,6 +498,7 @@ export class ProjectAiChat implements OnChanges {
   startEdit(msg: ProjectAIMessage, event?: MouseEvent) {
     if (event && event.detail > 1) return;
     if (this.lastEditableUserMessage()?.id !== msg.id) return;
+    this.clearPendingImages();
     this.draft.set(msg.body);
     this.editingFromMessageId.set(msg.id);
     this.error.set('');
@@ -480,6 +512,99 @@ export class ProjectAiChat implements OnChanges {
 
   private clearEditing() {
     this.editingFromMessageId.set(null);
+  }
+
+  onComposePaste(event: ClipboardEvent) {
+    if (this.editing() || this.composeInactive()) return;
+    const files = clipboardFilesToAttach(event.clipboardData);
+    if (!files.length) return;
+    event.preventDefault();
+    void this.attachImages(files);
+  }
+
+  onComposeImageSelected(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const files = Array.from(input.files ?? []);
+    input.value = '';
+    if (!files.length) return;
+    void this.attachImages(files);
+  }
+
+  removePendingImage(id: number) {
+    const next = this.pendingImages().filter((img) => {
+      if (img.id !== id) return true;
+      if (img.previewUrl.startsWith('blob:')) URL.revokeObjectURL(img.previewUrl);
+      return false;
+    });
+    this.pendingImages.set(next);
+  }
+
+  private clearPendingImages() {
+    for (const img of this.pendingImages()) {
+      if (img.previewUrl.startsWith('blob:')) URL.revokeObjectURL(img.previewUrl);
+    }
+    this.pendingImages.set([]);
+    this.imageBusy.set(false);
+    this.imageUploadGuard = false;
+  }
+
+  private attachImages(files: readonly File[]): Promise<void> {
+    if (this.editing()) return Promise.resolve();
+    if (this.composeInactive() || this.imageBusy() || this.imageUploadGuard) {
+      this.error.set(AI_CHAT_IMAGE_BUSY_HINT);
+      return Promise.resolve();
+    }
+    this.imageUploadGuard = true;
+    this.imageBusy.set(true);
+    this.error.set('');
+    return this.attachImagesAfterPrepare(files);
+  }
+
+  private async attachImagesAfterPrepare(files: readonly File[]): Promise<void> {
+    const remaining = AI_CHAT_IMAGE_TURN_MAX - this.pendingImages().length;
+    const plan = await prepareAiChatImageUploads(files, remaining);
+    if (!plan.accepted.length) {
+      this.imageUploadGuard = false;
+      this.imageBusy.set(false);
+      this.error.set(aiChatImagePlanNotice(plan));
+      return;
+    }
+    const scope = this.scope();
+    const notice = aiChatImagePlanNotice(plan);
+    await new Promise<void>((resolve) => {
+      uploadImagesInOrder({
+        files: plan.accepted,
+        upload: (file) => this.api.uploadProjectAIChatImage(scope.projectId, file),
+        onUploaded: (uploaded: ProjectAIChatImage, file: File) => {
+          if (!this.stillCurrent(scope)) return 'stop';
+          const previewUrl = URL.createObjectURL(file);
+          this.pendingImages.update((list) => [
+            ...list,
+            {
+              id: uploaded.id,
+              contentType: uploaded.contentType,
+              contentUrl: uploaded.contentUrl,
+              previewUrl,
+            },
+          ]);
+          return 'continue';
+        },
+        onDone: (outcome) => {
+          this.imageUploadGuard = false;
+          this.imageBusy.set(false);
+          if (!this.stillCurrent(scope)) {
+            resolve();
+            return;
+          }
+          if (outcome.failed) {
+            this.error.set(imageUploadFailureMessage(outcome.added, outcome.total, outcome.error));
+          } else if (notice) {
+            this.error.set(notice);
+          }
+          resolve();
+        },
+      });
+    });
   }
 
   selectConversation(conversationId: number) {
@@ -499,6 +624,7 @@ export class ProjectAiChat implements OnChanges {
         next: (view) => {
           if (!this.stillCurrent(scope)) return;
           this.clearEditing();
+          this.clearPendingImages();
           this.enableStickToBottom();
           this.messages.set(view.messages);
           this.switching.set(false);
@@ -530,7 +656,8 @@ export class ProjectAiChat implements OnChanges {
   send(event?: Event) {
     if (event instanceof KeyboardEvent && event.repeat) return;
     if (this.composeInactive()) return;
-    const draft = checkDraft(this.draft());
+    const pending = this.pendingImages();
+    const draft = checkDraft(this.draft(), pending.length);
     if (!draft.ok) {
       this.error.set(draft.error);
       return;
@@ -540,6 +667,9 @@ export class ProjectAiChat implements OnChanges {
       this.error.set(target.error);
       return;
     }
+    // 編集再送では imageIds を送らない（サーバも 400）
+    const imageIds =
+      target.replaceFrom == null && pending.length > 0 ? pending.map((img) => img.id) : undefined;
     this.stickAndScrollToBottom();
     this.cancelSendRequest();
     const scope = this.scope();
@@ -548,7 +678,13 @@ export class ProjectAiChat implements OnChanges {
     // 送信中に別のアイテムへ移っても、同じプロジェクトなら回答は表示する（focusItem は比べない）
     const focusNumber = this.focusItem()?.number;
     const cross = this.crossProjectSearch();
-    this.beginStreamingTurn(scope.projectId, target.sentTo, draft.text, target.replaceFrom);
+    this.beginStreamingTurn(
+      scope.projectId,
+      target.sentTo,
+      draft.text,
+      target.replaceFrom,
+      imageIds ? pending : undefined,
+    );
     const abort = new AbortController();
     this.sendAbort = abort;
     void this.api
@@ -585,6 +721,7 @@ export class ProjectAiChat implements OnChanges {
         target.replaceFrom ?? undefined,
         cross,
         abort.signal,
+        imageIds,
       )
       .finally(() => {
         if (this.sendAbort === abort) this.sendAbort = undefined;
@@ -603,6 +740,7 @@ export class ProjectAiChat implements OnChanges {
     conversationId: number | null,
     userBody: string,
     replaceFrom: number | null,
+    pending?: PendingChatImage[],
   ) {
     const cid = conversationId ?? 0;
     const at = new Date().toISOString();
@@ -612,6 +750,13 @@ export class ProjectAiChat implements OnChanges {
       const idx = base.findIndex((m) => m.id === replaceFrom);
       base = idx >= 0 ? base.slice(0, idx) : base;
     }
+    const images: ProjectAIChatImageRef[] | undefined = pending?.length
+      ? pending.map((img) => ({
+          id: img.id,
+          contentType: img.contentType,
+          contentUrl: img.previewUrl,
+        }))
+      : undefined;
     const userMsg: ProjectAIMessage = {
       id: STREAMING_USER_MESSAGE_ID,
       projectId,
@@ -619,6 +764,7 @@ export class ProjectAiChat implements OnChanges {
       role: 'user',
       body: userBody,
       createdAt: at,
+      ...(images ? { images } : {}),
     };
     const assistantMsg: ProjectAIMessage = {
       id: STREAMING_ASSISTANT_MESSAGE_ID,
@@ -685,6 +831,7 @@ export class ProjectAiChat implements OnChanges {
     if (!sameConversation(sentTo, this.conversationId())) return;
     this.messages.set(res.messages);
     this.draft.set('');
+    this.clearPendingImages();
     this.clearEditing();
     this.showConversation(res.conversation.id);
   }
