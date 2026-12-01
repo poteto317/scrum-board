@@ -26,6 +26,7 @@ import {
   Sprint,
   SprintPatch,
   SprintSummary,
+  SprintWeeklyRule,
   normalizeComment,
 } from './models';
 import { map, Observable } from 'rxjs';
@@ -605,23 +606,40 @@ export class Api {
     name: string;
     goal?: string;
     startDate: string;
-    endDate: string;
+    endDate?: string | null;
+    weekly?: boolean;
     projectId?: number;
   }) {
-    const body: {
+    type CreateBody = {
       name: string;
-      goal?: string;
       startDate: string;
-      endDate: string;
+      goal?: string;
+      endDate?: string;
+      weekly?: boolean;
       projectId?: number;
-    } = {
+    };
+    const body: CreateBody = {
       name: input.name,
       startDate: input.startDate,
-      endDate: input.endDate,
     };
+    if (input.weekly) {
+      body.weekly = true;
+    } else if (input.endDate !== undefined && input.endDate !== null) {
+      body.endDate = input.endDate;
+    }
     if (input.goal !== undefined) body.goal = input.goal;
     if (input.projectId !== undefined && input.projectId > 0) body.projectId = input.projectId;
     return this.http.post<Sprint>('/api/sprints', body);
+  }
+  listSprintWeeklyRules(projectId: number) {
+    return this.http.get<{ rules: SprintWeeklyRule[] }>('/api/sprint-weekly-rules', {
+      params: { projectId: String(projectId) },
+    });
+  }
+  disableSprintWeeklyRule(ruleId: number, projectId: number) {
+    return this.http.patch<SprintWeeklyRule>(`/api/sprint-weekly-rules/${ruleId}`, { enabled: false }, {
+      params: { projectId: String(projectId) },
+    });
   }
   getSprint(id: number, projectId?: number) {
     const params = projectId && projectId > 0 ? { projectId: String(projectId) } : undefined;

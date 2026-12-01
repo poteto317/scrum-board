@@ -60,9 +60,12 @@ type memoryRepo struct {
 	attachmentKeyExists     map[string]bool
 	sessions           map[string]Session
 	aclEntries         map[int64]ItemACL
-	sprints            map[int64]Sprint
-	sprintItems        map[int64][]int64
-	nextSprintID       int64
+	sprints                map[int64]Sprint
+	sprintItems            map[int64][]int64
+	nextSprintID           int64
+	sprintWeeklyRules      map[int64]SprintWeeklyRule
+	sprintWeeklyRuleBySprint map[int64]int64 // sprintID → ruleID (MySQL weekly_rule_id parity)
+	nextSprintWeeklyRuleID int64
 	recurringRules     map[int64]RecurringRule
 	nextRecurringID    int64
 	attachments        map[int64]memoryAttachment

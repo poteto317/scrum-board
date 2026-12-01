@@ -174,7 +174,7 @@ export interface SprintSummary {
   name: string;
   goal: string;
   startDate: string;
-  endDate: string;
+  endDate: string | null;
   status: SprintStatus;
   velocity: number | null;
   itemCount: number;
@@ -201,6 +201,16 @@ export interface SprintPatch {
   startDate?: string;
   endDate?: string;
   velocity?: number | null;
+}
+
+export interface SprintWeeklyRule {
+  id: number;
+  projectId: number;
+  name: string;
+  goal: string;
+  enabled: boolean;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export function sprintStatusLabel(status: SprintStatus): string {

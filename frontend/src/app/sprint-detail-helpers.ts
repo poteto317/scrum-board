@@ -19,7 +19,7 @@ export function sprintMetaDraftFromSprint(sprint: Sprint): SprintMetaDraft {
     name: sprint.name,
     goal: sprint.goal ?? '',
     startDate: sprint.startDate,
-    endDate: sprint.endDate,
+    endDate: sprint.endDate ?? '',
     velocity: sprint.velocity == null ? '' : String(sprint.velocity),
   };
 }
@@ -30,7 +30,7 @@ export function isSprintMetaDirty(sprint: Sprint, draft: SprintMetaDraft): boole
   if (name !== sprint.name) return true;
   if (draft.goal !== (sprint.goal ?? '')) return true;
   if (draft.startDate !== sprint.startDate) return true;
-  if (draft.endDate !== sprint.endDate) return true;
+  if (draft.endDate !== (sprint.endDate ?? '')) return true;
   const vel = draft.velocity.trim();
   const saved = sprint.velocity == null ? '' : String(sprint.velocity);
   return vel !== saved;
@@ -75,7 +75,10 @@ export function buildSprintMetaPatch(sprint: Sprint, draft: SprintMetaDraft): Sp
   if (name !== sprint.name) patch.name = name;
   if (draft.goal !== (sprint.goal ?? '')) patch.goal = draft.goal;
   if (draft.startDate !== sprint.startDate) patch.startDate = draft.startDate;
-  if (draft.endDate !== sprint.endDate) patch.endDate = draft.endDate;
+  // 空文字は期限なしのまま（PATCH で null 化しない。終了日を付けるときだけ送る）
+  if (draft.endDate && draft.endDate !== (sprint.endDate ?? '')) {
+    patch.endDate = draft.endDate;
+  }
   if (Object.keys(patch).length === 0) return null;
   return patch;
 }

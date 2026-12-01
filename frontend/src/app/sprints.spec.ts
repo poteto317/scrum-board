@@ -99,6 +99,8 @@ describe('Sprints page', () => {
           }),
         ),
       ),
+      listSprintWeeklyRules: vi.fn(() => of({ rules: [] })),
+      disableSprintWeeklyRule: vi.fn(),
       ...apiOverrides,
     };
     TestBed.configureTestingModule({
@@ -165,6 +167,7 @@ describe('Sprints page', () => {
       name: 'Sprint Beta',
       startDate: '2026-12-05',
       endDate: '2026-12-18',
+      duration: 'custom',
     });
     f.componentInstance.submitCreate();
     f.detectChanges();
@@ -192,12 +195,99 @@ describe('Sprints page', () => {
       name: 'Sprint Beta',
       startDate: '2026-12-05',
       endDate: '2026-12-18',
+      duration: 'custom',
     });
     f.componentInstance.submitCreate();
     f.detectChanges();
     expect(createSprint).toHaveBeenCalled();
     expect(f.nativeElement.textContent).toContain('Sprint Beta');
     expect(f.nativeElement.querySelector('#sprint-create-title')).toBeNull();
+    f.destroy();
+  });
+
+  it('sends weekly:true without endDate for unlimited weekly mode', () => {
+    const { f, createSprint } = setup();
+    f.componentInstance.openCreate();
+    f.detectChanges();
+    f.componentInstance.createForm.setValue({
+      name: 'Weekly',
+      startDate: '2026-01-07',
+      endDate: '',
+      duration: 'weekly',
+    });
+    f.componentInstance.submitCreate();
+    expect(createSprint).toHaveBeenCalledWith({
+      name: 'Weekly',
+      startDate: '2026-01-07',
+      weekly: true,
+      projectId: 1,
+    });
+    f.destroy();
+  });
+
+  it('computes readonly end for 2-week preset', () => {
+    const { f, createSprint } = setup();
+    f.componentInstance.openCreate();
+    f.detectChanges();
+    f.componentInstance.createForm.patchValue({
+      duration: '2',
+      startDate: '2026-01-05',
+    });
+    f.componentInstance.syncPresetEndDate();
+    expect(f.componentInstance.createForm.controls.endDate.value).toBe('2026-01-18');
+    f.componentInstance.createForm.patchValue({ name: 'Preset' });
+    f.componentInstance.submitCreate();
+    expect(createSprint).toHaveBeenCalledWith({
+      name: 'Preset',
+      startDate: '2026-01-05',
+      endDate: '2026-01-18',
+      projectId: 1,
+    });
+    f.destroy();
+  });
+
+  it('keeps weekly rule enabled when disable API fails (L-001)', () => {
+    const { f } = setup({
+      listSprintWeeklyRules: vi.fn(() =>
+        of({
+          rules: [
+            {
+              id: 3,
+              projectId: 1,
+              name: 'W',
+              goal: '',
+              enabled: true,
+              createdAt: '',
+              updatedAt: '',
+            },
+          ],
+        }),
+      ),
+      disableSprintWeeklyRule: vi.fn(() => throwError(() => ({ status: 500 }))),
+    });
+    f.componentInstance.weeklyRules.set([
+      {
+        id: 3,
+        projectId: 1,
+        name: 'W',
+        goal: '',
+        enabled: true,
+        createdAt: '',
+        updatedAt: '',
+      },
+    ]);
+    f.detectChanges();
+    f.componentInstance.disableWeeklyRule({
+      id: 3,
+      projectId: 1,
+      name: 'W',
+      goal: '',
+      enabled: true,
+      createdAt: '',
+      updatedAt: '',
+    });
+    f.detectChanges();
+    expect(f.componentInstance.weeklyRules()[0]?.enabled).toBe(true);
     f.destroy();
   });
 

@@ -13,8 +13,14 @@ func (m *memoryRepo) ensureSprints() {
 	if m.sprintItems == nil {
 		m.sprintItems = map[int64][]int64{}
 	}
+	if m.sprintWeeklyRules == nil {
+		m.sprintWeeklyRules = map[int64]SprintWeeklyRule{}
+	}
 	if m.nextSprintID == 0 {
 		m.nextSprintID = 1
+	}
+	if m.nextSprintWeeklyRuleID == 0 {
+		m.nextSprintWeeklyRuleID = 1
 	}
 }
 
@@ -57,6 +63,9 @@ func (m *memoryRepo) GetSprint(_ context.Context, id int64) (Sprint, error) {
 
 func (m *memoryRepo) CreateSprint(_ context.Context, in SprintCreateInput) (Sprint, error) {
 	m.ensureSprints()
+	if in.Weekly {
+		return m.createWeeklySprintMemory(in)
+	}
 	name, err := normalizeSprintName(in.Name)
 	if err != nil {
 		return Sprint{}, err
@@ -82,14 +91,81 @@ func (m *memoryRepo) CreateSprint(_ context.Context, in SprintCreateInput) (Spri
 	now := time.Now().UTC()
 	id := m.nextSprintID
 	m.nextSprintID++
+	endCopy := end
 	s := Sprint{
 		ID: id, ProjectID: in.ProjectID, Name: name, Goal: goal,
-		StartDate: start, EndDate: end, Status: SprintStatusPlanned,
+		StartDate: start, EndDate: &endCopy, Status: SprintStatusPlanned,
 		CreatedAt: now, UpdatedAt: now, Items: []SprintItem{},
 	}
 	m.sprints[id] = s
 	m.sprintItems[id] = []int64{}
 	return m.sprintWithItems(id), nil
+}
+
+func (m *memoryRepo) createWeeklySprintMemory(in SprintCreateInput) (Sprint, error) {
+	name, err := normalizeSprintName(in.Name)
+	if err != nil {
+		return Sprint{}, err
+	}
+	goal, err := normalizeSprintGoal(in.Goal)
+	if err != nil {
+		return Sprint{}, err
+	}
+	base, err := parseSprintDate(in.StartDate)
+	if err != nil {
+		return Sprint{}, err
+	}
+	if in.ProjectID <= 0 || !m.projectExists(in.ProjectID) {
+		return Sprint{}, ErrProject
+	}
+	instanceStart, err := sprintWeeklyFirstStart(base)
+	if err != nil {
+		return Sprint{}, err
+	}
+	ruleID := m.upsertSprintWeeklyRuleMemory(in.ProjectID, name, goal)
+	if m.sprintWeeklyRuleBySprint == nil {
+		m.sprintWeeklyRuleBySprint = map[int64]int64{}
+	}
+	for sid, rid := range m.sprintWeeklyRuleBySprint {
+		if rid == ruleID {
+			if sp, ok := m.sprints[sid]; ok && sp.StartDate == instanceStart {
+				return m.sprintWithItems(sid), nil
+			}
+		}
+	}
+	now := time.Now().UTC()
+	id := m.nextSprintID
+	m.nextSprintID++
+	s := Sprint{
+		ID: id, ProjectID: in.ProjectID, Name: name, Goal: goal,
+		StartDate: instanceStart, EndDate: nil, Status: SprintStatusPlanned,
+		CreatedAt: now, UpdatedAt: now, Items: []SprintItem{},
+	}
+	m.sprints[id] = s
+	m.sprintItems[id] = []int64{}
+	m.sprintWeeklyRuleBySprint[id] = ruleID
+	return m.sprintWithItems(id), nil
+}
+
+func (m *memoryRepo) upsertSprintWeeklyRuleMemory(projectID int64, name, goal string) int64 {
+	for id, rule := range m.sprintWeeklyRules {
+		if rule.ProjectID == projectID {
+			rule.Name = name
+			rule.Goal = goal
+			rule.Enabled = true
+			rule.UpdatedAt = time.Now().UTC()
+			m.sprintWeeklyRules[id] = rule
+			return id
+		}
+	}
+	now := time.Now().UTC()
+	id := m.nextSprintWeeklyRuleID
+	m.nextSprintWeeklyRuleID++
+	m.sprintWeeklyRules[id] = SprintWeeklyRule{
+		ID: id, ProjectID: projectID, Name: name, Goal: goal, Enabled: true,
+		CreatedAt: now, UpdatedAt: now,
+	}
+	return id
 }
 
 func (m *memoryRepo) UpdateSprint(_ context.Context, id int64, p SprintPatch) (Sprint, error) {
@@ -112,7 +188,8 @@ func (m *memoryRepo) UpdateSprint(_ context.Context, id int64, p SprintPatch) (S
 		}
 		s.Goal = goal
 	}
-	start, end := s.StartDate, s.EndDate
+	start := s.StartDate
+	endStr := sprintEndString(s.EndDate)
 	var err error
 	if p.StartDate != nil {
 		start, err = parseSprintDate(*p.StartDate)
@@ -121,15 +198,19 @@ func (m *memoryRepo) UpdateSprint(_ context.Context, id int64, p SprintPatch) (S
 		}
 	}
 	if p.EndDate != nil {
-		end, err = parseSprintDate(*p.EndDate)
+		endStr, err = parseSprintDate(*p.EndDate)
 		if err != nil {
 			return Sprint{}, err
 		}
 	}
-	if err = validateSprintDateRange(start, end); err != nil {
+	if err = validateSprintDateRange(start, endStr); err != nil {
 		return Sprint{}, err
 	}
-	s.StartDate, s.EndDate = start, end
+	s.StartDate = start
+	if endStr != "" {
+		endCopy := endStr
+		s.EndDate = &endCopy
+	}
 	if p.ClearVelocity {
 		if s.Status != SprintStatusCompleted {
 			return Sprint{}, ErrSprint
@@ -301,4 +382,80 @@ func (m *memoryRepo) sprintWithItems(id int64) Sprint {
 	s.Items = items
 	s.ItemCount = len(items)
 	return s
+}
+
+func (m *memoryRepo) ListSprintWeeklyRules(_ context.Context, projectID int64) ([]SprintWeeklyRule, error) {
+	m.ensureSprints()
+	out := []SprintWeeklyRule{}
+	for _, rule := range m.sprintWeeklyRules {
+		if rule.ProjectID == projectID {
+			out = append(out, rule)
+		}
+	}
+	return out, nil
+}
+
+func (m *memoryRepo) DisableSprintWeeklyRule(_ context.Context, projectID, ruleID int64) (SprintWeeklyRule, error) {
+	m.ensureSprints()
+	rule, ok := m.sprintWeeklyRules[ruleID]
+	if !ok || rule.ProjectID != projectID {
+		return SprintWeeklyRule{}, ErrNotFound
+	}
+	rule.Enabled = false
+	rule.UpdatedAt = time.Now().UTC()
+	m.sprintWeeklyRules[ruleID] = rule
+	return rule, nil
+}
+
+func (m *memoryRepo) RunWeeklySprints(_ context.Context) (int, error) {
+	m.ensureSprints()
+	now := sprintWeeklyNow()
+	if !sprintIsTokyoSunday(now) {
+		return 0, nil
+	}
+	today := sprintTokyoTodayYYYYMMDD(now)
+	if m.sprintWeeklyRuleBySprint == nil {
+		m.sprintWeeklyRuleBySprint = map[int64]int64{}
+	}
+	created := 0
+	for _, rule := range m.sprintWeeklyRules {
+		if !rule.Enabled {
+			continue
+		}
+		exists := false
+		for sid, rid := range m.sprintWeeklyRuleBySprint {
+			if rid == rule.ID {
+				if sp, ok := m.sprints[sid]; ok && sp.StartDate == today {
+					exists = true
+					break
+				}
+			}
+		}
+		if exists {
+			continue
+		}
+		if _, err := m.createWeeklySprintInstanceMemory(rule, today); err != nil {
+			return created, err
+		}
+		created++
+	}
+	return created, nil
+}
+
+func (m *memoryRepo) createWeeklySprintInstanceMemory(rule SprintWeeklyRule, start string) (Sprint, error) {
+	now := time.Now().UTC()
+	id := m.nextSprintID
+	m.nextSprintID++
+	s := Sprint{
+		ID: id, ProjectID: rule.ProjectID, Name: rule.Name, Goal: rule.Goal,
+		StartDate: start, EndDate: nil, Status: SprintStatusPlanned,
+		CreatedAt: now, UpdatedAt: now, Items: []SprintItem{},
+	}
+	m.sprints[id] = s
+	m.sprintItems[id] = []int64{}
+	if m.sprintWeeklyRuleBySprint == nil {
+		m.sprintWeeklyRuleBySprint = map[int64]int64{}
+	}
+	m.sprintWeeklyRuleBySprint[id] = rule.ID
+	return s, nil
 }

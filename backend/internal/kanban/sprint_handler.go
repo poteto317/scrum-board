@@ -74,7 +74,8 @@ func (h handler) createSprint(w http.ResponseWriter, r *http.Request) {
 		Name      string          `json:"name"`
 		Goal      *string         `json:"goal"`
 		StartDate string          `json:"startDate"`
-		EndDate   string          `json:"endDate"`
+		EndDate   json.RawMessage `json:"endDate"`
+		Weekly    *bool           `json:"weekly"`
 		ProjectID json.RawMessage `json:"projectId"`
 	}
 	if !decode(w, r, &body) {
@@ -96,13 +97,17 @@ func (h handler) createSprint(w http.ResponseWriter, r *http.Request) {
 		invalid(w, "開始日は YYYY-MM-DD 形式で入力してください。")
 		return
 	}
-	if _, err := parseSprintDate(body.EndDate); err != nil {
-		invalid(w, "終了日は YYYY-MM-DD 形式で入力してください。")
+	weekly := body.Weekly != nil && *body.Weekly
+	endDate, errMsg, ok := parseCreateSprintEndDate(body.EndDate, weekly)
+	if !ok {
+		invalid(w, errMsg)
 		return
 	}
-	if err := validateSprintDateRange(body.StartDate, body.EndDate); err != nil {
-		invalid(w, "開始日は終了日以前にしてください。")
-		return
+	if !weekly {
+		if err := validateSprintDateRange(body.StartDate, endDate); err != nil {
+			invalid(w, "開始日は終了日以前にしてください。")
+			return
+		}
 	}
 	projectID, err := h.resolveCreateSprintProjectID(r, body.ProjectID)
 	if err != nil {
@@ -110,13 +115,34 @@ func (h handler) createSprint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	created, err := h.repo.CreateSprint(r.Context(), SprintCreateInput{
-		Name: body.Name, Goal: goal, StartDate: body.StartDate, EndDate: body.EndDate, ProjectID: projectID,
+		Name: body.Name, Goal: goal, StartDate: body.StartDate, EndDate: endDate, Weekly: weekly, ProjectID: projectID,
 	})
 	if err != nil {
 		failSprint(w, err)
 		return
 	}
 	h.replySprintDetailStatus(w, r, created, 201)
+}
+
+// parseCreateSprintEndDate returns endDate (empty when weekly), user-facing errMsg, and ok.
+func parseCreateSprintEndDate(raw json.RawMessage, weekly bool) (endDate string, errMsg string, ok bool) {
+	if weekly {
+		if len(raw) == 0 || string(raw) == "null" {
+			return "", "", true
+		}
+		return "", "週次作成では終了日を指定できません。", false
+	}
+	if len(raw) == 0 || string(raw) == "null" {
+		return "", "終了日は YYYY-MM-DD 形式で入力してください。", false
+	}
+	var s string
+	if err := json.Unmarshal(raw, &s); err != nil {
+		return "", "終了日は YYYY-MM-DD 形式で入力してください。", false
+	}
+	if _, err := parseSprintDate(s); err != nil {
+		return "", "終了日は YYYY-MM-DD 形式で入力してください。", false
+	}
+	return s, "", true
 }
 
 func (h handler) resolveCreateSprintProjectID(r *http.Request, raw json.RawMessage) (int64, error) {
@@ -245,7 +271,8 @@ func (h handler) updateSprint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if patch.StartDate != nil || patch.EndDate != nil {
-		start, end := existing.StartDate, existing.EndDate
+		start := existing.StartDate
+		end := sprintEndString(existing.EndDate)
 		if patch.StartDate != nil {
 			start = *patch.StartDate
 		}

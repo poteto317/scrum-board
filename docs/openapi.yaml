@@ -10,7 +10,7 @@ info:
     が無く `Sec-Fetch-Site` が cross-site / same-site の場合も 403。`Origin` も `Sec-Fetch-Site` も無い要求（curl・MCP・定期ジョブ）は検証しない。この
     403 は、各 operation に書いた「エラーの順序」より先に判定する。JSON の本文を受け取る API は `Content-Type: application/json`
     でないと 415（本文 `{message}`。`POST /api/items/refined`・アイテムとプロジェクトの ai-chat・`PUT /api/ai/credits` だけは `{code:
-    "unsupported_media_type", message}`）。定期ジョブの 4 ルート（auto-archive・recurring/run・trash/purge・sessions/purge）は本文が無くても `application/json`
+    "unsupported_media_type", message}`）。    定期ジョブの 5 ルート（auto-archive・recurring/run・trash/purge・sessions/purge・sprints/run-weekly）は本文が無くても `application/json`
     必須。'
 servers:
 - url: http://127.0.0.1:4200
@@ -4167,11 +4167,14 @@ paths:
       - cookieAuth: []
       - basicAuth: []
       requestBody:
+        required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/JsonValue'
-      description: ' requestBody は暫定 JsonValue。変更時に具体化する。'
+              $ref: '#/components/schemas/SprintCreateRequest'
+      description: >-
+        weekly=true のとき endDate は省略または null（週次ルール upsert＋第1回）。
+        weekly 無しで endDate 省略/null は 400。
   /api/sprints/{id}:
     get:
       summary: スプリント詳細
@@ -4314,6 +4317,123 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+  /api/sprint-weekly-rules:
+    get:
+      summary: 週次スプリントルール一覧
+      operationId: get_api_sprint_weekly_rules
+      parameters:
+      - name: projectId
+        in: query
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: 成功（プロジェクトあたり0〜1件）
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  rules:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SprintWeeklyRule'
+        '400':
+          description: 不正な入力
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+  /api/sprint-weekly-rules/{id}:
+    patch:
+      summary: 週次スプリントルール無効化
+      operationId: patch_api_sprint_weekly_rules_id
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: projectId
+        in: query
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - enabled
+              properties:
+                enabled:
+                  type: boolean
+                  enum:
+                  - false
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SprintWeeklyRule'
+        '400':
+          description: enabled 欠落・true・型不正
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 他プロジェクトのルール
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+  /api/sprints/run-weekly:
+    post:
+      summary: 週次スプリント自動作成（スケジューラ）
+      operationId: post_api_sprints_run_weekly
+      description: >-
+        Asia/Tokyo で当日が日曜でないときは created=0。セッション Cookie ミドルウェアは免除。
+        X-Scheduler-Token または管理者セッションが必要。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  created:
+                    type: integer
+        '403':
+          description: 権限なし
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - schedulerJobToken: []
+      - cookieAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
   /api/sprints/{id}/items:
     put:
       summary: スプリントメンバー置換
@@ -5281,6 +5401,60 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Label'
+    SprintCreateRequest:
+      type: object
+      required:
+      - name
+      - startDate
+      properties:
+        name:
+          type: string
+        goal:
+          type: string
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+          nullable: true
+          description: 期限あり必須。weekly=true のときは省略または null
+        weekly:
+          type: boolean
+          description: true で週次ルール upsert＋第1回（endDate null）
+        projectId:
+          type: integer
+          format: int64
+    SprintWeeklyRule:
+      type: object
+      required:
+      - id
+      - projectId
+      - name
+      - goal
+      - enabled
+      - createdAt
+      - updatedAt
+      properties:
+        id:
+          type: integer
+          format: int64
+        projectId:
+          type: integer
+          format: int64
+        name:
+          type: string
+        goal:
+          type: string
+        enabled:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      additionalProperties: false
     Label:
       type: object
       required:

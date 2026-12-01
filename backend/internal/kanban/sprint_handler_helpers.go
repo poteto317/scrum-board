@@ -84,7 +84,7 @@ func sprintDetailResponseBody(s Sprint) any {
 		Name              string       `json:"name"`
 		Goal              string       `json:"goal"`
 		StartDate         string       `json:"startDate"`
-		EndDate           string       `json:"endDate"`
+		EndDate           *string      `json:"endDate"`
 		Status            SprintStatus `json:"status"`
 		Velocity          *int         `json:"velocity"`
 		SuggestedVelocity int          `json:"suggestedVelocity"`

@@ -23,7 +23,7 @@
           <span class="sprint-status" [attr.data-status]="s.status">{{
             statusLabel(s.status)
           }}</span>
-          · {{ s.startDate }} 〜 {{ s.endDate }}
+          · {{ s.startDate }} 〜 {{ s.endDate ?? '期限なし' }}
         </p>
       </div>
       <div class="heading-actions">
