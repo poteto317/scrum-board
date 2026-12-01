@@ -56,6 +56,8 @@ import {
   PROJECT_AI_CONVERSATION_NOT_FOUND,
   PROJECT_AI_EDIT_NEEDS_CONVERSATION,
   PROJECT_AI_NEW_CONVERSATION_LABEL,
+  PROJECT_AI_QUEUED_SEND_DROPPED_BLOCKED,
+  PROJECT_AI_QUEUED_SEND_DROPPED_SWITCH,
   applyCommentConfirm,
   applyDescriptionConfirm,
 } from './project-ai-chat-copy';
@@ -149,6 +151,8 @@ export class ProjectAiChat implements OnChanges {
   private switchRequest?: Subscription;
   private deleteRequest?: Subscription;
   private applyRequest?: Subscription;
+  /** FIFO of follow-up sends while a stream is in flight (#245). */
+  private sendQueue: QueuedSend[] = [];
 
   readonly messages = signal<ProjectAIMessage[]>([]);
   /** 表示中の会話。null は、まだ保存されていない新しい会話 */
@@ -195,16 +199,16 @@ export class ProjectAiChat implements OnChanges {
   readonly composeInactive = computed(
     () =>
       !this.settled() ||
-      this.sending() ||
       this.deleting() ||
       this.applying() ||
       this.creditsLoading() ||
       this.composeBlocked(),
   );
-  /** 画像の追加 UI（編集再送では画像差し替え不可） */
+  /** 画像の追加 UI（編集再送では画像差し替え不可。送信中もロック） */
   readonly imageAttachInactive = computed(
     () =>
       this.composeInactive() ||
+      this.sending() ||
       this.editing() ||
       this.imageBusy() ||
       this.pendingImages().length >= AI_CHAT_IMAGE_TURN_MAX,
@@ -222,9 +226,9 @@ export class ProjectAiChat implements OnChanges {
     }),
   );
   readonly blockedMessage = computed(() => blockedReasonMessage(this.blockReason()));
-  /** 編集できる直前の user メッセージ（表示条件を満たすときだけ） */
+  /** 編集できる直前の user メッセージ（表示条件を満たすときだけ。送信中は出さない） */
   readonly lastEditableUserMessage = computed(() => {
-    if (!this.settled() || this.composeInactive()) return null;
+    if (!this.settled() || this.composeInactive() || this.sending()) return null;
     const msgs = this.messages();
     for (let i = msgs.length - 1; i >= 0; i--) {
       if (msgs[i].role === 'user') return msgs[i];
@@ -261,6 +265,7 @@ export class ProjectAiChat implements OnChanges {
     });
     const destroyRef = inject(DestroyRef);
     destroyRef.onDestroy(() => {
+      this.clearSendQueue();
       this.cancelScopedRequests();
       this.applyRequest?.unsubscribe();
       this.clearPendingImages();
@@ -291,6 +296,7 @@ export class ProjectAiChat implements OnChanges {
 
   /** projectId かユーザーが変わった: 進行中の応答を捨て、空にして読み直す */
   private resetScope() {
+    this.clearSendQueue();
     this.cancelScopedRequests();
     this.messages.set([]);
     this.conversationId.set(null);
@@ -498,6 +504,7 @@ export class ProjectAiChat implements OnChanges {
   /** 空の新しい会話にする。サーバーには、最初に送ったときに作られる */
   startNew() {
     if (this.actionsLocked()) return;
+    this.clearSendQueue();
     this.clearEditing();
     this.clearPendingImages();
     this.enableStickToBottom();
@@ -595,6 +602,7 @@ export class ProjectAiChat implements OnChanges {
       this.focusInputIfLost();
       return;
     }
+    this.clearSendQueue();
     this.switchRequest?.unsubscribe();
     const scope = this.scope();
     this.switching.set(true);
@@ -637,6 +645,10 @@ export class ProjectAiChat implements OnChanges {
   send(event?: Event) {
     if (event instanceof KeyboardEvent && event.repeat) return;
     if (this.composeInactive()) return;
+    if (this.imageBusy()) {
+      this.error.set(AI_CHAT_IMAGE_BUSY_HINT);
+      return;
+    }
     const pending = this.pendingImages();
     const draft = checkDraft(this.draft(), pending.length);
     if (!draft.ok) {
@@ -651,28 +663,83 @@ export class ProjectAiChat implements OnChanges {
     // 編集再送では imageIds を送らない（サーバも 400）
     const imageIds =
       target.replaceFrom == null && pending.length > 0 ? pending.map((img) => img.id) : undefined;
+    const job: QueuedSend = {
+      text: draft.text,
+      imageIds,
+      pendingForStream: imageIds ? [...pending] : undefined,
+      conversation: target.conversation,
+      sentTo: target.sentTo,
+      replaceFrom: target.replaceFrom,
+      scope: this.scope(),
+    };
+    // Accept immediately: clear compose so the next message can be typed (#245).
+    this.draft.set('');
+    this.clearPendingImages();
+    this.clearEditing();
+    this.error.set('');
     this.stickAndScrollToBottom();
-    this.cancelSendRequest();
-    const scope = this.scope();
+    if (this.sending()) {
+      this.sendQueue.push(job);
+      return;
+    }
+    this.startSendJob(job);
+  }
+
+  private clearSendQueue() {
+    this.sendQueue = [];
+  }
+
+  /** After a stream settles, start the next queued send if still valid. */
+  private drainSendQueue() {
+    while (this.sendQueue.length > 0) {
+      const job = this.sendQueue.shift()!;
+      if (!this.stillCurrent(job.scope)) continue;
+      // Brand-new chat jobs enqueue with sentTo=null; after the first reply the
+      // shown id is set. Bind to the current conversation unless the user switched
+      // away from a *different* concrete id (queue is cleared on switch).
+      if (job.sentTo != null && !sameConversation(job.sentTo, this.conversationId())) {
+        this.error.set(PROJECT_AI_QUEUED_SEND_DROPPED_SWITCH);
+        continue;
+      }
+      const sentTo = job.sentTo ?? this.conversationId();
+      const bound: QueuedSend = {
+        ...job,
+        sentTo,
+        conversation: conversationRef(sentTo),
+      };
+      if (this.composeInactive() || this.imageBusy()) {
+        this.error.set(
+          this.imageBusy()
+            ? AI_CHAT_IMAGE_BUSY_HINT
+            : this.blockedMessage() || PROJECT_AI_QUEUED_SEND_DROPPED_BLOCKED,
+        );
+        continue;
+      }
+      this.startSendJob(bound);
+      return;
+    }
+  }
+
+  private startSendJob(job: QueuedSend) {
+    const scope = job.scope;
     this.setSending(true);
     this.error.set('');
-    // 送信中に別のアイテムへ移っても、同じプロジェクトなら回答は表示する（focusItem は比べない）
     const focusNumber = this.focusItem()?.number;
     const cross = this.crossProjectSearch();
     this.beginStreamingTurn(
       scope.projectId,
-      target.sentTo,
-      draft.text,
-      target.replaceFrom,
-      imageIds ? pending : undefined,
+      job.sentTo,
+      job.text,
+      job.replaceFrom,
+      job.pendingForStream,
     );
     const abort = new AbortController();
     this.sendAbort = abort;
     void this.api
       .postProjectAIChatStream(
         scope.projectId,
-        draft.text,
-        target.conversation,
+        job.text,
+        job.conversation,
         {
           onDelta: (text) => {
             if (!this.stillCurrent(scope)) return;
@@ -682,37 +749,35 @@ export class ProjectAiChat implements OnChanges {
             if (!this.stillCurrent(scope)) {
               this.restorePreStreamMessages();
               this.setSending(false);
+              this.clearSendQueue();
               return;
             }
             this.streamRestoreMessages = null;
             this.clearStreamingPlaceholder();
-            this.onSent(target.sentTo, res);
+            this.onSent(job.sentTo, res);
+            this.drainSendQueue();
           },
           onError: (err) => {
             if (!this.stillCurrent(scope)) {
               this.restorePreStreamMessages();
               this.setSending(false);
+              this.clearSendQueue();
               return;
             }
             this.restorePreStreamMessages();
-            this.onSendFailed(target.sentTo, err);
+            this.onSendFailed(job.sentTo, err);
+            this.drainSendQueue();
           },
         },
         focusNumber,
-        target.replaceFrom ?? undefined,
+        job.replaceFrom ?? undefined,
         cross,
         abort.signal,
-        imageIds,
+        job.imageIds,
       )
       .finally(() => {
         if (this.sendAbort === abort) this.sendAbort = undefined;
       });
-  }
-
-  private cancelSendRequest() {
-    this.sendRequest?.unsubscribe();
-    this.sendAbort?.abort();
-    this.sendAbort = undefined;
   }
 
   /** ストリーム開始時に user と空の assistant を仮表示する */
@@ -862,7 +927,8 @@ export class ProjectAiChat implements OnChanges {
     this.setSending(false);
     if (!sameConversation(sentTo, this.conversationId())) return;
     if (isConversationGoneOnSend(sentTo, err)) {
-      // 表示中の会話が外で消えていた。下書きを残して、新しい会話として送り直せるようにする
+      // 会話消失: 待機中の送信もこの会話向けなので捨てる。下書きは受付時に空済み。
+      this.clearSendQueue();
       this.loadConversations();
       this.clearEditing();
       this.clearPendingImages();
@@ -884,6 +950,7 @@ export class ProjectAiChat implements OnChanges {
     if (event && event.detail > 1) return;
     if (this.actionsLocked()) return;
     if (!window.confirm(PROJECT_AI_CONVERSATION_DELETE_CONFIRM)) return;
+    this.clearSendQueue();
     this.deleteRequest?.unsubscribe();
     const scope = this.scope();
     this.deleting.set(true);
@@ -1005,6 +1072,16 @@ export class ProjectAiChat implements OnChanges {
     writeCrossProjectSearch(on);
   }
 }
+
+type QueuedSend = {
+  text: string;
+  imageIds?: number[];
+  pendingForStream?: PendingChatImage[];
+  conversation: ConversationRef;
+  sentTo: number | null;
+  replaceFrom: number | null;
+  scope: ChatScope;
+};
 
 function pendingProposalIds(messages: readonly ProjectAIMessage[]): Set<number> {
   const ids = new Set<number>();
