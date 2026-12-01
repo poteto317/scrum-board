@@ -2,6 +2,7 @@ package kanban
 
 import (
 	"context"
+	"sort"
 	"time"
 )
 
@@ -64,6 +65,36 @@ func (m *memoryRepo) AssertProjectAIChatImagesPending(_ context.Context, project
 		}
 	}
 	return nil
+}
+
+func (m *memoryRepo) ListProjectAIChatImagesByMessageIDs(
+	_ context.Context,
+	projectID, userID int64,
+	messageIDs []int64,
+) (map[int64][]ChatImage, error) {
+	m.ensureProjectAIChatImages()
+	out := map[int64][]ChatImage{}
+	want := map[int64]struct{}{}
+	for _, id := range messageIDs {
+		want[id] = struct{}{}
+	}
+	ids := make([]int64, 0, len(m.projectAIChatImages))
+	for id := range m.projectAIChatImages {
+		ids = append(ids, id)
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	for _, id := range ids {
+		row := m.projectAIChatImages[id]
+		if row.meta.ProjectID != projectID || row.meta.UserID != userID || row.meta.MessageID == nil {
+			continue
+		}
+		if _, ok := want[*row.meta.MessageID]; !ok {
+			continue
+		}
+		mid := *row.meta.MessageID
+		out[mid] = append(out[mid], ChatImage{MediaType: row.meta.ContentType, Data: append([]byte(nil), row.data...)})
+	}
+	return out, nil
 }
 
 func (m *memoryRepo) linkProjectAIChatImages(projectID, userID, messageID int64, ids []int64) error {

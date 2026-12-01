@@ -6,10 +6,17 @@ import (
 	"strings"
 )
 
+// ChatImage is one image block for a multimodal user turn.
+type ChatImage struct {
+	MediaType string
+	Data      []byte
+}
+
 // ChatTurn is one message sent to ItemChatter (role user|assistant).
 type ChatTurn struct {
-	Role string
-	Body string
+	Role   string
+	Body   string
+	Images []ChatImage // user turns only; text then images in API order
 }
 
 // ItemChatter turns item context + chat history into an assistant reply (POST .../ai-chat).

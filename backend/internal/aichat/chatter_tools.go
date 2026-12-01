@@ -2,6 +2,7 @@ package aichat
 
 import (
 	"context"
+	"encoding/base64"
 	"strings"
 
 	"github.com/anthropics/anthropic-sdk-go/v2"
@@ -104,6 +105,11 @@ func (c *Chatter) chatWithTools(ctx context.Context, system string, messages []k
 	total.sent.WriteString(system)
 	for _, m := range messages {
 		total.sent.WriteString(m.Body)
+		for _, img := range m.Images {
+			total.sent.WriteString(img.MediaType)
+			// Rough char budget for failed-call estimate (base64 expands ~4/3).
+			total.sent.Write(make([]byte, (len(img.Data)*4+2)/3))
+		}
 	}
 	toolDefs := toolParams(tools)
 	for call := 1; call <= maxModelCalls; call++ {
@@ -192,12 +198,14 @@ func (c *Chatter) messageCall(ctx context.Context, request anthropic.MessageNewP
 
 // turnParams turns the stored conversation into SDK messages, with room for extra more.
 // ok is false for a role that is neither user nor assistant.
+// User turns: text block first (when body non-empty), then image blocks in order.
 func turnParams(messages []kanban.ChatTurn, extra int) (params []anthropic.MessageParam, ok bool) {
 	params = make([]anthropic.MessageParam, 0, len(messages)+extra)
 	for _, m := range messages {
 		switch m.Role {
 		case kanban.AIRoleUser:
-			params = append(params, anthropic.NewUserMessage(anthropic.NewTextBlock(m.Body)))
+			blocks := userContentBlocks(m)
+			params = append(params, anthropic.NewUserMessage(blocks...))
 		case kanban.AIRoleAssistant:
 			params = append(params, anthropic.NewAssistantMessage(anthropic.NewTextBlock(m.Body)))
 		default:
@@ -205,6 +213,20 @@ func turnParams(messages []kanban.ChatTurn, extra int) (params []anthropic.Messa
 		}
 	}
 	return params, true
+}
+
+func userContentBlocks(m kanban.ChatTurn) []anthropic.ContentBlockParamUnion {
+	blocks := make([]anthropic.ContentBlockParamUnion, 0, 1+len(m.Images))
+	if m.Body != "" || len(m.Images) == 0 {
+		blocks = append(blocks, anthropic.NewTextBlock(m.Body))
+	}
+	for _, img := range m.Images {
+		blocks = append(blocks, anthropic.NewImageBlockBase64(
+			img.MediaType,
+			base64.StdEncoding.EncodeToString(img.Data),
+		))
+	}
+	return blocks
 }
 
 // toolLoopRequest is the request of one model call of the loop. The last call keeps the tool

@@ -70,10 +70,34 @@ func writeProjectChatFocus(b *strings.Builder, focus projectChatFocus) {
 }
 
 // selectProjectChatHistoryForModel returns the last maxTurns user+assistant pairs for the model.
-func selectProjectChatHistoryForModel(msgs []ProjectAIMessage, maxTurns int) []ChatTurn {
+// imagesByMessage supplies bytes for past user turns; only the last projectChatImageHistoryTurns
+// user turns among the selected window keep images (older user turns are text-only).
+func selectProjectChatHistoryForModel(msgs []ProjectAIMessage, maxTurns int, imagesByMessage map[int64][]ChatImage) []ChatTurn {
 	turns := make([]ChatTurn, len(msgs))
 	for i, m := range msgs {
 		turns[i] = ChatTurn{Role: m.Role, Body: m.Body}
+		if m.Role == AIRoleUser && imagesByMessage != nil {
+			turns[i].Images = imagesByMessage[m.ID]
+		}
 	}
-	return lastChatTurns(turns, maxTurns)
+	out := lastChatTurns(turns, maxTurns)
+	stripOlderUserImages(out, projectChatImageHistoryTurns)
+	return out
+}
+
+// stripOlderUserImages clears Images on all but the last keepCount user turns (from the end).
+func stripOlderUserImages(turns []ChatTurn, keepCount int) {
+	if keepCount < 0 {
+		keepCount = 0
+	}
+	kept := 0
+	for i := len(turns) - 1; i >= 0; i-- {
+		if turns[i].Role != AIRoleUser || len(turns[i].Images) == 0 {
+			continue
+		}
+		kept++
+		if kept > keepCount {
+			turns[i].Images = nil
+		}
+	}
 }

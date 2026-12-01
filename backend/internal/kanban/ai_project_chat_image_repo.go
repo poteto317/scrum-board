@@ -94,6 +94,45 @@ WHERE project_id=? AND user_id=? AND message_id IS NULL AND id IN (%s)`, strings
 	return nil
 }
 
+// ListProjectAIChatImagesByMessageIDs loads bytes for linked images of the given messages.
+func (r MySQLRepository) ListProjectAIChatImagesByMessageIDs(
+	ctx context.Context,
+	projectID, userID int64,
+	messageIDs []int64,
+) (map[int64][]ChatImage, error) {
+	out := map[int64][]ChatImage{}
+	if len(messageIDs) == 0 {
+		return out, nil
+	}
+	placeholders := make([]string, len(messageIDs))
+	args := make([]any, 0, len(messageIDs)+2)
+	args = append(args, projectID, userID)
+	for i, id := range messageIDs {
+		placeholders[i] = "?"
+		args = append(args, id)
+	}
+	q := fmt.Sprintf(`SELECT message_id, content_type, bytes FROM project_ai_chat_images
+WHERE project_id=? AND user_id=? AND message_id IN (%s) ORDER BY id`, strings.Join(placeholders, ","))
+	rows, err := r.DB.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list project ai chat image bytes: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var messageID int64
+		var contentType string
+		var data []byte
+		if err := rows.Scan(&messageID, &contentType, &data); err != nil {
+			return nil, err
+		}
+		out[messageID] = append(out[messageID], ChatImage{MediaType: contentType, Data: data})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func linkProjectAIChatImagesTx(ctx context.Context, tx *sql.Tx, projectID, userID, messageID int64, ids []int64) error {
 	if len(ids) == 0 {
 		return nil

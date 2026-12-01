@@ -71,16 +71,42 @@ func TestSelectProjectChatHistoryForModelKeepsLastTurns(t *testing.T) {
 			ProjectAIMessage{Role: AIRoleUser, Body: fmt.Sprintf("u%d", i)},
 			ProjectAIMessage{Role: AIRoleAssistant, Body: fmt.Sprintf("a%d", i)})
 	}
-	got := selectProjectChatHistoryForModel(msgs, 2)
-	if len(got) != 4 || got[0] != (ChatTurn{Role: AIRoleUser, Body: "u3"}) || got[3].Body != "a4" {
+	got := selectProjectChatHistoryForModel(msgs, 2, nil)
+	if len(got) != 4 || got[0].Role != AIRoleUser || got[0].Body != "u3" || got[3].Body != "a4" {
 		t.Fatalf("got=%+v", got)
 	}
 	// 先頭がアシスタントになる切り方なら、その 1 件は捨てる。
-	got = selectProjectChatHistoryForModel(msgs[1:], 5)
+	got = selectProjectChatHistoryForModel(msgs[1:], 5, nil)
 	if len(got) != 8 || got[0].Role != AIRoleUser || got[0].Body != "u1" {
 		t.Fatalf("got=%+v", got)
 	}
-	if selectProjectChatHistoryForModel(msgs, 0) != nil || selectProjectChatHistoryForModel(nil, 3) != nil {
+	if selectProjectChatHistoryForModel(msgs, 0, nil) != nil || selectProjectChatHistoryForModel(nil, 3, nil) != nil {
 		t.Fatal("no turns")
+	}
+}
+
+func TestSelectProjectChatHistoryKeepsImagesOnLastUserOnly(t *testing.T) {
+	msgs := []ProjectAIMessage{
+		{ID: 1, Role: AIRoleUser, Body: "u0"},
+		{ID: 2, Role: AIRoleAssistant, Body: "a0"},
+		{ID: 3, Role: AIRoleUser, Body: "u1"},
+		{ID: 4, Role: AIRoleAssistant, Body: "a1"},
+		{ID: 5, Role: AIRoleUser, Body: "u2"},
+		{ID: 6, Role: AIRoleAssistant, Body: "a2"},
+	}
+	images := map[int64][]ChatImage{
+		1: {{MediaType: "image/png", Data: []byte{1}}},
+		3: {{MediaType: "image/png", Data: []byte{2}}},
+		5: {{MediaType: "image/jpeg", Data: []byte{3}}},
+	}
+	got := selectProjectChatHistoryForModel(msgs, 3, images)
+	if len(got) != 6 {
+		t.Fatalf("len=%d", len(got))
+	}
+	if len(got[0].Images) != 0 || len(got[2].Images) != 0 {
+		t.Fatalf("older user images must be stripped: %+v %+v", got[0].Images, got[2].Images)
+	}
+	if len(got[4].Images) != 1 || got[4].Images[0].MediaType != "image/jpeg" {
+		t.Fatalf("last past user keeps images: %+v", got[4])
 	}
 }
