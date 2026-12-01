@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -67,4 +68,99 @@ WHERE id = ? AND project_id = ? AND user_id = ?`, imageID, projectID, userID).Sc
 	img.ByteSize = int64(len(data))
 	img.ContentURL = projectAIChatImageContentPath(projectID, img.ID)
 	return img, data, nil
+}
+
+// AssertProjectAIChatImagesPending ensures every id is a pending image of this project×user.
+func (r MySQLRepository) AssertProjectAIChatImagesPending(ctx context.Context, projectID, userID int64, ids []int64) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	placeholders := make([]string, len(ids))
+	args := make([]any, 0, len(ids)+2)
+	args = append(args, projectID, userID)
+	for i, id := range ids {
+		placeholders[i] = "?"
+		args = append(args, id)
+	}
+	q := fmt.Sprintf(`SELECT COUNT(*) FROM project_ai_chat_images
+WHERE project_id=? AND user_id=? AND message_id IS NULL AND id IN (%s)`, strings.Join(placeholders, ","))
+	var n int
+	if err := r.DB.QueryRowContext(ctx, q, args...).Scan(&n); err != nil {
+		return err
+	}
+	if n != len(ids) {
+		return errProjectAIChatImageIDs
+	}
+	return nil
+}
+
+func linkProjectAIChatImagesTx(ctx context.Context, tx *sql.Tx, projectID, userID, messageID int64, ids []int64) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	for _, id := range ids {
+		res, err := tx.ExecContext(ctx, `
+UPDATE project_ai_chat_images SET message_id=?
+WHERE id=? AND project_id=? AND user_id=? AND message_id IS NULL`, messageID, id, projectID, userID)
+		if err != nil {
+			return fmt.Errorf("link project ai chat image: %w", err)
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if n != 1 {
+			return errProjectAIChatImageIDs
+		}
+	}
+	return nil
+}
+
+func (r MySQLRepository) attachProjectAIChatImages(ctx context.Context, projectID, userID int64, messages []ProjectAIMessage) error {
+	if len(messages) == 0 {
+		return nil
+	}
+	ids := make([]int64, 0, len(messages))
+	for _, m := range messages {
+		if m.Role == AIRoleUser {
+			ids = append(ids, m.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	placeholders := make([]string, len(ids))
+	args := make([]any, 0, len(ids)+2)
+	args = append(args, projectID, userID)
+	for i, id := range ids {
+		placeholders[i] = "?"
+		args = append(args, id)
+	}
+	q := fmt.Sprintf(`SELECT id, message_id, content_type FROM project_ai_chat_images
+WHERE project_id=? AND user_id=? AND message_id IN (%s) ORDER BY id`, strings.Join(placeholders, ","))
+	rows, err := r.DB.QueryContext(ctx, q, args...)
+	if err != nil {
+		return fmt.Errorf("list project ai chat images: %w", err)
+	}
+	defer rows.Close()
+	byMessage := map[int64][]ProjectAIChatImageRef{}
+	for rows.Next() {
+		var id, messageID int64
+		var contentType string
+		if err := rows.Scan(&id, &messageID, &contentType); err != nil {
+			return err
+		}
+		byMessage[messageID] = append(byMessage[messageID], ProjectAIChatImageRef{
+			ID: id, ContentType: contentType, ContentURL: projectAIChatImageContentPath(projectID, id),
+		})
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for i := range messages {
+		if list := byMessage[messages[i].ID]; len(list) > 0 {
+			messages[i].Images = list
+		}
+	}
+	return nil
 }

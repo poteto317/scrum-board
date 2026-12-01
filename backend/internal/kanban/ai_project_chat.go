@@ -20,6 +20,8 @@ type ProjectAIMessage struct {
 	CreatedAt      time.Time `json:"createdAt"`
 	// Proposals are the answer's proposals (assistant messages only), oldest first.
 	Proposals []ProjectAIProposal `json:"proposals,omitempty"`
+	// Images are compose uploads linked to this user message (assistant: always empty/omitted).
+	Images []ProjectAIChatImageRef `json:"images,omitempty"`
 }
 
 // tokenCountPtr stores a token count only when the provider reported one.
@@ -42,6 +44,9 @@ func (r MySQLRepository) ListProjectAIMessages(ctx context.Context, projectID, u
 	}
 	// Read after the messages' rows are closed: the proposals are a second query.
 	if err := r.attachProjectAIProposals(ctx, projectID, userID, conversationID, out); err != nil {
+		return nil, err
+	}
+	if err := r.attachProjectAIChatImages(ctx, projectID, userID, out); err != nil {
 		return nil, err
 	}
 	return out, nil

@@ -3930,8 +3930,9 @@ paths:
                   `event: error` の data は `{"code":"ai_failed"|"server_error", "message":"..."}`。
         '400':
           description: |
-            本文が不正（JSON でない、未知のフィールド、メッセージが空・長すぎる・制御文字、focusItemNumber が整数でない・0 以下、
-            conversationId が整数でない、newConversation が真偽値でない、replaceFromMessageId が整数でない）、
+            本文が不正（JSON でない、未知のフィールド、メッセージが空（imageIds も無し）・長すぎる・制御文字、focusItemNumber が整数でない・0 以下、
+            conversationId が整数でない、newConversation が真偽値でない、replaceFromMessageId が整数でない、
+            imageIds が不正・重複・5件以上・未紐づけでない・replace と併用）、
             conversationId が 0 以下（「会話IDが不正です。」）、
             conversationId と `"newConversation": true` を両方指定（「conversationId と newConversation は同時に指定できません。」）、
             replaceFromMessageId が 0 以下（「replaceFromMessageId は正の整数を指定してください。」）、
@@ -4024,13 +4025,12 @@ paths:
           application/json:
             schema:
               type: object
-              required:
-              - message
               properties:
                 message:
                   type: string
                   description: |
                     1〜N Unicode 文字（既定 N=4000。サーバーの `AI_CHAT_MESSAGE_MAX` で上書き可）。前後の空白は除く。
+                    `imageIds` が 1 件以上あるときは空文字可。どちらも無いときは 400。
                 focusItemNumber:
                   description: 開いているアイテムの番号（アイテム詳細から送るときだけ）。省略・null は「なし」。
                   oneOf:
@@ -4053,7 +4053,16 @@ paths:
                   - type: 'null'
                   description: |
                     編集・やり直しの起点。正の整数のとき、その user メッセージ（当該会話の直前の user のみ）以降を置き換えて再送信する。
-                    `conversationId` 必須。`newConversation` と併用不可。省略・null は通常の追記送信。
+                    `conversationId` 必須。`newConversation` および `imageIds` と併用不可。省略・null は通常の追記送信。
+                imageIds:
+                  type: array
+                  maxItems: 4
+                  description: |
+                    `POST /api/projects/{id}/ai-chat-images` で得た未紐づけ画像 ID（0〜4・重複不可）。
+                    本文に base64 は載せない。`replaceFromMessageId` と同時指定は 400。
+                  items:
+                    type: integer
+                    minimum: 1
                 crossProjectSearch:
                   type: boolean
                   description: |
@@ -5303,6 +5312,20 @@ components:
           description: 回答（assistant）の提案。無ければ省略。読み直しに失敗して組み立てた応答には付かない。
           items:
             $ref: '#/components/schemas/ProjectAIProposal'
+        images:
+          type: array
+          description: user メッセージに紐づく画像。assistant では常に省略／空。
+          items:
+            type: object
+            required: [id, contentType, contentUrl]
+            properties:
+              id:
+                type: integer
+              contentType:
+                type: string
+              contentUrl:
+                type: string
+            additionalProperties: false
       additionalProperties: false
     ProjectAIProposal:
       type: object
