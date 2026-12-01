@@ -9,6 +9,17 @@ import (
 	"time"
 )
 
+func (r MySQLRepository) CountPendingProjectAIChatImages(ctx context.Context, projectID, userID int64) (int, error) {
+	if projectID <= 0 || userID <= 0 {
+		return 0, nil
+	}
+	var n int
+	err := r.DB.QueryRowContext(ctx, `
+SELECT COUNT(*) FROM project_ai_chat_images
+WHERE project_id=? AND user_id=? AND message_id IS NULL`, projectID, userID).Scan(&n)
+	return n, err
+}
+
 func (r MySQLRepository) CreateProjectAIChatImage(
 	ctx context.Context,
 	projectID, userID int64,

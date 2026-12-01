@@ -350,6 +350,8 @@ type Repository interface {
 	ClearProjectAIConversations(ctx context.Context, projectID, userID int64) error
 	// CreateProjectAIChatImage stores a pending compose image (message_id NULL).
 	CreateProjectAIChatImage(ctx context.Context, projectID, userID int64, contentType string, data []byte) (ProjectAIChatImage, error)
+	// CountPendingProjectAIChatImages counts unlinked images for project×user.
+	CountPendingProjectAIChatImages(ctx context.Context, projectID, userID int64) (int, error)
 	// GetProjectAIChatImage returns the row when it belongs to projectID×userID; else ErrNotFound.
 	GetProjectAIChatImage(ctx context.Context, projectID, userID, imageID int64) (ProjectAIChatImage, []byte, error)
 	// AssertProjectAIChatImagesPending ensures ids are pending (message_id NULL) for the owner.

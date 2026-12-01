@@ -17,6 +17,17 @@ func (m *memoryRepo) ensureProjectAIChatImages() {
 	}
 }
 
+func (m *memoryRepo) CountPendingProjectAIChatImages(_ context.Context, projectID, userID int64) (int, error) {
+	m.ensureProjectAIChatImages()
+	n := 0
+	for _, row := range m.projectAIChatImages {
+		if row.meta.ProjectID == projectID && row.meta.UserID == userID && row.meta.MessageID == nil {
+			n++
+		}
+	}
+	return n, nil
+}
+
 func (m *memoryRepo) CreateProjectAIChatImage(
 	_ context.Context,
 	projectID, userID int64,
