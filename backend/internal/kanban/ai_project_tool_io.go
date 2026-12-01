@@ -33,6 +33,11 @@ const (
 	toolErrProposalText    = "タイトルは1〜200文字、説明は10000文字以内にしてください。"
 	// The model must have read the whole current description: get_item clips long ones.
 	toolErrDescriptionNotRead = "説明の全文を読んでいないため、提案できません。先に get_item で今の説明を読んでください。説明が長くて全文を読めないアイテムには、説明の編集を提案できません。"
+
+	toolErrRecurringInvalid    = "繰り返しルールの入力が正しくありません（名称・タイトル・cron・タイムゾーン・列など）。"
+	toolErrRecurringNotListed  = "繰り返しルールを一覧していないため、提案できません。先に list_recurring_rules を呼んでください。"
+	toolErrRecurringNotFound   = "その繰り返しルールはありません。"
+	toolErrRecurringSameEnabled = "すでにその有効／無効の状態です。"
 )
 
 // toolJSON encodes a tool result. HTML characters are kept as they are: the text goes to the model, not to a page.

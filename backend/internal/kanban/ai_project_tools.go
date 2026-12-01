@@ -6,7 +6,8 @@ package kanban
 //
 // The proposal tools (propose_*) change nothing: they collect proposals that are stored with
 // the answer and applied by the user on the screen (ai_project_tool_proposals.go). Proposals
-// always target the URL project only.
+// always target the URL project only. list_recurring_rules and recurring propose_* also stay on
+// the URL project even when cross-project search is on.
 //
 // This file is what the model is told about the tools (names and input schemas). Reading an
 // input and building a result live with each tool (ai_project_tool_search_items.go,
@@ -122,6 +123,60 @@ func projectChatTools(crossProject bool) []ChatTool {
 					"description": str("説明（10000 文字以内）。省略すると空。"),
 				},
 				"required": []string{"title"},
+			},
+		},
+		{
+			Name:        toolListRecurringRules,
+			Description: "このプロジェクトの繰り返しルール一覧を返す（id, name, title, cron, timezone, enabled, lastFiredAt, columnId）。停止・削除の提案の前に必ず呼ぶ。" + recurringToolsDescription(),
+			InputSchema: map[string]any{
+				"type":                 "object",
+				"additionalProperties": false,
+				"properties":           map[string]any{},
+			},
+		},
+		{
+			Name: toolProposeRecurringCreate,
+			Description: "繰り返しルールの新規作成を提案する。ツール実行時点では作られない。画面が応答後に即時適用する（利用者は Undo できる）。" +
+				"利用者が頼んだときだけ使う。結果は {proposed, kind}。列は columnName（既定 Todo）。タイムゾーン省略時は Asia/Tokyo。" + recurringToolsDescription(),
+			InputSchema: map[string]any{
+				"type":                 "object",
+				"additionalProperties": false,
+				"properties": map[string]any{
+					"name":        str("管理用の名称（1〜80 文字）。"),
+					"title":       str("起票タイトル（1〜200 文字）。"),
+					"description": str("起票説明（10000 文字以内）。省略すると空。"),
+					"cron":        str("cron 式（5 フィールド）。"),
+					"timezone":    str("タイムゾーン（IANA）。省略すると Asia/Tokyo。"),
+					"columnName":  str("起票先の列の名前。省略すると Todo。"),
+				},
+				"required": []string{"name", "title", "cron"},
+			},
+		},
+		{
+			Name: toolProposeRecurringSetEn,
+			Description: "繰り返しルールの有効／無効の切り替えを提案する。先に list_recurring_rules で対象を確認する。画面が応答後に即時適用する（利用者は Undo できる）。" +
+				"利用者が頼んだときだけ使う。結果は {proposed, kind}。" + recurringToolsDescription(),
+			InputSchema: map[string]any{
+				"type":                 "object",
+				"additionalProperties": false,
+				"properties": map[string]any{
+					"id":      map[string]any{"type": "integer", "description": "繰り返しルールの id。"},
+					"enabled": map[string]any{"type": "boolean", "description": "true で有効化、false で無効化。"},
+				},
+				"required": []string{"id", "enabled"},
+			},
+		},
+		{
+			Name: toolProposeRecurringDelete,
+			Description: "繰り返しルールの削除を提案する。先に list_recurring_rules で対象を確認する。削除提案は画面で手動適用のみ（自動適用されない）。" +
+				"利用者が頼んだときだけ使う。結果は {proposed, kind}。" + recurringToolsDescription(),
+			InputSchema: map[string]any{
+				"type":                 "object",
+				"additionalProperties": false,
+				"properties": map[string]any{
+					"id": map[string]any{"type": "integer", "description": "繰り返しルールの id。"},
+				},
+				"required": []string{"id"},
 			},
 		},
 	}

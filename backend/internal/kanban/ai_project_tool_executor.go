@@ -22,8 +22,10 @@ type projectToolExecutor struct {
 	projectNames     map[int64]string
 	budget           toolResultBudget
 	failed           error // first failure that must stop the loop
-	proposals        []ProjectAIProposalDraft
-	readDescriptions map[int64]string
+	proposals            []ProjectAIProposalDraft
+	readDescriptions     map[int64]string
+	recurringRulesListed bool
+	recurringRulesByID   map[int64]RecurringRule
 }
 
 func newProjectToolExecutor(repo Repository, projectID int64, user *User, columns []Column, labels []Label, crossProject bool, projectNames map[int64]string) *projectToolExecutor {
@@ -61,8 +63,11 @@ func (e *projectToolExecutor) Run(ctx context.Context, call ToolCall) (string, e
 		result, err = e.searchItems(ctx, call.Input, min(maxSearchItemsResultChars, room))
 	case toolGetItem:
 		result, err = e.getItem(ctx, call.Input, min(maxGetItemResultChars, room))
-	case toolProposeStatusChange, toolProposeDescriptionEdit, toolProposeItemCreate:
+	case toolProposeStatusChange, toolProposeDescriptionEdit, toolProposeItemCreate,
+		toolProposeRecurringCreate, toolProposeRecurringSetEn, toolProposeRecurringDelete:
 		result, err = e.propose(ctx, call.Name, call.Input)
+	case toolListRecurringRules:
+		result, err = e.listRecurringRules(ctx)
 	default:
 		result = toolErrorResult(toolErrUnknownTool)
 	}

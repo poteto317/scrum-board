@@ -665,8 +665,9 @@ func TestToolRepositoryFailuresStopTheLoopInsteadOfAnswering(t *testing.T) {
 
 func TestProjectChatToolDefinitions(t *testing.T) {
 	tools := projectChatTools(false)
-	if len(tools) != 5 || tools[0].Name != toolSearchItems || tools[1].Name != toolGetItem || tools[2].Name != toolProposeStatusChange ||
-		tools[3].Name != toolProposeDescriptionEdit || tools[4].Name != toolProposeItemCreate {
+	if len(tools) != 9 || tools[0].Name != toolSearchItems || tools[1].Name != toolGetItem || tools[2].Name != toolProposeStatusChange ||
+		tools[3].Name != toolProposeDescriptionEdit || tools[4].Name != toolProposeItemCreate || tools[5].Name != toolListRecurringRules ||
+		tools[6].Name != toolProposeRecurringCreate || tools[7].Name != toolProposeRecurringSetEn || tools[8].Name != toolProposeRecurringDelete {
 		t.Fatalf("tools=%+v", tools)
 	}
 	// propose_item_create cannot name a column: the item always goes to Todo.
