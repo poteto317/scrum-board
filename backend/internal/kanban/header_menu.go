@@ -20,25 +20,27 @@ type WorkspaceHeaderMenu struct {
 
 var (
 	boardBacklogHeaderMenuIDs = map[string]struct{}{
-		"open_projects":  {},
-		"open_trash":     {},
-		"open_archive":   {},
-		"open_users":     {},
+		"open_projects":       {},
+		"open_trash":          {},
+		"open_archive":        {},
+		"open_users":          {},
 		"open_recurring":      {},
 		"open_weekly_report":  {},
 		"open_settings":       {},
+		"open_item_templates": {},
 	}
 	itemDetailHeaderMenuIDs = map[string]struct{}{
-		"open_projects":  {},
-		"open_trash":     {},
-		"open_archive":   {},
-		"open_users":     {},
+		"open_projects":       {},
+		"open_trash":          {},
+		"open_archive":        {},
+		"open_users":          {},
 		"open_recurring":      {},
 		"open_weekly_report":  {},
-		"open_settings":  {},
-		"item_history":   {},
-		"item_solution":  {},
-		"item_favorite":  {},
+		"open_settings":       {},
+		"open_item_templates": {},
+		"item_history":        {},
+		"item_solution":       {},
+		"item_favorite":       {},
 	}
 )
 
