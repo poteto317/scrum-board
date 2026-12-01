@@ -79,3 +79,13 @@
   flex-direction: column;
   overflow: hidden;
 }
+
+/* #227: カスタム要素ホストを flex 子として伸ばし、内側 .ai-chat--dock の height:100% を効かせる */
+.ai-chat-fab-body > app-project-ai-chat {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
