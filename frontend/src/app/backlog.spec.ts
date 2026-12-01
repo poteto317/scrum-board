@@ -1596,6 +1596,7 @@ describe('Backlog item templates', () => {
     await f.whenStable();
     f.detectChanges();
     expect(f.nativeElement.querySelector('#backlog-item-template')).toBeTruthy();
+    expect(f.nativeElement.textContent).not.toContain('テンプレート管理');
     f.componentInstance.itemTemplates.onSelect('5');
     const applied = f.componentInstance.itemTemplates.appliedFields();
     expect(applied.title).not.toContain('{{url}}');

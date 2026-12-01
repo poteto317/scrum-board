@@ -3023,7 +3023,7 @@ describe('Board item templates', () => {
       f.componentInstance.itemTemplates.onSelect('');
       f.componentInstance.onItemTemplateApplied(f.componentInstance.itemTemplates.appliedFields());
       expect(f.componentInstance.itemForm.getRawValue()).toEqual({ title: '', description: '' });
-      expect(f.nativeElement.textContent).toContain('テンプレート管理');
+      expect(f.nativeElement.textContent).not.toContain('テンプレート管理');
       f.componentInstance.close();
       f.detectChanges();
     } finally {

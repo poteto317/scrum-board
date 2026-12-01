@@ -324,7 +324,7 @@ describe('ProjectAiProposalCard', () => {
     const admin = setup(create, {}, true);
     await flush();
     admin.f.detectChanges();
-    expect(el(admin.f).textContent).toContain('テンプレート管理');
+    expect(el(admin.f).textContent).not.toContain('テンプレート管理');
   });
 
   it('keeps a created proposal applied when recording the number fails', async () => {

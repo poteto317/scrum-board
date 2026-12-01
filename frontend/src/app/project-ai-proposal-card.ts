@@ -166,10 +166,6 @@ export class ProjectAiProposalCard {
     });
   }
 
-  isItemTemplateAdmin(): boolean {
-    return this.auth.isAdmin();
-  }
-
   /** panel の (applied)。board と違い「なし」は空にせず提案原文へ戻すため session から再解決する */
   onItemTemplateApplied(_fields: { title: string; description: string }) {
     this.syncCreateDraftFromSession();

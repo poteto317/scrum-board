@@ -715,10 +715,6 @@ export class Backlog implements OnInit {
     this.modal.set('item');
   }
 
-  isItemTemplateAdmin(): boolean {
-    return this.auth.isAdmin();
-  }
-
   onItemTemplateApplied(fields: { title: string; description: string }) {
     this.itemForm.patchValue(fields);
   }
