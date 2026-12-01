@@ -184,10 +184,9 @@ select {
   gap: 9px;
   margin-top: 28px;
 }
-/* Shared page chrome (was only in some component CSS → other pages looked unstyled). */
+/* Page breadcrumb row (flex). Project switcher lives in app-header center — see app.css. */
 .page-topbar {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  display: flex;
   align-items: center;
   gap: 8px 16px;
 }
@@ -198,10 +197,6 @@ select {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.page-topbar > app-project-switcher {
-  grid-column: 2;
-  justify-self: center;
 }
 /* ProjectSession.error の文言（ProjectSwitcher と ActiveProjectName で共有）。 */
 .project-error {

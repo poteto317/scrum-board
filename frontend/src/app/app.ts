@@ -19,12 +19,13 @@ import { FavoritesSession, displayFavoriteTitle } from './favorites-session';
 import { HeaderMenuSession } from './header-menu-session';
 import { HeaderMenu } from './header-menu.component';
 import { ProjectSession } from './project-session';
+import { ProjectSwitcher } from './project-switcher';
 import { isBoardPath, resolveProjectDeepLinkAction } from './project-query';
 import { readSidebarCollapsed, writeSidebarCollapsed } from './sidebar-collapse-storage';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterLink, RouterLinkActive, RouterOutlet, HeaderMenu, AiChatFab, BackToTop],
+  imports: [RouterLink, RouterLinkActive, RouterOutlet, HeaderMenu, ProjectSwitcher, AiChatFab, BackToTop],
   templateUrl: './app.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './app.css',

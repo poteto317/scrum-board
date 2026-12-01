@@ -1,4 +1,3 @@
-import { ProjectSwitcher } from './project-switcher';
 import { Modal } from './modal';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
@@ -120,7 +119,6 @@ import { ItemTemplatesCreateSession } from './item-templates-create-session';
     ListFilterBar,
     LabelBadges,
     LabelPicker,
-    ProjectSwitcher,
     ItemTemplateCreatePanel,
   ],
   templateUrl: './board.html',

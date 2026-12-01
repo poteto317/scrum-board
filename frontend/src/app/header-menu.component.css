@@ -1,7 +1,6 @@
-/* .app-header の flex の子はこのホスト要素なので、右端寄せはホストに付ける。 */
+/* 右端寄せは .header-trailing（grid 列3）。ホストは縮まないことだけ保証する。 */
 :host {
   display: block;
-  margin-left: auto;
   flex-shrink: 0;
 }
 

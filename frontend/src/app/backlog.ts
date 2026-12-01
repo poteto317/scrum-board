@@ -1,4 +1,3 @@
-import { ProjectSwitcher } from './project-switcher';
 import { Modal } from './modal';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
@@ -94,7 +93,6 @@ type RowSnapshot = { elements: HTMLElement[]; bounds: RowBounds[]; scrollOffset:
     LabelPicker,
     CopyFeedbackBanner,
     NgStyle,
-    ProjectSwitcher,
     ItemTemplateCreatePanel,
   ],
   templateUrl: './backlog.html',

@@ -167,7 +167,7 @@ describe('Board create requests', () => {
     expect(createItem).not.toHaveBeenCalled();
     expect(board.formError()).toBe(TODO_COLUMN_MISSING);
   });
-  it('renders the project switcher inside the page topbar', async () => {
+  it('does not render the project switcher inside the page topbar', async () => {
     TestBed.configureTestingModule({
       imports: [Board],
       providers: [
@@ -190,8 +190,9 @@ describe('Board create requests', () => {
     await f.whenStable();
     const topbar = f.nativeElement.querySelector('.page-topbar') as HTMLElement;
     expect(topbar).toBeTruthy();
-    expect(topbar.children.length).toBe(2);
-    expect(topbar.children[1]?.tagName).toBe('APP-PROJECT-SWITCHER');
+    expect(topbar.querySelector('app-project-switcher')).toBeNull();
+    expect(topbar.children.length).toBe(1);
+    expect(topbar.children[0]?.classList.contains('breadcrumb')).toBe(true);
   });
 
   it('omits the status select from the card modal', async () => {

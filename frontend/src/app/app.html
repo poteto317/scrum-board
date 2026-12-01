@@ -6,12 +6,16 @@
         >.</span
       ></a
     >
-    <span class="header-end"
-      ><span class="local-dot"></span
-      >{{ auth.user()?.displayName || 'Personal workspace' }}
-      <span class="avatar" aria-label="個人用">S</span></span
-    >
-    <app-header-menu [projectSwitching]="projectSession.switching()" />
+    <app-project-switcher />
+    <!-- header-trailing = grid 列3。header-end = その中のユーザ表示（狭幅で非表示）。 -->
+    <div class="header-trailing">
+      <span class="header-end"
+        ><span class="local-dot"></span
+        >{{ auth.user()?.displayName || 'Personal workspace' }}
+        <span class="avatar" aria-label="個人用">S</span></span
+      >
+      <app-header-menu [projectSwitching]="projectSession.switching()" />
+    </div>
   </header>
   @if (auth.loadError()) {
     <div class="state-panel" role="alert">{{ auth.loadError() }}</div>
