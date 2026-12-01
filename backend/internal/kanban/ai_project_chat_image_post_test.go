@@ -158,3 +158,35 @@ func TestPostProjectAIChatRejectsUnknownImageIds(t *testing.T) {
 		t.Fatalf("code=%d body=%s", w.Code, w.Body.String())
 	}
 }
+
+func TestPostProjectAIChatRejectsAlreadyLinkedImageIds(t *testing.T) {
+	repo := fresh()
+	h := NewHandler(repo, WithAIChat(&fakeProjectChatter{fn: answers("ok", 1, 1)}))
+	up := multipartImageRequest(t, http.MethodPost, "/api/projects/1/ai-chat-images", "a.png", "image/png", pngBytes(), HandlerTestSessionID)
+	urec := httptest.NewRecorder()
+	h.ServeHTTP(urec, up)
+	var uploaded ProjectAIChatImage
+	if err := json.Unmarshal(urec.Body.Bytes(), &uploaded); err != nil {
+		t.Fatal(err)
+	}
+	body := `{"message":"once","imageIds":[` + strconv.FormatInt(uploaded.ID, 10) + `]}`
+	if w := request(h, http.MethodPost, "/api/projects/1/ai-chat", body); w.Code != http.StatusOK {
+		t.Fatalf("first=%d %s", w.Code, w.Body.String())
+	}
+	w := request(h, http.MethodPost, "/api/projects/1/ai-chat", body)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("reuse linked id=%d body=%s", w.Code, w.Body.String())
+	}
+}
+
+func TestUserMessageIDsForPastModelImagesKeepsLastOnly(t *testing.T) {
+	msgs := []ProjectAIMessage{
+		{ID: 1, Role: AIRoleUser}, {ID: 2, Role: AIRoleAssistant},
+		{ID: 3, Role: AIRoleUser}, {ID: 4, Role: AIRoleAssistant},
+		{ID: 5, Role: AIRoleUser}, {ID: 6, Role: AIRoleAssistant},
+	}
+	got := userMessageIDsForPastModelImages(msgs, 3, 1)
+	if len(got) != 1 || got[0] != 5 {
+		t.Fatalf("got=%v", got)
+	}
+}
