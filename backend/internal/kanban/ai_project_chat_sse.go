@@ -68,11 +68,13 @@ func (s *projectChatSSE) writeFailure(failure projectChatFailure) error {
 
 func projectChatFailureSSE(failure projectChatFailure) (code, message string) {
 	switch failure {
-	case projectChatToolTimeout, projectChatModelFailed:
-		return "ai_failed", "AIチャットに失敗しました。時間をおいて再試行してください。"
+	case projectChatToolTimeout:
+		return "ai_failed", msgProjectChatToolTimeout
+	case projectChatModelFailed:
+		return "ai_failed", msgAIChatFailed
 	case projectChatToolFailed:
 		return "server_error", "処理に失敗しました。時間をおいて再試行してください。"
 	default:
-		return "ai_failed", "AIチャットに失敗しました。時間をおいて再試行してください。"
+		return "ai_failed", msgAIChatFailed
 	}
 }

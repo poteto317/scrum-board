@@ -12,8 +12,10 @@ func aiChatError(w http.ResponseWriter, status int, code, message string) {
 	reply(w, status, map[string]string{"message": message, "code": code})
 }
 
+const msgAIChatFailed = "AIチャットに失敗しました。時間をおいて再試行してください。"
+
 func aiChatFailed(w http.ResponseWriter) {
-	aiChatError(w, http.StatusBadGateway, "ai_failed", "AIチャットに失敗しました。時間をおいて再試行してください。")
+	aiChatError(w, http.StatusBadGateway, "ai_failed", msgAIChatFailed)
 }
 
 // msgAIBusy is the 429 ai_busy text of both chats (no free slot, or the user's chat still runs).

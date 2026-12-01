@@ -530,12 +530,19 @@ func classifyProjectChatFailure(timedOut bool, toolErr, chatErr error) projectCh
 	return projectChatSucceeded
 }
 
+// msgProjectChatToolTimeout is the 502 text when a project-chat tool hits the deadline.
+const msgProjectChatToolTimeout = "検索またはツールの処理が時間切れになりました。横断検索では条件を絞るか、プロジェクト内検索を試してください。"
+
+func aiChatToolTimeout(w http.ResponseWriter) {
+	aiChatError(w, http.StatusBadGateway, "ai_failed", msgProjectChatToolTimeout)
+}
+
 // writeProjectChatFailure logs and answers a failed chat. Nothing is stored after it.
 func writeProjectChatFailure(w http.ResponseWriter, failure projectChatFailure, chatErr error) {
 	switch failure {
 	case projectChatToolTimeout:
 		slog.Error("project ai chat failed", "kind", "timeout", "stage", "tool")
-		aiChatFailed(w)
+		aiChatToolTimeout(w)
 	case projectChatToolFailed:
 		projectChatStorageFailed(w, "tool")
 	case projectChatModelFailed:
