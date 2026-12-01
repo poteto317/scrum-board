@@ -62,6 +62,11 @@ export const routes: Routes = [
     canActivate: [authGuard],
   },
   {
+    path: 'item-templates',
+    loadComponent: () => import('./item-templates').then((m) => m.ItemTemplatesPage),
+    canActivate: [authGuard],
+  },
+  {
     path: 'weekly-report',
     loadComponent: () => import('./weekly-report').then((m) => m.WeeklyReportPage),
     canActivate: [authGuard],

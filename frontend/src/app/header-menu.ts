@@ -8,6 +8,7 @@ export type HeaderMenuItemId =
   | 'open_recurring'
   | 'open_weekly_report'
   | 'open_settings'
+  | 'open_item_templates'
   | 'item_history'
   | 'item_solution'
   | 'item_favorite';
@@ -34,6 +35,7 @@ export const HEADER_MENU_CATALOG: readonly MenuCatalogEntry[] = [
   { id: 'open_recurring', label: '繰り返し', pageKinds: ['board', 'backlog', 'itemDetail'] },
   { id: 'open_weekly_report', label: '週報', pageKinds: ['board', 'backlog', 'itemDetail'] },
   { id: 'open_settings', label: '設定', pageKinds: ['board', 'backlog', 'itemDetail'] },
+  { id: 'open_item_templates', label: 'テンプレート管理', pageKinds: ['board', 'backlog', 'itemDetail'] },
   { id: 'item_history', label: '更新履歴', pageKinds: ['itemDetail'] },
   { id: 'item_solution', label: 'ソリューション', pageKinds: ['itemDetail'] },
   { id: 'item_favorite', label: 'お気に入り', pageKinds: ['itemDetail'] },
@@ -68,7 +70,8 @@ export function resolvePageKind(url: string): PageKind | null {
     normalized === '/recurring' ||
     normalized === '/weekly-report' ||
     normalized === '/roadmap' ||
-    normalized === '/settings'
+    normalized === '/settings' ||
+    normalized === '/item-templates'
   ) {
     return 'board';
   }
@@ -94,6 +97,15 @@ export function visibleMenuItemIds(
 ): HeaderMenuItemId[] {
   const hidden = new Set(prefs.hiddenIds);
   return catalogIdsForPageKind(pageKind).filter((id) => !hidden.has(id));
+}
+
+/** Admin-only catalog ids (hamburger actions / settings candidates). */
+export function filterMenuIdsForRole(
+  ids: readonly HeaderMenuItemId[],
+  isAdmin: boolean,
+): HeaderMenuItemId[] {
+  if (isAdmin) return [...ids];
+  return ids.filter((id) => id !== 'open_item_templates');
 }
 
 export function isCatalogItemId(id: string): id is HeaderMenuItemId {
