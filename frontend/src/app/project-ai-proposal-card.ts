@@ -331,6 +331,7 @@ export class ProjectAiProposalCard {
       return false;
     }
     this.ensureCurrent(scope);
+    // 3b. item_create: attach chat images after create, before recording createdItemNumber.
     if (p.kind === 'item_create' && created) {
       const total = p.sourceImageIds?.length ?? 0;
       if (total > 0) {

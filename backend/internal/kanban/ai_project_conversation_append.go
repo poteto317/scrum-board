@@ -195,6 +195,7 @@ func insertProjectAITurnMessages(ctx context.Context, tx *sql.Tx, projectID, use
 	if err := linkProjectAIChatImagesTx(ctx, tx, projectID, userID, userMsgID, turn.ImageIDs); err != nil {
 		return err
 	}
+	// Re-read after link so failed/unlinked IDs are not stored on proposals.
 	sourceImageIDs, err := listProjectAIChatImageIDsByMessageTx(ctx, tx, projectID, userID, userMsgID)
 	if err != nil {
 		return err
