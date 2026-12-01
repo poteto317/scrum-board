@@ -44,8 +44,9 @@ type memoryRepo struct {
 	listFilter         *WorkspaceListFilters
 	headerMenu         *WorkspaceHeaderMenu
 	weeklyReports      map[weeklyReportKey]memoryWeeklyReport
-	projects           []Project
-	nextProject        int64
+	projects               []Project
+	drawMyMapEmbedURLs     map[int64]string
+	nextProject            int64
 	comments           map[int64]Comment
 	nextCommentID      int64
 	users                  []User
@@ -833,6 +834,21 @@ func (m *memoryRepo) GetProject(_ context.Context, id int64) (Project, error) {
 	return Project{}, ErrNotFound
 }
 
+func (m *memoryRepo) GetProjectDrawMyMapEmbedURL(_ context.Context, id int64) (*string, error) {
+	if !m.projectExists(id) {
+		return nil, ErrNotFound
+	}
+	if m.drawMyMapEmbedURLs == nil {
+		return nil, nil
+	}
+	s, ok := m.drawMyMapEmbedURLs[id]
+	if !ok {
+		return nil, nil
+	}
+	out := s
+	return &out, nil
+}
+
 func (m *memoryRepo) PatchProject(_ context.Context, id int64, patch ProjectPatch) (Project, error) {
 	if patch.Empty() {
 		return Project{}, ErrProject
@@ -861,6 +877,17 @@ func (m *memoryRepo) PatchProject(_ context.Context, id int64, patch ProjectPatc
 				return Project{}, ErrProject
 			}
 			p.RoadmapEdit = e
+		}
+		if patch.DrawMyMapEmbedURL != nil {
+			if m.drawMyMapEmbedURLs == nil {
+				m.drawMyMapEmbedURLs = map[int64]string{}
+			}
+			s := strings.TrimSpace(*patch.DrawMyMapEmbedURL)
+			if s == "" {
+				delete(m.drawMyMapEmbedURLs, id)
+			} else {
+				m.drawMyMapEmbedURLs[id] = s
+			}
 		}
 		p.UpdatedAt = time.Now().UTC()
 		m.projects[i] = p

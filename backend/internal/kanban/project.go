@@ -103,6 +103,7 @@ type settingsQuery interface {
 }
 
 const projectSelectCols = `id, name, position, roadmap_view, roadmap_edit, created_at, updated_at`
+const projectPatchSelectCols = `id, name, position, roadmap_view, roadmap_edit, draw_my_map_embed_url, created_at, updated_at`
 
 func scanProjectRow(scan func(dest ...any) error) (Project, error) {
 	var p Project
@@ -113,6 +114,18 @@ func scanProjectRow(scan func(dest ...any) error) (Project, error) {
 	p.RoadmapView = roadmapViewDefault(view)
 	p.RoadmapEdit = roadmapEditDefault(edit)
 	return p, nil
+}
+
+func scanProjectPatchRow(scan func(dest ...any) error) (Project, sql.NullString, error) {
+	var p Project
+	var view, edit string
+	var embed sql.NullString
+	if err := scan(&p.ID, &p.Name, &p.Position, &view, &edit, &embed, &p.CreatedAt, &p.UpdatedAt); err != nil {
+		return Project{}, sql.NullString{}, err
+	}
+	p.RoadmapView = roadmapViewDefault(view)
+	p.RoadmapEdit = roadmapEditDefault(edit)
+	return p, embed, nil
 }
 
 func listProjects(ctx context.Context, q interface {
@@ -163,6 +176,19 @@ func (r MySQLRepository) GetProject(ctx context.Context, id int64) (Project, err
 	return loadProject(ctx, r.DB, id)
 }
 
+func (r MySQLRepository) GetProjectDrawMyMapEmbedURL(ctx context.Context, id int64) (*string, error) {
+	var raw sql.NullString
+	err := r.DB.QueryRowContext(ctx, `SELECT draw_my_map_embed_url FROM projects WHERE id=?`, id).Scan(&raw)
+	if err != nil {
+		return nil, dbError(err)
+	}
+	if !raw.Valid {
+		return nil, nil
+	}
+	s := raw.String
+	return &s, nil
+}
+
 func (r MySQLRepository) PatchProject(ctx context.Context, id int64, patch ProjectPatch) (Project, error) {
 	if patch.Empty() {
 		return Project{}, ErrProject
@@ -172,8 +198,8 @@ func (r MySQLRepository) PatchProject(ctx context.Context, id int64, patch Proje
 		return Project{}, err
 	}
 	defer tx.Rollback()
-	row := tx.QueryRowContext(ctx, `SELECT `+projectSelectCols+` FROM projects WHERE id=? FOR UPDATE`, id)
-	cur, err := scanProjectRow(row.Scan)
+	row := tx.QueryRowContext(ctx, `SELECT `+projectPatchSelectCols+` FROM projects WHERE id=? FOR UPDATE`, id)
+	cur, embed, err := scanProjectPatchRow(row.Scan)
 	if err != nil {
 		return Project{}, dbError(err)
 	}
@@ -200,9 +226,17 @@ func (r MySQLRepository) PatchProject(ctx context.Context, id int64, patch Proje
 		}
 		edit = e
 	}
+	if patch.DrawMyMapEmbedURL != nil {
+		s := strings.TrimSpace(*patch.DrawMyMapEmbedURL)
+		if s == "" {
+			embed = sql.NullString{}
+		} else {
+			embed = sql.NullString{String: s, Valid: true}
+		}
+	}
 	if _, err = tx.ExecContext(ctx,
-		`UPDATE projects SET name=?, roadmap_view=?, roadmap_edit=? WHERE id=?`,
-		name, view, edit, id); err != nil {
+		`UPDATE projects SET name=?, roadmap_view=?, roadmap_edit=?, draw_my_map_embed_url=? WHERE id=?`,
+		name, view, edit, embed, id); err != nil {
 		return Project{}, err
 	}
 	p, err := loadProject(ctx, tx, id)

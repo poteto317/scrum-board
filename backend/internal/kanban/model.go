@@ -248,6 +248,8 @@ type Repository interface {
 	ProjectExists(ctx context.Context, id int64) (bool, error)
 	CreateProject(context.Context, string) (Project, error)
 	GetProject(context.Context, int64) (Project, error)
+	// GetProjectDrawMyMapEmbedURL returns nil when the column is unset (SQL NULL).
+	GetProjectDrawMyMapEmbedURL(context.Context, int64) (*string, error)
 	PatchProject(context.Context, int64, ProjectPatch) (Project, error)
 	UpdateProject(context.Context, int64, string) (Project, error)
 	DeleteProject(context.Context, int64) error
