@@ -64,7 +64,7 @@ export class AiChatFab implements OnInit {
   private closedAt = 0;
   private lastActiveProjectId: number | null = null;
 
-  /** アイテム詳細ではそのアイテムのプロジェクト、ボード・バックログでは選択中のプロジェクト */
+  /** アイテム詳細ではそのアイテムのプロジェクト、それ以外では選択中のプロジェクト */
   readonly projectId = computed(() =>
     resolveChatProjectId({
       pageKind: this.ctx.pageKind(),

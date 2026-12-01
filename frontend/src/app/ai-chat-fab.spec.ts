@@ -259,16 +259,30 @@ describe('AiChatFab', () => {
       expect(entry(f)).toBeNull();
     });
 
-    it('hides entry on non-ai-chat routes', () => {
-      const { f, ctx } = setup({ url: '/settings' });
+    it('hides entry on excluded routes', () => {
+      const { f, ctx } = setup({ url: '/ai-chat' });
       ctx.setBoard();
       f.detectChanges();
       expect(entry(f)).toBeNull();
     });
 
-    it('hides entry until a page tells its kind', () => {
-      const { f } = setup();
+    it('shows entry on settings with the active project', () => {
+      const { f, ctx } = setup({ url: '/settings' });
+      ctx.clear();
+      f.detectChanges();
+      expect(entry(f)).toBeTruthy();
+    });
+
+    it('hides entry on settings while no project is active', () => {
+      const { f, ctx } = setup({ url: '/settings', activeId: null });
+      ctx.clear();
+      f.detectChanges();
       expect(entry(f)).toBeNull();
+    });
+
+    it('shows entry with default other when a project is active', () => {
+      const { f } = setup();
+      expect(entry(f)).toBeTruthy();
     });
 
     it('hides entry on board and backlog while no project is active', () => {
@@ -284,11 +298,11 @@ describe('AiChatFab', () => {
       expect(entry(f)).toBeTruthy();
     });
 
-    it('hides entry on detail until the item is known', () => {
+    it('shows entry on item URL with pageKind other when active project is set', () => {
       const { f, ctx } = setup({ url: '/items/3' });
       ctx.clear();
       f.detectChanges();
-      expect(entry(f)).toBeNull();
+      expect(entry(f)).toBeTruthy();
     });
 
     it('hides entry on detail when the item has no project', () => {
@@ -580,11 +594,24 @@ describe('AiChatFab', () => {
       expect(f.componentInstance.open()).toBe(true);
       // simulate routeUrl update that onNavigation reads
       (f.componentInstance as unknown as { routeUrl: { set: (u: string) => void } }).routeUrl.set(
-        '/settings',
+        '/ai-chat',
       );
       f.componentInstance.onNavigation();
       f.detectChanges();
       expect(f.componentInstance.open()).toBe(false);
+    });
+
+    it('keeps panel open when navigating to another chrome route', () => {
+      const { f, ctx } = setup();
+      ctx.setBoard();
+      f.detectChanges();
+      openPanel(f);
+      (f.componentInstance as unknown as { routeUrl: { set: (u: string) => void } }).routeUrl.set(
+        '/settings',
+      );
+      f.componentInstance.onNavigation();
+      f.detectChanges();
+      expect(f.componentInstance.open()).toBe(true);
     });
 
     it('does not close on Esc while a dialog is open', () => {
@@ -823,7 +850,7 @@ describe('AiChatFab', () => {
       expect(expandButton(f).disabled).toBe(false);
     });
 
-    it('can expand, without the previous conversation, after moving from the board to an item detail while sending', () => {
+    it('keeps sending (expand disabled) after moving from the board to an item detail while sending', () => {
       useLatestReopen();
       const { f, ctx, router, api } = setup();
       ctx.setBoard();
@@ -840,13 +867,8 @@ describe('AiChatFab', () => {
       f.detectChanges();
       expect(f.componentInstance.open()).toBe(true);
       expect(chat(f)).toBeTruthy();
-      expect(expandButton(f).disabled).toBe(false);
-      const nav = vi.spyOn(router, 'navigate');
-      const open = spyWindowOpen();
-      f.componentInstance.expandToPage();
-      const href = expectOpenedAiChat(open, { project: 1 });
-      expect(href).not.toContain('conversation=');
-      expect(nav).not.toHaveBeenCalled();
+      // 同じ projectId のままなので送信中は続く（clear で入口が消えない）
+      expect(expandButton(f).disabled).toBe(true);
     });
 
     it('does not hand the conversation of the previous project over while the next one is loading', () => {

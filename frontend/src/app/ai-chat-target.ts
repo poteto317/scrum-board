@@ -14,13 +14,16 @@ export type AiChatFocusItem = {
 
 export type AiChatPageKind = 'board' | 'backlog' | 'detail' | 'other';
 
-/** ボード・バックログ・アイテム詳細（solution 除く） */
+/**
+ * 右下「AIに聞く」FAB をマウントするルート（除外リスト）。
+ * 除外: login・専用 /ai-chat・solution。それ以外は true（auth は見ない）。
+ */
 export function isAiChatRoute(url: string): boolean {
-  const path = url.split('?')[0] || '/';
-  if (path === '/' || path === '') return true;
-  if (path === '/backlog') return true;
-  if (/^\/items\/\d+$/.test(path)) return true;
-  return false;
+  let path = url.split('?')[0] || '/';
+  if (path.length > 1 && path.endsWith('/')) path = path.slice(0, -1);
+  if (path === '/login' || path === '/ai-chat') return false;
+  if (/^\/items\/\d+\/solution$/.test(path)) return false;
+  return true;
 }
 
 /**
@@ -76,7 +79,7 @@ export function isUnchangedItem(a: AiChatFocusItem | null, b: AiChatFocusItem | 
 /**
  * チャットのプロジェクト。アイテム詳細ではそのアイテムのプロジェクト detailProjectId
  * （次のアイテムを読み込んでいる間も、直前の詳細のプロジェクトが残る）、
- * ボード・バックログでは選択中のプロジェクト。決まっていなければ null。
+ * それ以外（ボード・バックログ・settings 等）では選択中のプロジェクト。決まっていなければ null。
  */
 export function resolveChatProjectId(args: {
   pageKind: AiChatPageKind;
@@ -84,12 +87,7 @@ export function resolveChatProjectId(args: {
   activeProjectId: number | null;
 }): number | null {
   const { pageKind, detailProjectId, activeProjectId } = args;
-  const id =
-    pageKind === 'detail'
-      ? detailProjectId
-      : pageKind === 'board' || pageKind === 'backlog'
-        ? activeProjectId
-        : null;
+  const id = pageKind === 'detail' ? detailProjectId : activeProjectId;
   return id != null && id > 0 ? id : null;
 }
 
