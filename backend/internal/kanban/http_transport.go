@@ -111,6 +111,16 @@ func id(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	return n, true
 }
 
+func pathPositiveInt64(w http.ResponseWriter, r *http.Request, name string) (int64, bool) {
+	raw := r.PathValue(name)
+	n, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || n <= 0 {
+		invalid(w, "IDが不正です。")
+		return 0, false
+	}
+	return n, true
+}
+
 type idListIssue uint8
 
 const (

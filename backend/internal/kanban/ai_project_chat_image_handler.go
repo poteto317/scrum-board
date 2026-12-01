@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"strconv"
 	"strings"
 )
 
@@ -62,6 +61,15 @@ func (h handler) createProjectAIChatImage(w http.ResponseWriter, r *http.Request
 		return
 	}
 	contentType = strings.ToLower(strings.TrimSpace(contentType))
+	pending, err := h.repo.CountPendingProjectAIChatImages(r.Context(), project.ID, user.ID)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if pending >= projectAIChatImagePendingMax {
+		invalid(w, "未送信の画像が多すぎます。送信するか削除してから追加してください。")
+		return
+	}
 	created, err := h.repo.CreateProjectAIChatImage(r.Context(), project.ID, user.ID, contentType, data)
 	if err != nil {
 		if errors.Is(err, ErrAttachmentInvalid) {
@@ -98,14 +106,4 @@ func (h handler) getProjectAIChatImageContent(w http.ResponseWriter, r *http.Req
 	w.Header().Set("Content-Type", img.ContentType)
 	w.Header().Set("Cache-Control", "private, max-age=3600")
 	http.ServeContent(w, r, "", img.CreatedAt, bytes.NewReader(data))
-}
-
-func pathPositiveInt64(w http.ResponseWriter, r *http.Request, name string) (int64, bool) {
-	raw := r.PathValue(name)
-	n, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil || n <= 0 {
-		invalid(w, "IDが不正です。")
-		return 0, false
-	}
-	return n, true
 }

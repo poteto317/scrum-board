@@ -102,15 +102,7 @@ func (c *Chatter) chatWithTools(ctx context.Context, system string, messages []k
 		return "", 0, 0, &Failure{Kind: kindInvalidReq}
 	}
 	var total usageTotal
-	total.sent.WriteString(system)
-	for _, m := range messages {
-		total.sent.WriteString(m.Body)
-		for _, img := range m.Images {
-			total.sent.WriteString(img.MediaType)
-			// Rough char budget for failed-call estimate (base64 expands ~4/3).
-			total.sent.Write(make([]byte, (len(img.Data)*4+2)/3))
-		}
-	}
+	appendChatTurnSentApprox(&total.sent, system, messages)
 	toolDefs := toolParams(tools)
 	for call := 1; call <= maxModelCalls; call++ {
 		last := call == maxModelCalls

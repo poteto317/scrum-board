@@ -348,7 +348,10 @@ func (h handler) loadProjectChatInput(ctx context.Context, project Project, user
 	if err != nil {
 		return projectChatInput{}, err
 	}
-	pastImages, err := h.repo.ListProjectAIChatImagesByMessageIDs(ctx, project.ID, user.ID, userMessageIDs(history))
+	pastImages, err := h.repo.ListProjectAIChatImagesByMessageIDs(
+		ctx, project.ID, user.ID,
+		userMessageIDsForPastModelImages(history, h.historyTurns, projectChatImageHistoryTurns),
+	)
 	if err != nil {
 		return projectChatInput{}, err
 	}
@@ -357,31 +360,6 @@ func (h handler) loadProjectChatInput(ctx context.Context, project Project, user
 		return projectChatInput{}, err
 	}
 	return newProjectChatInput(project.Name, time.Now(), columns, labels, focus, history, req.Message, currentImages, pastImages, h.historyTurns, cross, names), nil
-}
-
-func userMessageIDs(msgs []ProjectAIMessage) []int64 {
-	out := make([]int64, 0, len(msgs))
-	for _, m := range msgs {
-		if m.Role == AIRoleUser {
-			out = append(out, m.ID)
-		}
-	}
-	return out
-}
-
-func (h handler) loadPendingChatImages(ctx context.Context, projectID, userID int64, ids []int64) ([]ChatImage, error) {
-	if len(ids) == 0 {
-		return nil, nil
-	}
-	out := make([]ChatImage, 0, len(ids))
-	for _, id := range ids {
-		img, data, err := h.repo.GetProjectAIChatImage(ctx, projectID, userID, id)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, ChatImage{MediaType: img.ContentType, Data: data})
-	}
-	return out, nil
 }
 
 // projectChatNameMap returns project id→name for tool results. Cross-project loads all
