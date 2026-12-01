@@ -172,7 +172,7 @@ function mockRowRects(root: HTMLElement, bounds: { top: number; height: number }
 }
 
 describe('Backlog reordering', () => {
-  it('renders the project switcher inside the page topbar', async () => {
+  it('does not render the project switcher inside the page topbar', async () => {
     TestBed.configureTestingModule({
       imports: [Backlog],
       providers: [
@@ -196,8 +196,9 @@ describe('Backlog reordering', () => {
     await f.whenStable();
     const topbar = f.nativeElement.querySelector('.page-topbar') as HTMLElement;
     expect(topbar).toBeTruthy();
-    expect(topbar.children.length).toBe(2);
-    expect(topbar.children[1]?.tagName).toBe('APP-PROJECT-SWITCHER');
+    expect(topbar.querySelector('app-project-switcher')).toBeNull();
+    expect(topbar.children.length).toBe(1);
+    expect(topbar.children[0]?.classList.contains('breadcrumb')).toBe(true);
   });
 
   it('does not show comment UI on backlog rows', async () => {

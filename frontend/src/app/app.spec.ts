@@ -97,10 +97,36 @@ describe('App header and sidebar', () => {
     expect(f.nativeElement.querySelectorAll('app-back-to-top').length).toBe(1);
   });
 
-  it('does not render the project switcher in the header', () => {
+  it('renders the project switcher centered in the header', () => {
     const { f } = setup();
-    expect(f.nativeElement.querySelector('#project-select-trigger')).toBeNull();
-    expect(f.nativeElement.querySelector('app-project-switcher')).toBeNull();
+    const header = f.nativeElement.querySelector('.app-header') as HTMLElement;
+    const switcher = header.querySelector('app-project-switcher') as HTMLElement;
+    expect(switcher).toBeTruthy();
+    expect(header.querySelectorAll('app-project-switcher').length).toBe(1);
+    expect(f.nativeElement.querySelector('#project-select-trigger')).toBeTruthy();
+    const style = getComputedStyle(switcher);
+    expect(style.gridColumn).toMatch(/^2\b/);
+    expect(style.justifySelf).toBe('center');
+  });
+
+  it('keeps a single header project switcher after navigating to board and sprints', async () => {
+    const { f } = setup({}, [
+      { path: '', component: SpecStubPage },
+      { path: 'sprints', component: SpecStubPage },
+    ]);
+    const router = TestBed.inject(Router);
+    const headerSwitcherCount = () =>
+      (f.nativeElement.querySelector('.app-header') as HTMLElement).querySelectorAll(
+        'app-project-switcher',
+      ).length;
+
+    await router.navigateByUrl('/');
+    f.detectChanges();
+    expect(headerSwitcherCount()).toBe(1);
+
+    await router.navigateByUrl('/sprints');
+    f.detectChanges();
+    expect(headerSwitcherCount()).toBe(1);
   });
 
   it('keeps the app header sticky above content but below dialogs', () => {

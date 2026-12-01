@@ -48,19 +48,19 @@ describe('HeaderMenu component', () => {
     return f.nativeElement.querySelector('#header-menu-trigger') as HTMLButtonElement;
   }
 
-  it('places the hamburger host last in .app-header with margin-left auto and flex-shrink 0', () => {
+  it('places the hamburger inside .header-trailing at the end of .app-header', () => {
     const { f } = setup();
     const header = f.nativeElement.querySelector('.app-header') as HTMLElement;
-    const end = header.querySelector('.header-end') as HTMLElement;
-    const menu = header.querySelector('app-header-menu') as HTMLElement;
+    const trailing = header.querySelector('.header-trailing') as HTMLElement;
+    const end = trailing.querySelector('.header-end') as HTMLElement;
+    const menu = trailing.querySelector('app-header-menu') as HTMLElement;
+    expect(trailing).toBeTruthy();
     expect(end).toBeTruthy();
     expect(menu).toBeTruthy();
+    expect(header.lastElementChild).toBe(trailing);
+    expect(trailing.lastElementChild).toBe(menu);
     expect(end.compareDocumentPosition(menu) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // margin-left:auto は flex の子（ホスト要素）に付けないと右端に寄らない
-    expect(header.lastElementChild).toBe(menu);
-    const style = getComputedStyle(menu);
-    expect(style.marginLeft).toBe('auto');
-    expect(style.flexShrink).toBe('0');
+    expect(getComputedStyle(menu).flexShrink).toBe('0');
   });
 
   it('does not render a project add button in the header', () => {
