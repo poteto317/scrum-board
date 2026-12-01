@@ -41,9 +41,11 @@ func TestDecodeProjectChatRequestImageIds(t *testing.T) {
 
 func TestPostProjectAIChatWithImageIds(t *testing.T) {
 	repo := fresh()
-	h := NewHandler(repo, WithAIChat(&fakeProjectChatter{fn: answers("ok", 1, 1)}))
+	chatter := &fakeProjectChatter{fn: answers("ok", 1, 1)}
+	h := NewHandler(repo, WithAIChat(chatter))
+	png := pngBytes()
 
-	up := multipartImageRequest(t, http.MethodPost, "/api/projects/1/ai-chat-images", "a.png", "image/png", pngBytes(), HandlerTestSessionID)
+	up := multipartImageRequest(t, http.MethodPost, "/api/projects/1/ai-chat-images", "a.png", "image/png", png, HandlerTestSessionID)
 	urec := httptest.NewRecorder()
 	h.ServeHTTP(urec, up)
 	if urec.Code != http.StatusCreated {
@@ -73,6 +75,79 @@ func TestPostProjectAIChatWithImageIds(t *testing.T) {
 	asst := out.Messages[len(out.Messages)-1]
 	if len(asst.Images) != 0 {
 		t.Fatalf("assistant images=%+v", asst.Images)
+	}
+	if chatter.callCount() != 1 || len(chatter.turns) != 1 {
+		t.Fatalf("model calls=%d turns=%d", chatter.callCount(), len(chatter.turns))
+	}
+	last := chatter.turns[0][len(chatter.turns[0])-1]
+	if last.Role != AIRoleUser || len(last.Images) != 1 || last.Images[0].MediaType != "image/png" {
+		t.Fatalf("model turn=%+v", last)
+	}
+	if string(last.Images[0].Data) != string(png) {
+		t.Fatalf("model image bytes mismatch len=%d", len(last.Images[0].Data))
+	}
+}
+
+func TestPostProjectAIChatHistoryImagesOnlyLastUser(t *testing.T) {
+	repo := fresh()
+	chatter := &fakeProjectChatter{fn: answers("ok", 1, 1)}
+	h := NewHandler(repo, WithAIChat(chatter))
+
+	upload := func() ProjectAIChatImage {
+		t.Helper()
+		up := multipartImageRequest(t, http.MethodPost, "/api/projects/1/ai-chat-images", "a.png", "image/png", pngBytes(), HandlerTestSessionID)
+		urec := httptest.NewRecorder()
+		h.ServeHTTP(urec, up)
+		if urec.Code != http.StatusCreated {
+			t.Fatalf("upload=%d %s", urec.Code, urec.Body.String())
+		}
+		var img ProjectAIChatImage
+		if err := json.Unmarshal(urec.Body.Bytes(), &img); err != nil {
+			t.Fatal(err)
+		}
+		return img
+	}
+	post := func(msg string, convID, imageID int64) int64 {
+		t.Helper()
+		body := `{"message":` + strconv.Quote(msg) + `,"imageIds":[` + strconv.FormatInt(imageID, 10) + `]`
+		if convID > 0 {
+			body += `,"conversationId":` + strconv.FormatInt(convID, 10)
+		}
+		body += `}`
+		w := request(h, http.MethodPost, "/api/projects/1/ai-chat", body)
+		if w.Code != http.StatusOK {
+			t.Fatalf("chat=%d %s", w.Code, w.Body.String())
+		}
+		var out projectChatReply
+		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out.Conversation.ID
+	}
+
+	convID := post("first", 0, upload().ID)
+	convID = post("second", convID, upload().ID)
+	_ = post("third", convID, upload().ID)
+	if chatter.callCount() != 3 {
+		t.Fatalf("calls=%d", chatter.callCount())
+	}
+	turns := chatter.turns[2]
+	var pastWithImages []int
+	for i, turn := range turns {
+		if turn.Role != AIRoleUser {
+			continue
+		}
+		if i == len(turns)-1 {
+			if len(turn.Images) != 1 {
+				t.Fatalf("current images=%d", len(turn.Images))
+			}
+			continue
+		}
+		pastWithImages = append(pastWithImages, len(turn.Images))
+	}
+	// Two past user turns existed with images; only the newest past keeps them (N=1).
+	if len(pastWithImages) != 2 || pastWithImages[0] != 0 || pastWithImages[1] != 1 {
+		t.Fatalf("past image counts=%v turns=%+v", pastWithImages, turns)
 	}
 }
 

@@ -30,6 +30,8 @@ const (
 	projectAIChatImageMaxCount = 4
 	// Same byte cap as item attachments.
 	projectAIChatImageMaxBytes = attachmentMaxBytes
+	// projectChatImageHistoryTurns is how many past user turns keep image blocks for the model.
+	projectChatImageHistoryTurns = 1
 )
 
 func projectAIChatImageContentPath(projectID, imageID int64) string {

@@ -348,7 +348,40 @@ func (h handler) loadProjectChatInput(ctx context.Context, project Project, user
 	if err != nil {
 		return projectChatInput{}, err
 	}
-	return newProjectChatInput(project.Name, time.Now(), columns, labels, focus, history, req.Message, h.historyTurns, cross, names), nil
+	pastImages, err := h.repo.ListProjectAIChatImagesByMessageIDs(ctx, project.ID, user.ID, userMessageIDs(history))
+	if err != nil {
+		return projectChatInput{}, err
+	}
+	currentImages, err := h.loadPendingChatImages(ctx, project.ID, user.ID, req.ImageIds)
+	if err != nil {
+		return projectChatInput{}, err
+	}
+	return newProjectChatInput(project.Name, time.Now(), columns, labels, focus, history, req.Message, currentImages, pastImages, h.historyTurns, cross, names), nil
+}
+
+func userMessageIDs(msgs []ProjectAIMessage) []int64 {
+	out := make([]int64, 0, len(msgs))
+	for _, m := range msgs {
+		if m.Role == AIRoleUser {
+			out = append(out, m.ID)
+		}
+	}
+	return out
+}
+
+func (h handler) loadPendingChatImages(ctx context.Context, projectID, userID int64, ids []int64) ([]ChatImage, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	out := make([]ChatImage, 0, len(ids))
+	for _, id := range ids {
+		img, data, err := h.repo.GetProjectAIChatImage(ctx, projectID, userID, id)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, ChatImage{MediaType: img.ContentType, Data: data})
+	}
+	return out, nil
 }
 
 // projectChatNameMap returns project id→name for tool results. Cross-project loads all
@@ -370,9 +403,9 @@ func (h handler) projectChatNameMap(ctx context.Context, project Project, cross 
 
 // newProjectChatInput builds the prompt and the turns from what was read. No I/O: now is
 // only used for today's date in the prompt.
-func newProjectChatInput(projectName string, now time.Time, columns []Column, labels []Label, focus *projectChatFocus, history []ProjectAIMessage, message string, historyTurns int, crossProject bool, projectNames map[int64]string) projectChatInput {
-	turns := selectProjectChatHistoryForModel(history, historyTurns)
-	turns = append(turns, ChatTurn{Role: AIRoleUser, Body: message})
+func newProjectChatInput(projectName string, now time.Time, columns []Column, labels []Label, focus *projectChatFocus, history []ProjectAIMessage, message string, currentImages []ChatImage, pastImages map[int64][]ChatImage, historyTurns int, crossProject bool, projectNames map[int64]string) projectChatInput {
+	turns := selectProjectChatHistoryForModel(history, historyTurns, pastImages)
+	turns = append(turns, ChatTurn{Role: AIRoleUser, Body: message, Images: currentImages})
 	if projectNames == nil {
 		projectNames = map[int64]string{}
 	}

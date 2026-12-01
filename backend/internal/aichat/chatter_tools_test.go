@@ -2,6 +2,7 @@ package aichat
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
@@ -436,6 +437,61 @@ func TestTurnParamsKeepsOrderAndRejectsUnknownRoles(t *testing.T) {
 	}
 	if _, ok := turnParams([]kanban.ChatTurn{{Role: kanban.AIRoleUser, Body: "q"}, {Role: "system", Body: "x"}}, 0); ok {
 		t.Fatal("an unknown role must be rejected")
+	}
+}
+
+func TestTurnParamsBuildsImageBlocksAfterText(t *testing.T) {
+	png := []byte{0x89, 0x50, 0x4e, 0x47}
+	params, ok := turnParams([]kanban.ChatTurn{{
+		Role: kanban.AIRoleUser,
+		Body: "look",
+		Images: []kanban.ChatImage{{MediaType: "image/png", Data: png}},
+	}}, 0)
+	if !ok || len(params) != 1 {
+		t.Fatalf("ok=%v len=%d", ok, len(params))
+	}
+	raw, err := json.Marshal(params)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sent []struct {
+		Role    string `json:"role"`
+		Content []map[string]any `json:"content"`
+	}
+	if err := json.Unmarshal(raw, &sent); err != nil {
+		t.Fatal(err)
+	}
+	if len(sent) != 1 || len(sent[0].Content) != 2 {
+		t.Fatalf("content=%+v", sent)
+	}
+	if sent[0].Content[0]["type"] != "text" || sent[0].Content[0]["text"] != "look" {
+		t.Fatalf("text block first: %+v", sent[0].Content[0])
+	}
+	img, ok := sent[0].Content[1]["source"].(map[string]any)
+	if !ok || sent[0].Content[1]["type"] != "image" || img["media_type"] != "image/png" {
+		t.Fatalf("image block: %+v", sent[0].Content[1])
+	}
+	wantB64 := base64.StdEncoding.EncodeToString(png)
+	if img["data"] != wantB64 {
+		t.Fatalf("data=%v want=%s", img["data"], wantB64)
+	}
+	// Image-only user turn: no empty text block.
+	params, ok = turnParams([]kanban.ChatTurn{{
+		Role:   kanban.AIRoleUser,
+		Images: []kanban.ChatImage{{MediaType: "image/jpeg", Data: []byte{1, 2}}},
+	}}, 0)
+	if !ok {
+		t.Fatal("image-only")
+	}
+	raw, err = json.Marshal(params)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &sent); err != nil {
+		t.Fatal(err)
+	}
+	if len(sent[0].Content) != 1 || sent[0].Content[0]["type"] != "image" {
+		t.Fatalf("image-only content=%+v", sent[0].Content)
 	}
 }
 
