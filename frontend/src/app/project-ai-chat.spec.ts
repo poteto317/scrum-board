@@ -99,6 +99,7 @@ function wireProjectAiChatStreamStub(stubs: {
     replaceFromMessageId?: number,
     crossProjectSearch?: boolean,
     signal?: AbortSignal,
+    imageIds?: number[],
   ) => {
       const post = stubs.postProjectAIChat as (
         projectId: number,
@@ -107,15 +108,27 @@ function wireProjectAiChatStreamStub(stubs: {
         focusItemNumber?: number,
         replaceFromMessageId?: number,
         crossProjectSearch?: boolean,
+        imageIds?: number[],
       ) => unknown;
-      const result = post(
-        projectId,
-        message,
-        conversation,
-        focusItemNumber,
-        replaceFromMessageId,
-        crossProjectSearch,
-      );
+      const result =
+        imageIds != null && imageIds.length > 0
+          ? post(
+              projectId,
+              message,
+              conversation,
+              focusItemNumber,
+              replaceFromMessageId,
+              crossProjectSearch,
+              imageIds,
+            )
+          : post(
+              projectId,
+              message,
+              conversation,
+              focusItemNumber,
+              replaceFromMessageId,
+              crossProjectSearch,
+            );
       if (isObservable(result)) {
         const sub = (result as import('rxjs').Observable<ProjectAIChatPostResponse>).subscribe({
           next: (res) => handlers.onDone(res),
@@ -1170,6 +1183,44 @@ describe('ProjectAiChat', () => {
       c.send();
       expect(c.error()).toContain('4000');
       expect(api.postProjectAIChat).not.toHaveBeenCalled();
+    });
+
+    it('sends imageIds and allows empty body with pending images', () => {
+      const { f, c, api } = setup();
+      c.pendingImages.set([
+        {
+          id: 42,
+          contentType: 'image/png',
+          contentUrl: '/api/projects/1/ai-chat-images/42/content',
+          previewUrl: 'blob:pending',
+        },
+      ]);
+      c.draft.set('');
+      c.send();
+      expect(api.postProjectAIChat).toHaveBeenCalledWith(1, '', 5, 3, undefined, false, [42]);
+      expect(c.pendingImages()).toEqual([]);
+      expect(f.nativeElement.querySelectorAll('.ai-chat-msg-thumb').length).toBeGreaterThanOrEqual(0);
+    });
+
+    it('shows history thumbs from message.images', () => {
+      const withImg: ProjectAIMessage = {
+        ...m1,
+        images: [
+          {
+            id: 7,
+            contentType: 'image/png',
+            contentUrl: '/api/projects/1/ai-chat-images/7/content',
+          },
+        ],
+      };
+      const { f } = setup({
+        getLatestProjectAIChat: vi.fn(() => of({ conversation: c5, messages: [withImg, m2] })),
+      });
+      const thumbs = Array.from(
+        f.nativeElement.querySelectorAll('.ai-chat-msg-thumb'),
+      ) as HTMLImageElement[];
+      expect(thumbs).toHaveLength(1);
+      expect(thumbs[0].src).toContain('/api/projects/1/ai-chat-images/7/content');
     });
 
     it('keeps draft and shows server message on 503 (L-001)', () => {

@@ -108,6 +108,19 @@
               <li class="ai-chat-msg" [attr.data-role]="msg.role">
                 <span class="ai-chat-role">{{ msg.role === 'user' ? 'あなた' : 'AI' }}</span>
                 <pre class="ai-chat-body">{{ msg.body }}</pre>
+                @if (msg.images?.length) {
+                  <ul class="ai-chat-msg-images" aria-label="添付画像">
+                    @for (img of msg.images; track img.id) {
+                      <li>
+                        <img
+                          class="ai-chat-msg-thumb"
+                          [src]="img.contentUrl"
+                          [alt]="''"
+                        />
+                      </li>
+                    }
+                  </ul>
+                }
                 @if (lastEditableUserMessage()?.id === msg.id) {
                   <div class="ai-chat-edit-actions">
                     <button
@@ -179,7 +192,26 @@
             maxlength="4000"
             placeholder="質問や依頼を入力…"
             (keydown.enter)="onComposeKeydown($event)"
+            (paste)="onComposePaste($event)"
           ></textarea>
+          @if (pendingImages().length) {
+            <ul class="ai-chat-pending-images" aria-label="送信する画像">
+              @for (img of pendingImages(); track img.id) {
+                <li class="ai-chat-pending-image">
+                  <img class="ai-chat-pending-thumb" [src]="img.previewUrl" alt="" />
+                  <button
+                    type="button"
+                    class="secondary ai-chat-pending-remove"
+                    (click)="removePendingImage(img.id)"
+                    [attr.disabled]="composeInactive() || imageBusy() ? true : null"
+                    [attr.aria-label]="'画像を削除'"
+                  >
+                    削除
+                  </button>
+                </li>
+              }
+            </ul>
+          }
           <div class="ai-chat-compose-actions">
             <label class="ai-chat-cross-project">
               <input
@@ -189,6 +221,17 @@
                 (ngModelChange)="setCrossProjectSearch($event)"
               />
               プロジェクト横断で検索
+            </label>
+            <label class="secondary ai-chat-attach">
+              <input
+                type="file"
+                class="sr-only"
+                [accept]="imageAccept"
+                multiple
+                (change)="onComposeImageSelected($event)"
+                [attr.disabled]="imageAttachInactive() ? true : null"
+              />
+              画像
             </label>
             @if (editing()) {
               <button
@@ -203,7 +246,7 @@
             <button
               type="submit"
               class="primary ai-chat-send"
-              [attr.disabled]="composeInactive() ? true : null"
+              [attr.disabled]="composeInactive() || imageBusy() ? true : null"
             >
               <svg
                 class="ai-chat-send-icon"
