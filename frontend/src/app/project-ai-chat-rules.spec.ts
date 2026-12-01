@@ -37,6 +37,11 @@ describe('project-ai-chat-rules', () => {
       expect(checkDraft(' \n\t　')).toEqual({ ok: false, error: 'メッセージを入力してください。' });
     });
 
+    it('allows an empty body when pending images exist', () => {
+      expect(checkDraft('', 1)).toEqual({ ok: true, text: '' });
+      expect(checkDraft('  ', 2)).toEqual({ ok: true, text: '' });
+    });
+
     it('counts characters, not UTF-16 units, against the limit', () => {
       const atLimit = '😀'.repeat(AI_CHAT_MESSAGE_MAX);
       expect(checkDraft(atLimit)).toEqual({ ok: true, text: atLimit });

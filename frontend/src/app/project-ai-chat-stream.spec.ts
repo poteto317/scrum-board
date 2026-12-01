@@ -14,6 +14,15 @@ describe('buildProjectAIChatPostBody', () => {
       conversationId: 5,
     });
   });
+
+  it('includes imageIds without base64 payloads', () => {
+    expect(buildProjectAIChatPostBody('', 'new', undefined, undefined, false, [9, 10])).toEqual({
+      message: '',
+      crossProjectSearch: false,
+      newConversation: true,
+      imageIds: [9, 10],
+    });
+  });
 });
 
 describe('SSE parsing', () => {

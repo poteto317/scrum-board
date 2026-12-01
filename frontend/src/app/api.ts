@@ -108,6 +108,19 @@ export type ProjectAIConversation = {
   updatedAt: string;
 };
 
+/** チャット user メッセージに付く画像参照（assistant には付かない）。 */
+export type ProjectAIChatImageRef = {
+  id: number;
+  contentType: string;
+  contentUrl: string;
+};
+
+/** 先アップロードした compose 画像（未紐づけ含む）。 */
+export type ProjectAIChatImage = ProjectAIChatImageRef & {
+  byteSize: number;
+  createdAt: string;
+};
+
 export type ProjectAIMessage = {
   id: number;
   projectId: number;
@@ -117,6 +130,8 @@ export type ProjectAIMessage = {
   inputTokens?: number;
   outputTokens?: number;
   createdAt: string;
+  /** user メッセージの画像（無ければ省略） */
+  images?: ProjectAIChatImageRef[];
   /** 回答の提案（assistant だけ。無ければ省略） */
   proposals?: ProjectAIProposal[];
 };
@@ -412,16 +427,16 @@ export class Api {
     focusItemNumber?: number,
     replaceFromMessageId?: number,
     crossProjectSearch = false,
+    imageIds?: number[],
   ) {
-    const body = {
+    const body = buildProjectAIChatPostBody(
       message,
-      crossProjectSearch: !!crossProjectSearch,
-      ...(focusItemNumber != null && focusItemNumber > 0 ? { focusItemNumber } : {}),
-      ...(conversation === 'new' ? { newConversation: true } : { conversationId: conversation }),
-      ...(replaceFromMessageId != null && replaceFromMessageId > 0
-        ? { replaceFromMessageId }
-        : {}),
-    };
+      conversation,
+      focusItemNumber,
+      replaceFromMessageId,
+      crossProjectSearch,
+      imageIds,
+    );
     return this.http.post<ProjectAIChatPostResponse>(`/api/projects/${projectId}/ai-chat`, body);
   }
   /** SSE streaming POST (see project-ai-chat-stream.ts). */
@@ -434,6 +449,7 @@ export class Api {
     replaceFromMessageId?: number,
     crossProjectSearch = false,
     signal?: AbortSignal,
+    imageIds?: number[],
   ) {
     const body = buildProjectAIChatPostBody(
       message,
@@ -441,8 +457,14 @@ export class Api {
       focusItemNumber,
       replaceFromMessageId,
       crossProjectSearch,
+      imageIds,
     );
     return postProjectAIChatStream(projectId, body, handlers, signal);
+  }
+  uploadProjectAIChatImage(projectId: number, file: File) {
+    const body = new FormData();
+    body.append('file', file, file.name);
+    return this.http.post<ProjectAIChatImage>(`/api/projects/${projectId}/ai-chat-images`, body);
   }
   getAIUsage() {
     return this.http.get<AIUsage>('/api/ai/usage');

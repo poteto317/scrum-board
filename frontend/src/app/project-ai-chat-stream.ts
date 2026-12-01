@@ -20,6 +20,7 @@ export function buildProjectAIChatPostBody(
   focusItemNumber?: number,
   replaceFromMessageId?: number,
   crossProjectSearch = false,
+  imageIds?: number[],
 ): Record<string, unknown> {
   return {
     message,
@@ -29,6 +30,7 @@ export function buildProjectAIChatPostBody(
     ...(replaceFromMessageId != null && replaceFromMessageId > 0
       ? { replaceFromMessageId }
       : {}),
+    ...(imageIds != null && imageIds.length > 0 ? { imageIds } : {}),
   };
 }
 
