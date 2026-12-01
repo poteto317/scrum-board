@@ -60,6 +60,7 @@ import {
   PROJECT_AI_QUEUED_SEND_DROPPED_SWITCH,
   applyCommentConfirm,
   applyDescriptionConfirm,
+  queuedSendCountMessage,
 } from './project-ai-chat-copy';
 import {
   blockedReasonMessage,
@@ -161,7 +162,11 @@ export class ProjectAiChat implements OnChanges {
   private switchRequest?: Subscription;
   private deleteRequest?: Subscription;
   private applyRequest?: Subscription;
-  /** FIFO of follow-up sends while a stream is in flight (#245). */
+  /**
+   * FIFO of follow-up sends while a stream is in flight (#245).
+   * Mutate only via enqueue (send), drainSendQueue shift, or clearSendQueue —
+   * each path must call syncQueuedCount (#246).
+   */
   private sendQueue: QueuedSend[] = [];
 
   readonly messages = signal<ProjectAIMessage[]>([]);
@@ -189,6 +194,8 @@ export class ProjectAiChat implements OnChanges {
   readonly sending = signal(false);
   readonly applying = signal(false);
   readonly error = signal('');
+  /** FIFO 待機件数（sendQueue 正本と同期。#246） */
+  readonly queuedCount = signal(0);
   /** 最初の読み込みの失敗だけ（入力欄ごと隠す） */
   readonly loadError = signal('');
 
@@ -250,6 +257,7 @@ export class ProjectAiChat implements OnChanges {
   readonly lowRemainingMessage = AI_LOW_REMAINING_MESSAGE;
   readonly emptyMessage = PROJECT_AI_CHAT_EMPTY_MESSAGE;
   readonly sendingMessage = PROJECT_AI_CHAT_SENDING_MESSAGE;
+  readonly queuedCountMessage = queuedSendCountMessage;
   readonly conversationsEmptyMessage = PROJECT_AI_CONVERSATIONS_EMPTY_MESSAGE;
   readonly newConversationLabel = PROJECT_AI_NEW_CONVERSATION_LABEL;
   readonly conversationUpdatedLabel = conversationUpdatedLabel;
@@ -690,6 +698,7 @@ export class ProjectAiChat implements OnChanges {
     this.stickAndScrollToBottom();
     if (this.sending()) {
       this.sendQueue.push(job);
+      this.syncQueuedCount();
       return;
     }
     this.startSendJob(job);
@@ -697,12 +706,18 @@ export class ProjectAiChat implements OnChanges {
 
   private clearSendQueue() {
     this.sendQueue = [];
+    this.syncQueuedCount();
+  }
+
+  private syncQueuedCount() {
+    this.queuedCount.set(this.sendQueue.length);
   }
 
   /** After a stream settles, start the next queued send if still valid. */
   private drainSendQueue() {
     while (this.sendQueue.length > 0) {
       const job = this.sendQueue.shift()!;
+      this.syncQueuedCount();
       if (!this.stillCurrent(job.scope)) continue;
       // Brand-new chat jobs enqueue with sentTo=null; after the first reply the
       // shown id is set. Bind to the current conversation unless the user switched
