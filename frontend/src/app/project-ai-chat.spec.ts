@@ -1188,7 +1188,7 @@ describe('ProjectAiChat', () => {
         .fn()
         .mockReturnValueOnce(first)
         .mockReturnValueOnce(second);
-      const { c } = setup({ postProjectAIChat });
+      const { f, c } = setup({ postProjectAIChat });
       c.draft.set('one');
       c.send();
       expect(postProjectAIChat).toHaveBeenCalledTimes(1);
@@ -1196,11 +1196,19 @@ describe('ProjectAiChat', () => {
       c.send();
       expect(postProjectAIChat).toHaveBeenCalledTimes(1);
       expect(c.draft()).toBe('');
+      expect(c.queuedCount()).toBe(1);
+      f.detectChanges();
+      expect(f.nativeElement.querySelector('.ai-chat-queued')?.textContent?.trim()).toBe(
+        '待機中 1 件',
+      );
       first.next(posted);
       expect(postProjectAIChat).toHaveBeenCalledTimes(2);
       expect(postProjectAIChat).toHaveBeenLastCalledWith(1, 'two', 5, 3, undefined, false);
       second.next(posted);
       expect(c.sending()).toBe(false);
+      expect(c.queuedCount()).toBe(0);
+      f.detectChanges();
+      expect(f.nativeElement.querySelector('.ai-chat-queued')).toBeNull();
     });
 
     it('drops queued sends when the project scope resets (#245)', () => {
@@ -1212,8 +1220,11 @@ describe('ProjectAiChat', () => {
       c.draft.set('two');
       c.send();
       expect(postProjectAIChat).toHaveBeenCalledTimes(1);
+      expect(c.queuedCount()).toBe(1);
       f.componentRef.setInput('projectId', 2);
       f.detectChanges();
+      expect(c.queuedCount()).toBe(0);
+      expect(f.nativeElement.querySelector('.ai-chat-queued')).toBeNull();
       pending.next(posted);
       expect(postProjectAIChat).toHaveBeenCalledTimes(1);
       expect(c.sending()).toBe(false);

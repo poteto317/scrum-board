@@ -18,6 +18,11 @@ export const PROJECT_AI_QUEUED_SEND_DROPPED_SWITCH =
 /** 待機中の送信を破棄したとき（credits / apply / unsettled 等。詳細は blockedMessage 優先） */
 export const PROJECT_AI_QUEUED_SEND_DROPPED_BLOCKED = '送信できません。';
 
+/** 待機キュー件数（N≥1 のとき表示） */
+export function queuedSendCountMessage(count: number): string {
+  return `待機中 ${count} 件`;
+}
+
 /** 履歴はプロジェクト全体なので、別のアイテムについての回答にも反映のボタンが出る */
 const OTHER_ITEMS_NOTICE = '回答には、ほかのアイテムの内容が含まれていることがあります。';
 
