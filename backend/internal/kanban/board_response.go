@@ -31,10 +31,10 @@ func boardItemMap(it Item) (map[string]any, error) {
 	if err := json.Unmarshal(raw, &m); err != nil {
 		return nil, err
 	}
-	for _, k := range []string{"solution", "closeReason"} {
-		if s, ok := m[k].(string); ok && s == "" {
-			delete(m, k)
-		}
+	// Board never exposes solution (list SQL clears it; force-delete if a path forgets).
+	delete(m, "solution")
+	if s, ok := m["closeReason"].(string); ok && s == "" {
+		delete(m, "closeReason")
 	}
 	for _, k := range []string{"prTitles", "prUrls", "relatedItems"} {
 		v, ok := m[k]
