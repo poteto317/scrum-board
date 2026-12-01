@@ -147,19 +147,23 @@ export class DescriptionBlocksEditor {
       // Do not track blocks() here — local edits would re-run this effect and a
       // stale parent value would wipe inserts before the echo arrives (#243).
       const current = untracked(() => serializeDescriptionBlocks(this.blocks()));
+      // 1: pendingEcho match
       if (this.pendingEcho !== null && next === this.pendingEcho) {
         this.pendingEcho = null;
         return;
       }
+      // 2: same serialized body
       if (next === current) {
         this.pendingEcho = null;
         return;
       }
+      // 3: defer while IME composing (card switch uses the itemNumber effect instead)
       if (this.composing) {
         this.deferredExternalValue = next;
         this.pendingEcho = null;
         return;
       }
+      // 4: external body change
       this.pendingEcho = null;
       this.deferredExternalValue = null;
       this.applyExternalValue(next);
@@ -170,9 +174,8 @@ export class DescriptionBlocksEditor {
       this.syncDomSoon();
     });
     effect(() => {
-      // Card switch: drop IME / caret restore from the previous item and apply the
-      // new value immediately (do not leave a deferred snapshot that compositionend
-      // would flush from the old DOM).
+      // Card switch only (itemNumber): end IME, drop restore/deferred, apply value now.
+      // Same-item value() updates stay in the value() effect above.
       this.itemNumber();
       if (this.composing) {
         this.composing = false;
@@ -220,7 +223,10 @@ export class DescriptionBlocksEditor {
     this.restoreSelection = null;
   }
 
-  /** Apply a parent value that differs from current blocks (not an echo). */
+  /**
+   * Apply a parent value that differs from current blocks (not an echo).
+   * Updates `blocks` only; the blocks() effect calls syncDomSoon for DOM.
+   */
   private applyExternalValue(next: string): void {
     this.captureRestoreSelection();
     this.blocks.set(parseDescriptionBlocks(next));
@@ -764,7 +770,7 @@ export class DescriptionBlocksEditor {
     const len = el.value.length;
     const start = Math.max(0, Math.min(restore.start, len));
     const end = Math.max(0, Math.min(restore.end, len));
-    // Do not steal focus if the user moved elsewhere before afterNextRender.
+    // Do not steal focus if the user moved elsewhere before sync ran.
     if (document.activeElement !== el) return;
     el.setSelectionRange(start, end);
     this.focusedIndex = index;
@@ -776,6 +782,7 @@ export class DescriptionBlocksEditor {
   }
 
   private syncDomSoon(): void {
+    // ViewChildren ready → sync now; otherwise wait one render.
     if (this.areas().length > 0) {
       this.syncTextareaDom();
       return;

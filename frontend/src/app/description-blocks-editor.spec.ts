@@ -86,7 +86,7 @@ describe('DescriptionBlocksEditor', () => {
     expect(list[0]!.getAttribute('aria-label')).toBe('説明ブロック 1');
   });
 
-  it('shows initial multi-block text without [value] binding', async () => {
+  it('shows each block text on initial render', async () => {
     const { f } = mount('alpha\nbeta');
     await f.whenStable();
     f.detectChanges();
