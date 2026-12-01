@@ -170,10 +170,20 @@ export class DescriptionBlocksEditor {
       this.syncDomSoon();
     });
     effect(() => {
-      // Card switch: drop caret restore / deferred external from the previous item.
+      // Card switch: drop IME / caret restore from the previous item and apply the
+      // new value immediately (do not leave a deferred snapshot that compositionend
+      // would flush from the old DOM).
       this.itemNumber();
+      if (this.composing) {
+        this.composing = false;
+        this.compositionChange.emit(false);
+      }
       this.restoreSelection = null;
       this.deferredExternalValue = null;
+      this.pendingEcho = null;
+      const next = untracked(() => this.value());
+      const current = untracked(() => serializeDescriptionBlocks(this.blocks()));
+      if (next !== current) this.applyExternalValue(next);
     });
     effect(() => {
       const number = this.itemNumber();
@@ -766,6 +776,10 @@ export class DescriptionBlocksEditor {
   }
 
   private syncDomSoon(): void {
+    if (this.areas().length > 0) {
+      this.syncTextareaDom();
+      return;
+    }
     afterNextRender(() => this.syncTextareaDom(), { injector: this.injector });
   }
 }

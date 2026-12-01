@@ -169,6 +169,24 @@ describe('DescriptionBlocksEditor', () => {
     expect(area.value).toBe('from-server');
   });
 
+  it('applies the new card value immediately when itemNumber changes mid-composition', async () => {
+    const f = TestBed.createComponent(DescriptionBlocksEditor);
+    f.componentRef.setInput('value', 'old-card');
+    f.componentRef.setInput('itemNumber', 1);
+    f.detectChanges();
+    await f.whenStable();
+    const editor = f.componentInstance;
+    editor.onComposition(true);
+    f.componentRef.setInput('value', 'new-card');
+    f.componentRef.setInput('itemNumber', 2);
+    f.detectChanges();
+    await f.whenStable();
+    f.detectChanges();
+    expect(editor.blocks()).toEqual(['new-card']);
+    const area = f.nativeElement.querySelector('textarea.block-input') as HTMLTextAreaElement;
+    expect(area.value).toBe('new-card');
+  });
+
   it('does not set placeholder on empty trailing blocks', () => {
     const { f } = mount('a\n');
     const list = [...areas(f)];
