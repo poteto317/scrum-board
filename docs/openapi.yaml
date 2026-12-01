@@ -4987,7 +4987,7 @@ components:
       description: |
         AI の提案。モデルの提案のツールが作り、回答と一緒に保存される。アイテムは変えない（適用は画面が既存のアイテムの API を利用者の権限で呼ぶ）。
         status_change は itemNumber・itemTitle・columnId・columnName、description_edit は itemNumber・itemTitle・description・baseDescription（提案のときの説明）、
-        item_create は title・description・columnId・columnName（常に Todo の列）と、適用後の createdItemNumber、
+        item_create は title・description・columnId・columnName（常に Todo の列）、同一 turn のユーザー発話にリンクした sourceImageIds、適用後の createdItemNumber、
         recurring_create は recurringName・title・description・cron・timezone・columnId・columnName と適用後の createdRecurringRuleId、
         recurring_set_enabled は recurringRuleId・targetEnabled・baseEnabled、recurring_delete は recurringRuleId（表示用に recurringName・title を含むことがある）。
         名前とタイトルは表示用で、判定には ID と番号を使う。
@@ -5048,6 +5048,11 @@ components:
           type: boolean
         baseEnabled:
           type: boolean
+        sourceImageIds:
+          type: array
+          description: 同一 turn のユーザー発話にリンクしたチャット画像 ID（item_create のみ。無いときは省略または空）
+          items:
+            type: integer
         createdAt:
           type: string
           format: date-time
