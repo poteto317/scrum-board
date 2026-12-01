@@ -167,6 +167,8 @@ export type ProjectAIProposal = {
   createdRecurringRuleId?: number;
   targetEnabled?: boolean;
   baseEnabled?: boolean;
+  /** 同一 turn のユーザー発話にリンクしたチャット画像（item_create） */
+  sourceImageIds?: number[];
   createdAt: string;
   updatedAt: string;
 };
@@ -485,6 +487,12 @@ export class Api {
     const body = new FormData();
     body.append('file', file, file.name);
     return this.http.post<ProjectAIChatImage>(`/api/projects/${projectId}/ai-chat-images`, body);
+  }
+  getProjectAIChatImageContent(projectId: number, imageId: number) {
+    return this.http.get(`/api/projects/${projectId}/ai-chat-images/${imageId}/content`, {
+      responseType: 'blob',
+      observe: 'response',
+    });
   }
   getAIUsage() {
     return this.http.get<AIUsage>('/api/ai/usage');
