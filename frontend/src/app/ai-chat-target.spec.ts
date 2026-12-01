@@ -75,15 +75,27 @@ describe('ai-chat-target', () => {
     });
   });
 
-  it('detects board backlog and item detail routes', () => {
+  it('shows FAB on chrome routes except login ai-chat and solution', () => {
     expect(isAiChatRoute('/')).toBe(true);
     expect(isAiChatRoute('/?project=1')).toBe(true);
     expect(isAiChatRoute('/backlog')).toBe(true);
     expect(isAiChatRoute('/items/12')).toBe(true);
+    expect(isAiChatRoute('/settings')).toBe(true);
+    expect(isAiChatRoute('/sprints')).toBe(true);
+    expect(isAiChatRoute('/sprints/3')).toBe(true);
+    expect(isAiChatRoute('/roadmap')).toBe(true);
+    expect(isAiChatRoute('/trash')).toBe(true);
+    expect(isAiChatRoute('/archive')).toBe(true);
+    expect(isAiChatRoute('/users')).toBe(true);
+    expect(isAiChatRoute('/projects')).toBe(true);
+    expect(isAiChatRoute('/recurring')).toBe(true);
+    expect(isAiChatRoute('/item-templates')).toBe(true);
+    expect(isAiChatRoute('/weekly-report')).toBe(true);
     expect(isAiChatRoute('/items/12/solution')).toBe(false);
     expect(isAiChatRoute('/ai-chat')).toBe(false);
-    expect(isAiChatRoute('/settings')).toBe(false);
-    expect(isAiChatRoute('/sprints')).toBe(false);
+    expect(isAiChatRoute('/ai-chat/')).toBe(false);
+    expect(isAiChatRoute('/login')).toBe(false);
+    expect(isAiChatRoute('/login/')).toBe(false);
   });
 
   it('isUnchangedItem compares the content too: number itemId title canEdit', () => {
@@ -120,7 +132,7 @@ describe('ai-chat-target', () => {
     ).toBe(4);
     expect(
       resolveChatProjectId({ pageKind: 'other', detailProjectId: 7, activeProjectId: 4 }),
-    ).toBeNull();
+    ).toBe(4);
   });
 
   it('has no project when it is not decided', () => {
@@ -134,7 +146,7 @@ describe('ai-chat-target', () => {
       resolveChatProjectId({ pageKind: 'detail', detailProjectId: 0, activeProjectId: 4 }),
     ).toBeNull();
     expect(
-      resolveChatProjectId({ pageKind: 'other', detailProjectId: null, activeProjectId: 4 }),
+      resolveChatProjectId({ pageKind: 'other', detailProjectId: null, activeProjectId: null }),
     ).toBeNull();
   });
 
