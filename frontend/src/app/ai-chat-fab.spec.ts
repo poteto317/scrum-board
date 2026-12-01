@@ -12,6 +12,10 @@ import type { AiChatFocusItem } from './ai-chat-target';
 import { Api, AICredits } from './api';
 import { AuthSession } from './auth-session';
 import { ProjectAiChat } from './project-ai-chat';
+import {
+  AI_CHAT_REOPEN_MODE_KEY,
+  setAiChatReopenModeReadOverrideForTests,
+} from './project-ai-chat-reopen-prefs';
 import { ProjectSession } from './project-session';
 
 const okCredits: AICredits = {
@@ -220,10 +224,16 @@ function expectOpenedAiChat(
 }
 
 describe('AiChatFab', () => {
+  function useLatestReopen() {
+    setAiChatReopenModeReadOverrideForTests('latest');
+  }
+
   beforeEach(() => {
     vi.useFakeTimers();
   });
   afterEach(() => {
+    setAiChatReopenModeReadOverrideForTests(null);
+    localStorage.removeItem(AI_CHAT_REOPEN_MODE_KEY);
     TestBed.resetTestingModule();
     vi.restoreAllMocks();
     vi.useRealTimers();
@@ -322,9 +332,9 @@ describe('AiChatFab', () => {
       openPanel(f);
       expect(f.nativeElement.querySelector('select')).toBeNull();
       expect(chat(f)).toBeTruthy();
-      expect(api.getLatestProjectAIChat).toHaveBeenCalledWith(4);
+      expect(api.getLatestProjectAIChat).not.toHaveBeenCalled();
       ask(f, '期限が近いものは');
-      expect(api.postProjectAIChat).toHaveBeenCalledWith(4, '期限が近いものは', 5, undefined, undefined, false);
+      expect(api.postProjectAIChat).toHaveBeenCalledWith(4, '期限が近いものは', 'new', undefined, undefined, false);
     });
 
     it('asks about the active project without picking an item on backlog', () => {
@@ -333,11 +343,13 @@ describe('AiChatFab', () => {
       f.detectChanges();
       openPanel(f);
       expect(f.nativeElement.querySelector('select')).toBeNull();
+      expect(api.getLatestProjectAIChat).not.toHaveBeenCalled();
       ask(f, 'Doing は');
-      expect(api.postProjectAIChat).toHaveBeenCalledWith(4, 'Doing は', 5, undefined, undefined, false);
+      expect(api.postProjectAIChat).toHaveBeenCalledWith(4, 'Doing は', 'new', undefined, undefined, false);
     });
 
     it('shows no apply buttons on board', () => {
+      useLatestReopen();
       const { f, ctx } = setup();
       ctx.setBoard();
       f.detectChanges();
@@ -353,12 +365,13 @@ describe('AiChatFab', () => {
       ctx.setDetail(detailTarget({ projectId: 7 }), handlers);
       f.detectChanges();
       openPanel(f);
-      expect(api.getLatestProjectAIChat).toHaveBeenCalledWith(7);
+      expect(api.getLatestProjectAIChat).not.toHaveBeenCalled();
       ask(f, '要約して');
-      expect(api.postProjectAIChat).toHaveBeenCalledWith(7, '要約して', 5, 3, undefined, false);
+      expect(api.postProjectAIChat).toHaveBeenCalledWith(7, '要約して', 'new', 3, undefined, false);
     });
 
     it('shows apply buttons only when the open item is editable', () => {
+      useLatestReopen();
       const { f, ctx } = setup({ url: '/items/3' });
       ctx.setDetail(detailTarget(), handlers);
       f.detectChanges();
@@ -371,6 +384,7 @@ describe('AiChatFab', () => {
     });
 
     it('confirms apply with the number and title of the open item', () => {
+      useLatestReopen();
       const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
       const { f, ctx } = setup({ url: '/items/3' });
       ctx.setDetail(detailTarget(), handlers);
@@ -384,6 +398,7 @@ describe('AiChatFab', () => {
     });
 
     it('keeps the same chat (no reload) when moving to another item of the same project', () => {
+      useLatestReopen();
       const { f, ctx, api } = setup({ url: '/items/3' });
       ctx.setDetail(detailTarget(), handlers);
       f.detectChanges();
@@ -398,6 +413,7 @@ describe('AiChatFab', () => {
     });
 
     it('keeps the chat and shows the in-flight answer when moving from one item detail to another', () => {
+      useLatestReopen();
       const { f, ctx, api } = setup({ url: '/items/3' });
       ctx.setDetail(detailTarget(), handlers);
       f.detectChanges();
@@ -429,7 +445,21 @@ describe('AiChatFab', () => {
       expect(api.getLatestProjectAIChat).toHaveBeenCalledTimes(1);
     });
 
-    it('reloads the history when the next item detail belongs to another project', () => {
+    it('starts empty when the next item detail belongs to another project', () => {
+      const { f, ctx, api } = setup({ url: '/items/3' });
+      ctx.setDetail(detailTarget(), handlers);
+      f.detectChanges();
+      openPanel(f);
+      ctx.releaseDetailItem();
+      f.detectChanges();
+      ctx.setDetail(detailTarget({ number: 4, itemId: 40, projectId: 7 }), handlers);
+      f.detectChanges();
+      expect(chat(f)).toBeTruthy();
+      expect(api.getLatestProjectAIChat).not.toHaveBeenCalled();
+    });
+
+    it('reloads the history when the next item detail belongs to another project (latest reopen)', () => {
+      useLatestReopen();
       const { f, ctx, api } = setup({ url: '/items/3' });
       ctx.setDetail(detailTarget(), handlers);
       f.detectChanges();
@@ -457,6 +487,7 @@ describe('AiChatFab', () => {
 
   describe('project switch', () => {
     it('closes the panel, then shows the history of the new project when reopened', () => {
+      useLatestReopen();
       const other = { ...answer, id: 9, projectId: 2, body: '別のプロジェクトの回答' };
       const getLatestProjectAIChat = vi.fn((projectId: number) =>
         of({ conversation, messages: projectId === 2 ? [other] : [answer] }),
@@ -475,10 +506,25 @@ describe('AiChatFab', () => {
       expect(f.nativeElement.textContent).toContain('別のプロジェクトの回答');
       expect(f.nativeElement.querySelectorAll('.ai-chat-msg')).toHaveLength(1);
     });
+
+    it('reopens an empty new conversation after project switch when prefs are new', () => {
+      const { f, ctx, activeId, api } = setup();
+      ctx.setBoard();
+      f.detectChanges();
+      openPanel(f);
+      expect(api.getLatestProjectAIChat).not.toHaveBeenCalled();
+      activeId.set(2);
+      f.detectChanges();
+      openPanel(f);
+      expect(api.getLatestProjectAIChat).not.toHaveBeenCalled();
+      expect(chatPanel(f).conversationId()).toBeNull();
+      expect(f.nativeElement.textContent).toContain('このプロジェクトについて質問できます。');
+    });
   });
 
   describe('user switch', () => {
     it('shows the history of the new user, not the previous one', () => {
+      useLatestReopen();
       const mine = { ...answer, id: 9, body: '次のユーザーの回答' };
       const getLatestProjectAIChat = vi
         .fn()
@@ -497,9 +543,35 @@ describe('AiChatFab', () => {
       );
       expect(bodies).toEqual(['次のユーザーの回答']);
     });
+
+    it('does not load latest after user switch when prefs are new', () => {
+      const { f, ctx, auth, api } = setup();
+      ctx.setBoard();
+      f.detectChanges();
+      openPanel(f);
+      expect(api.getLatestProjectAIChat).not.toHaveBeenCalled();
+      auth.user.set({ id: 2, loginName: 'v', displayName: 'V', role: 'member', disabled: false });
+      f.detectChanges();
+      f.detectChanges();
+      expect(api.getLatestProjectAIChat).not.toHaveBeenCalled();
+      expect(chatPanel(f).conversationId()).toBeNull();
+    });
   });
 
   describe('open and close', () => {
+    it('reopens an empty new conversation after close when prefs are new', () => {
+      const { f, ctx, api } = setup();
+      ctx.setBoard();
+      f.detectChanges();
+      openPanel(f);
+      expect(api.getLatestProjectAIChat).not.toHaveBeenCalled();
+      f.componentInstance.closePanel({ restoreFocus: false });
+      f.detectChanges();
+      openPanel(f);
+      expect(api.getLatestProjectAIChat).not.toHaveBeenCalled();
+      expect(chatPanel(f).conversationId()).toBeNull();
+    });
+
     it('closes panel when navigating off ai-chat routes', () => {
       const { f, ctx } = setup();
       ctx.setBoard();
@@ -648,7 +720,7 @@ describe('AiChatFab', () => {
       f.componentInstance.expandToPage();
       f.detectChanges();
       expect(prepare).toHaveBeenCalled();
-      expectOpenedAiChat(open, { project: 1, conversation: 5 });
+      expectOpenedAiChat(open, { project: 1, conversation: 'new' });
       expect(nav).not.toHaveBeenCalled();
       expect(f.componentInstance.open()).toBe(false);
       expect(f.componentInstance.expanding()).toBe(false);
@@ -683,6 +755,7 @@ describe('AiChatFab', () => {
     });
 
     it('opens the page without a conversation while the dock has not settled one yet', () => {
+      useLatestReopen();
       const { f, ctx, router } = setup({ getLatestProjectAIChat: vi.fn(() => new Subject()) });
       ctx.setBoard();
       f.detectChanges();
@@ -696,6 +769,7 @@ describe('AiChatFab', () => {
     });
 
     it('does not carry the conversation of a closed dock over to the next one', () => {
+      useLatestReopen();
       const { f, ctx, router, api } = setup();
       ctx.setBoard();
       f.detectChanges();
@@ -713,6 +787,7 @@ describe('AiChatFab', () => {
     });
 
     it('cannot expand while the dock is sending, and can again after the answer', () => {
+      useLatestReopen();
       const { f, ctx, router, api } = setup();
       ctx.setBoard();
       f.detectChanges();
@@ -749,6 +824,7 @@ describe('AiChatFab', () => {
     });
 
     it('can expand, without the previous conversation, after moving from the board to an item detail while sending', () => {
+      useLatestReopen();
       const { f, ctx, router, api } = setup();
       ctx.setBoard();
       f.detectChanges();
@@ -774,6 +850,7 @@ describe('AiChatFab', () => {
     });
 
     it('does not hand the conversation of the previous project over while the next one is loading', () => {
+      useLatestReopen();
       const { f, ctx, router, api } = setup({ url: '/items/3' });
       ctx.setDetail(detailTarget(), handlers);
       f.detectChanges();
@@ -802,7 +879,7 @@ describe('AiChatFab', () => {
       const nav = vi.spyOn(router, 'navigate');
       const open = spyWindowOpen();
       f.componentInstance.expandToPage();
-      expectOpenedAiChat(open, { project: 1, conversation: 5 });
+      expectOpenedAiChat(open, { project: 1, conversation: 'new' });
       expect(nav).not.toHaveBeenCalled();
     });
 
@@ -815,7 +892,7 @@ describe('AiChatFab', () => {
       const nav = vi.spyOn(router, 'navigate');
       const open = spyWindowOpen();
       f.componentInstance.expandToPage();
-      expectOpenedAiChat(open, { project: 7, conversation: 5 });
+      expectOpenedAiChat(open, { project: 7, conversation: 'new' });
       expect(nav).not.toHaveBeenCalled();
     });
 
@@ -854,6 +931,7 @@ describe('AiChatFab', () => {
 
   describe('dock layout', () => {
     it('contracts fab-body > app-project-ai-chat height chain for long dock history', () => {
+      useLatestReopen();
       const longMessages = Array.from({ length: 40 }, (_, i) => ({
         id: i + 1,
         projectId: 1,

@@ -25,7 +25,7 @@ export function isAiChatRoute(url: string): boolean {
 
 /**
  * 専用画面の URL の、会話の約束: クエリ `conversation` は、保存済みの会話の ID か、
- * 保存されていない新しい会話の `new`。無ければ「指定なし」（いちばん新しい会話が開く）。
+ * 保存されていない新しい会話の `new`。無ければ「指定なし」（Settings の再表示モードに従う）。
  * 読み（parseConversationQueryParam）と書き（conversationQueryParams）は、ここだけに置く。
  */
 export const CONVERSATION_QUERY_PARAM = 'conversation';
@@ -48,7 +48,7 @@ export function conversationQueryParams(conversation: ConversationRef | null): {
 
 /**
  * ドックから専用画面へ移るときのクエリ。表示中の会話を引き継ぐ: 保存済みは ID、
- * 保存されていない新しい会話は 'new'（付けないと「指定なし」になり、いちばん新しい会話が開く）。
+ * 保存されていない新しい会話は 'new'（付けないと「指定なし」になり、再表示モードに従う）。
  * 会話がまだ決まっていなければ（最初の読み込みの途中）付けない。
  */
 export function aiChatPageQueryParams(

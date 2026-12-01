@@ -52,7 +52,7 @@ export class AiChatPage {
     { initialValue: parseProjectQueryParam(this.route.snapshot.queryParamMap.get('project')) },
   );
 
-  /** クエリ `conversation`（ID、'new'）。無い・不正なら null（いちばん新しい会話を開く） */
+  /** クエリ `conversation`（ID、'new'）。無い・不正なら null（再表示モードに従う） */
   readonly conversation = toSignal(
     this.route.queryParamMap.pipe(
       map((q) => parseConversationQueryParam(q.getAll(CONVERSATION_QUERY_PARAM))),

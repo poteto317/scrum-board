@@ -150,6 +150,34 @@
     </section>
   }
 
+  <section class="settings-section" aria-labelledby="ai-chat-reopen-heading">
+    <h2 id="ai-chat-reopen-heading">AI チャット</h2>
+    <p>パネルや専用画面を開き直したときの初期画面です。端末にだけ保存されます。</p>
+    <fieldset class="reopen-mode">
+      <legend>再表示時の初期画面</legend>
+      <label>
+        <input
+          type="radio"
+          name="ai-chat-reopen-mode"
+          value="new"
+          [checked]="aiChatReopenMode() === 'new'"
+          (change)="setAiChatReopenMode('new')"
+        />
+        新しい会話
+      </label>
+      <label>
+        <input
+          type="radio"
+          name="ai-chat-reopen-mode"
+          value="latest"
+          [checked]="aiChatReopenMode() === 'latest'"
+          (change)="setAiChatReopenMode('latest')"
+        />
+        前回の続き（いちばん新しい会話）
+      </label>
+    </fieldset>
+  </section>
+
   <section class="settings-section" aria-labelledby="ai-usage-heading">
     <h2 id="ai-usage-heading">AI 利用状況</h2>
     @if (loading()) {

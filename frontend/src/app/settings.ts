@@ -24,6 +24,11 @@ import {
   AI_CREDITS_LIMIT_INVALID,
 } from './ai-credits-settings-copy';
 import { AI_LOW_REMAINING_MESSAGE } from './ai-unavailable-copy';
+import {
+  type AiChatReopenMode,
+  readAiChatReopenMode,
+  writeAiChatReopenMode,
+} from './project-ai-chat-reopen-prefs';
 
 @Component({
   selector: 'app-settings',
@@ -78,6 +83,8 @@ export class SettingsPage implements OnInit {
 
   readonly lowRemaining = computed(() => isLowRemaining(this.credits()));
   readonly creditBlockReason = computed(() => blockedReason(this.credits()));
+
+  readonly aiChatReopenMode = signal<AiChatReopenMode>(readAiChatReopenMode());
 
   readonly passwordMaxAgeDraft = signal('90');
   readonly passwordMaxAgeSaving = signal(false);
@@ -212,6 +219,11 @@ export class SettingsPage implements OnInit {
       this.draftUnlimited.set(false);
       this.draftLimit.set(c.limitTokens == null ? '' : String(c.limitTokens));
     }
+  }
+
+  setAiChatReopenMode(mode: AiChatReopenMode) {
+    writeAiChatReopenMode(mode);
+    this.aiChatReopenMode.set(mode);
   }
 
   reloadPasswordMaxAge() {
