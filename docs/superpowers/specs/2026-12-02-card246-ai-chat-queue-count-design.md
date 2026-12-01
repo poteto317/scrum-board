@@ -17,7 +17,7 @@
 ## 受け入れ
 
 1. 送信中に追送すると「待機中 1 件」などが見える。
-2. 消化・破棄（`clearSendQueue`・`resetScope`・会話切替・`startNew`・gone）で 0 になると表示が消える。
+2. 消化・破棄で 0 になると表示が消える。破棄経路の網羅は #245 の `clearSendQueue` 入口（会話切替・`startNew`・gone 等）に委ね、本 PR は length 同期（enqueue / shift / `clearSendQueue`・`resetScope`）と追送 DOM を検証する。
 3. バックエンド変更なし。
 
 ## 知見
