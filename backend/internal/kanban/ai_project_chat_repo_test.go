@@ -652,6 +652,28 @@ func TestSearchProjectItemsHiddenCommentMatchIsNotCountedMySQL(t *testing.T) {
 	checkHiddenCommentMatchIsNotCounted(t, repo, admin, member, columns)
 }
 
+func TestSearchViewableItemsSkipsCommentMatchesMySQL(t *testing.T) {
+	repo := MySQLRepository{DB: mysqlTestDB(t, "")}
+	admin, _, _ := mysqlToolUsers(t, repo)
+	ctx := t.Context()
+	card, err := repo.CreateItem(ctx, ItemInput{ColumnID: 1, Title: "no-term-in-fields-mysql"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.CreateComment(ctx, card.ID, "admin", "ZZMYSQLCROSSCOMMENT only here", admin.ID); err != nil {
+		t.Fatal(err)
+	}
+	viewer := itemSearchViewer(&admin)
+	inProject, err := repo.SearchProjectItems(ctx, 1, ItemSearch{Terms: []string{"zzmysqlcrosscomment"}, Viewer: viewer})
+	if err != nil || len(inProject) != 1 || inProject[0].ID != card.ID {
+		t.Fatalf("single project must hit comments: %+v err=%v", inProject, err)
+	}
+	cross, err := repo.SearchViewableItems(ctx, ItemSearch{Terms: []string{"zzmysqlcrosscomment"}, Viewer: viewer})
+	if err != nil || len(cross) != 0 {
+		t.Fatalf("cross must skip comments: %+v err=%v", cross, err)
+	}
+}
+
 // SQL の閲覧条件が CanView と同じ答えを出すこと: 公開・open・restricted（と、保存されうる変な値）×
 // 作成者・閲覧の許可・編集の許可・許可なし・管理者。
 func TestProjectItemSearchViewConditionMatchesCanViewMySQL(t *testing.T) {
