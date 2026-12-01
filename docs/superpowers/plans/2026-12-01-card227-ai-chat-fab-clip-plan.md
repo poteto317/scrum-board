@@ -27,7 +27,7 @@
 
 **Files:** `frontend/src/app/ai-chat-fab.spec.ts`（優先拡張）。汎用 CSS contract 新設はしない
 
-- [x] 既存 fab spec の TestBed／`ProjectAiChat` マウントパターンに合わせ、メッセージ配列を **component 状態へ直接注入**（HTTP seed なし）で 40 短文メッセージ相当を用意
+- [x] 既存 fab `setup` の `getLatestProjectAIChat` mock で 40 短文メッセージを返す（HTTP 実サーバ seed なし。component 内部 state の直接 set ではない）
 - [x] dock ホスト高さチェーンの CSSOM 契約＋長い履歴 DOM／compose マウントを示す失敗テストを **1 本**追加（jsdom では scroll 寸法・compose 矩形可視は担保しない → 受け入れ1–2は手動スポット）
 - [x] Task3 の CSS 修正前に赤を確認
 
