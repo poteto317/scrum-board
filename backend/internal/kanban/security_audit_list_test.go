@@ -64,6 +64,10 @@ func TestSecurityAuditListEmptyAndLimitBounds(t *testing.T) {
 	if w.Code != 400 {
 		t.Fatalf("limit=0 want 400 got=%d", w.Code)
 	}
+	w = request(h, "GET", "/api/security-audit?limit=-1", "")
+	if w.Code != 400 {
+		t.Fatalf("limit=-1 want 400 got=%d", w.Code)
+	}
 	w = request(h, "GET", "/api/security-audit?limit=1&limit=2", "")
 	if w.Code != 400 {
 		t.Fatalf("multi limit want 400 got=%d", w.Code)
