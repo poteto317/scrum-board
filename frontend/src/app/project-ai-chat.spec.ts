@@ -1168,6 +1168,90 @@ describe('ProjectAiChat', () => {
       useLatestReopen();
     });
 
+    it('clears draft before the response arrives (#245)', () => {
+      const pending = new Subject<ProjectAIChatPostResponse>();
+      const { f, c } = setup({ postProjectAIChat: vi.fn(() => pending) });
+      c.draft.set('hi');
+      c.send();
+      expect(c.draft()).toBe('');
+      expect(c.sending()).toBe(true);
+      expect(input(f)!.disabled).toBe(false);
+      pending.next(posted);
+      f.detectChanges();
+      expect(c.sending()).toBe(false);
+    });
+
+    it('queues a second send until the first stream finishes (#245)', () => {
+      const first = new Subject<ProjectAIChatPostResponse>();
+      const second = new Subject<ProjectAIChatPostResponse>();
+      const postProjectAIChat = vi
+        .fn()
+        .mockReturnValueOnce(first)
+        .mockReturnValueOnce(second);
+      const { c } = setup({ postProjectAIChat });
+      c.draft.set('one');
+      c.send();
+      expect(postProjectAIChat).toHaveBeenCalledTimes(1);
+      c.draft.set('two');
+      c.send();
+      expect(postProjectAIChat).toHaveBeenCalledTimes(1);
+      expect(c.draft()).toBe('');
+      first.next(posted);
+      expect(postProjectAIChat).toHaveBeenCalledTimes(2);
+      expect(postProjectAIChat).toHaveBeenLastCalledWith(1, 'two', 5, 3, undefined, false);
+      second.next(posted);
+      expect(c.sending()).toBe(false);
+    });
+
+    it('drops queued sends when the project scope resets (#245)', () => {
+      const pending = new Subject<ProjectAIChatPostResponse>();
+      const postProjectAIChat = vi.fn(() => pending);
+      const { f, c } = setup({ postProjectAIChat });
+      c.draft.set('one');
+      c.send();
+      c.draft.set('two');
+      c.send();
+      expect(postProjectAIChat).toHaveBeenCalledTimes(1);
+      f.componentRef.setInput('projectId', 2);
+      f.detectChanges();
+      pending.next(posted);
+      expect(postProjectAIChat).toHaveBeenCalledTimes(1);
+      expect(c.sending()).toBe(false);
+    });
+
+    it('binds a queued follow-up to the conversation created by the first send (#245)', () => {
+      const first = new Subject<ProjectAIChatPostResponse>();
+      const second = new Subject<ProjectAIChatPostResponse>();
+      const postProjectAIChat = vi
+        .fn()
+        .mockReturnValueOnce(first)
+        .mockReturnValueOnce(second);
+      const { c } = setup(
+        { getLatestProjectAIChat: vi.fn(() => of(noChat)), postProjectAIChat },
+      );
+      expect(c.conversationId()).toBeNull();
+      c.draft.set('one');
+      c.send();
+      expect(postProjectAIChat).toHaveBeenCalledWith(1, 'one', 'new', 3, undefined, false);
+      c.draft.set('two');
+      c.send();
+      expect(postProjectAIChat).toHaveBeenCalledTimes(1);
+      first.next(postedNew);
+      expect(postProjectAIChat).toHaveBeenCalledTimes(2);
+      expect(postProjectAIChat).toHaveBeenLastCalledWith(1, 'two', 9, 3, undefined, false);
+      second.next(postedNew);
+      expect(c.sending()).toBe(false);
+    });
+
+    it('does not send while imageBusy (#245)', () => {
+      const { c, api } = setup();
+      c.imageBusy.set(true);
+      c.draft.set('hi');
+      c.send();
+      expect(api.postProjectAIChat).not.toHaveBeenCalled();
+      expect(c.draft()).toBe('hi');
+    });
+
     it('continues the shown conversation without focusItemNumber when no item is open', () => {
       const { c, api } = setup({}, { focusItem: null });
       c.draft.set('期限が近いものは');
@@ -1314,18 +1398,18 @@ describe('ProjectAiChat', () => {
       expect(thumbs[0].src).toContain('/api/projects/1/ai-chat-images/7/content');
     });
 
-    it('keeps draft and shows server message on 503 (L-001)', () => {
+    it('clears draft on accept and shows server message on 503 (L-001)', () => {
       const postProjectAIChat = vi.fn(() => httpError(503, 'AIが設定されていません。'));
       const { c } = setup({ postProjectAIChat });
       c.draft.set('hi');
       c.send();
-      expect(c.draft()).toBe('hi');
+      expect(c.draft()).toBe('');
       expect(c.sending()).toBe(false);
       expect(c.error()).toBe('AIが設定されていません。');
       expect(c.conversationId()).toBe(5);
     });
 
-    it('keeps draft and shows server message on 429', () => {
+    it('clears draft on accept and shows server message on 429', () => {
       const postProjectAIChat = vi.fn(() =>
         throwError(() => ({
           status: 429,
@@ -1335,11 +1419,11 @@ describe('ProjectAiChat', () => {
       const { c } = setup({ postProjectAIChat });
       c.draft.set('hi');
       c.send();
-      expect(c.draft()).toBe('hi');
+      expect(c.draft()).toBe('');
       expect(c.error()).toBe('AI利用上限に達しています。');
     });
 
-    it('switches to a new conversation and keeps the draft when the shown conversation is gone (404)', () => {
+    it('switches to a new conversation and clears the draft when the shown conversation is gone (404)', () => {
       const listProjectAIConversations = vi
         .fn()
         .mockReturnValueOnce(of([c5, c4]))
@@ -1357,11 +1441,12 @@ describe('ProjectAiChat', () => {
       expect(c.conversations()).toEqual([c4]);
       expect(c.conversationId()).toBeNull();
       expect(c.messages()).toEqual([]);
-      expect(c.draft()).toBe('続き');
+      expect(c.draft()).toBe('');
       expect(c.sending()).toBe(false);
       expect(c.error()).toBe('この会話は見つかりませんでした。新しい会話として送り直せます。');
       expect(shown).toEqual([5, 'new']);
-      // そのまま送り直すと、新しい会話になる
+      // 新しい下書きで送り直すと、新しい会話になる
+      c.draft.set('続き');
       c.send();
       expect(postProjectAIChat).toHaveBeenLastCalledWith(1, '続き', 'new', 3, undefined, false);
       expect(c.conversationId()).toBe(9);
@@ -1383,13 +1468,14 @@ describe('ProjectAiChat', () => {
       const { c } = setup({ postProjectAIChat: vi.fn(() => pending) });
       c.draft.set('hi');
       c.send();
+      expect(c.draft()).toBe('');
       // 押せなくしてあるので画面からは起きない。応答を反映する条件そのものを確かめる
       c.conversationId.set(4);
       c.messages.set([m3]);
       pending.next(posted);
       expect(c.messages()).toEqual([m3]);
       expect(c.conversationId()).toBe(4);
-      expect(c.draft()).toBe('hi');
+      expect(c.draft()).toBe('');
       expect(c.sending()).toBe(false);
     });
 
@@ -1512,15 +1598,17 @@ describe('ProjectAiChat', () => {
       expect(c.messages()).toEqual(replaced.messages);
     });
 
-    it('keeps editing state when resend fails', () => {
+    it('clears editing and draft on accept when resend fails', () => {
       const pending = new Subject<ProjectAIChatPostResponse>();
       const { c } = setup({ postProjectAIChat: vi.fn(() => pending) });
       c.startEdit(m1);
       c.draft.set('直した');
       c.send();
+      expect(c.editingFromMessageId()).toBeNull();
+      expect(c.draft()).toBe('');
       pending.error({ status: 500, error: { message: '失敗' } });
-      expect(c.editingFromMessageId()).toBe(m1.id);
-      expect(c.draft()).toBe('直した');
+      expect(c.editingFromMessageId()).toBeNull();
+      expect(c.draft()).toBe('');
       expect(c.messages()).toEqual(latest.messages);
     });
 
@@ -1542,14 +1630,14 @@ describe('ProjectAiChat', () => {
       expect(c.editingFromMessageId()).toBeNull();
     });
 
-    it('clears editing when the shown conversation is gone on send (404)', () => {
+    it('clears editing and draft when the shown conversation is gone on send (404)', () => {
       const postProjectAIChat = vi.fn(() => httpError(404, '会話が見つかりません。'));
       const { c } = setup({ postProjectAIChat });
       c.startEdit(m1);
       c.draft.set('直した');
       c.send();
       expect(c.editingFromMessageId()).toBeNull();
-      expect(c.draft()).toBe('直した');
+      expect(c.draft()).toBe('');
       expect(c.conversationId()).toBeNull();
     });
 

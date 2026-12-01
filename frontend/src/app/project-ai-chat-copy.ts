@@ -12,6 +12,11 @@ export const PROJECT_AI_CONVERSATIONS_EMPTY_MESSAGE = '会話はまだありま�
 export const PROJECT_AI_NEW_CONVERSATION_LABEL = '新しい会話';
 /** 編集再送信なのに会話 ID が無いとき（通常は起きない） */
 export const PROJECT_AI_EDIT_NEEDS_CONVERSATION = '編集のやり直しには会話が必要です。';
+/** 待機中の送信を会話切替などで破棄したとき */
+export const PROJECT_AI_QUEUED_SEND_DROPPED_SWITCH =
+  '会話が切り替わったため、待機中の送信を取り消しました。';
+/** 待機中の送信を破棄したとき（credits / apply / unsettled 等。詳細は blockedMessage 優先） */
+export const PROJECT_AI_QUEUED_SEND_DROPPED_BLOCKED = '送信できません。';
 
 /** 履歴はプロジェクト全体なので、別のアイテムについての回答にも反映のボタンが出る */
 const OTHER_ITEMS_NOTICE = '回答には、ほかのアイテムの内容が含まれていることがあります。';
