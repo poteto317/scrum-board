@@ -12,8 +12,8 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { Api, ProjectAIProposal, ProjectAIProposalUpdate } from './api';
-import { conflictBody, errorMessage } from './api-error';
+import { Api, ProjectAIProposal, ProjectAIProposalUpdate, type RecurringRule } from './api';
+import { conflictBody, errorMessage, isNotFound } from './api-error';
 import { AuthSession } from './auth-session';
 import { ItemTemplateCreatePanel } from './item-template-create-panel';
 import { ItemTemplatesCreateSession } from './item-templates-create-session';
@@ -23,24 +23,33 @@ import { diffLines } from './project-ai-proposal-diff';
 import {
   applyLabel,
   checkBlockReason,
+  createdRecurringSuffix,
+  createdRecurringUnrecordedMessage,
   createdUnrecordedMessage,
   createdSuffix,
   diffBase,
   dismissLabel,
   ItemCheck,
   loadFailureMessage,
-  resolveItemCreateFields,
+  proposalAppliesRecurring,
   proposalCopy,
   proposalHeading,
   proposalItemRequest,
   proposalPrecheck,
+  proposalRecurringRequest,
   proposalTargetsItem,
+  recurringActiveBlockReason,
+  recurringSetEnabledStale,
+  resolveItemCreateFields,
 } from './project-ai-proposal-rules';
 import {
   ProposalUndoSlot,
   snapshotAfterCreate,
+  snapshotAfterRecurringCreate,
   snapshotBeforeClaim,
+  snapshotBeforeRecurringSetEnabled,
 } from './project-ai-proposal-undo';
+import { ProjectSession } from './project-session';
 
 /** 要求を出したときの、プロジェクト・ユーザー・世代（L-571）。比べ方はチャットと同じ */
 type CardScope = ChatScope;
@@ -72,6 +81,7 @@ export class ProjectAiProposalCard {
 
   private readonly api = inject(Api);
   private readonly auth = inject(AuthSession);
+  private readonly projectSession = inject(ProjectSession);
   readonly itemTemplates = inject(ItemTemplatesCreateSession);
   private generation = 0;
   /** 破棄された後は、応答が来ても何もしない（出力も出さない） */
@@ -99,9 +109,18 @@ export class ProjectAiProposalCard {
   readonly applyLabel = computed(() => applyLabel(this.proposal()));
   readonly dismissLabel = computed(() => dismissLabel(this.proposal()));
   readonly pending = computed(() => this.proposal().state === 'pending');
-  readonly blockReason = computed(() =>
-    this.pending() ? checkBlockReason(this.proposal(), this.check()) : null,
-  );
+  readonly blockReason = computed(() => {
+    if (!this.pending()) return null;
+    const p = this.proposal();
+    if (proposalAppliesRecurring(p)) {
+      const activeReason = recurringActiveBlockReason(
+        this.projectId(),
+        this.projectSession.activeId(),
+      );
+      if (activeReason) return activeReason;
+    }
+    return checkBlockReason(p, this.check());
+  });
   readonly diff = computed(() => {
     const p = this.proposal();
     if (p.kind !== 'description_edit') return [];
@@ -114,9 +133,11 @@ export class ProjectAiProposalCard {
     if (p.state === 'dismissed') return proposalCopy.dismissed;
     if (p.state !== 'applied') return '';
     // 作成した番号は、テンプレートがリンクにして前に置く
-    return p.kind === 'item_create' && p.createdItemNumber != null
-      ? createdSuffix
-      : proposalCopy.applied;
+    if (p.kind === 'item_create' && p.createdItemNumber != null) return createdSuffix;
+    if (p.kind === 'recurring_create' && p.createdRecurringRuleId != null) {
+      return createdRecurringSuffix;
+    }
+    return proposalCopy.applied;
   });
 
   /** 対象（提案・プロジェクト・ユーザー）が変わったときだけ変わる */
@@ -263,6 +284,9 @@ export class ProjectAiProposalCard {
     scope: CardScope,
     opts: { proposalFieldsOnly: boolean },
   ): Promise<boolean> {
+    if (proposalAppliesRecurring(p)) {
+      return this.applyRecurringProposal(p, scope, opts);
+    }
     // 1. 対象を読み直して確かめる（作成は対象が無い）。表示時に読んだ item は使わない（L-018）
     let item: Item | null = null;
     if (proposalTargetsItem(p)) {
@@ -330,6 +354,92 @@ export class ProjectAiProposalCard {
       }
     }
     return true;
+  }
+
+  private async applyRecurringProposal(
+    p: ProjectAIProposal,
+    scope: CardScope,
+    opts: { proposalFieldsOnly: boolean },
+  ): Promise<boolean> {
+    const request = proposalRecurringRequest(p, scope.projectId);
+    if (!request) {
+      this.failure.set(proposalCopy.notFound);
+      return false;
+    }
+    let rules: RecurringRule[] | null = null;
+    if (p.kind === 'recurring_set_enabled') {
+      try {
+        const res = await firstValueFrom(this.api.listRecurringRules());
+        rules = res.rules;
+      } catch (err) {
+        this.ensureCurrent(scope);
+        this.failure.set(isNotFound(err) ? proposalCopy.recurringRuleNotFound : proposalCopy.recurringListFailed);
+        return false;
+      }
+      this.ensureCurrent(scope);
+      if (recurringSetEnabledStale(p, rules)) {
+        this.stale.set(true);
+        this.failure.set(proposalCopy.recurringEnabledStale);
+        return false;
+      }
+    }
+    const recordUndo = opts.proposalFieldsOnly;
+    const undoSlot = recordUndo ? this.undoSlot() : undefined;
+    const beforeRecurringSnap =
+      recordUndo && undoSlot && p.kind === 'recurring_set_enabled'
+        ? snapshotBeforeRecurringSetEnabled(p)
+        : null;
+    if (!(await this.updateState(p, scope, { state: 'applied' }))) return false;
+    const activeRace = recurringActiveBlockReason(scope.projectId, this.projectSession.activeId());
+    if (activeRace) {
+      await this.release(p, scope, activeRace);
+      return false;
+    }
+    let createdRule: RecurringRule | null = null;
+    try {
+      createdRule = (await this.applyRecurringEffect(request)) ?? null;
+    } catch (err) {
+      this.ensureCurrent(scope);
+      await this.release(p, scope, errorMessage(err));
+      return false;
+    }
+    this.ensureCurrent(scope);
+    if (undoSlot) {
+      if (p.kind === 'recurring_create' && createdRule) {
+        undoSlot.set(snapshotAfterRecurringCreate(createdRule.id));
+      } else if (beforeRecurringSnap) {
+        undoSlot.set(beforeRecurringSnap);
+      }
+    }
+    if (p.kind === 'recurring_create' && createdRule) {
+      try {
+        const recorded = await firstValueFrom(
+          this.api.updateProjectAIProposal(scope.projectId, p.id, {
+            state: 'applied',
+            createdRecurringRuleId: createdRule.id,
+          }),
+        );
+        this.ensureCurrent(scope);
+        this.changed.emit(recorded);
+      } catch {
+        this.ensureCurrent(scope);
+        this.status.set(createdRecurringUnrecordedMessage(createdRule.id));
+      }
+    }
+    return true;
+  }
+
+  private applyRecurringEffect(
+    request: NonNullable<ReturnType<typeof proposalRecurringRequest>>,
+  ): Promise<RecurringRule | void> {
+    switch (request.kind) {
+      case 'create':
+        return firstValueFrom(this.api.createRecurringRule(request.input));
+      case 'patch':
+        return firstValueFrom(this.api.patchRecurringRule(request.ruleId, request.patch));
+      case 'delete':
+        return firstValueFrom(this.api.deleteRecurringRule(request.ruleId)).then(() => undefined);
+    }
   }
 
   /** 状態を変える。409 はサーバーの提案に置き換え、false を返す */

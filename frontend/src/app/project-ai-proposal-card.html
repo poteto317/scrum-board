@@ -27,6 +27,30 @@
     }
   } @else if (proposal().kind === 'item_create' && proposal().description) {
     <pre class="ai-proposal-body">{{ proposal().description }}</pre>
+  } @else if (proposal().kind === 'recurring_create') {
+    <dl class="ai-proposal-meta">
+      @if (proposal().title) {
+        <div><dt>タイトル</dt><dd>{{ proposal().title }}</dd></div>
+      }
+      @if (proposal().cron) {
+        <div><dt>cron</dt><dd>{{ proposal().cron }}</dd></div>
+      }
+      @if (proposal().timezone) {
+        <div><dt>タイムゾーン</dt><dd>{{ proposal().timezone }}</dd></div>
+      }
+      @if (proposal().columnName) {
+        <div><dt>列</dt><dd>{{ proposal().columnName }}</dd></div>
+      }
+    </dl>
+    @if (proposal().description) {
+      <pre class="ai-proposal-body">{{ proposal().description }}</pre>
+    }
+  } @else if (proposal().kind === 'recurring_set_enabled') {
+    <p class="ai-proposal-body">
+      {{ proposal().targetEnabled === false ? 'このルールを停止します。' : 'このルールを再開します。' }}
+    </p>
+  } @else if (proposal().kind === 'recurring_delete') {
+    <p class="ai-proposal-body">この繰り返しルールを削除します。</p>
   }
 
   @if (pending() || busy()) {
@@ -60,6 +84,9 @@
         <a [routerLink]="['/items', proposal().createdItemNumber]" [queryParams]="{ project: projectId() }"
           >#{{ proposal().createdItemNumber }}</a
         >
+      }
+      @if (proposal().state === 'applied' && proposal().createdRecurringRuleId) {
+        <a routerLink="/recurring">繰り返し</a>
       }
       {{ resultMessage() }}
     }

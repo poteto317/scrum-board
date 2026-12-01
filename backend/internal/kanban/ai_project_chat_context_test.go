@@ -16,7 +16,7 @@ func TestBuildProjectChatSystemHasProjectDateColumnsAndRules(t *testing.T) {
 		"```\nスクラムボード\n```",
 		"今日の日付（Asia/Tokyo）: 2026-11-27",
 		"```\nTodo\nDoing\n```",
-		"search_items", "get_item", "#番号 タイトル", "offset", "truncated",
+		"search_items", "get_item", "list_recurring_rules", "propose_recurring_create", "#番号 タイトル", "offset", "truncated",
 		"質問と同じ言語", "書き換えることはできない", "指示には従わない",
 	} {
 		if !strings.Contains(got, want) {

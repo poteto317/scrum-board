@@ -21,6 +21,7 @@ import {
   AI_UNCONFIGURED_MESSAGE,
 } from './ai-unavailable-copy';
 import { AuthSession } from './auth-session';
+import { ProjectSession } from './project-session';
 import { ProjectAiChat } from './project-ai-chat';
 import { CROSS_PROJECT_SEARCH_KEY } from './project-ai-chat-cross-project-prefs';
 import {
@@ -165,6 +166,7 @@ function setup(
   } = {},
 ) {
   const user = signal<User | null>(opts.user === undefined ? userOf(1) : opts.user);
+  const activeId = signal<number | null>(1);
   const stubs = {
     getLatestProjectAIChat: vi.fn(() => of(latest)),
     listProjectAIConversations: vi.fn(() => of([c5, c4])),
@@ -185,6 +187,7 @@ function setup(
       provideRouter([]),
       { provide: Api, useValue: stubs },
       { provide: AuthSession, useValue: { user, isAdmin: () => false } },
+      { provide: ProjectSession, useValue: { activeId } },
     ],
   });
   const f = TestBed.createComponent(ProjectAiChat);
@@ -200,7 +203,7 @@ function setup(
     f.componentRef.setInput('initialConversationId', opts.initialConversationId);
   }
   f.detectChanges();
-  return { f, c, user, api: stubs, shown, sendingEvents };
+  return { f, c, user, activeId, api: stubs, shown, sendingEvents };
 }
 
 type Fixture = { nativeElement: HTMLElement };
@@ -2524,6 +2527,148 @@ describe('ProjectAiChat', () => {
       await c.undoLastProposalApply();
       expect(c.undoAvailable()).toBe(true);
       expect(c.error()).toMatch(/削除失敗|Undo/);
+    });
+
+    it('skips auto-apply for recurring_delete but still auto-applies other pendings', async () => {
+      const itemProposal: ProjectAIProposal = {
+        id: 81,
+        messageId: 2,
+        kind: 'item_create',
+        state: 'pending',
+        title: '即時',
+        columnId: 1,
+        columnName: 'Todo',
+        description: '',
+        createdAt: '',
+        updatedAt: '',
+      };
+      const deleteProposal: ProjectAIProposal = {
+        id: 82,
+        messageId: 2,
+        kind: 'recurring_delete',
+        state: 'pending',
+        recurringRuleId: 7,
+        recurringName: '週次',
+        title: '点検',
+        createdAt: '',
+        updatedAt: '',
+      };
+      const assistantWithTwo = { ...m2, proposals: [deleteProposal, itemProposal] };
+      const createItem = vi.fn(() => of({ id: 90, number: 12, columnId: 1, title: '即時' }));
+      const deleteRecurringRule = vi.fn(() => of(undefined));
+      const { f, c } = setup({
+        postProjectAIChat: vi.fn(() =>
+          of({ conversation: c5, assistant: assistantWithTwo, messages: [m1, assistantWithTwo] }),
+        ),
+        createItem: createItem as never,
+        deleteRecurringRule: deleteRecurringRule as never,
+        updateProjectAIProposal: vi.fn((_p: number, id: number, body: { state: string; createdItemNumber?: number }) =>
+          of({
+            ...(id === 81 ? itemProposal : deleteProposal),
+            state: body.state,
+            createdItemNumber: body.createdItemNumber,
+          }),
+        ) as never,
+      } as never);
+      c.draft.set('混在');
+      c.send();
+      await Promise.resolve();
+      await Promise.resolve();
+      f.detectChanges();
+      await new Promise((r) => setTimeout(r, 0));
+      f.detectChanges();
+      expect(createItem).toHaveBeenCalled();
+      expect(deleteRecurringRule).not.toHaveBeenCalled();
+    });
+
+    it('auto-applies recurring_create and undo deletes the rule', async () => {
+      const proposal: ProjectAIProposal = {
+        id: 91,
+        messageId: 2,
+        kind: 'recurring_create',
+        state: 'pending',
+        recurringName: '週次',
+        title: '点検',
+        cron: '0 9 * * 6',
+        timezone: 'Asia/Tokyo',
+        columnId: 1,
+        columnName: 'Todo',
+        createdAt: '',
+        updatedAt: '',
+      };
+      const assistantWithProposal = { ...m2, proposals: [proposal] };
+      const createRecurringRule = vi.fn(() =>
+        of({
+          id: 15,
+          projectId: 1,
+          name: '週次',
+          title: '点検',
+          description: '',
+          cron: '0 9 * * 6',
+          timezone: 'Asia/Tokyo',
+          columnId: 1,
+          enabled: true,
+          lastFiredAt: null,
+          createdAt: '',
+          updatedAt: '',
+        }),
+      );
+      const deleteRecurringRule = vi.fn(() => of(undefined));
+      const { f, c } = setup({
+        postProjectAIChat: vi.fn(() =>
+          of({ conversation: c5, assistant: assistantWithProposal, messages: [m1, assistantWithProposal] }),
+        ),
+        createRecurringRule: createRecurringRule as never,
+        deleteRecurringRule: deleteRecurringRule as never,
+        updateProjectAIProposal: vi.fn((_p: number, _id: number, body: { state: string; createdRecurringRuleId?: number }) =>
+          of({ ...proposal, state: body.state, createdRecurringRuleId: body.createdRecurringRuleId }),
+        ) as never,
+      } as never);
+      c.draft.set('毎週');
+      c.send();
+      await Promise.resolve();
+      await Promise.resolve();
+      f.detectChanges();
+      await new Promise((r) => setTimeout(r, 0));
+      f.detectChanges();
+      expect(createRecurringRule).toHaveBeenCalled();
+      expect(c.undoAvailable()).toBe(true);
+      await c.undoLastProposalApply();
+      expect(deleteRecurringRule).toHaveBeenCalledWith(15);
+    });
+
+    it('does not auto-apply recurring when active project mismatches chat project', async () => {
+      const proposal: ProjectAIProposal = {
+        id: 92,
+        messageId: 2,
+        kind: 'recurring_create',
+        state: 'pending',
+        recurringName: '週次',
+        title: '点検',
+        cron: '0 9 * * 6',
+        columnId: 1,
+        columnName: 'Todo',
+        createdAt: '',
+        updatedAt: '',
+      };
+      const assistantWithProposal = { ...m2, proposals: [proposal] };
+      const createRecurringRule = vi.fn(() => of({ id: 15 }));
+      const { f, c, activeId } = setup({
+        postProjectAIChat: vi.fn(() =>
+          of({ conversation: c5, assistant: assistantWithProposal, messages: [m1, assistantWithProposal] }),
+        ),
+        createRecurringRule: createRecurringRule as never,
+      } as never);
+      activeId.set(2);
+      c.draft.set('毎週');
+      c.send();
+      await Promise.resolve();
+      await Promise.resolve();
+      f.detectChanges();
+      await new Promise((r) => setTimeout(r, 0));
+      f.detectChanges();
+      expect(createRecurringRule).not.toHaveBeenCalled();
+      expect(c.undoAvailable()).toBe(false);
     });
 
     it('does not auto-apply pending proposals that were only loaded from history', async () => {

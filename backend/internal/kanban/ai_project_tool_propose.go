@@ -7,7 +7,8 @@ import (
 )
 
 // Running the proposal tools: the executor's part (loading the item, counting the proposals).
-// Reading the input and checking it against what was loaded is ai_project_tool_proposals.go.
+// Reading the input and checking it against what was loaded is ai_project_tool_proposals.go;
+// recurring rule proposals are ai_project_tool_recurring.go.
 
 // propose runs one of the proposal tools. Only an accepted proposal counts toward the limit.
 func (e *projectToolExecutor) propose(ctx context.Context, name string, raw json.RawMessage) (string, error) {
@@ -30,8 +31,14 @@ func (e *projectToolExecutor) proposalDraft(ctx context.Context, name string, ra
 		return e.statusChangeProposal(ctx, raw)
 	case toolProposeDescriptionEdit:
 		return e.descriptionEditProposal(ctx, raw)
-	default: // toolProposeItemCreate
+	case toolProposeItemCreate:
 		return e.itemCreateProposal(raw)
+	case toolProposeRecurringCreate:
+		return e.recurringCreateProposal(raw)
+	case toolProposeRecurringSetEn:
+		return e.recurringSetEnabledProposal(raw)
+	default: // toolProposeRecurringDelete
+		return e.recurringDeleteProposal(raw)
 	}
 }
 

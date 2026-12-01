@@ -3881,8 +3881,8 @@ paths:
       operationId: patch_api_projects_id_ai_proposals_pid
       description: |
         ログインが必要。呼び出したユーザー自身の、そのプロジェクトの提案の状態だけを変える（アイテムは変えない。適用は画面が既存のアイテムの API で行う）。
-        許す変更: pending→applied（確保）、pending→dismissed（破棄）、applied→pending（確保の解放。作成の結果の番号が無いときだけ）、
-        applied→applied + createdItemNumber（item_create の結果の記録。1 回だけ）。それ以外は 409 で、本文に現在の提案。
+        許す変更: pending→applied（確保）、pending→dismissed（破棄）、applied→pending（確保の解放。createdItemNumber も createdRecurringRuleId も無いときだけ）、
+        applied→applied + createdItemNumber（item_create の結果の記録。1 回だけ）、または applied→applied + createdRecurringRuleId（recurring_create の結果の記録。1 回だけ）。それ以外は 409 で、本文に現在の提案。
         AI を呼ばないので、AI の利用制限・ANTHROPIC_API_KEY は関係しない。
         エラーの順序: 401 → 400／404（プロジェクト）→ 400（提案 ID・本文）→ 404（提案）→ 409。
       requestBody:
@@ -3904,6 +3904,10 @@ paths:
                   type: integer
                   minimum: 1
                   description: state が applied のときだけ。item_create を適用して作ったアイテムの番号。
+                createdRecurringRuleId:
+                  type: integer
+                  minimum: 1
+                  description: state が applied のときだけ。recurring_create を適用して作った繰り返しルールの id。
               additionalProperties: false
       responses:
         '200':
@@ -4859,7 +4863,10 @@ components:
       description: |
         AI の提案。モデルの提案のツールが作り、回答と一緒に保存される。アイテムは変えない（適用は画面が既存のアイテムの API を利用者の権限で呼ぶ）。
         status_change は itemNumber・itemTitle・columnId・columnName、description_edit は itemNumber・itemTitle・description・baseDescription（提案のときの説明）、
-        item_create は title・description・columnId・columnName（常に Todo の列）と、適用後の createdItemNumber。名前とタイトルは表示用で、判定には ID と番号を使う。
+        item_create は title・description・columnId・columnName（常に Todo の列）と、適用後の createdItemNumber、
+        recurring_create は recurringName・title・description・cron・timezone・columnId・columnName と適用後の createdRecurringRuleId、
+        recurring_set_enabled は recurringRuleId・targetEnabled・baseEnabled、recurring_delete は recurringRuleId（表示用に recurringName・title を含むことがある）。
+        名前とタイトルは表示用で、判定には ID と番号を使う。
       required:
       - id
       - messageId
@@ -4878,6 +4885,9 @@ components:
           - status_change
           - description_edit
           - item_create
+          - recurring_create
+          - recurring_set_enabled
+          - recurring_delete
         state:
           type: string
           enum:
@@ -4898,8 +4908,22 @@ components:
           type: string
         baseDescription:
           type: string
+        recurringName:
+          type: string
+        cron:
+          type: string
+        timezone:
+          type: string
+        recurringRuleId:
+          type: integer
         createdItemNumber:
           type: integer
+        createdRecurringRuleId:
+          type: integer
+        targetEnabled:
+          type: boolean
+        baseEnabled:
+          type: boolean
         createdAt:
           type: string
           format: date-time
@@ -5145,6 +5169,10 @@ components:
           type: integer
         enabled:
           type: boolean
+        projectId:
+          type: integer
+          format: int64
+          description: 指定時はアクティブプロジェクトと一致必須（省略時はアクティブ）
       additionalProperties: false
     RecurringRulePatch:
       type: object

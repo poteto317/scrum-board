@@ -55,6 +55,29 @@
   overflow: auto;
 }
 
+.ai-proposal-meta {
+  margin: 0.25rem 0;
+  font-size: 0.875rem;
+}
+
+.ai-proposal-meta div {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0.125rem 0;
+}
+
+.ai-proposal-meta dt {
+  margin: 0;
+  flex: none;
+  color: var(--muted, #57606a);
+  min-width: 5rem;
+}
+
+.ai-proposal-meta dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .ai-proposal-actions {
   display: flex;
   gap: 0.5rem;

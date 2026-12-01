@@ -86,6 +86,8 @@ export type RecurringRuleInput = {
   timezone?: string;
   columnId: number;
   enabled?: boolean;
+  /** Must match the active project when set (same contract as item create). */
+  projectId?: number;
 };
 
 export type RecurringRulePatch = {
@@ -134,7 +136,13 @@ export type ProjectAIMessage = {
   proposals?: ProjectAIProposal[];
 };
 
-export type ProjectAIProposalKind = 'status_change' | 'description_edit' | 'item_create';
+export type ProjectAIProposalKind =
+  | 'status_change'
+  | 'description_edit'
+  | 'item_create'
+  | 'recurring_create'
+  | 'recurring_set_enabled'
+  | 'recurring_delete';
 export type ProjectAIProposalState = 'pending' | 'applied' | 'dismissed';
 
 /** AI の提案。適用は、利用者がボタンを押したときに、既存のアイテムの API で行う */
@@ -150,7 +158,14 @@ export type ProjectAIProposal = {
   title?: string;
   description?: string;
   baseDescription?: string;
+  recurringName?: string;
+  cron?: string;
+  timezone?: string;
+  recurringRuleId?: number;
   createdItemNumber?: number;
+  createdRecurringRuleId?: number;
+  targetEnabled?: boolean;
+  baseEnabled?: boolean;
   createdAt: string;
   updatedAt: string;
 };
@@ -158,6 +173,7 @@ export type ProjectAIProposal = {
 export type ProjectAIProposalUpdate = {
   state: ProjectAIProposalState;
   createdItemNumber?: number;
+  createdRecurringRuleId?: number;
 };
 
 /** 会話の指定。保存済みは ID、まだ保存されていない新しい会話は 'new' */
