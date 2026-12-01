@@ -5,6 +5,8 @@ import (
 	"strings"
 )
 
+const maxDrawMyMapEmbedURLLen = 2048
+
 // validateDrawMyMapEmbedURL accepts empty/whitespace (clear). Non-empty must be https
 // with "/share/" in the URL path (query/fragment alone do not qualify).
 func validateDrawMyMapEmbedURL(raw string) bool {
@@ -16,7 +18,11 @@ func validateDrawMyMapEmbedURL(raw string) bool {
 }
 
 func isAllowedDrawMyMapEmbedURL(raw string) bool {
-	u, err := url.Parse(strings.TrimSpace(raw))
+	s := strings.TrimSpace(raw)
+	if s == "" || len(s) > maxDrawMyMapEmbedURLLen {
+		return false
+	}
+	u, err := url.Parse(s)
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
 		return false
 	}

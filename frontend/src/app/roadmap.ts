@@ -338,6 +338,7 @@ export function isAllowedDrawMyMapEmbedUrl(raw: string): boolean {
     u.protocol === 'https:' &&
     !u.username &&
     !u.password &&
+    s.length <= 2048 &&
     u.pathname.includes('/share/')
   );
 }

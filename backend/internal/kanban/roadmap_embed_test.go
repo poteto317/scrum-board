@@ -90,6 +90,7 @@ func TestProjectPatchDrawMyMapEmbedURLValidation(t *testing.T) {
 		`https://evil.example/?q=/share/`,
 		`https://evil.example/#/share/x`,
 		`https://draw-my-map@evil.example/share/x`,
+		`https://draw-my-map.example/share/` + strings.Repeat("a", 2100),
 		`not-a-url`,
 	} {
 		w = request(h, "PATCH", "/api/projects/1", `{"drawMyMapEmbedUrl":"`+bad+`"}`)
