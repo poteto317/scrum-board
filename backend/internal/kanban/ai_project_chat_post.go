@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -43,6 +44,10 @@ func (h handler) postProjectAIChat(w http.ResponseWriter, r *http.Request) {
 	}
 	user, project, ok := h.projectChatScope(w, r)
 	if !ok {
+		return
+	}
+	if err := h.repo.AssertProjectAIChatImagesPending(r.Context(), project.ID, user.ID, req.ImageIds); err != nil {
+		invalid(w, msgProjectChatImageIDsInvalid)
 		return
 	}
 	// Decided before the model is called: the history is read from this conversation and the
@@ -85,7 +90,8 @@ func (h handler) postProjectAIChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	turn := ProjectAITurn{Title: projectAIConversationTitle(req.Message), UserBody: req.Message,
-		AssistantBody: answer.text, InputTokens: answer.inTok, OutputTokens: answer.outTok, Proposals: answer.proposals}
+		AssistantBody: answer.text, InputTokens: answer.inTok, OutputTokens: answer.outTok, Proposals: answer.proposals,
+		ImageIDs: req.ImageIds}
 	stored, err := h.storeProjectChatTurn(r.Context(), project.ID, user.ID, conversation, turn, req.ReplaceFromMessageID)
 	if err != nil {
 		if errors.Is(err, ErrProjectAIReplaceStale) {
@@ -127,6 +133,8 @@ type projectAIChatRequest struct {
 	// CrossProjectSearch, when true, widens read tools across projects the user may view.
 	// Nil or false keeps the URL project only. The server (not the UI) decides the scope.
 	CrossProjectSearch *bool `json:"crossProjectSearch"`
+	// ImageIds are pending uploads from POST .../ai-chat-images (0–4). Refused with replace.
+	ImageIds []int64 `json:"imageIds"`
 }
 
 func (req projectAIChatRequest) crossProjectSearchEnabled() bool {
@@ -151,10 +159,29 @@ func (h handler) decodeProjectChatRequest(w http.ResponseWriter, r *http.Request
 	if !decode(w, r, &req) {
 		return projectAIChatRequest{}, false
 	}
-	msg, ok := NormalizeAIChatMessage(req.Message, h.messageMax)
-	if !ok {
-		aiChatInvalidMessage(w, h.messageMax)
+	ids, err := normalizeProjectChatImageIDs(req.ImageIds)
+	if err != nil {
+		invalid(w, msgProjectChatImageIDsInvalid)
 		return projectAIChatRequest{}, false
+	}
+	req.ImageIds = ids
+	if req.ReplaceFromMessageID != nil && len(req.ImageIds) > 0 {
+		invalid(w, msgProjectChatImagesWithReplace)
+		return projectAIChatRequest{}, false
+	}
+	if strings.TrimSpace(req.Message) == "" {
+		if len(req.ImageIds) == 0 {
+			aiChatInvalidMessage(w, h.messageMax)
+			return projectAIChatRequest{}, false
+		}
+		req.Message = ""
+	} else {
+		msg, ok := NormalizeAIChatMessage(req.Message, h.messageMax)
+		if !ok {
+			aiChatInvalidMessage(w, h.messageMax)
+			return projectAIChatRequest{}, false
+		}
+		req.Message = msg
 	}
 	if req.FocusItemNumber != nil && *req.FocusItemNumber <= 0 {
 		invalid(w, "focusItemNumber は正のアイテム番号を指定してください。")
@@ -182,7 +209,6 @@ func (h handler) decodeProjectChatRequest(w http.ResponseWriter, r *http.Request
 			return projectAIChatRequest{}, false
 		}
 	}
-	req.Message = msg
 	return req, true
 }
 

@@ -32,10 +32,10 @@
 
 **Files:** migrate + DDL 定数、`001_schema.sql`、`initializeProjectAIChat` 挿入、`ai_chat_image_*.go`、`handler.go`、`mysql_test` テーブル一覧、**OpenAPI（upload/content をこの Task で入れる）**、tests
 
-- [ ] テーブル `project_ai_chat_images`。`message_id` → messages **ON DELETE CASCADE**；`project_id` → projects **ON DELETE CASCADE**
-- [ ] `POST .../ai-chat-images`：`file` のみ；sniff+宣言一致；≤5MiB；MaxBytes 添付同系
-- [ ] `GET .../content`：所有者 200（紐づけ後も user_id）；401/404。**TimeoutHandler は添付 content と同系に除外**（5MiB ストリーム）
-- [ ] memory/mysql harness にテーブル追加；テスト 201/400/200/401/404 →コミット
+- [x] テーブル `project_ai_chat_images`。`message_id` → messages **ON DELETE CASCADE**；`project_id` → projects **ON DELETE CASCADE**
+- [x] `POST .../ai-chat-images`：`file` のみ；sniff+宣言一致；≤5MiB；MaxBytes 添付同系
+- [x] `GET .../content`：所有者 200（紐づけ後も user_id）；401/404。**TimeoutHandler は添付 content と同系に除外**（5MiB ストリーム）
+- [x] memory/mysql harness にテーブル追加；テスト 201/400/200/401/404 →コミット
 
 ### Task 2: チャット POST の imageIds + 応答 images + tx
 

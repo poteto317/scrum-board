@@ -53,6 +53,8 @@ type ProjectAITurn struct {
 	OutputTokens  int64
 	// Proposals are stored with the answer, in the same transaction.
 	Proposals []ProjectAIProposalDraft
+	// ImageIDs are pending project_ai_chat_images linked to the user message in the same TX.
+	ImageIDs []int64
 }
 
 // AppendProjectAITurn stores one exchange (the user's message and the final answer) in one
@@ -181,9 +183,17 @@ func projectAIReplaceTargetStillOK(ctx context.Context, tx *sql.Tx, conversation
 // made) with: the two places cannot disagree. A token count that was not reported is NULL
 // (tokenCountPtr).
 func insertProjectAITurnMessages(ctx context.Context, tx *sql.Tx, projectID, userID, conversationID int64, turn ProjectAITurn) error {
-	if _, err := tx.ExecContext(ctx, `INSERT INTO project_ai_messages(project_id, user_id, conversation_id, role, body) VALUES (?,?,?,?,?)`,
-		projectID, userID, conversationID, AIRoleUser, turn.UserBody); err != nil {
+	userRes, err := tx.ExecContext(ctx, `INSERT INTO project_ai_messages(project_id, user_id, conversation_id, role, body) VALUES (?,?,?,?,?)`,
+		projectID, userID, conversationID, AIRoleUser, turn.UserBody)
+	if err != nil {
 		return fmt.Errorf("append user project ai message: %w", err)
+	}
+	userMsgID, err := userRes.LastInsertId()
+	if err != nil {
+		return fmt.Errorf("append user project ai message: %w", err)
+	}
+	if err := linkProjectAIChatImagesTx(ctx, tx, projectID, userID, userMsgID, turn.ImageIDs); err != nil {
+		return err
 	}
 	res, err := tx.ExecContext(ctx, `INSERT INTO project_ai_messages(project_id, user_id, conversation_id, role, body, input_tokens, output_tokens) VALUES (?,?,?,?,?,?,?)`,
 		projectID, userID, conversationID, AIRoleAssistant, turn.AssistantBody, tokenCountPtr(turn.InputTokens), tokenCountPtr(turn.OutputTokens))

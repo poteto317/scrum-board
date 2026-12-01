@@ -85,6 +85,7 @@ func (m *memoryRepo) ListProjectAIMessages(_ context.Context, projectID, userID,
 		slices.SortFunc(byMessage[id], func(a, b ProjectAIProposal) int { return cmp.Compare(a.ID, b.ID) })
 	}
 	attachProposalsToMessages(out, byMessage)
+	m.attachProjectAIChatImages(projectID, userID, out)
 	return out, nil
 }
 
@@ -150,6 +151,9 @@ func (m *memoryRepo) persistProjectAITurnOnce(ctx context.Context, projectID, us
 	m.projectAIMessages[uid] = memoryProjectAIMessage{userID: userID, ProjectAIMessage: ProjectAIMessage{
 		ID: uid, ProjectID: projectID, ConversationID: conversation.ID, Role: AIRoleUser, Body: turn.UserBody, CreatedAt: now,
 	}}
+	if err := m.linkProjectAIChatImages(projectID, userID, uid, turn.ImageIDs); err != nil {
+		return ProjectAIConversation{}, err
+	}
 	m.projectAIMessages[aid] = memoryProjectAIMessage{userID: userID, ProjectAIMessage: ProjectAIMessage{
 		ID: aid, ProjectID: projectID, ConversationID: conversation.ID, Role: AIRoleAssistant, Body: turn.AssistantBody, CreatedAt: now.Add(time.Nanosecond),
 		InputTokens: tokenCountPtr(turn.InputTokens), OutputTokens: tokenCountPtr(turn.OutputTokens),

@@ -1,6 +1,7 @@
 package kanban
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -34,6 +35,36 @@ const (
 func projectAIChatImageContentPath(projectID, imageID int64) string {
 	return fmt.Sprintf("/api/projects/%d/ai-chat-images/%d/content", projectID, imageID)
 }
+
+const (
+	msgProjectChatImagesWithReplace = "replaceFromMessageId と imageIds は同時に指定できません。"
+	msgProjectChatImageIDsInvalid   = "imageIds が不正です。"
+)
+
+// normalizeProjectChatImageIDs checks count, positivity, and duplicates. It returns a copy.
+func normalizeProjectChatImageIDs(ids []int64) ([]int64, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	if len(ids) > projectAIChatImageMaxCount {
+		return nil, errProjectAIChatImageIDs
+	}
+	seen := make(map[int64]struct{}, len(ids))
+	out := make([]int64, 0, len(ids))
+	for _, id := range ids {
+		if id <= 0 {
+			return nil, errProjectAIChatImageIDs
+		}
+		if _, ok := seen[id]; ok {
+			return nil, errProjectAIChatImageIDs
+		}
+		seen[id] = struct{}{}
+		out = append(out, id)
+	}
+	return out, nil
+}
+
+var errProjectAIChatImageIDs = errors.New("project ai chat image ids invalid")
 
 func validateProjectAIChatImageMIME(declared string, magic []byte) error {
 	declared = strings.TrimSpace(strings.ToLower(declared))

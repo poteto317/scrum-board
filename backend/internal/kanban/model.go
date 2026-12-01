@@ -352,6 +352,8 @@ type Repository interface {
 	CreateProjectAIChatImage(ctx context.Context, projectID, userID int64, contentType string, data []byte) (ProjectAIChatImage, error)
 	// GetProjectAIChatImage returns the row when it belongs to projectID×userID; else ErrNotFound.
 	GetProjectAIChatImage(ctx context.Context, projectID, userID, imageID int64) (ProjectAIChatImage, []byte, error)
+	// AssertProjectAIChatImagesPending ensures ids are pending (message_id NULL) for the owner.
+	AssertProjectAIChatImagesPending(ctx context.Context, projectID, userID int64, ids []int64) error
 	// UpdateProjectAIProposal changes a proposal's state (proposalTransitionAllowed). ErrNotFound
 	// when it is missing, another user's or another project's; ErrProposalConflict (with the
 	// current proposal) when the current state does not allow the change.
