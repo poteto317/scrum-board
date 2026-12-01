@@ -506,6 +506,20 @@ describe('AiChatFab', () => {
       expect(f.nativeElement.textContent).toContain('別のプロジェクトの回答');
       expect(f.nativeElement.querySelectorAll('.ai-chat-msg')).toHaveLength(1);
     });
+
+    it('reopens an empty new conversation after project switch when prefs are new', () => {
+      const { f, ctx, activeId, api } = setup();
+      ctx.setBoard();
+      f.detectChanges();
+      openPanel(f);
+      expect(api.getLatestProjectAIChat).not.toHaveBeenCalled();
+      activeId.set(2);
+      f.detectChanges();
+      openPanel(f);
+      expect(api.getLatestProjectAIChat).not.toHaveBeenCalled();
+      expect(chatPanel(f).conversationId()).toBeNull();
+      expect(f.nativeElement.textContent).toContain('このプロジェクトについて質問できます。');
+    });
   });
 
   describe('user switch', () => {
@@ -529,9 +543,35 @@ describe('AiChatFab', () => {
       );
       expect(bodies).toEqual(['次のユーザーの回答']);
     });
+
+    it('does not load latest after user switch when prefs are new', () => {
+      const { f, ctx, auth, api } = setup();
+      ctx.setBoard();
+      f.detectChanges();
+      openPanel(f);
+      expect(api.getLatestProjectAIChat).not.toHaveBeenCalled();
+      auth.user.set({ id: 2, loginName: 'v', displayName: 'V', role: 'member', disabled: false });
+      f.detectChanges();
+      f.detectChanges();
+      expect(api.getLatestProjectAIChat).not.toHaveBeenCalled();
+      expect(chatPanel(f).conversationId()).toBeNull();
+    });
   });
 
   describe('open and close', () => {
+    it('reopens an empty new conversation after close when prefs are new', () => {
+      const { f, ctx, api } = setup();
+      ctx.setBoard();
+      f.detectChanges();
+      openPanel(f);
+      expect(api.getLatestProjectAIChat).not.toHaveBeenCalled();
+      f.componentInstance.closePanel({ restoreFocus: false });
+      f.detectChanges();
+      openPanel(f);
+      expect(api.getLatestProjectAIChat).not.toHaveBeenCalled();
+      expect(chatPanel(f).conversationId()).toBeNull();
+    });
+
     it('closes panel when navigating off ai-chat routes', () => {
       const { f, ctx } = setup();
       ctx.setBoard();
