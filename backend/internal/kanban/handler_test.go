@@ -53,6 +53,11 @@ type memoryRepo struct {
 	nextUserID             int64
 	securityAuditEvents    []SecurityAuditEvent
 	nextSecurityAuditID    int64
+	listSecurityAuditFail  error
+	getProjectFail         error
+	getDrawMyMapEmbedFail  error
+	attachmentKeyExistsFail error
+	attachmentKeyExists     map[string]bool
 	sessions           map[string]Session
 	aclEntries         map[int64]ItemACL
 	sprints            map[int64]Sprint
@@ -847,6 +852,9 @@ func (m *memoryRepo) CreateProject(_ context.Context, name string) (Project, err
 }
 
 func (m *memoryRepo) GetProject(_ context.Context, id int64) (Project, error) {
+	if m.getProjectFail != nil {
+		return Project{}, m.getProjectFail
+	}
 	for _, p := range m.projects {
 		if p.ID == id {
 			return p, nil
@@ -856,6 +864,9 @@ func (m *memoryRepo) GetProject(_ context.Context, id int64) (Project, error) {
 }
 
 func (m *memoryRepo) GetProjectDrawMyMapEmbedURL(_ context.Context, id int64) (*string, error) {
+	if m.getDrawMyMapEmbedFail != nil {
+		return nil, m.getDrawMyMapEmbedFail
+	}
 	if !m.projectExists(id) {
 		return nil, ErrNotFound
 	}

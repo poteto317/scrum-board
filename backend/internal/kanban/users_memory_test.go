@@ -324,6 +324,9 @@ func (m *memoryRepo) InsertSecurityAuditEvent(_ context.Context, event SecurityA
 }
 
 func (m *memoryRepo) ListSecurityAuditEvents(_ context.Context, limit int) ([]SecurityAuditEvent, error) {
+	if m.listSecurityAuditFail != nil {
+		return nil, m.listSecurityAuditFail
+	}
 	if limit < 1 {
 		limit = defaultSecurityAuditListLimit
 	}

@@ -203,6 +203,12 @@ func (m *memoryRepo) ListAttachmentObjectKeysByCommentID(_ context.Context, comm
 }
 
 func (m *memoryRepo) AttachmentObjectKeyExists(_ context.Context, objectKey string) (bool, error) {
+	if m.attachmentKeyExistsFail != nil {
+		return false, m.attachmentKeyExistsFail
+	}
+	if m.attachmentKeyExists != nil {
+		return m.attachmentKeyExists[objectKey], nil
+	}
 	m.ensureAttachments()
 	for _, a := range m.attachments {
 		if a.objectKey == objectKey {
