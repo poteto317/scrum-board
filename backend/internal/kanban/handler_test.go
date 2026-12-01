@@ -162,13 +162,21 @@ func (m *memoryRepo) Columns(_ context.Context) ([]Column, error) {
 	return m.sortedColumns(), nil
 }
 
-// listShaped は一覧の応答用の形（cardListFields と同じ）にする。説明は先頭 listDescriptionRunes 文字、ソリューションは空。
-func listShaped(it Item) Item {
-	if r := []rune(it.Description); len(r) > listDescriptionRunes {
-		it.Description = string(r[:listDescriptionRunes])
+// listShapedWithLimit は一覧形。説明を先頭 maxRunes 文字に切り、ソリューションは空。
+func listShapedWithLimit(it Item, maxRunes int) Item {
+	if r := []rune(it.Description); len(r) > maxRunes {
+		it.Description = string(r[:maxRunes])
 	}
 	it.Solution = ""
 	return it
+}
+
+func listShaped(it Item) Item {
+	return listShapedWithLimit(it, listDescriptionRunes)
+}
+
+func boardListShaped(it Item) Item {
+	return listShapedWithLimit(it, boardListDescriptionRunes)
 }
 
 func (m *memoryRepo) boardForScope(itemProjectID int64) (Board, error) {
@@ -182,7 +190,7 @@ func (m *memoryRepo) boardForScope(itemProjectID int64) (Board, error) {
 	b := Board{Columns: cols, Items: []Item{}, Settings: settings}
 	for _, c := range m.cards {
 		if m.living(c) && c.ArchivedAt == nil && m.cardProjectID(c) == scope {
-			b.Items = append(b.Items, listShaped(c))
+			b.Items = append(b.Items, boardListShaped(c))
 		}
 	}
 	slices.SortFunc(b.Items, func(a, b Item) int {
@@ -244,8 +252,21 @@ func (m *memoryRepo) PatchBoardSettings(_ context.Context, patch BoardSettingsPa
 			m.cards[id] = c
 		}
 	}
-	board, _ := m.Board(context.Background())
-	return m.resolvedSettings(m.columns), board.Items, nil
+	// Match MySQL PatchBoardSettings: listOrderedCards uses cardListFields (500), not board 160.
+	items := []Item{}
+	scope := m.resolvedActive()
+	for _, c := range m.cards {
+		if m.living(c) && c.ArchivedAt == nil && m.cardProjectID(c) == scope {
+			items = append(items, listShaped(c))
+		}
+	}
+	slices.SortFunc(items, func(a, b Item) int {
+		if c := cmp.Compare(a.Position, b.Position); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.ID, b.ID)
+	})
+	return m.resolvedSettings(m.columns), items, nil
 }
 
 func (m *memoryRepo) UpdateBoardSettings(ctx context.Context, in BoardSettings) (BoardSettings, []Item, error) {
@@ -1792,34 +1813,65 @@ func TestListResponsesTrimDescriptionAndDropSolution(t *testing.T) {
 	repo := fresh()
 	repo.cards[18] = Item{ID: 18, Number: 3, ColumnID: 1, Title: "long", Description: long, Solution: "sol"}
 	h := NewHandler(repo)
-	for _, path := range []string{"/api/board", "/api/backlog"} {
-		w := request(h, "GET", path, "")
-		if w.Code != 200 {
-			t.Fatalf("%s status=%d %s", path, w.Code, w.Body)
-		}
-		var resp struct {
-			Items []Item `json:"items"`
-		}
-		if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
-			t.Fatal(err)
-		}
-		items := resp.Items
-		var got *Item
-		for i := range items {
-			if items[i].ID == 18 {
-				got = &items[i]
-			}
-		}
-		if got == nil {
-			t.Fatalf("%s: item 18 missing", path)
-		}
-		if n := len([]rune(got.Description)); n != listDescriptionRunes {
-			t.Fatalf("%s: description runes=%d", path, n)
-		}
-		if got.Solution != "" {
-			t.Fatalf("%s: solution=%q", path, got.Solution)
+
+	wBoard := request(h, "GET", "/api/board", "")
+	if wBoard.Code != 200 {
+		t.Fatalf("board status=%d %s", wBoard.Code, wBoard.Body)
+	}
+	rawBoard := wBoard.Body.String()
+	for _, key := range []string{`"solution"`, `"prUrls"`, `"relatedItems"`, `"prTitles"`, `"closeReason"`} {
+		if strings.Contains(rawBoard, key) {
+			t.Fatalf("board JSON still has empty-field key %s: %s", key, rawBoard)
 		}
 	}
+	var boardResp struct {
+		Items []Item `json:"items"`
+	}
+	if err := json.Unmarshal(wBoard.Body.Bytes(), &boardResp); err != nil {
+		t.Fatal(err)
+	}
+	var boardItem *Item
+	for i := range boardResp.Items {
+		if boardResp.Items[i].ID == 18 {
+			boardItem = &boardResp.Items[i]
+		}
+	}
+	if boardItem == nil {
+		t.Fatal("board: item 18 missing")
+	}
+	if n := len([]rune(boardItem.Description)); n != boardListDescriptionRunes {
+		t.Fatalf("board: description runes=%d want=%d", n, boardListDescriptionRunes)
+	}
+
+	wBacklog := request(h, "GET", "/api/backlog", "")
+	if wBacklog.Code != 200 {
+		t.Fatalf("backlog status=%d %s", wBacklog.Code, wBacklog.Body)
+	}
+	var backlogResp struct {
+		Items []Item `json:"items"`
+	}
+	if err := json.Unmarshal(wBacklog.Body.Bytes(), &backlogResp); err != nil {
+		t.Fatal(err)
+	}
+	var backlogItem *Item
+	for i := range backlogResp.Items {
+		if backlogResp.Items[i].ID == 18 {
+			backlogItem = &backlogResp.Items[i]
+		}
+	}
+	if backlogItem == nil {
+		t.Fatal("backlog: item 18 missing")
+	}
+	if n := len([]rune(backlogItem.Description)); n != listDescriptionRunes {
+		t.Fatalf("backlog: description runes=%d", n)
+	}
+	if backlogItem.Solution != "" {
+		t.Fatalf("backlog: solution=%q", backlogItem.Solution)
+	}
+	if !strings.Contains(wBacklog.Body.String(), `"solution"`) {
+		t.Fatal("backlog JSON should keep solution key (empty string)")
+	}
+
 	w := request(h, "GET", "/api/items/by-number/3", "")
 	var full Item
 	if err := json.Unmarshal(w.Body.Bytes(), &full); err != nil {
@@ -1831,8 +1883,12 @@ func TestListResponsesTrimDescriptionAndDropSolution(t *testing.T) {
 }
 
 func TestCardListFieldsDifferFromCardFieldsOnlyInDescriptionAndSolution(t *testing.T) {
-	want := strings.Replace(cardFields, "c.description, c.solution", fmt.Sprintf("LEFT(c.description, %d), ''", listDescriptionRunes), 1)
-	if cardListFields != want {
-		t.Fatalf("cardListFields drifted from cardFields:\n got=%s\nwant=%s", cardListFields, want)
+	wantList := strings.Replace(cardFields, "c.description, c.solution", fmt.Sprintf("LEFT(c.description, %d), ''", listDescriptionRunes), 1)
+	if cardListFields != wantList {
+		t.Fatalf("cardListFields drifted from cardFields:\n got=%s\nwant=%s", cardListFields, wantList)
+	}
+	wantBoard := strings.Replace(cardFields, "c.description, c.solution", fmt.Sprintf("LEFT(c.description, %d), ''", boardListDescriptionRunes), 1)
+	if boardCardListFields != wantBoard {
+		t.Fatalf("boardCardListFields drifted from cardFields:\n got=%s\nwant=%s", boardCardListFields, wantBoard)
 	}
 }

@@ -292,6 +292,10 @@ paths:
   /api/board:
     get:
       summary: ボード（列＋アイテム）
+      description: |
+        カード一覧の description は LEFT と同方式で最大 160 文字。solution キーは返さない（全文はアイテム詳細）。
+        空の closeReason / prTitles / prUrls / relatedItems は省略されうる。
+        ETag / 304 対応。
       operationId: get_api_board
       parameters:
       - name: projectId

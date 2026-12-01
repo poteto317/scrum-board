@@ -25,8 +25,9 @@ func TestItemSolutionAPI(t *testing.T) {
 	if board.Code != 200 {
 		t.Fatalf("board: %d", board.Code)
 	}
-	if !strings.Contains(board.Body.String(), `"solution"`) {
-		t.Fatalf("board missing solution key: %s", board.Body.String())
+	// Empty solution is omitted on GET /api/board (payload slim); detail keeps the key.
+	if strings.Contains(board.Body.String(), `"solution"`) {
+		t.Fatalf("board should omit empty solution key: %s", board.Body.String())
 	}
 
 	byID := request(h, "GET", "/api/items/"+strconv.FormatInt(card.ID, 10), "")
