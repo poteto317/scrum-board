@@ -41,12 +41,21 @@ export class ItemTemplatesPage implements OnInit {
 
   ngOnInit() {
     this.load();
-    bindProjectSwitchReload(this.projectSession, this.destroyRef, () => this.load());
+    bindProjectSwitchReload(this.projectSession, this.destroyRef, () =>
+      this.reloadForProjectSwitch(),
+    );
     this.destroyRef.onDestroy(() => this.session.resetSelection());
   }
 
   load() {
     this.session.load(this.projectSession.activeId());
+  }
+
+  /** @internal project-switch reload: keep switching until list settles. */
+  reloadForProjectSwitch() {
+    this.session.resetSelection();
+    this.saving.set(false);
+    this.session.load(this.projectSession.activeId(), () => this.projectSession.endSwitch());
   }
 
   create() {

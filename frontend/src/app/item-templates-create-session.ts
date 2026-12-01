@@ -64,11 +64,12 @@ export class ItemTemplatesCreateSession {
     this.createForm.reset({ name: '', titleTemplate: '', descriptionTemplate: '' });
   }
 
-  load(projectId: number | null | undefined) {
+  load(projectId: number | null | undefined, onSettled?: () => void) {
     if (projectId == null || projectId <= 0) {
       this.templates.set([]);
       this.listError.set('');
       this.listLoading.set(false);
+      onSettled?.();
       return;
     }
     const generation = ++this.loadGeneration;
@@ -88,11 +89,13 @@ export class ItemTemplatesCreateSession {
           if (generation !== this.loadGeneration) return;
           this.listError.set('');
           this.templates.set(res?.templates ?? []);
+          onSettled?.();
         },
         error: () => {
           if (generation !== this.loadGeneration) return;
           this.templates.set([]);
           this.listError.set(ITEM_TEMPLATE_LIST_LOAD_FAILURE);
+          onSettled?.();
         },
       });
   }
