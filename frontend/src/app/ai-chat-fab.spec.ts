@@ -159,6 +159,20 @@ function flushRender() {
   TestBed.inject(ApplicationRef).tick();
 }
 
+function cssText(): string {
+  return Array.from(document.styleSheets)
+    .map((sheet) => {
+      try {
+        return Array.from(sheet.cssRules)
+          .map((rule) => rule.cssText)
+          .join('\n');
+      } catch {
+        return '';
+      }
+    })
+    .join('\n');
+}
+
 type Fab = ReturnType<typeof setup>['f'];
 const entry = (f: Fab) => f.nativeElement.querySelector('.ai-chat-fab-entry') as HTMLButtonElement | null;
 const chat = (f: Fab) => f.nativeElement.querySelector('app-project-ai-chat') as HTMLElement | null;
@@ -775,6 +789,47 @@ describe('AiChatFab', () => {
       f.detectChanges();
       expect(f.componentInstance.open()).toBe(true);
       expect(f.componentInstance.expanding()).toBe(false);
+    });
+  });
+
+  describe('dock layout', () => {
+    it('contracts fab-body > app-project-ai-chat height chain for long dock history', () => {
+      const longMessages = Array.from({ length: 40 }, (_, i) => ({
+        id: i + 1,
+        projectId: 1,
+        conversationId: 5,
+        role: (i % 2 === 0 ? 'user' : 'assistant') as 'user' | 'assistant',
+        body: `m${i + 1}`,
+        createdAt: '2026-12-01T00:00:00Z',
+      }));
+      const { f, ctx } = setup({
+        getLatestProjectAIChat: vi.fn(() => of({ conversation, messages: longMessages })),
+      });
+      ctx.setBoard();
+      f.detectChanges();
+      openPanel(f);
+      flushRender();
+
+      const panel = f.nativeElement.querySelector('#ai-chat-fab-panel') as HTMLElement;
+      expect(chat(f)).toBeTruthy();
+      expect(panel.querySelectorAll('.ai-chat-msg').length).toBe(40);
+      expect(panel.querySelector('.ai-chat-compose')).toBeTruthy();
+
+      // jsdom では layout 寸法が信頼できないため、#227 のホスト高さチェーンは CSSOM 契約で固定する
+      const fabCss = cssText()
+        .split('\n')
+        .filter((line) => line.includes('ai-chat-fab-body'))
+        .join('\n');
+      const hostRule = fabCss.match(
+        /\.ai-chat-fab-body(?:\[[^\]]+\])?\s*>\s*app-project-ai-chat(?:\[[^\]]+\])?[^{]*\{[^}]+\}/,
+      )?.[0];
+      expect(hostRule).toBeTruthy();
+      expect(hostRule).toMatch(/display:\s*flex/);
+      expect(hostRule).toMatch(/flex-direction:\s*column/);
+      expect(hostRule).toMatch(/flex:\s*1(?:\s+1\s+0%)?/);
+      expect(hostRule).toMatch(/min-height:\s*0(?:px)?/);
+      expect(hostRule).toMatch(/height:\s*100%/);
+      expect(hostRule).toMatch(/overflow:\s*hidden/);
     });
   });
 });
