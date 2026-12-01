@@ -41,39 +41,42 @@
 
 **Files:** `ai_project_chat_post.go`, store（**message_id→images 一括付与**、N+1 回避）, OpenAPI `imageIds`/message.images, tests
 
-- [ ] `imageIds`；空本文+IDs；replace+IDs / 不正・他人・紐づけ済・>4・**重複** → 400
-- [ ] **保存段階**の同一 tx: message INSERT + `message_id` 更新（モデル呼び出しは Task 3。順序は設計どおり 読込→モデル→保存）
-- [ ] GET/list/POST/SSE の user に `images[]`；assistant 無し
-- [ ] テスト列挙 →コミット
+- [x] `imageIds`；空本文+IDs；replace+IDs / 不正・他人・紐づけ済・>4・**重複** → 400
+- [x] **保存段階**の同一 tx: message INSERT + `message_id` 更新（モデル呼び出しは Task 3。順序は設計どおり 読込→モデル→保存）
+- [x] GET/list/POST/SSE の user に `images[]`；assistant 無し
+- [x] テスト列挙 →コミット
 
 ### Task 3: モデルへ image block
 
 **Files:** ChatTurn 拡張, 送信前の **imageIds→bytes 読込**, `turnParams`, history 画像 N=1, tests
 
-- [ ] 保存**前**に pending IDs から bytes を読み ChatTurn へ（text→images 順）
-- [ ] 過去 user 画像再投入は定数 N=1（`historyTurns` とは別）
-- [ ] モックで image block 固定→コミット
+- [x] 保存**前**に pending IDs から bytes を読み ChatTurn へ（text→images 順）
+- [x] 過去 user 画像再投入は定数 N=1（`historyTurns` とは別）
+- [x] モックで image block 固定→コミット
 
 ### Task 4: FE compose + 履歴サムネ
 
 **Files:** `project-ai-chat.*`（**確定メッセージの `images[]` 表示**）, rules（`checkDraft` が pending 数を受け取る）, stream, **`api.ts`**（upload + `imageIds` + `ProjectAIMessage.images`）, specs；画像限定 prepare
 
-- [ ] clipboard/resize/PDF除外/file；upload；pending；busy **ヒント**；仮サムネ；**履歴行サムネ**
-- [ ] `checkDraft(text, pendingCount)` 規約；POST `imageIds`
-- [ ] テスト: AC1・5枚目/PDF・空本文・busy・imageIds・履歴表示 →コミット
+- [x] clipboard/resize/PDF除外/file；upload；pending；busy **ヒント**；仮サムネ；**履歴行サムネ**
+- [x] `checkDraft(text, pendingCount)` 規約；POST `imageIds`
+- [x] テスト: AC1・5枚目/PDF・空本文・busy・imageIds・履歴表示 →コミット
 
 ### Task 5: 受け入れ固定 + 結果節
 
 **Files:** 設計/プラン結果節（OpenAPI は Task1–2 で投入済みの確認）
 
-- [ ] AC1–7。**AC6**: POST に base64 無し / `imageIds` のみを契約テスト
-- [ ] 設計「結果」更新；`npm test` + 該当 `go test` 緑 → docs コミット → PR 準備
+- [x] AC1–7。**AC6**: POST に base64 無し / `imageIds` のみを契約テスト
+- [x] 設計「結果」更新；`npm test` + 該当 `go test` 緑 → docs コミット → PR 準備
 
 ## 結果
 
 ### ローカル
 
-- （実装後）
+- BE: `go test ./internal/aichat/ ./internal/kanban/` 緑
+- FE: prepare / rules / stream / project-ai-chat specs 緑
+- OpenAPI: upload/content/`imageIds`/message `images` 済み
+- AC6: `buildProjectAIChatPostBody` が `imageIds` のみ（base64 無し）を固定
 
 ### PR 後
 
