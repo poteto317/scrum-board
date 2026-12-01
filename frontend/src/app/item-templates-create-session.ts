@@ -15,7 +15,7 @@ import {
   applyItemTemplate,
 } from './item-template';
 
-/** Load/apply/CRUD helpers for the item-create dialog (board & backlog). */
+/** Load/apply for create dialogs; CRUD/reorder also used by /item-templates page. */
 @Injectable()
 export class ItemTemplatesCreateSession {
   private readonly api = inject(Api);
@@ -25,7 +25,6 @@ export class ItemTemplatesCreateSession {
   readonly draftOrder = signal<ItemTemplate[] | null>(null);
   readonly listError = signal('');
   readonly listLoading = signal(false);
-  readonly manageOpen = signal(false);
   readonly adminMessage = signal('');
   readonly editingId = signal<number | null>(null);
   readonly selectedId = signal<number | null>(null);
@@ -59,7 +58,6 @@ export class ItemTemplatesCreateSession {
 
   resetSelection() {
     this.selectedId.set(null);
-    this.manageOpen.set(false);
     this.editingId.set(null);
     this.adminMessage.set('');
     this.draftOrder.set(null);
@@ -113,11 +111,6 @@ export class ItemTemplatesCreateSession {
     }
     const id = Number(raw);
     this.selectedId.set(Number.isFinite(id) && id > 0 ? id : null);
-  }
-
-  toggleManage() {
-    this.manageOpen.update((v) => !v);
-    this.adminMessage.set('');
   }
 
   startEdit(t: ItemTemplate) {
