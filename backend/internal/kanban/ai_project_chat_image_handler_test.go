@@ -67,6 +67,25 @@ func TestCreateAndGetProjectAIChatImage(t *testing.T) {
 	}
 }
 
+func TestCreateProjectAIChatImagePendingLimit(t *testing.T) {
+	h := NewHandler(fresh())
+	png := pngBytes()
+	for i := 0; i < projectAIChatImagePendingMax; i++ {
+		req := multipartImageRequest(t, http.MethodPost, "/api/projects/1/ai-chat-images", "a.png", "image/png", png, HandlerTestSessionID)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("upload %d=%d %s", i, rec.Code, rec.Body.String())
+		}
+	}
+	req := multipartImageRequest(t, http.MethodPost, "/api/projects/1/ai-chat-images", "a.png", "image/png", png, HandlerTestSessionID)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("over limit=%d %s", rec.Code, rec.Body.String())
+	}
+}
+
 func TestCreateProjectAIChatImageRejectsPDF(t *testing.T) {
 	h := NewHandler(fresh())
 	req := multipartImageRequest(t, http.MethodPost, "/api/projects/1/ai-chat-images", "a.pdf", "application/pdf", []byte("%PDF-1.4"), HandlerTestSessionID)

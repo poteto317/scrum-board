@@ -67,7 +67,7 @@ func (h handler) createProjectAIChatImage(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if pending >= projectAIChatImagePendingMax {
-		invalid(w, "未送信の画像が多すぎます。送信するか削除してから追加してください。")
+		invalid(w, "未送信の画像が多すぎます。送信するか、不要な下書きをやめてから追加してください。")
 		return
 	}
 	created, err := h.repo.CreateProjectAIChatImage(r.Context(), project.ID, user.ID, contentType, data)
