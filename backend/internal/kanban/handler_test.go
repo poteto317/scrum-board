@@ -71,6 +71,8 @@ type memoryRepo struct {
 	projectAIClock              time.Time
 	projectAIProposals          map[int64]memoryProjectAIProposal
 	nextProjectAIProposalID     int64
+	projectAIChatImages         map[int64]memoryProjectAIChatImage
+	nextProjectAIChatImageID    int64
 	listLivingFail error
 	// evidenceURLs is test-only history evidence for PR title ACL (MySQL contract parity).
 	evidenceURLs map[int64][]string

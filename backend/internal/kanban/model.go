@@ -348,6 +348,10 @@ type Repository interface {
 	DeleteProjectAIConversation(ctx context.Context, projectID, userID, conversationID int64) error
 	// ClearProjectAIConversations deletes all of the user's conversations in the project.
 	ClearProjectAIConversations(ctx context.Context, projectID, userID int64) error
+	// CreateProjectAIChatImage stores a pending compose image (message_id NULL).
+	CreateProjectAIChatImage(ctx context.Context, projectID, userID int64, contentType string, data []byte) (ProjectAIChatImage, error)
+	// GetProjectAIChatImage returns the row when it belongs to projectID×userID; else ErrNotFound.
+	GetProjectAIChatImage(ctx context.Context, projectID, userID, imageID int64) (ProjectAIChatImage, []byte, error)
 	// UpdateProjectAIProposal changes a proposal's state (proposalTransitionAllowed). ErrNotFound
 	// when it is missing, another user's or another project's; ErrProposalConflict (with the
 	// current proposal) when the current state does not allow the change.

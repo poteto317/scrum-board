@@ -79,7 +79,7 @@ func withRouteTimeouts(inner http.Handler) http.Handler {
 	projectChatTO := http.TimeoutHandler(inner, kanban.ProjectChatRequestTimeout, timeoutMsg)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case isAttachmentContentGET(r):
+		case isAttachmentContentGET(r), isProjectAIChatImageContentGET(r):
 			// No TimeoutHandler: it buffers the whole response in memory.
 			inner.ServeHTTP(w, r)
 		case isAttachmentHeavyPath(r):
@@ -100,6 +100,14 @@ func attachmentContentPath(path string) bool {
 // isAttachmentContentGET is GET …/attachments/…/content (stream without TimeoutHandler).
 func isAttachmentContentGET(r *http.Request) bool {
 	return r.Method == http.MethodGet && attachmentContentPath(r.URL.Path)
+}
+
+func projectAIChatImageContentPath(path string) bool {
+	return strings.Contains(path, "/ai-chat-images/") && strings.HasSuffix(path, "/content")
+}
+
+func isProjectAIChatImageContentGET(r *http.Request) bool {
+	return r.Method == http.MethodGet && projectAIChatImageContentPath(r.URL.Path)
 }
 
 func isAttachmentHeavyPath(r *http.Request) bool {
