@@ -1,4 +1,5 @@
 import { signal } from '@angular/core';
+import { ProjectSession } from './project-session';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { Observable, of, Subject, throwError } from 'rxjs';
@@ -36,6 +37,10 @@ type Stubs = {
   createItem: Stub;
   listItemTemplates: Stub;
   createItemTemplate: Stub;
+  listRecurringRules: Stub;
+  createRecurringRule: Stub;
+  patchRecurringRule: Stub;
+  deleteRecurringRule: Stub;
 };
 
 function setup(proposal: ProjectAIProposal, api: Partial<Stubs> = {}, admin = false) {
@@ -48,14 +53,35 @@ function setup(proposal: ProjectAIProposal, api: Partial<Stubs> = {}, admin = fa
     createItem: vi.fn(() => of(item({ id: 90, number: 12 }))),
     listItemTemplates: vi.fn(() => of({ templates: [] })),
     createItemTemplate: vi.fn(() => of(tpl())),
+    listRecurringRules: vi.fn(() => of({ rules: [] })),
+    createRecurringRule: vi.fn(() =>
+      of({
+        id: 8,
+        projectId: 1,
+        name: '週次',
+        title: '点検',
+        description: '',
+        cron: '0 9 * * 6',
+        timezone: 'Asia/Tokyo',
+        columnId: 1,
+        enabled: true,
+        lastFiredAt: null,
+        createdAt: '',
+        updatedAt: '',
+      }),
+    ),
+    patchRecurringRule: vi.fn(() => of({ id: 3, enabled: false })),
+    deleteRecurringRule: vi.fn(() => of(undefined)),
     ...api,
   };
+  const activeId = signal<number | null>(1);
   TestBed.configureTestingModule({
     imports: [ProjectAiProposalCard],
     providers: [
       provideRouter([]),
       { provide: Api, useValue: stubs },
       { provide: AuthSession, useValue: { user: signal({ id: 1 }), isAdmin: () => admin } },
+      { provide: ProjectSession, useValue: { activeId } },
     ],
   });
   const f = TestBed.createComponent(ProjectAiProposalCard);
@@ -70,7 +96,14 @@ function setup(proposal: ProjectAIProposal, api: Partial<Stubs> = {}, admin = fa
   f.componentRef.setInput('proposal', proposal);
   f.componentRef.setInput('projectId', 1);
   f.detectChanges();
-  return { f, c: f.componentInstance, api: stubs, changed, itemsChangedCount: () => itemsChanged };
+  return {
+    f,
+    c: f.componentInstance,
+    api: stubs,
+    changed,
+    activeId,
+    itemsChangedCount: () => itemsChanged,
+  };
 }
 
 const el = (f: { nativeElement: HTMLElement }) => f.nativeElement;
@@ -404,6 +437,125 @@ describe('ProjectAiProposalCard', () => {
     expect(api.updateProjectAIProposal).toHaveBeenCalledWith(1, 1, { state: 'dismissed' });
     expect(el(f).textContent).toContain(proposalCopy.dismissed);
     expect(el(f).querySelector('.ai-proposal-apply')).toBeNull();
+  });
+
+  it('blocks recurring apply when active project differs from chat project', async () => {
+    const activeId = signal<number | null>(2);
+    TestBed.resetTestingModule();
+    const recurring: ProjectAIProposal = {
+      ...base,
+      kind: 'recurring_create',
+      recurringName: '週次',
+      title: '点検',
+      cron: '0 9 * * 6',
+      timezone: 'Asia/Tokyo',
+      columnId: 1,
+      columnName: 'Todo',
+    };
+    const stubs = {
+      itemByNumber: vi.fn(() => of(item())),
+      updateProjectAIProposal: vi.fn(() => of(recurring)),
+      updateItem: vi.fn(() => of(item())),
+      createItem: vi.fn(() => of(item({ id: 90, number: 12 }))),
+      listItemTemplates: vi.fn(() => of({ templates: [] })),
+      createItemTemplate: vi.fn(() => of(tpl())),
+      listRecurringRules: vi.fn(() => of({ rules: [] })),
+      createRecurringRule: vi.fn(() => of({ id: 8 })),
+      patchRecurringRule: vi.fn(() => of({ id: 3 })),
+      deleteRecurringRule: vi.fn(() => of(undefined)),
+    };
+    TestBed.configureTestingModule({
+      imports: [ProjectAiProposalCard],
+      providers: [
+        provideRouter([]),
+        { provide: Api, useValue: stubs },
+        { provide: AuthSession, useValue: { user: signal({ id: 1 }), isAdmin: () => false } },
+        { provide: ProjectSession, useValue: { activeId } },
+      ],
+    });
+    const f = TestBed.createComponent(ProjectAiProposalCard);
+    f.componentRef.setInput('proposal', recurring);
+    f.componentRef.setInput('projectId', 1);
+    f.detectChanges();
+    await f.componentInstance.apply();
+    expect(stubs.createRecurringRule).not.toHaveBeenCalled();
+    expect(el(f).textContent).toContain(proposalCopy.recurringActiveMismatch);
+  });
+
+  it('auto-applies recurring_create with undo and records createdRecurringRuleId', async () => {
+    const recurring: ProjectAIProposal = {
+      ...base,
+      kind: 'recurring_create',
+      recurringName: '週次',
+      title: '点検',
+      cron: '0 9 * * 6',
+      timezone: 'Asia/Tokyo',
+      columnId: 1,
+      columnName: 'Todo',
+    };
+    const slot = new ProposalUndoSlot();
+    const { f, c, api, changed } = setup(recurring, {
+      updateProjectAIProposal: vi.fn((_p: number, _id: number, body: { state: string; createdRecurringRuleId?: number }) =>
+        of({ ...recurring, state: body.state, createdRecurringRuleId: body.createdRecurringRuleId }),
+      ),
+    });
+    f.componentRef.setInput('undoSlot', slot);
+    f.detectChanges();
+    expect(await c.applyFromAuto()).toBe(true);
+    expect(api.createRecurringRule).toHaveBeenCalledWith({
+      name: '週次',
+      title: '点検',
+      description: '',
+      cron: '0 9 * * 6',
+      timezone: 'Asia/Tokyo',
+      columnId: 1,
+      enabled: true,
+      projectId: 1,
+    });
+    expect(api.updateProjectAIProposal).toHaveBeenLastCalledWith(1, 1, {
+      state: 'applied',
+      createdRecurringRuleId: 8,
+    });
+    expect(slot.peek()).toEqual({ kind: 'recurring_create', ruleId: 8 });
+    expect(changed.at(-1)!.createdRecurringRuleId).toBe(8);
+  });
+
+  it('does not apply stale recurring_set_enabled', async () => {
+    const recurring: ProjectAIProposal = {
+      ...base,
+      kind: 'recurring_set_enabled',
+      recurringName: '週次',
+      title: '点検',
+      recurringRuleId: 3,
+      targetEnabled: false,
+      baseEnabled: true,
+    };
+    const { f, c, api } = setup(recurring, {
+      listRecurringRules: vi.fn(() =>
+        of({
+          rules: [
+            {
+              id: 3,
+              projectId: 1,
+              name: '週次',
+              title: '点検',
+              description: '',
+              cron: '0 9 * * 6',
+              timezone: 'Asia/Tokyo',
+              columnId: 1,
+              enabled: false,
+              lastFiredAt: null,
+              createdAt: '',
+              updatedAt: '',
+            },
+          ],
+        }),
+      ),
+    });
+    await c.apply();
+    f.detectChanges();
+    expect(api.updateProjectAIProposal).not.toHaveBeenCalled();
+    expect(el(f).textContent).toContain(proposalCopy.recurringEnabledStale);
   });
 
   it('does nothing more after it is destroyed during the apply', async () => {

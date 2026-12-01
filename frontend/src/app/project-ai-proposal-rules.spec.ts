@@ -16,6 +16,7 @@ import {
   proposalItemRequest,
   proposalPrecheck,
   replaceProposal,
+  shouldAutoApplyProposal,
 } from './project-ai-proposal-rules';
 
 const base = { id: 1, messageId: 2, state: 'pending', createdAt: '', updatedAt: '' } as const;
@@ -96,6 +97,13 @@ describe('project-ai-proposal-rules', () => {
     expect(resolveItemCreateFields(p, 5, [5], applied)).toEqual(applied);
     expect(resolveItemCreateFields(p, 5, [], applied)).toEqual(p);
     expect(resolveItemCreateFields(p, null, [], { title: '', description: '' })).toEqual(p);
+  });
+
+  it('auto-applies every proposal kind except recurring_delete', () => {
+    expect(shouldAutoApplyProposal('item_create')).toBe(true);
+    expect(shouldAutoApplyProposal('recurring_create')).toBe(true);
+    expect(shouldAutoApplyProposal('recurring_set_enabled')).toBe(true);
+    expect(shouldAutoApplyProposal('recurring_delete')).toBe(false);
   });
 });
 

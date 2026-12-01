@@ -69,7 +69,7 @@ import {
 } from './project-ai-chat-rules';
 import { ProjectAiConversationList } from './project-ai-conversation-list';
 import { ProjectAiProposalCard } from './project-ai-proposal-card';
-import { replaceProposal } from './project-ai-proposal-rules';
+import { replaceProposal, shouldAutoApplyProposal } from './project-ai-proposal-rules';
 import {
   conversationActionsLocked,
   conversationListView,
@@ -830,6 +830,8 @@ export class ProjectAiChat implements OnChanges {
     if (!sameConversation(sentTo, this.conversationId())) return;
     for (const id of newIds) {
       if (!sameConversation(sentTo, this.conversationId())) return;
+      const proposal = findProposalById(after, id);
+      if (proposal && !shouldAutoApplyProposal(proposal.kind)) continue;
       const card = this.proposalCards().find((c) => c.proposal().id === id);
       if (!card) {
         this.error.set('提案カードを表示できず、即時適用できませんでした');
@@ -1012,4 +1014,16 @@ function pendingProposalIds(messages: readonly ProjectAIMessage[]): Set<number> 
     }
   }
   return ids;
+}
+
+function findProposalById(
+  messages: readonly ProjectAIMessage[],
+  proposalId: number,
+): ProjectAIProposal | undefined {
+  for (const msg of messages) {
+    for (const p of msg.proposals ?? []) {
+      if (p.id === proposalId) return p;
+    }
+  }
+  return undefined;
 }

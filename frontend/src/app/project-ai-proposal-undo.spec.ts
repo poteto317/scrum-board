@@ -82,7 +82,9 @@ describe('executeProposalUndo', () => {
   it('deletes created items and patches status/description', async () => {
     const deleteItem = vi.fn(() => of(undefined));
     const updateItem = vi.fn(() => of({}));
-    const api = { deleteItem, updateItem };
+    const deleteRecurringRule = vi.fn(() => of(undefined));
+    const patchRecurringRule = vi.fn(() => of({}));
+    const api = { deleteItem, updateItem, deleteRecurringRule, patchRecurringRule };
     await executeProposalUndo(api, { kind: 'item_create', projectId: 1, itemId: 9 });
     expect(deleteItem).toHaveBeenCalledWith(9);
     await executeProposalUndo(api, {
@@ -99,12 +101,21 @@ describe('executeProposalUndo', () => {
       description: '旧',
     });
     expect(updateItem).toHaveBeenCalledWith(2, { description: '旧' });
+    await executeProposalUndo(api, { kind: 'recurring_create', ruleId: 5 });
+    expect(deleteRecurringRule).toHaveBeenCalledWith(5);
+    await executeProposalUndo(api, { kind: 'recurring_set_enabled', ruleId: 5, enabled: true });
+    expect(patchRecurringRule).toHaveBeenCalledWith(5, { enabled: true });
   });
 
   it('propagates API errors', async () => {
     await expect(
       executeProposalUndo(
-        { deleteItem: () => throwError(() => new Error('nope')), updateItem: () => of({}) },
+        {
+          deleteItem: () => throwError(() => new Error('nope')),
+          updateItem: () => of({}),
+          deleteRecurringRule: () => of(undefined),
+          patchRecurringRule: () => of({}),
+        },
         { kind: 'item_create', projectId: 1, itemId: 1 },
       ),
     ).rejects.toBeTruthy();

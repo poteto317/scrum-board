@@ -1,5 +1,12 @@
 import { isNotFound } from './api-error';
-import type { ProjectAIMessage, ProjectAIProposal } from './api';
+import type {
+  ProjectAIMessage,
+  ProjectAIProposal,
+  ProjectAIProposalKind,
+  RecurringRule,
+  RecurringRuleInput,
+  RecurringRulePatch,
+} from './api';
 import type { Item, ItemInput, ItemPatch } from './models';
 
 /** 提案の見出し・判断・文言（純粋な関数）。画面は project-ai-proposal-card.ts */
@@ -28,7 +35,23 @@ export const proposalCopy = {
   applied: '適用しました。',
   dismissed: '破棄しました。',
   applying: '適用中…',
+  recurringActiveMismatch:
+    '繰り返しの適用は、選択中のプロジェクトと同じプロジェクトのチャットでのみ行えます。',
+  recurringEnabledStale:
+    '繰り返しルールの有効状態が提案のあとで変わりました。この提案は適用できません。',
+  recurringRuleNotFound: '繰り返しルールが見つかりません。',
+  recurringListFailed: '繰り返しルールを確認できませんでした。もう一度お試しください。',
 } as const;
+
+export const RECURRING_PROPOSAL_KINDS = [
+  'recurring_create',
+  'recurring_set_enabled',
+  'recurring_delete',
+] as const satisfies readonly ProjectAIProposalKind[];
+
+export function isRecurringProposalKind(kind: ProjectAIProposalKind): boolean {
+  return (RECURRING_PROPOSAL_KINDS as readonly string[]).includes(kind);
+}
 
 function target(p: ProjectAIProposal): string {
   return `#${p.itemNumber ?? ''} ${p.itemTitle ?? ''}`.trim();
@@ -43,6 +66,12 @@ export function proposalHeading(p: ProjectAIProposal): string {
       return `説明の編集: ${target(p)}`;
     case 'item_create':
       return `アイテムの作成（${p.columnName ?? 'Todo'}）: ${p.title ?? ''}`;
+    case 'recurring_create':
+      return `繰り返し登録: ${p.recurringName ?? p.title ?? ''}`;
+    case 'recurring_set_enabled':
+      return `繰り返し${p.targetEnabled === false ? '停止' : '再開'}: ${p.recurringName ?? p.title ?? ''}`;
+    case 'recurring_delete':
+      return `繰り返し削除: ${p.recurringName ?? p.title ?? ''}`;
   }
 }
 
@@ -54,6 +83,12 @@ function action(p: ProjectAIProposal): string {
       return `#${p.itemNumber} の説明の編集`;
     case 'item_create':
       return `アイテム「${p.title ?? ''}」の作成`;
+    case 'recurring_create':
+      return `繰り返しルール「${p.recurringName ?? p.title ?? ''}」の登録`;
+    case 'recurring_set_enabled':
+      return `繰り返しルール「${p.recurringName ?? p.title ?? ''}」の${p.targetEnabled === false ? '停止' : '再開'}`;
+    case 'recurring_delete':
+      return `繰り返しルール「${p.recurringName ?? p.title ?? ''}」の削除`;
   }
 }
 
@@ -67,9 +102,46 @@ export function dismissLabel(p: ProjectAIProposal): string {
   return `${action(p)}を破棄`;
 }
 
-/** 対象のアイテムを読む提案か（作成は対象が無い） */
+/** 対象のアイテムを読む提案か（作成・繰り返しは対象が無い） */
 export function proposalTargetsItem(p: ProjectAIProposal): boolean {
-  return p.kind !== 'item_create' && typeof p.itemNumber === 'number';
+  return (
+    (p.kind === 'status_change' || p.kind === 'description_edit') &&
+    typeof p.itemNumber === 'number'
+  );
+}
+
+/** 繰り返し API で適用する提案か */
+export function proposalAppliesRecurring(p: ProjectAIProposal): boolean {
+  return isRecurringProposalKind(p.kind);
+}
+
+/** 応答直後の auto-apply 対象か（削除は手動適用のみ） */
+export function shouldAutoApplyProposal(kind: ProjectAIProposal['kind']): boolean {
+  return kind !== 'recurring_delete';
+}
+
+/** URL チャットの projectId と選択中 active が一致しないときの理由 */
+export function recurringActiveBlockReason(
+  chatProjectId: number,
+  activeProjectId: number | null,
+): string | null {
+  if (activeProjectId == null || activeProjectId !== chatProjectId) {
+    return proposalCopy.recurringActiveMismatch;
+  }
+  return null;
+}
+
+/** set_enabled: 一覧の enabled と提案時の baseEnabled が違えば stale */
+export function recurringSetEnabledStale(
+  p: ProjectAIProposal,
+  rules: readonly RecurringRule[],
+): boolean {
+  if (p.kind !== 'recurring_set_enabled' || p.recurringRuleId == null || p.baseEnabled === undefined) {
+    return false;
+  }
+  const rule = rules.find((r) => r.id === p.recurringRuleId);
+  if (!rule) return true;
+  return rule.enabled !== p.baseEnabled;
 }
 
 /** 読んだアイテムから、適用できない理由（無ければ null）。canEdit は省略も「できない」 */
@@ -122,6 +194,13 @@ export function checkBlockReason(p: ProjectAIProposal, check: ItemCheck): string
 /** 作成の結果の文言のうち、番号の後ろ（画面は番号をリンクにする） */
 export const createdSuffix = ' を作成しました。';
 
+/** 繰り返し登録の結果（画面は /recurring へのリンクを前置する） */
+export const createdRecurringSuffix = ' を登録しました。';
+
+export function createdRecurringUnrecordedMessage(ruleId: number): string {
+  return `繰り返しルール #${ruleId} を登録しました（結果の記録に失敗しました）。`;
+}
+
 /** 作成はできたが、結果（番号）の記録に失敗したときの文言 */
 export function createdUnrecordedMessage(number: number): string {
   return `#${number} を作成しました（結果の記録に失敗しました）。`;
@@ -154,6 +233,45 @@ export function proposalItemRequest(p: ProjectAIProposal, item: Item | null, pro
       return p.columnId != null
         ? { kind: 'create', input: { title: p.title ?? '', description: p.description ?? '', columnId: p.columnId, projectId } }
         : null;
+    default:
+      return null;
+  }
+}
+
+/** 繰り返し提案から、適用で呼ぶ API を決める */
+export type ProposalRecurringRequest =
+  | { kind: 'create'; input: RecurringRuleInput }
+  | { kind: 'patch'; ruleId: number; patch: RecurringRulePatch }
+  | { kind: 'delete'; ruleId: number };
+
+export function proposalRecurringRequest(
+  p: ProjectAIProposal,
+  projectId: number,
+): ProposalRecurringRequest | null {
+  switch (p.kind) {
+    case 'recurring_create':
+      if (p.columnId == null || !p.recurringName || !p.title || !p.cron) return null;
+      return {
+        kind: 'create',
+        input: {
+          name: p.recurringName,
+          title: p.title,
+          description: p.description ?? '',
+          cron: p.cron,
+          timezone: p.timezone,
+          columnId: p.columnId,
+          enabled: true,
+          projectId,
+        },
+      };
+    case 'recurring_set_enabled':
+      if (p.recurringRuleId == null || p.targetEnabled === undefined) return null;
+      return { kind: 'patch', ruleId: p.recurringRuleId, patch: { enabled: p.targetEnabled } };
+    case 'recurring_delete':
+      if (p.recurringRuleId == null) return null;
+      return { kind: 'delete', ruleId: p.recurringRuleId };
+    default:
+      return null;
   }
 }
 
