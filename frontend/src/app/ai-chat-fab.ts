@@ -14,6 +14,7 @@ import {
   ChangeDetectionStrategy,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Location } from '@angular/common';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter } from 'rxjs';
 import { AiChatContext } from './ai-chat-context';
@@ -44,6 +45,7 @@ export class AiChatFab implements OnInit {
   private readonly ctx = inject(AiChatContext);
   private readonly auth = inject(AuthSession);
   private readonly router = inject(Router);
+  private readonly location = inject(Location);
   private readonly projects = inject(ProjectSession);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
@@ -206,18 +208,23 @@ export class AiChatFab implements OnInit {
     this.closePanel({ restoreFocus: true });
   };
 
-  async expandToPage() {
+  expandToPage() {
     if (!this.open() || this.expanding() || this.chatSending()) return;
     this.expanding.set(true);
     try {
-      const ok = await this.router.navigate(['/ai-chat'], {
+      const tree = this.router.createUrlTree(['/ai-chat'], {
         queryParams: aiChatPageQueryParams(this.projectId(), this.chatConversation()),
       });
-      if (ok) {
+      const url = this.location.prepareExternalUrl(this.router.serializeUrl(tree));
+      // 第3引数に noopener を付けると成功時も null になるブラウザがあるため、
+      // 戻り値で成否を見てから opener を切る（tabnabbing 防止。Referer は残る）。
+      const opened = window.open(url, '_blank');
+      if (opened) {
+        opened.opener = null;
         this.closePanel({ restoreFocus: false });
       }
     } catch {
-      // navigate 失敗時はドックを開いたまま（L-001）
+      // createUrlTree / serializeUrl / prepareExternalUrl 失敗時はドックを開いたまま（L-001）
     } finally {
       this.expanding.set(false);
     }

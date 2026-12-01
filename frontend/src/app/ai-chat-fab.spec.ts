@@ -195,6 +195,29 @@ function ask(f: Fab, message: string) {
   panel.send();
   f.detectChanges();
 }
+function spyWindowOpen(result: Window | null = { opener: window } as Window) {
+  return vi.spyOn(window, 'open').mockReturnValue(result);
+}
+function expectOpenedAiChat(
+  open: ReturnType<typeof spyWindowOpen>,
+  query: Record<string, string | number>,
+) {
+  expect(open).toHaveBeenCalledTimes(1);
+  const [url, target, features] = open.mock.calls[0]!;
+  expect(target).toBe('_blank');
+  // noopener を features に付けると成功時も null になるため第3引数は使わない
+  expect(features).toBeUndefined();
+  const returned = open.mock.results[0]?.value as { opener: unknown } | null | undefined;
+  if (returned) {
+    expect(returned.opener).toBeNull();
+  }
+  const href = String(url);
+  expect(href).toContain('/ai-chat');
+  for (const [key, value] of Object.entries(query)) {
+    expect(href).toContain(`${key}=${value}`);
+  }
+  return href;
+}
 
 describe('AiChatFab', () => {
   beforeEach(() => {
@@ -600,22 +623,38 @@ describe('AiChatFab', () => {
       expect(f.componentInstance.open()).toBe(true);
     });
 
-    it('closes the dock only after a successful navigate to /ai-chat', async () => {
+    it('labels the expand control as opening in a new tab', () => {
+      const { f, ctx } = setup();
+      ctx.setBoard();
+      f.detectChanges();
+      openPanel(f);
+      const btn = expandButton(f);
+      expect(btn.textContent?.trim()).toBe('新しいタブ');
+      expect(btn.getAttribute('aria-label')).toBe('AIチャットを新しいタブで開く');
+    });
+
+    it('closes the dock only after a successful window.open to /ai-chat', () => {
       const { f, ctx, router } = setup();
       ctx.setBoard();
       f.detectChanges();
       openPanel(f);
-      const nav = vi.spyOn(router, 'navigate').mockResolvedValue(true);
-      await f.componentInstance.expandToPage();
+      const nav = vi.spyOn(router, 'navigate');
+      const prepare = vi.spyOn(
+        (f.componentInstance as unknown as { location: { prepareExternalUrl: (u: string) => string } })
+          .location,
+        'prepareExternalUrl',
+      );
+      const open = spyWindowOpen();
+      f.componentInstance.expandToPage();
       f.detectChanges();
-      expect(nav).toHaveBeenCalledWith(['/ai-chat'], {
-        queryParams: { project: 1, conversation: 5 },
-      });
+      expect(prepare).toHaveBeenCalled();
+      expectOpenedAiChat(open, { project: 1, conversation: 5 });
+      expect(nav).not.toHaveBeenCalled();
       expect(f.componentInstance.open()).toBe(false);
       expect(f.componentInstance.expanding()).toBe(false);
     });
 
-    it('hands the conversation picked in the dock over to the page', async () => {
+    it('hands the conversation picked in the dock over to the page', () => {
       const { f, ctx, router, api } = setup();
       ctx.setBoard();
       f.detectChanges();
@@ -623,37 +662,40 @@ describe('AiChatFab', () => {
       const picked = { ...conversation, id: 8 };
       api.getProjectAIConversation.mockReturnValue(of({ conversation: picked, messages: [] }));
       chatPanel(f).selectConversation(8);
-      const nav = vi.spyOn(router, 'navigate').mockResolvedValue(true);
-      await f.componentInstance.expandToPage();
-      expect(nav).toHaveBeenCalledWith(['/ai-chat'], {
-        queryParams: { project: 1, conversation: 8 },
-      });
+      const nav = vi.spyOn(router, 'navigate');
+      const open = spyWindowOpen();
+      f.componentInstance.expandToPage();
+      expectOpenedAiChat(open, { project: 1, conversation: 8 });
+      expect(nav).not.toHaveBeenCalled();
     });
 
-    it('hands an unsaved new conversation over as conversation=new', async () => {
+    it('hands an unsaved new conversation over as conversation=new', () => {
       const { f, ctx, router } = setup();
       ctx.setBoard();
       f.detectChanges();
       openPanel(f);
       chatPanel(f).startNew();
-      const nav = vi.spyOn(router, 'navigate').mockResolvedValue(true);
-      await f.componentInstance.expandToPage();
-      expect(nav).toHaveBeenCalledWith(['/ai-chat'], {
-        queryParams: { project: 1, conversation: 'new' },
-      });
+      const nav = vi.spyOn(router, 'navigate');
+      const open = spyWindowOpen();
+      f.componentInstance.expandToPage();
+      expectOpenedAiChat(open, { project: 1, conversation: 'new' });
+      expect(nav).not.toHaveBeenCalled();
     });
 
-    it('opens the page without a conversation while the dock has not settled one yet', async () => {
+    it('opens the page without a conversation while the dock has not settled one yet', () => {
       const { f, ctx, router } = setup({ getLatestProjectAIChat: vi.fn(() => new Subject()) });
       ctx.setBoard();
       f.detectChanges();
       openPanel(f);
-      const nav = vi.spyOn(router, 'navigate').mockResolvedValue(true);
-      await f.componentInstance.expandToPage();
-      expect(nav).toHaveBeenCalledWith(['/ai-chat'], { queryParams: { project: 1 } });
+      const nav = vi.spyOn(router, 'navigate');
+      const open = spyWindowOpen();
+      f.componentInstance.expandToPage();
+      const href = expectOpenedAiChat(open, { project: 1 });
+      expect(href).not.toContain('conversation=');
+      expect(nav).not.toHaveBeenCalled();
     });
 
-    it('does not carry the conversation of a closed dock over to the next one', async () => {
+    it('does not carry the conversation of a closed dock over to the next one', () => {
       const { f, ctx, router, api } = setup();
       ctx.setBoard();
       f.detectChanges();
@@ -662,29 +704,34 @@ describe('AiChatFab', () => {
       f.detectChanges();
       api.getLatestProjectAIChat.mockReturnValue(new Subject());
       openPanel(f);
-      const nav = vi.spyOn(router, 'navigate').mockResolvedValue(true);
-      await f.componentInstance.expandToPage();
-      expect(nav).toHaveBeenCalledWith(['/ai-chat'], { queryParams: { project: 1 } });
+      const nav = vi.spyOn(router, 'navigate');
+      const open = spyWindowOpen();
+      f.componentInstance.expandToPage();
+      const href = expectOpenedAiChat(open, { project: 1 });
+      expect(href).not.toContain('conversation=');
+      expect(nav).not.toHaveBeenCalled();
     });
 
-    it('cannot expand while the dock is sending, and can again after the answer', async () => {
+    it('cannot expand while the dock is sending, and can again after the answer', () => {
       const { f, ctx, router, api } = setup();
       ctx.setBoard();
       f.detectChanges();
       openPanel(f);
       const pending = new Subject<unknown>();
       api.postProjectAIChat.mockReturnValue(pending as never);
-      const nav = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+      const nav = vi.spyOn(router, 'navigate');
+      const open = spyWindowOpen();
       ask(f, '長い質問');
       expect(expandButton(f).disabled).toBe(true);
-      await f.componentInstance.expandToPage();
+      f.componentInstance.expandToPage();
+      expect(open).not.toHaveBeenCalled();
       expect(nav).not.toHaveBeenCalled();
       expect(f.componentInstance.open()).toBe(true);
       pending.next({ conversation, assistant: answer, messages: [answer] });
       f.detectChanges();
       expect(expandButton(f).disabled).toBe(false);
-      await f.componentInstance.expandToPage();
-      expect(nav).toHaveBeenCalledTimes(1);
+      f.componentInstance.expandToPage();
+      expect(open).toHaveBeenCalledTimes(1);
     });
 
     it('can expand after a dock that was closed while sending is opened again', () => {
@@ -701,7 +748,7 @@ describe('AiChatFab', () => {
       expect(expandButton(f).disabled).toBe(false);
     });
 
-    it('can expand, without the previous conversation, after moving from the board to an item detail while sending', async () => {
+    it('can expand, without the previous conversation, after moving from the board to an item detail while sending', () => {
       const { f, ctx, router, api } = setup();
       ctx.setBoard();
       f.detectChanges();
@@ -718,12 +765,15 @@ describe('AiChatFab', () => {
       expect(f.componentInstance.open()).toBe(true);
       expect(chat(f)).toBeTruthy();
       expect(expandButton(f).disabled).toBe(false);
-      const nav = vi.spyOn(router, 'navigate').mockResolvedValue(true);
-      await f.componentInstance.expandToPage();
-      expect(nav).toHaveBeenCalledWith(['/ai-chat'], { queryParams: { project: 1 } });
+      const nav = vi.spyOn(router, 'navigate');
+      const open = spyWindowOpen();
+      f.componentInstance.expandToPage();
+      const href = expectOpenedAiChat(open, { project: 1 });
+      expect(href).not.toContain('conversation=');
+      expect(nav).not.toHaveBeenCalled();
     });
 
-    it('does not hand the conversation of the previous project over while the next one is loading', async () => {
+    it('does not hand the conversation of the previous project over while the next one is loading', () => {
       const { f, ctx, router, api } = setup({ url: '/items/3' });
       ctx.setDetail(detailTarget(), handlers);
       f.detectChanges();
@@ -733,12 +783,14 @@ describe('AiChatFab', () => {
       api.getLatestProjectAIChat.mockReturnValue(new Subject());
       ctx.setDetail(detailTarget({ number: 4, itemId: 40, projectId: 7 }), handlers);
       f.detectChanges();
-      const nav = vi.spyOn(router, 'navigate').mockResolvedValue(true);
-      await f.componentInstance.expandToPage();
-      expect(nav).toHaveBeenCalledWith(['/ai-chat'], { queryParams: { project: 7 } });
+      const nav = vi.spyOn(router, 'navigate');
+      const open = spyWindowOpen();
+      f.componentInstance.expandToPage();
+      expectOpenedAiChat(open, { project: 7 });
+      expect(nav).not.toHaveBeenCalled();
     });
 
-    it('keeps the conversation the new chat reports right after it is made again', async () => {
+    it('keeps the conversation the new chat reports right after it is made again', () => {
       const { f, ctx, router } = setup();
       ctx.setBoard();
       f.detectChanges();
@@ -747,46 +799,54 @@ describe('AiChatFab', () => {
       f.detectChanges();
       ctx.setDetail(detailTarget(), handlers);
       f.detectChanges();
-      const nav = vi.spyOn(router, 'navigate').mockResolvedValue(true);
-      await f.componentInstance.expandToPage();
-      expect(nav).toHaveBeenCalledWith(['/ai-chat'], {
-        queryParams: { project: 1, conversation: 5 },
-      });
+      const nav = vi.spyOn(router, 'navigate');
+      const open = spyWindowOpen();
+      f.componentInstance.expandToPage();
+      expectOpenedAiChat(open, { project: 1, conversation: 5 });
+      expect(nav).not.toHaveBeenCalled();
     });
 
-    it('passes the detail project id when it differs from activeId', async () => {
+    it('passes the detail project id when it differs from activeId', () => {
       const { f, ctx, router, activeId } = setup({ activeId: 1 });
       activeId.set(1);
       ctx.setDetail(detailTarget({ projectId: 7 }), handlers);
       f.detectChanges();
       openPanel(f);
-      const nav = vi.spyOn(router, 'navigate').mockResolvedValue(true);
-      await f.componentInstance.expandToPage();
-      expect(nav).toHaveBeenCalledWith(['/ai-chat'], {
-        queryParams: { project: 7, conversation: 5 },
-      });
+      const nav = vi.spyOn(router, 'navigate');
+      const open = spyWindowOpen();
+      f.componentInstance.expandToPage();
+      expectOpenedAiChat(open, { project: 7, conversation: 5 });
+      expect(nav).not.toHaveBeenCalled();
     });
 
-    it('keeps the dock open when navigate fails', async () => {
+    it('keeps the dock open when window.open is blocked', () => {
       const { f, ctx, router } = setup();
       ctx.setBoard();
       f.detectChanges();
       openPanel(f);
-      vi.spyOn(router, 'navigate').mockResolvedValue(false);
-      await f.componentInstance.expandToPage();
+      const nav = vi.spyOn(router, 'navigate');
+      spyWindowOpen(null);
+      f.componentInstance.expandToPage();
       f.detectChanges();
+      expect(nav).not.toHaveBeenCalled();
       expect(f.componentInstance.open()).toBe(true);
       expect(f.componentInstance.expanding()).toBe(false);
     });
 
-    it('keeps the dock open when navigate rejects', async () => {
+    it('keeps the dock open when createUrlTree throws', () => {
       const { f, ctx, router } = setup();
       ctx.setBoard();
       f.detectChanges();
       openPanel(f);
-      vi.spyOn(router, 'navigate').mockRejectedValue(new Error('nav failed'));
-      await f.componentInstance.expandToPage();
+      const nav = vi.spyOn(router, 'navigate');
+      const open = spyWindowOpen();
+      vi.spyOn(router, 'createUrlTree').mockImplementation(() => {
+        throw new Error('url tree failed');
+      });
+      f.componentInstance.expandToPage();
       f.detectChanges();
+      expect(open).not.toHaveBeenCalled();
+      expect(nav).not.toHaveBeenCalled();
       expect(f.componentInstance.open()).toBe(true);
       expect(f.componentInstance.expanding()).toBe(false);
     });
