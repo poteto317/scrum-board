@@ -184,8 +184,8 @@ func labelNameList(labels []Label) []string {
 	return out
 }
 
-// searchItemsPage builds the result from the viewable matches (already cut to maxItemSearchMatches).
-// more says that the query found more matches than were looked at.
+// searchItemsPage builds the result from the fetched viewable matches.
+// more says the fetch was full (more matches may exist beyond this window).
 func searchItemsPage(viewable []Item, more bool, plan searchItemsPlan, columns []Column, projectNames map[int64]string) searchItemsOut {
 	names := columnNameByID(columns)
 	out := searchItemsOut{Total: len(viewable), Truncated: more, Items: []searchItemOut{}}
@@ -258,11 +258,15 @@ func unknownLabelResult(labels []Label) searchItemsOut {
 	return searchItemsOut{Items: []searchItemOut{}, AvailableLabels: &names}
 }
 
-// lookedAtMatches cuts what the query returned to the maxItemSearchMatches that are looked at.
-// more says that the query found more than that.
-func lookedAtMatches(matches []Item) (looked []Item, more bool) {
-	if len(matches) > maxItemSearchMatches {
-		return matches[:maxItemSearchMatches], true
+// searchItemsFetchLimit is how many rows search_items asks the DB for (page size + 1, capped).
+func searchItemsFetchLimit(offset, limit int) int {
+	return clampItemSearchFetch(offset + limit + 1)
+}
+
+// searchFetchWindow reports whether the fetch was full (more rows may exist). Page slicing stays in searchItemsPage.
+func searchFetchWindow(matches []Item, fetch int) (rows []Item, more bool) {
+	if fetch <= 0 {
+		fetch = maxItemSearchMatches + 1
 	}
-	return matches, false
+	return matches, len(matches) == fetch
 }

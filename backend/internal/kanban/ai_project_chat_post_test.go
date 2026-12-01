@@ -226,20 +226,22 @@ func TestClassifyProjectChatFailure(t *testing.T) {
 func TestWriteProjectChatFailure(t *testing.T) {
 	chatErr := chatFail{kind: "upstream_error", status: 500}
 	cases := []struct {
+		name    string
 		failure projectChatFailure
 		status  int
 		code    string
+		message string
 	}{
-		{projectChatToolFailed, 500, "server_error"},
-		{projectChatToolTimeout, 502, "ai_failed"},
-		{projectChatModelFailed, 502, "ai_failed"},
+		{"tool_failed", projectChatToolFailed, 500, "server_error", "処理に失敗しました。時間をおいて再試行してください。"},
+		{"tool_timeout", projectChatToolTimeout, 502, "ai_failed", msgProjectChatToolTimeout},
+		{"model_failed", projectChatModelFailed, 502, "ai_failed", msgAIChatFailed},
 	}
 	for _, tc := range cases {
-		t.Run(tc.code, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			logs := captureLogs(t)
 			w := httptest.NewRecorder()
 			writeProjectChatFailure(w, tc.failure, chatErr)
-			if e := decodeError(t, w); w.Code != tc.status || e.Code != tc.code {
+			if e := decodeError(t, w); w.Code != tc.status || e.Code != tc.code || e.Message != tc.message {
 				t.Fatalf("failure %d: status=%d body=%s", tc.failure, w.Code, w.Body.String())
 			}
 			if logs.String() == "" {

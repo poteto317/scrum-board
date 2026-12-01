@@ -527,13 +527,16 @@ func TestProjectItemSearchSQLEscapesAndBinds(t *testing.T) {
 	from := time.Date(2026, 11, 26, 0, 0, 0, 0, tokyo)
 	query, args := projectItemSearchSQL(7, ItemSearch{Terms: []string{"50%_QQQ", "#12"}, ColumnID: &col, Assignee: "Sato", DueFrom: &from, SortByDue: true, Viewer: ItemSearchViewer{UserID: 7341}})
 	// 利用者の語と閲覧者の ID は、SQL の文字列には入らない（すべてプレースホルダー）。
+	// WHERE 以降だけ見る（SELECT の LEFT(..., 500) に "50" が含まれるため）。
+	where := query[strings.Index(query, " WHERE "):]
 	for _, leaked := range []string{"50", "QQQ", "Sato", "#12", "7341"} {
-		if strings.Contains(query, leaked) {
+		if strings.Contains(where, leaked) {
 			t.Fatalf("user text %q must be bound, not concatenated: %s", leaked, query)
 		}
 	}
 	if !strings.Contains(query, "c.deleted_at IS NULL AND c.project_id=?") || !strings.HasSuffix(query, "LIMIT 201") ||
-		!strings.Contains(query, "ORDER BY c.due_at IS NULL, c.due_at ASC") || strings.Count(query, "n.item_number=?") != 1 {
+		!strings.Contains(query, "ORDER BY c.due_at IS NULL, c.due_at ASC") || strings.Count(query, "n.item_number=?") != 1 ||
+		!strings.HasPrefix(query, "SELECT "+cardListFields) || !strings.Contains(query, "item_comments") {
 		t.Fatalf("query=%s", query)
 	}
 	if strings.Count(query, "?") != len(args) {
@@ -559,6 +562,15 @@ func TestProjectItemSearchSQLEscapesAndBinds(t *testing.T) {
 	query, _ = projectItemSearchSQL(7, ItemSearch{})
 	if !strings.Contains(query, "ORDER BY c.updated_at DESC, c.id DESC") {
 		t.Fatalf("default order: %s", query)
+	}
+	// FetchLimit shrinks LIMIT; OmitCommentMatch skips comment LIKE.
+	query, _ = projectItemSearchSQL(7, ItemSearch{FetchLimit: 11, Viewer: ItemSearchViewer{UserID: 1, Admin: true}})
+	if !strings.HasSuffix(query, "LIMIT 11") {
+		t.Fatalf("fetch limit: %s", query)
+	}
+	query, _ = projectItemSearchSQL(0, ItemSearch{Terms: []string{"zz"}, OmitCommentMatch: true, Viewer: ItemSearchViewer{UserID: 1, Admin: true}})
+	if strings.Contains(query, "item_comments") || !strings.HasPrefix(query, "SELECT "+cardListFields) {
+		t.Fatalf("OmitCommentMatch must skip comments: %s", query)
 	}
 }
 
@@ -638,6 +650,28 @@ func TestSearchProjectItemsHiddenCommentMatchIsNotCountedMySQL(t *testing.T) {
 	repo := MySQLRepository{DB: mysqlTestDB(t, "")}
 	admin, member, columns := mysqlToolUsers(t, repo)
 	checkHiddenCommentMatchIsNotCounted(t, repo, admin, member, columns)
+}
+
+func TestSearchViewableItemsSkipsCommentMatchesMySQL(t *testing.T) {
+	repo := MySQLRepository{DB: mysqlTestDB(t, "")}
+	admin, _, _ := mysqlToolUsers(t, repo)
+	ctx := t.Context()
+	card, err := repo.CreateItem(ctx, ItemInput{ColumnID: 1, Title: "no-term-in-fields-mysql"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.CreateComment(ctx, card.ID, "admin", "ZZMYSQLCROSSCOMMENT only here", admin.ID); err != nil {
+		t.Fatal(err)
+	}
+	viewer := itemSearchViewer(&admin)
+	inProject, err := repo.SearchProjectItems(ctx, 1, ItemSearch{Terms: []string{"zzmysqlcrosscomment"}, Viewer: viewer})
+	if err != nil || len(inProject) != 1 || inProject[0].ID != card.ID {
+		t.Fatalf("single project must hit comments: %+v err=%v", inProject, err)
+	}
+	cross, err := repo.SearchViewableItems(ctx, ItemSearch{Terms: []string{"zzmysqlcrosscomment"}, Viewer: viewer})
+	if err != nil || len(cross) != 0 {
+		t.Fatalf("cross must skip comments: %+v err=%v", cross, err)
+	}
 }
 
 // SQL の閲覧条件が CanView と同じ答えを出すこと: 公開・open・restricted（と、保存されうる変な値）×

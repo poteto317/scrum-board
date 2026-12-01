@@ -22,15 +22,19 @@ func TestUnknownStatusResultListsTheColumnNames(t *testing.T) {
 	}
 }
 
-func TestLookedAtMatchesCutsToTheMaximum(t *testing.T) {
-	if got, more := lookedAtMatches(make([]Item, maxItemSearchMatches)); more || len(got) != maxItemSearchMatches {
-		t.Fatalf("exactly the maximum: len=%d more=%v", len(got), more)
+func TestSearchFetchWindowReportsFullFetch(t *testing.T) {
+	fetch := maxItemSearchMatches + 1
+	if got, more := searchFetchWindow(make([]Item, maxItemSearchMatches), fetch); more || len(got) != maxItemSearchMatches {
+		t.Fatalf("short of fetch: len=%d more=%v", len(got), more)
 	}
-	if got, more := lookedAtMatches(make([]Item, maxItemSearchMatches+1)); !more || len(got) != maxItemSearchMatches {
-		t.Fatalf("one more than the maximum: len=%d more=%v", len(got), more)
+	if got, more := searchFetchWindow(make([]Item, fetch), fetch); !more || len(got) != fetch {
+		t.Fatalf("full fetch: len=%d more=%v", len(got), more)
 	}
-	if got, more := lookedAtMatches(nil); more || len(got) != 0 {
+	if got, more := searchFetchWindow(nil, 11); more || len(got) != 0 {
 		t.Fatalf("no match: len=%d more=%v", len(got), more)
+	}
+	if _, more := searchFetchWindow(make([]Item, 11), 11); !more {
+		t.Fatal("page-sized fetch full means more")
 	}
 }
 

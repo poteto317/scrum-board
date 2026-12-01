@@ -63,7 +63,27 @@ func TestPostProjectAIChatSSEModelFailure(t *testing.T) {
 		t.Fatalf("status=%d", w.Code)
 	}
 	body := w.Body.String()
-	if !strings.Contains(body, `event: error`) || !strings.Contains(body, `"code":"ai_failed"`) {
+	if !strings.Contains(body, `event: error`) || !strings.Contains(body, `"code":"ai_failed"`) || !strings.Contains(body, msgAIChatFailed) {
+		t.Fatalf("body=%s", body)
+	}
+	if strings.Contains(body, msgProjectChatToolTimeout) {
+		t.Fatalf("model failure must keep the old message: %s", body)
+	}
+}
+
+func TestPostProjectAIChatSSEToolTimeout(t *testing.T) {
+	repo := &failingToolRepo{memoryRepo: fresh(), searchErr: context.DeadlineExceeded}
+	chatter := &fakeProjectChatter{fn: func(ctx context.Context, _ string, _ []ChatTurn, run ToolRunner) (string, int64, int64, error) {
+		_, err := run(ctx, ToolCall{Name: toolSearchItems, Input: json.RawMessage(`{}`)})
+		return "", 1, 0, err
+	}}
+	h := NewHandler(repo, WithAIChat(chatter))
+	w := request(h, http.MethodPost, projectChatPath(1)+"?stream=1", `{"message":"q"}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status=%d", w.Code)
+	}
+	body := w.Body.String()
+	if !strings.Contains(body, `event: error`) || !strings.Contains(body, `"code":"ai_failed"`) || !strings.Contains(body, msgProjectChatToolTimeout) {
 		t.Fatalf("body=%s", body)
 	}
 }

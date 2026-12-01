@@ -15,7 +15,8 @@ const maxItemSearchMatches = 200
 // living (not trashed) item of the project that any member may view, newest update first.
 type ItemSearch struct {
 	// Terms are ANDed. Each one is a case-insensitive substring of the title, description,
-	// solution or a comment body; a term like "12" or "#12" also matches the item number.
+	// or solution (and comment body unless OmitCommentMatch); a term like "12" or "#12"
+	// also matches the item number.
 	Terms []string
 	// ColumnID keeps only items in that column.
 	ColumnID *int64
@@ -30,6 +31,11 @@ type ItemSearch struct {
 	LabelIDs []int64
 	// Viewer is who the search is for: only items this user may view are matched.
 	Viewer ItemSearchViewer
+	// FetchLimit is how many leading rows to read (0 = maxItemSearchMatches+1, capped there).
+	// No SQL OFFSET: callers that need a page pass a window covering offset+limit+1.
+	FetchLimit int
+	// OmitCommentMatch skips comment-body LIKE. SearchViewableItems always sets this.
+	OmitCommentMatch bool
 }
 
 // ItemSearchViewer is the logged-in, enabled user a search is for (the project chat has no
@@ -68,13 +74,41 @@ func itemSearchViewSQL(v ItemSearchViewer) (string, []any) {
 		" AND e.capability COLLATE utf8mb4_0900_bin IN ('" + ACLCapabilityView + "','" + ACLCapabilityEdit + "')))))", []any{v.UserID, v.UserID}
 }
 
+func itemSearchFetchLimit(s ItemSearch) int {
+	if s.FetchLimit > 0 {
+		return clampItemSearchFetch(s.FetchLimit)
+	}
+	return maxItemSearchMatches + 1
+}
+
+// clampItemSearchFetch caps a requested fetch size to maxItemSearchMatches+1.
+func clampItemSearchFetch(n int) int {
+	if n < 1 {
+		return 1
+	}
+	if n > maxItemSearchMatches+1 {
+		return maxItemSearchMatches + 1
+	}
+	return n
+}
+
+// shapeItemSearchList mirrors cardListFields for in-memory search: truncate description, clear solution.
+func shapeItemSearchList(it Item) Item {
+	if r := []rune(it.Description); len(r) > listDescriptionRunes {
+		it.Description = string(r[:listDescriptionRunes])
+	}
+	it.Solution = ""
+	return it
+}
+
 // projectItemSearchSQL builds the search query. projectID > 0 limits to that project; 0 means
 // every project (cross-project search). LIKE uses the default escape character (backslash).
 // Who may view an item is decided here, before the LIMIT: a match the viewer may not see takes
 // none of the rows, so neither the row count nor "there are more" says anything about it.
+// OmitCommentMatch skips comment-body matches. List-shaped columns (cardListFields).
 func projectItemSearchSQL(projectID int64, s ItemSearch) (string, []any) {
 	var b strings.Builder
-	b.WriteString("SELECT " + cardFields + numberedCards + " WHERE c.deleted_at IS NULL")
+	b.WriteString("SELECT " + cardListFields + numberedCards + " WHERE c.deleted_at IS NULL")
 	args := []any{}
 	if projectID > 0 {
 		b.WriteString(" AND c.project_id=?")
@@ -105,9 +139,12 @@ func projectItemSearchSQL(projectID int64, s ItemSearch) (string, []any) {
 	}
 	for _, term := range s.Terms {
 		pattern := "%" + escapeLike(term) + "%"
-		b.WriteString(" AND (c.title LIKE ? OR c.description LIKE ? OR c.solution LIKE ?" +
-			" OR EXISTS (SELECT 1 FROM item_comments m WHERE m.item_id=c.id AND m.body LIKE ?)")
-		args = append(args, pattern, pattern, pattern, pattern)
+		b.WriteString(" AND (c.title LIKE ? OR c.description LIKE ? OR c.solution LIKE ?")
+		args = append(args, pattern, pattern, pattern)
+		if !s.OmitCommentMatch {
+			b.WriteString(" OR EXISTS (SELECT 1 FROM item_comments m WHERE m.item_id=c.id AND m.body LIKE ?)")
+			args = append(args, pattern)
+		}
 		if number, ok := searchTermNumber(term); ok {
 			b.WriteString(" OR n.item_number=?")
 			args = append(args, number)
@@ -119,18 +156,20 @@ func projectItemSearchSQL(projectID int64, s ItemSearch) (string, []any) {
 	} else {
 		b.WriteString(" ORDER BY c.updated_at DESC, c.id DESC")
 	}
-	fmt.Fprintf(&b, " LIMIT %d", maxItemSearchMatches+1)
+	fmt.Fprintf(&b, " LIMIT %d", itemSearchFetchLimit(s))
 	return b.String(), args
 }
 
 // SearchProjectItems filters and orders the project's living items (archived ones included,
-// trashed ones not) that s.Viewer may view, and returns at most maxItemSearchMatches+1 of them.
+// trashed ones not) that s.Viewer may view. Row count follows s.FetchLimit (default max+1).
 func (r MySQLRepository) SearchProjectItems(ctx context.Context, projectID int64, s ItemSearch) ([]Item, error) {
 	return r.searchItems(ctx, projectID, s)
 }
 
 // SearchViewableItems is SearchProjectItems across every project (no project_id filter).
+// Comment-body matches are always omitted (latency for cross-project search).
 func (r MySQLRepository) SearchViewableItems(ctx context.Context, s ItemSearch) ([]Item, error) {
+	s.OmitCommentMatch = true
 	return r.searchItems(ctx, 0, s)
 }
 

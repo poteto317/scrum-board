@@ -57,6 +57,23 @@ func TestSearchViewableItemsFindsOtherProject(t *testing.T) {
 	}
 }
 
+func TestCrossProjectSearchSkipsCommentMatches(t *testing.T) {
+	f := newToolFixture(t)
+	card := f.item(t, ItemInput{Title: "no-term-in-fields"})
+	if _, err := f.repo.CreateComment(context.Background(), card.ID, "admin", "ZZCROSSCOMMENT only here", f.admin.ID); err != nil {
+		t.Fatal(err)
+	}
+	viewer := itemSearchViewer(&f.admin)
+	inProject, err := f.repo.SearchProjectItems(context.Background(), 1, ItemSearch{Terms: []string{"zzcrosscomment"}, Viewer: viewer})
+	if err != nil || len(inProject) != 1 || inProject[0].ID != card.ID {
+		t.Fatalf("single project must hit comments: %+v err=%v", inProject, err)
+	}
+	cross, err := f.repo.SearchViewableItems(context.Background(), ItemSearch{Terms: []string{"zzcrosscomment"}, Viewer: viewer})
+	if err != nil || len(cross) != 0 {
+		t.Fatalf("cross must skip comments: %+v err=%v", cross, err)
+	}
+}
+
 func TestCrossProjectSearchItemsAndGetItem(t *testing.T) {
 	f := newToolFixture(t)
 	otherID := f.other.ID

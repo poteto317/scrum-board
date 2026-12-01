@@ -692,8 +692,12 @@ func TestProjectAIChatToolTimeoutIs502(t *testing.T) {
 	}}
 	h := NewHandler(repo, WithAIChat(chatter))
 	w := postProjectChat(h, 1, `{"message":"q"}`)
-	if w.Code != 502 || decodeError(t, w).Code != "ai_failed" {
+	e := decodeError(t, w)
+	if w.Code != 502 || e.Code != "ai_failed" || e.Message != msgProjectChatToolTimeout {
 		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+	if e.Message == msgAIChatFailed {
+		t.Fatal("tool timeout must not reuse the model-failure message")
 	}
 	if got := projectHistory(t, repo, 1, 1); len(got) != 0 {
 		t.Fatalf("history=%v", got)

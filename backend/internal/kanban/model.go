@@ -365,9 +365,10 @@ type Repository interface {
 	// current proposal) when the current state does not allow the change.
 	UpdateProjectAIProposal(ctx context.Context, projectID, userID, proposalID int64, change ProjectAIProposalChange) (ProjectAIProposal, error)
 	// SearchProjectItems filters and orders the project's items (trash excluded, archive included) that
-	// search.Viewer may view (same meaning as CanView), and returns at most 201.
+	// search.Viewer may view (same meaning as CanView). Row count follows search.FetchLimit (default 201).
 	SearchProjectItems(ctx context.Context, projectID int64, search ItemSearch) ([]Item, error)
 	// SearchViewableItems is SearchProjectItems across every project (item CanView only).
+	// Comment-body matches are always omitted.
 	SearchViewableItems(ctx context.Context, search ItemSearch) ([]Item, error)
 	AddAIUsage(ctx context.Context, requests, inTok, outTok int64) error
 	GetAIUsage(context.Context) (AIUsage, error)
