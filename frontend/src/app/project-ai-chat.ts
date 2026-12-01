@@ -807,9 +807,10 @@ export class ProjectAiChat implements OnChanges {
       this.error.set(PROJECT_AI_CONVERSATION_GONE_ON_SEND);
       return;
     }
-    // 保存成功後にクライアントだけ失敗した場合、imageIds は紐づき済みで再送できない。
-    // 再添付を促すため pending を捨てる（モデル失敗で未紐づけのときは再アップロードが必要になるトレードオフ）。
-    if (this.pendingImages().length) {
+    // 紐づけ済み ID の再送は 400 になる。400 のときだけ UI pending を捨て再添付を促す。
+    // モデル失敗（未紐づけ）では pending を残し、同じ imageIds で再送できるようにする。
+    const status = (err as { status?: number } | null)?.status;
+    if (status === 400 && this.pendingImages().length) {
       this.clearPendingImages();
     }
     this.error.set(errorMessage(err));
