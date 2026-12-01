@@ -17,7 +17,7 @@
 | パス | 責任 |
 | --- | --- |
 | MySQL migrate（新規） | `project_ai_chat_images` |
-| `backend/.../ai_chat_image_*.go`（新規寄り） | upload / content GET / MIME・所有者検証 |
+| `backend/.../ai_project_chat_image_*.go`（新規寄り） | upload / content GET / MIME・所有者検証 |
 | `ai_project_chat_post.go` + decode | `imageIds`・空本文・replace 禁止・tx 紐づけ |
 | `aichat/chatter_tools.go` + ChatTurn | image block 組立・履歴 N=1 |
 | `handler.go` + OpenAPI | ルート・契約 |
