@@ -17,7 +17,7 @@
 
 ファイル: `frontend/src/app/item-assignee.ts`
 
-- `togglePreset` の `card.assignee === name` 分岐の `this.draft.reset(...); return;`（PATCH 前の即時リセット）を削除し、`this.save('', () => this.draft.reset('', { emitEvent: false }))` に置き換える。
+- `togglePreset` の `card.assignee === name` 分岐の `this.draft.reset(...); return;`（PATCH 前の即時リセット）を削除し、`this.clear()` への委譲（`return`）に置き換える。`clear()` が `this.save('', () => this.draft.reset('', { emitEvent: false }))` を呼ぶ。
 
 ## Task 3: 検証
 

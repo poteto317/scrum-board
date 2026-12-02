@@ -21,7 +21,7 @@
 
 ## 決めたこと
 
-- 実装は `ItemAssignee.togglePreset` の `card.assignee === name` 分岐を、下書きの即時リセット（現 43 行）を削除して `this.save('', <成功時に下書きを空にする>)` に置き換える（PATCH 前に下書きを消さない。失敗時は下書きも選択も残す）。API は変更しない。テンプレートは (click) の呼び出し先を 旧名 `selectPreset` から `togglePreset` に改名するだけ（関数名が解除も行うため）。
+- 実装は `ItemAssignee.togglePreset` の `card.assignee === name` 分岐を、下書きの即時リセット（現 43 行）を削除して `this.clear()` への委譲に置き換える。`clear()` は `this.save('', <成功時に下書きを空にする>)` を呼ぶので、PATCH 前に下書きを消さず、失敗時は下書きも選択も残す。API は変更しない。テンプレートは (click) の呼び出し先を 旧名 `selectPreset` から `togglePreset` に改名するだけ（関数名が解除も行うため）。
 - `aria-pressed` は既存のまま。
 - ボードやバックログの追加ダイアログに対応チップは無いため対象外。
 
