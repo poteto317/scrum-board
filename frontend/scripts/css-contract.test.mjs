@@ -119,4 +119,3 @@ test('withoutAtRuleBlocks: braces inside strings and semicolons inside strings a
 test('withoutAtRuleBlocks: an unclosed block drops everything after it', () => {
   assert.equal(normalized('.a { x: 1; } @media a { .b { x: 2; }'), '.a { x: 1; }');
 });
-
