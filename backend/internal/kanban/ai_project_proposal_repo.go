@@ -52,11 +52,11 @@ const projectAIProposalColumns = `p.id, p.message_id, p.kind, p.state, p.item_nu
 
 func scanProjectAIProposal(row scanner) (ProjectAIProposal, error) {
 	var (
-		p                                                                 ProjectAIProposal
-		itemNumber, columnID, createdItemNumber, recurringRuleID, createdRecurringRuleID sql.NullInt64
+		p                                                                                     ProjectAIProposal
+		itemNumber, columnID, createdItemNumber, recurringRuleID, createdRecurringRuleID      sql.NullInt64
 		itemTitle, columnName, title, description, baseDescrip, recurringName, cron, timezone sql.NullString
-		targetEnabled, baseEnabled                                                        sql.NullBool
-		sourceImageIDsRaw                                                                 []byte
+		targetEnabled, baseEnabled                                                            sql.NullBool
+		sourceImageIDsRaw                                                                     []byte
 	)
 	if err := row.Scan(&p.ID, &p.MessageID, &p.Kind, &p.State, &itemNumber, &itemTitle, &columnID, &columnName,
 		&title, &description, &baseDescrip, &recurringName, &cron, &timezone,
@@ -122,7 +122,8 @@ func proposalSourceImageIDsJSON(kind string, ids []int64) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return raw, nil
+	// string: InterpolateParams=true で []byte を渡すと charset binary になり Error 3144 になる（L-748）。
+	return string(raw), nil
 }
 
 // insertProjectAIProposals stores the proposals of one answer, in the transaction that stores
