@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { marginIsResetByRule, stripCssComments } from './css-contract.mjs';
+import { marginIsResetByRule, ruleDeclares, stripCssComments } from './css-contract.mjs';
 
 const SEL = '.list-filter-query, .list-filter-status';
 
@@ -62,4 +62,21 @@ test('accepts zero with a unit but not a non-zero value that starts with 0', () 
   assert.ok(marginIsResetByRule(`${SEL} { margin: 0.0rem 0 +0em 0; }`, SEL));
   assert.equal(marginIsResetByRule(`${SEL} { margin: 0.5rem; }`, SEL), false);
   assert.equal(marginIsResetByRule(`${SEL} { margin: 0 10px; }`, SEL), false);
+});
+
+test('ruleDeclares: final value of a property in the exact selector rule', () => {
+  assert.ok(ruleDeclares('.a { white-space: nowrap; }', '.a', 'white-space', 'nowrap'));
+  assert.ok(ruleDeclares('.a { white-space: nowrap }', '.a', 'white-space', 'nowrap'));
+  assert.ok(ruleDeclares('.a { width: 100%; flex: none; width: auto; }', '.a', 'width', 'auto'));
+  assert.ok(ruleDeclares('.a { flex: none !important; }', '.a', 'flex', 'none'));
+});
+
+test('ruleDeclares: rejects a later override, another selector, a similar property and comments', () => {
+  assert.equal(ruleDeclares('.a { white-space: nowrap; white-space: normal; }', '.a', 'white-space', 'nowrap'), false);
+  assert.equal(ruleDeclares('.a { width: auto; }\n.a { width: 100%; }', '.a', 'width', 'auto'), false);
+  assert.equal(ruleDeclares('.a-disabled { width: auto; }', '.a', 'width', 'auto'), false);
+  assert.equal(ruleDeclares('.x .a { width: auto; }', '.a', 'width', 'auto'), false);
+  assert.equal(ruleDeclares('.a { min-width: auto; }', '.a', 'width', 'auto'), false);
+  assert.equal(ruleDeclares('.a { /* width: auto; */ }', '.a', 'width', 'auto'), false);
+  assert.equal(ruleDeclares('.a input { width: auto; }', '.a', 'width', 'auto'), false);
 });
