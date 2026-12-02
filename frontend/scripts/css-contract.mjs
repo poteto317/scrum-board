@@ -52,7 +52,8 @@ function endOfBlock(css, open) {
  * Remove every top-level `@name … { … }` block (e.g. `@media`, with its nested rules) and keep top-level rules and
  * statement at-rules (`@import …;`). Use it when a contract must hold unconditionally, because `ruleDeclares` alone
  * would also accept a rule that only exists inside a media query. An `@` only starts an at-rule at the start of a
- * top-level statement, so `content: "@"` is left alone; strings are skipped everywhere and `url()` in an at-rule prologue; an unclosed block drops the rest.
+ * top-level statement, so `content: "@"` is left alone. Strings are skipped everywhere and `url()` in an at-rule
+ * prologue. An unclosed block drops the rest.
  */
 export function withoutAtRuleBlocks(css) {
   let out = '';
