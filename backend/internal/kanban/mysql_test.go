@@ -69,6 +69,7 @@ func mysqlTestDB(t *testing.T, suffix string) *sql.DB {
 		"item_number_sequence", "card_number_sequence",
 		"items", "cards",
 		"weekly_reports",
+		"security_audit_events",
 		"users",
 		"projects",
 		"board_settings",
