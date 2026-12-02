@@ -81,15 +81,19 @@ describe('ai-chat-dock-width-prefs', () => {
         removeEventListener,
       })),
     );
+    const resizeAdd = vi.spyOn(window, 'addEventListener');
+    const resizeRemove = vi.spyOn(window, 'removeEventListener');
     writeAiChatDockWidthPx(500);
     const stop = initAiChatDockWidthSync(document);
     expect(document.documentElement.style.getPropertyValue(AI_CHAT_DOCK_WIDTH_CSS_VAR).trim()).toBe(
       '500px',
     );
+    expect(resizeAdd).toHaveBeenCalledWith('resize', expect.any(Function));
     mobile = true;
     listener?.();
     expect(document.documentElement.style.getPropertyValue(AI_CHAT_DOCK_WIDTH_CSS_VAR)).toBe('');
     stop();
     expect(removeEventListener).toHaveBeenCalled();
+    expect(resizeRemove).toHaveBeenCalledWith('resize', expect.any(Function));
   });
 });

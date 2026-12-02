@@ -11,13 +11,12 @@
       >
         <div
           class="ai-chat-fab-resize-handle"
-          role="separator"
-          aria-orientation="vertical"
-          aria-label="AIチャット幅の変更"
+          aria-hidden="true"
           (pointerdown)="onDockResizePointerDown($event)"
           (pointermove)="onDockResizePointerMove($event)"
           (pointerup)="onDockResizePointerUp($event)"
           (pointercancel)="onDockResizePointerUp($event)"
+          (lostpointercapture)="onDockResizeLostCapture($event)"
         ></div>
         <header class="ai-chat-fab-header">
           <strong>AIに聞く</strong>

@@ -93,13 +93,17 @@ export function syncAiChatDockWidthFromPrefs(doc: Document = document): void {
   else clearAiChatDockWidthCssOverride(root);
 }
 
-/** Call at app bootstrap; returns cleanup for viewport media listener. */
+/** Call at app bootstrap; returns cleanup for viewport media + resize listeners. */
 export function initAiChatDockWidthSync(doc: Document = document): () => void {
   syncAiChatDockWidthFromPrefs(doc);
   const win = doc.defaultView;
-  if (!win?.matchMedia) return () => {};
-  const mq = win.matchMedia(AI_CHAT_DOCK_MOBILE_MEDIA_QUERY);
+  if (!win) return () => {};
   const onChange = () => syncAiChatDockWidthFromPrefs(doc);
-  mq.addEventListener('change', onChange);
-  return () => mq.removeEventListener('change', onChange);
+  const mq = win.matchMedia?.(AI_CHAT_DOCK_MOBILE_MEDIA_QUERY);
+  mq?.addEventListener('change', onChange);
+  win.addEventListener('resize', onChange);
+  return () => {
+    mq?.removeEventListener('change', onChange);
+    win.removeEventListener('resize', onChange);
+  };
 }

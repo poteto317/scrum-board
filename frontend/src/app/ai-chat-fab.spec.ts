@@ -978,7 +978,7 @@ describe('AiChatFab', () => {
       openPanel(f);
       const handle = f.nativeElement.querySelector('.ai-chat-fab-resize-handle') as HTMLElement;
       expect(handle).toBeTruthy();
-      expect(handle.getAttribute('aria-orientation')).toBe('vertical');
+      expect(handle.getAttribute('aria-hidden')).toBe('true');
     });
 
     it('updates the dock CSS variable while dragging and persists on pointer up', () => {
@@ -1014,6 +1014,36 @@ describe('AiChatFab', () => {
       );
       handle.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 }));
       expect(localStorage.getItem(AI_CHAT_DOCK_WIDTH_PX_KEY)).toBe('480');
+    });
+
+    it('does not persist width when pointer up without a drag', () => {
+      stubDesktopMatchMedia();
+      localStorage.removeItem(AI_CHAT_DOCK_WIDTH_PX_KEY);
+      const { f, ctx } = setup();
+      ctx.setBoard();
+      f.detectChanges();
+      openPanel(f);
+      const panel = f.nativeElement.querySelector('#ai-chat-fab-panel') as HTMLElement;
+      const handle = f.nativeElement.querySelector('.ai-chat-fab-resize-handle') as HTMLElement;
+      vi.spyOn(panel, 'getBoundingClientRect').mockReturnValue({
+        width: 400,
+        height: 600,
+        top: 0,
+        left: 0,
+        right: 400,
+        bottom: 600,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      });
+      handle.setPointerCapture = vi.fn();
+      handle.releasePointerCapture = vi.fn();
+      handle.hasPointerCapture = vi.fn(() => true);
+      handle.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, clientX: 500, pointerId: 3 }),
+      );
+      handle.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 3 }));
+      expect(localStorage.getItem(AI_CHAT_DOCK_WIDTH_PX_KEY)).toBeNull();
     });
 
     it('does not start resize on mobile viewport', () => {

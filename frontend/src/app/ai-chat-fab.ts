@@ -285,10 +285,22 @@ export class AiChatFab implements OnInit {
   onDockResizePointerUp(event: PointerEvent) {
     if (this.dockResizePointerId !== event.pointerId) return;
     const handle = event.currentTarget;
-    if (handle instanceof HTMLElement && handle.hasPointerCapture(event.pointerId)) {
+    if (handle instanceof HTMLElement && handle.hasPointerCapture?.(event.pointerId)) {
       handle.releasePointerCapture(event.pointerId);
     }
-    if (this.dockResizeLastWidthPx > 0) {
+    this.finishDockResize();
+  }
+
+  onDockResizeLostCapture(event: PointerEvent) {
+    if (this.dockResizePointerId !== event.pointerId) return;
+    this.finishDockResize();
+  }
+
+  private finishDockResize() {
+    if (
+      this.dockResizeLastWidthPx > 0 &&
+      this.dockResizeLastWidthPx !== this.dockResizeStartWidthPx
+    ) {
       writeAiChatDockWidthPx(this.dockResizeLastWidthPx, localStorage, window);
     }
     this.dockResizePointerId = null;
