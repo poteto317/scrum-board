@@ -164,6 +164,10 @@ describe('ItemDetail autosave', () => {
     f.detectChanges();
     return f;
   };
+  const assigneeChip = (f: { nativeElement: HTMLElement }, name: string) =>
+    Array.from(
+      f.nativeElement.querySelectorAll('.assignee-chip') as NodeListOf<HTMLButtonElement>,
+    ).find((b) => b.textContent?.trim() === name)!;
   it('does not render always-on inline AI chat (moved to fab)', async () => {
     const f = create();
     await Promise.resolve();
@@ -804,28 +808,72 @@ describe('ItemDetail autosave', () => {
   it('sets a preset assignee with immediate PATCH', () => {
     api.updateItem.mockReturnValue(of({ ...card, assignee: 'Cursor' }));
     const f = create();
-    const chip = Array.from(
-      f.nativeElement.querySelectorAll('.assignee-chip') as NodeListOf<HTMLButtonElement>,
-    ).find((b) => b.textContent?.trim() === 'Cursor')!;
+    const chip = assigneeChip(f, 'Cursor');
     chip.click();
     f.detectChanges();
     expect(api.updateItem).toHaveBeenCalledWith(18, { assignee: 'Cursor' });
     expect(f.componentInstance.item()?.assignee).toBe('Cursor');
     expect(chip.classList.contains('selected')).toBe(true);
   });
-  it('clears the free-text draft when the selected preset is clicked again', () => {
+  it('unsets the assignee and clears the draft when the selected preset is clicked again', () => {
     api.itemByNumber.mockReturnValue(of({ ...card, assignee: 'Cursor' }));
+    api.updateItem.mockReturnValue(of({ ...card, assignee: '' }));
     const f = create();
     const input = f.nativeElement.querySelector('#detail-assignee') as HTMLInputElement;
     input.value = 'leftover';
     input.dispatchEvent(new Event('input'));
-    const chip = Array.from(
-      f.nativeElement.querySelectorAll('.assignee-chip') as NodeListOf<HTMLButtonElement>,
-    ).find((b) => b.textContent?.trim() === 'Cursor')!;
+    const chip = assigneeChip(f, 'Cursor');
+    expect(chip.classList.contains('selected')).toBe(true);
+    chip.click();
+    f.detectChanges();
+    expect(api.updateItem).toHaveBeenCalledTimes(1);
+    expect(api.updateItem).toHaveBeenCalledWith(18, { assignee: '' });
+    expect(f.componentInstance.item()?.assignee).toBe('');
+    expect(chip.classList.contains('selected')).toBe(false);
+    expect(input.value).toBe('');
+  });
+  it('keeps the selection and the draft when unsetting a selected preset fails', () => {
+    api.itemByNumber.mockReturnValue(of({ ...card, assignee: 'Cursor' }));
+    api.updateItem.mockReturnValue(throwError(() => ({ error: { message: '対応の解除失敗' } })));
+    const f = create();
+    const input = f.nativeElement.querySelector('#detail-assignee') as HTMLInputElement;
+    input.value = 'leftover';
+    input.dispatchEvent(new Event('input'));
+    const chip = assigneeChip(f, 'Cursor');
+    chip.click();
+    f.detectChanges();
+    expect(api.updateItem).toHaveBeenCalledWith(18, { assignee: '' });
+    expect(f.componentInstance.item()?.assignee).toBe('Cursor');
+    expect(chip.classList.contains('selected')).toBe(true);
+    expect(input.value).toBe('leftover');
+    expect(f.nativeElement.textContent).toContain('対応の解除失敗');
+  });
+  it('ignores a second tap on the selected preset while the unset is saving', () => {
+    api.itemByNumber.mockReturnValue(of({ ...card, assignee: 'Cursor' }));
+    const pending = new Subject<Item>();
+    api.updateItem.mockReturnValueOnce(pending);
+    const f = create();
+    const chip = assigneeChip(f, 'Cursor');
+    chip.click();
+    chip.click(); // no detectChanges between taps: [disabled] must not be what blocks it
+    expect(api.updateItem).toHaveBeenCalledTimes(1);
+    pending.next({ ...card, assignee: '' });
+    pending.complete();
+    f.detectChanges();
+    expect(f.componentInstance.item()?.assignee).toBe('');
+  });
+  it('disables the selected preset chip of a disabled user so it cannot be unset', () => {
+    api.itemByNumber.mockReturnValue(of({ ...card, assignee: 'Cursor' }));
+    api.listUsers.mockReturnValue(
+      of([{ id: 5, loginName: 'cursor', displayName: 'Cursor', role: 'member', disabled: true }]),
+    );
+    const f = create();
+    const chip = assigneeChip(f, 'Cursor');
+    expect(chip.disabled).toBe(true);
     chip.click();
     f.detectChanges();
     expect(api.updateItem).not.toHaveBeenCalled();
-    expect(input.value).toBe('');
+    expect(f.componentInstance.item()?.assignee).toBe('Cursor');
   });
   it('applies free-text assignee and clears it', () => {
     api.updateItem
