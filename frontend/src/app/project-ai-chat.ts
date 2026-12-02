@@ -34,7 +34,7 @@ import { errorMessage, isNotFound } from './api-error';
 import { AuthSession } from './auth-session';
 import { blockedReason, isComposeBlocked, isLowRemaining } from './ai-credits-state';
 import { AI_LOW_REMAINING_MESSAGE } from './ai-unavailable-copy';
-import { clipboardFilesToAttach } from './paste-content';
+import { clipboardFilesToAttach, dataTransferHasFiles, filesFromDataTransfer } from './paste-content';
 import { Item } from './models';
 import { AI_CHAT_IMAGE_ACCEPT } from './prepare-ai-chat-image-uploads';
 import { executeProposalUndo, ProposalUndoSlot } from './project-ai-proposal-undo';
@@ -222,12 +222,18 @@ export class ProjectAiChat implements OnChanges {
       this.creditsLoading() ||
       this.composeBlocked(),
   );
-  /** 画像の追加 UI（編集再送では画像差し替え不可。送信中もロック） */
+  /**
+   * 画像を追加できない状態（入力無効・送信中・編集中）。送信中に足した画像は回答の保存時に消え、編集再送では画像を差し替えられない。
+   * 添付ボタンとドロップはここで見送る（貼り付けは既存の挙動のまま、送信中も追加する）。
+   * 画像の処理中と枚数の上限は含めない（ボタンは押せなくなるが、ドロップは `attachImages` が文言を出す）。
+   */
+  readonly imageAttachLocked = computed(
+    () => this.composeInactive() || this.sending() || this.editing(),
+  );
+  /** 画像の追加 UI（ロック中に加え、処理中と枚数の上限でも押せない） */
   readonly imageAttachInactive = computed(
     () =>
-      this.composeInactive() ||
-      this.sending() ||
-      this.editing() ||
+      this.imageAttachLocked() ||
       this.imageBusy() ||
       this.pendingImages().length >= AI_CHAT_IMAGE_TURN_MAX,
   );
@@ -558,6 +564,27 @@ export class ProjectAiChat implements OnChanges {
     const files = clipboardFilesToAttach(event.clipboardData);
     if (!files.length) return;
     event.preventDefault();
+    void this.attachImages(files);
+  }
+
+  /**
+   * ファイルのドラッグの既定の動作（ブラウザが画像を開いてしまうことがある）を、状態によらず止める。テキストは触らない。
+   * 追加できない間（`imageAttachLocked()`）は、落としても何も起きないので、カーソルを「不可」にする。
+   */
+  onChatDragOver(event: DragEvent) {
+    const dt = event.dataTransfer;
+    if (!dt || !dataTransferHasFiles(dt)) return;
+    event.preventDefault();
+    if (this.imageAttachLocked()) dt.dropEffect = 'none';
+  }
+
+  /** ドロップされた画像を添付する。`imageAttachLocked()` の間は無言で見送る。 */
+  onChatDrop(event: DragEvent) {
+    if (!dataTransferHasFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    if (this.imageAttachLocked()) return;
+    const files = filesFromDataTransfer(event.dataTransfer);
+    if (!files.length) return;
     void this.attachImages(files);
   }
 
