@@ -99,7 +99,7 @@
   white-space: nowrap;
 }
 
-/* Cancel the global input { width: 100% } and the browser default margin so the checkbox keeps its natural size and aligns with the fields above (#257). */
+/* グローバルの input { width: 100% } と既定の margin を打ち消し、チェックボックスを自然な大きさで上の入力欄に左端を揃える（#257） */
 .checkbox-row input {
   flex: none;
   width: auto;
