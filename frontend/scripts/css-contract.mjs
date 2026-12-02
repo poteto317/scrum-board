@@ -30,11 +30,18 @@ function ruleBodies(css, selector) {
   return [...stripCssComments(css).matchAll(rule)].map((match) => match[1]);
 }
 
+/** `[property, value]` pairs of a declaration block in source order (`!important` stripped, value trimmed). */
+function declarations(block) {
+  return [...block.matchAll(/(?:^|[;\s])([a-z-]+)\s*:\s*([^;]+?)\s*(?:;|$)/g)].map(([, prop, value]) => [
+    prop,
+    value.replace(/\s*!important\s*$/i, '').trim(),
+  ]);
+}
+
 /** Sides left at 0 after applying `margin` / `margin-*` declarations in source order. */
 function applyMarginDeclarations(block, sides) {
-  for (const decl of block.matchAll(/(?:^|[;\s])(margin(?:-(?:top|right|bottom|left))?)\s*:\s*([^;]+?)\s*(?:;|$)/g)) {
-    const [, prop, rawValue] = decl;
-    const value = rawValue.replace(/\s*!important\s*$/i, '').trim();
+  for (const [prop, value] of declarations(block)) {
+    if (!/^margin(?:-(?:top|right|bottom|left))?$/.test(prop)) continue;
     if (prop === 'margin') {
       const tokens = value.split(/\s+/);
       const four =
@@ -69,8 +76,8 @@ export function marginIsResetByRule(css, selector) {
 export function ruleDeclares(css, selector, prop, value) {
   let final;
   for (const body of ruleBodies(css, selector)) {
-    for (const decl of body.matchAll(/(?:^|[;\s])([a-z-]+)\s*:\s*([^;]+?)\s*(?:;|$)/g)) {
-      if (decl[1] === prop) final = decl[2].replace(/\s*!important\s*$/i, '').trim();
+    for (const [name, declared] of declarations(body)) {
+      if (name === prop) final = declared;
     }
   }
   return final === value;
