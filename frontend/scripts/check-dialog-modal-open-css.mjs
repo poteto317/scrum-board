@@ -1,15 +1,17 @@
 #!/usr/bin/env node
-/** Guard: styles.css shared chrome + dialog flex; app.css header project switcher center (#225); list-filter-bar.css label margin reset (#253); styles.css .layout-toggle label margin/nowrap/input width (#254); styles.css .primary background and the shared button nowrap (#256). */
+/** Guard: styles.css shared chrome + dialog flex; app.css header project switcher center (#225); list-filter-bar.css label margin reset (#253); styles.css .layout-toggle label margin/nowrap/input width (#254); styles.css .primary background and the shared button nowrap (#256); recurring.css .checkbox-row checkbox flex/width/margin, no-wrap and top margin (#257). */
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { marginIsResetByRule, ruleDeclares, stripCssComments } from './css-contract.mjs';
+import { marginIsResetByRule, ruleDeclares, stripCssComments, withoutAtRuleBlocks } from './css-contract.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 // Comments are stripped so a commented-out declaration cannot satisfy a contract.
 const readCss = (path) => stripCssComments(readFileSync(resolve(root, path), 'utf8'));
 const styles = readCss('src/styles.css');
 const appCss = readCss('src/app/app.css');
+// Contracts must hold at every width, so rules that only exist inside a media query do not count.
+const recurringCss = withoutAtRuleBlocks(readCss('src/app/recurring.css'));
 
 const styleChecks = [
   [
@@ -81,6 +83,19 @@ for (const [selector, prop, value, card] of [
 ]) {
   if (!ruleDeclares(styles, selector, prop, value)) {
     console.error(`styles.css missing contract: ${selector} { ${prop}: ${value} } (${card})`);
+    failed = true;
+  }
+}
+// Pin the "有効" checkbox row: the global `input { width: 100% }` and the default checkbox margin stay cancelled, the label does not wrap, and its top margin stays (#257).
+for (const [selector, prop, value, card] of [
+  ['.checkbox-row input', 'flex', 'none', '#257'],
+  ['.checkbox-row input', 'width', 'auto', '#257'],
+  ['.checkbox-row input', 'margin', '0', '#257'],
+  ['.checkbox-row', 'white-space', 'nowrap', '#257'],
+  ['.checkbox-row', 'margin-top', '0.35rem', '#257'],
+]) {
+  if (!ruleDeclares(recurringCss, selector, prop, value)) {
+    console.error(`recurring.css missing contract: ${selector} { ${prop}: ${value} } (${card})`);
     failed = true;
   }
 }

@@ -193,6 +193,26 @@ describe('Recurring page', () => {
     f.destroy();
   });
 
+  it('toggles the enabled control when the label text is clicked (#257)', () => {
+    const { f } = setup();
+    const addBtn = [...f.nativeElement.querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('ルールを追加'),
+    ) as HTMLButtonElement;
+    addBtn.click();
+    f.detectChanges();
+    const label = f.nativeElement.querySelector('label.checkbox-row') as HTMLLabelElement;
+    // The checkbox sits inside the label, so clicking the "有効" text toggles it.
+    expect(label.querySelectorAll('input[type="checkbox"]')).toHaveLength(1);
+    expect(f.componentInstance.form.controls.enabled.value).toBe(true);
+    label.click();
+    f.detectChanges();
+    expect(f.componentInstance.form.controls.enabled.value).toBe(false);
+    label.click();
+    f.detectChanges();
+    expect(f.componentInstance.form.controls.enabled.value).toBe(true);
+    f.destroy();
+  });
+
   it('shows empty only on successful zero-rule GET', () => {
     const { f } = setup({ listRecurringRules: vi.fn(() => of({ rules: [] })) });
     expect(f.nativeElement.textContent).toContain('繰り返しルールはまだありません');

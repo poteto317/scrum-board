@@ -96,6 +96,14 @@
   align-items: center;
   gap: 0.4rem;
   margin-top: 0.35rem;
+  white-space: nowrap;
+}
+
+/* Cancel the global input { width: 100% } and the browser default margin so the checkbox keeps its natural size and aligns with the fields above (#257). */
+.checkbox-row input {
+  flex: none;
+  width: auto;
+  margin: 0;
 }
 
 @media (min-width: 720px) {
