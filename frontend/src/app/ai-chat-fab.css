@@ -43,6 +43,40 @@
   padding: 0.75rem;
 }
 
+.ai-chat-fab-resize-handle {
+  display: none;
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0.5rem;
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 1;
+}
+
+.ai-chat-fab-resize-handle::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: transparent;
+  transition: background-color 0.12s ease;
+}
+
+.ai-chat-fab-resize-handle:hover::before,
+.ai-chat-fab-resize-handle:active::before {
+  background: color-mix(in srgb, var(--line) 90%, #000 10%);
+}
+
+@media (min-width: 640px) {
+  .ai-chat-fab-resize-handle {
+    display: block;
+  }
+}
+
 .ai-chat-fab-header {
   display: flex;
   align-items: center;

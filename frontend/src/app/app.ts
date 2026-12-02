@@ -1,6 +1,7 @@
 import {
   Component,
   computed,
+  DestroyRef,
   effect,
   inject,
   OnInit,
@@ -21,6 +22,7 @@ import { HeaderMenu } from './header-menu.component';
 import { ProjectSession } from './project-session';
 import { ProjectSwitcher } from './project-switcher';
 import { isBoardPath, resolveProjectDeepLinkAction } from './project-query';
+import { initAiChatDockWidthSync } from './ai-chat-dock-width-prefs';
 import { readSidebarCollapsed, writeSidebarCollapsed } from './sidebar-collapse-storage';
 
 @Component({
@@ -32,6 +34,7 @@ import { readSidebarCollapsed, writeSidebarCollapsed } from './sidebar-collapse-
 })
 export class App implements OnInit {
   readonly projectSession = inject(ProjectSession);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly headerMenuSession = inject(HeaderMenuSession);
   readonly auth = inject(AuthSession);
   readonly favorites = inject(FavoritesSession);
@@ -54,6 +57,10 @@ export class App implements OnInit {
   private projectDeepLinkApplied = false;
 
   constructor() {
+    if (typeof document !== 'undefined') {
+      const stopDockWidthSync = initAiChatDockWidthSync(document);
+      this.destroyRef.onDestroy(stopDockWidthSync);
+    }
     effect(() => {
       if (!this.projectSession.bootstrapped()) return;
       if (this.projectDeepLinkApplied) return;

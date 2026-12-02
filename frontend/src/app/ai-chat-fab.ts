@@ -30,6 +30,12 @@ import { Item } from './models';
 import { ProjectAiChat } from './project-ai-chat';
 import type { ConversationRef } from './api';
 import { ProjectSession } from './project-session';
+import {
+  applyAiChatDockWidthCss,
+  clampAiChatDockWidthPx,
+  isAiChatDockMobileViewport,
+  writeAiChatDockWidthPx,
+} from './ai-chat-dock-width-prefs';
 
 const OPEN_GUARD_MS = 300;
 const CLOSE_GUARD_MS = 300;
@@ -63,6 +69,10 @@ export class AiChatFab implements OnInit {
   private openedAt = 0;
   private closedAt = 0;
   private lastActiveProjectId: number | null = null;
+  private dockResizePointerId: number | null = null;
+  private dockResizeStartX = 0;
+  private dockResizeStartWidthPx = 0;
+  private dockResizeLastWidthPx = 0;
 
   /** アイテム詳細ではそのアイテムのプロジェクト、それ以外では選択中のプロジェクト */
   readonly projectId = computed(() =>
@@ -246,5 +256,53 @@ export class AiChatFab implements OnInit {
 
   onCommentApplied() {
     this.ctx.onCommentApplied()?.();
+  }
+
+  onDockResizePointerDown(event: PointerEvent) {
+    if (isAiChatDockMobileViewport()) {
+      return;
+    }
+    const handle = event.currentTarget;
+    if (!(handle instanceof HTMLElement)) return;
+    const panel = this.panelRef()?.nativeElement;
+    if (!panel) return;
+    event.preventDefault();
+    handle.setPointerCapture?.(event.pointerId);
+    this.dockResizePointerId = event.pointerId;
+    this.dockResizeStartX = event.clientX;
+    this.dockResizeStartWidthPx = panel.getBoundingClientRect().width;
+    this.dockResizeLastWidthPx = this.dockResizeStartWidthPx;
+  }
+
+  onDockResizePointerMove(event: PointerEvent) {
+    if (this.dockResizePointerId !== event.pointerId) return;
+    const delta = this.dockResizeStartX - event.clientX;
+    const next = clampAiChatDockWidthPx(this.dockResizeStartWidthPx + delta, window);
+    this.dockResizeLastWidthPx = next;
+    applyAiChatDockWidthCss(next, document.documentElement, window);
+  }
+
+  onDockResizePointerUp(event: PointerEvent) {
+    if (this.dockResizePointerId !== event.pointerId) return;
+    const handle = event.currentTarget;
+    if (handle instanceof HTMLElement && handle.hasPointerCapture?.(event.pointerId)) {
+      handle.releasePointerCapture(event.pointerId);
+    }
+    this.finishDockResize();
+  }
+
+  onDockResizeLostCapture(event: PointerEvent) {
+    if (this.dockResizePointerId !== event.pointerId) return;
+    this.finishDockResize();
+  }
+
+  private finishDockResize() {
+    if (
+      this.dockResizeLastWidthPx > 0 &&
+      this.dockResizeLastWidthPx !== this.dockResizeStartWidthPx
+    ) {
+      writeAiChatDockWidthPx(this.dockResizeLastWidthPx, localStorage, window);
+    }
+    this.dockResizePointerId = null;
   }
 }
