@@ -3,6 +3,8 @@
   [class.ai-chat--dock]="layout() === 'dock'"
   [class.ai-chat--page]="layout() === 'page'"
   aria-labelledby="ai-chat-heading"
+  (dragover)="onChatDragOver($event)"
+  (drop)="onChatDrop($event)"
 >
   <div class="ai-chat-head">
     <h2 id="ai-chat-heading">AI</h2>

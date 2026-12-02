@@ -23,6 +23,11 @@ import {
 import { AuthSession } from './auth-session';
 import { ProjectSession } from './project-session';
 import { ProjectAiChat } from './project-ai-chat';
+import {
+  AI_CHAT_IMAGE_BATCH_HINT,
+  AI_CHAT_IMAGE_BUSY_HINT,
+  AI_CHAT_IMAGE_HINT,
+} from './prepare-ai-chat-image-uploads';
 import { CROSS_PROJECT_SEARCH_KEY } from './project-ai-chat-cross-project-prefs';
 import {
   AI_CHAT_REOPEN_MODE_KEY,
@@ -157,6 +162,7 @@ function setup(
     updateItem?: Stub;
     createComment?: Stub;
     getAICredits?: Stub;
+    uploadProjectAIChatImage?: Stub;
   } = {},
   opts: {
     focusItem?: AiChatFocusItem | null;
@@ -177,6 +183,9 @@ function setup(
     updateItem: vi.fn(() => of({ id: 10 })),
     createComment: vi.fn(() => of({ id: 1 })),
     getAICredits: vi.fn(() => of(okCredits)),
+    uploadProjectAIChatImage: vi.fn((_projectId: number, file: File) =>
+      of({ id: 101, contentType: file.type, contentUrl: '/api/x/101' }),
+    ),
     listItemTemplates: vi.fn(() => of({ templates: [] })),
     ...api,
   };
@@ -1675,8 +1684,32 @@ describe('ProjectAiChat', () => {
     });
   });
 
-  describe('sent image preview (#258)', () => {
+  describe('chat images (#258)', () => {
     const origUrl = { create: URL.createObjectURL, revoke: URL.revokeObjectURL };
+    const png = () => new File(['x'], 'a.png', { type: 'image/png' });
+    const thumbs = (f: Fixture) => f.nativeElement.querySelectorAll('.ai-chat-pending-thumb');
+    /** 本物の DataTransfer のうち、コンポーネントが読む部分だけの偽物（`dropEffect` は代入を受ける）。 */
+    type FakeTransfer = { types: string[]; files: unknown[]; items: unknown[]; dropEffect?: string };
+    const fileDrag = (files: File[]): FakeTransfer => ({ types: ['Files'], files, items: [] });
+    const textDrag = (): FakeTransfer => ({ types: ['text/plain'], files: [], items: [] });
+    /** jsdom に DragEvent は無いので、dataTransfer を付けた素の Event を使う。 */
+    function drag(
+      type: 'dragover' | 'drop',
+      target: Element,
+      dataTransfer: FakeTransfer,
+    ) {
+      const ev = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(ev, 'dataTransfer', { value: dataTransfer });
+      target.dispatchEvent(ev);
+      return ev;
+    }
+    const root = (f: Fixture) => f.nativeElement.querySelector('section.ai-chat')!;
+    const attachSpy = (c: ProjectAiChat) =>
+      vi
+        .spyOn(c as unknown as { attachImages: (files: File[]) => Promise<void> }, 'attachImages')
+        .mockResolvedValue(undefined);
+    const errorText = (f: Fixture) =>
+      f.nativeElement.querySelector('.ai-chat-error')?.textContent?.trim() ?? '';
 
     beforeEach(() => {
       useLatestReopen();
@@ -1691,6 +1724,74 @@ describe('ProjectAiChat', () => {
       else delete (URL as { createObjectURL?: unknown }).createObjectURL;
       if (origUrl.revoke) URL.revokeObjectURL = origUrl.revoke;
       else delete (URL as { revokeObjectURL?: unknown }).revokeObjectURL;
+    });
+
+    it('adds a dropped image as a pending preview and prevents the default', async () => {
+      const { f, api } = setup();
+      f.detectChanges();
+      const ev = drag('drop', root(f), fileDrag([png()]));
+      expect(ev.defaultPrevented).toBe(true);
+      await vi.waitFor(() => {
+        f.detectChanges();
+        expect(thumbs(f)).toHaveLength(1);
+      });
+      expect(api.uploadProjectAIChatImage).toHaveBeenCalledTimes(1);
+    });
+
+    it('accepts a file dragover by preventing the default', () => {
+      const { f } = setup();
+      f.detectChanges();
+      expect(drag('dragover', root(f), fileDrag([png()])).defaultPrevented).toBe(true);
+    });
+
+    it('shows a no-drop cursor on dragover only while adding is locked', () => {
+      const { f, c } = setup();
+      f.detectChanges();
+      const open = fileDrag([png()]);
+      drag('dragover', root(f), open);
+      expect(open.dropEffect).toBeUndefined();
+      for (const enter of [
+        () => c.sending.set(true),
+        () => {
+          c.sending.set(false);
+          c.startEdit(m1);
+        },
+        () => {
+          c.cancelEdit();
+          c.creditsLoading.set(true);
+        },
+      ]) {
+        enter();
+        f.detectChanges();
+        expect(c.imageAttachLocked()).toBe(true);
+        const locked = fileDrag([png()]);
+        expect(drag('dragover', root(f), locked).defaultPrevented).toBe(true);
+        expect(locked.dropEffect).toBe('none');
+      }
+    });
+
+    it('reads dropped files from items when files is empty', async () => {
+      const { f, api } = setup();
+      f.detectChanges();
+      const item = { kind: 'file', getAsFile: () => png() };
+      drag('drop', root(f), { types: ['Files'], files: [], items: [item] });
+      await vi.waitFor(() => {
+        f.detectChanges();
+        expect(thumbs(f)).toHaveLength(1);
+      });
+      expect(api.uploadProjectAIChatImage).toHaveBeenCalledTimes(1);
+    });
+
+    it('rejects a dropped non-image with the type hint and does not upload', async () => {
+      const { f, api } = setup();
+      f.detectChanges();
+      drag('drop', root(f), fileDrag([new File(['x'], 'a.pdf', { type: 'application/pdf' })]));
+      await vi.waitFor(() => {
+        f.detectChanges();
+        expect(errorText(f)).toBe(AI_CHAT_IMAGE_HINT);
+      });
+      expect(api.uploadProjectAIChatImage).not.toHaveBeenCalled();
+      expect(URL.createObjectURL).not.toHaveBeenCalled();
     });
 
     it('releases the sent image preview when the reply fails', async () => {
@@ -1746,6 +1847,86 @@ describe('ProjectAiChat', () => {
         expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:p7');
       });
       expect(sentThumb()).toHaveLength(0);
+    });
+
+    it('leaves text drags alone', () => {
+      const { f, c, api } = setup();
+      f.detectChanges();
+      const spy = attachSpy(c);
+      expect(drag('dragover', root(f), textDrag()).defaultPrevented).toBe(false);
+      expect(drag('drop', root(f), textDrag()).defaultPrevented).toBe(false);
+      expect(spy).not.toHaveBeenCalled();
+      expect(api.uploadProjectAIChatImage).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['editing', (c: ProjectAiChat) => c.startEdit(m1), (c: ProjectAiChat) => c.editing()],
+      ['sending', (c: ProjectAiChat) => c.sending.set(true), (c: ProjectAiChat) => c.sending()],
+      ['compose inactive', (c: ProjectAiChat) => c.creditsLoading.set(true), (c: ProjectAiChat) => c.composeInactive()],
+    ])('ignores a dropped image silently while %s, but still prevents the default', (_n, enter, isOn) => {
+      const { f, c, api } = setup();
+      f.detectChanges();
+      enter(c);
+      f.detectChanges();
+      expect(isOn(c)).toBe(true);
+      const spy = attachSpy(c);
+      const ev = drag('drop', root(f), fileDrag([png()]));
+      expect(ev.defaultPrevented).toBe(true);
+      expect(spy).not.toHaveBeenCalled();
+      expect(api.uploadProjectAIChatImage).not.toHaveBeenCalled();
+      expect(errorText(f)).toBe('');
+    });
+
+    const fourImages = () =>
+      [1, 2, 3, 4].map((id) => ({
+        id,
+        contentType: 'image/png',
+        contentUrl: `/api/x/${id}`,
+        previewUrl: `blob:p${id}`,
+      }));
+
+    it.each([
+      ['the root', false, (f: Fixture) => root(f)],
+      ['the remove button', false, (f: Fixture) => f.nativeElement.querySelector('.ai-chat-pending-remove')!],
+      ['the message list', false, (f: Fixture) => f.nativeElement.querySelector('.ai-chat-list')!],
+      ['the history list', true, (f: Fixture) => f.nativeElement.querySelector('.ai-chat-conversation-list')!],
+    ])('accepts a drop on %s (the whole chat is the drop target)', async (_n, withHistory, pick) => {
+      const { f, c, api } = setup();
+      f.detectChanges();
+      c.pendingImages.set(fourImages().slice(0, 1));
+      f.detectChanges();
+      if (withHistory) openHistory(f);
+      drag('drop', pick(f), fileDrag([png()]));
+      await vi.waitFor(() => {
+        f.detectChanges();
+        expect(thumbs(f)).toHaveLength(2);
+      });
+      expect(api.uploadProjectAIChatImage).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows the existing hint when the turn already has 4 images', async () => {
+      const { f, c, api } = setup();
+      f.detectChanges();
+      c.pendingImages.set(fourImages());
+      f.detectChanges();
+      drag('drop', root(f), fileDrag([png()]));
+      await vi.waitFor(() => {
+        f.detectChanges();
+        expect(errorText(f)).toBe(AI_CHAT_IMAGE_BATCH_HINT);
+      });
+      expect(api.uploadProjectAIChatImage).not.toHaveBeenCalled();
+    });
+
+    it('shows the busy hint first when an upload is in progress (even with 4 images)', () => {
+      const { f, c, api } = setup();
+      f.detectChanges();
+      c.pendingImages.set(fourImages());
+      c.imageBusy.set(true);
+      f.detectChanges();
+      drag('drop', root(f), fileDrag([png()]));
+      f.detectChanges();
+      expect(errorText(f)).toBe(AI_CHAT_IMAGE_BUSY_HINT);
+      expect(api.uploadProjectAIChatImage).not.toHaveBeenCalled();
     });
   });
 
