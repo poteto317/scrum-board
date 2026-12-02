@@ -77,6 +77,16 @@
       [message]="copyFeedback()"
       [kind]="copyFeedbackKind()"
     />
+    @if (createAttachError()) {
+      <div class="page-alert" role="alert">
+        <p>{{ createAttachError() }}</p>
+        <div class="page-alert-actions">
+          <button type="button" class="secondary" (click)="dismissCreateAttachError()">
+            閉じる
+          </button>
+        </div>
+      </div>
+    }
     @if (reorderError()) {
       <div class="reorder-alert" role="alert">
         <p>{{ reorderError() }}</p>
@@ -411,9 +421,41 @@
             formControlName="description"
             rows="4"
             placeholder="タスクの背景や、完了の条件など"
+            (paste)="onCreateDescriptionPaste($event)"
           ></textarea>
           @if (itemForm.controls.description.invalid) {
             <p class="form-error">説明は10000文字以内で入力してください。</p>
+          }
+          <label class="secondary create-pending-attach">
+            <input
+              type="file"
+              class="sr-only"
+              [accept]="attachmentAccept"
+              multiple
+              [disabled]="saving() || pendingBusy()"
+              (change)="onCreateAttachmentSelected($event)"
+            />
+            ファイルを添付
+          </label>
+          @if (pendingFiles().length) {
+            <ul class="create-pending-files" aria-label="追加する添付">
+              @for (file of pendingFiles(); track $index) {
+                <li class="create-pending-file">
+                  <span>{{ file.name }}</span>
+                  <button
+                    type="button"
+                    class="secondary"
+                    (click)="removeCreatePendingAt($index)"
+                    [disabled]="saving() || pendingBusy()"
+                  >
+                    削除
+                  </button>
+                </li>
+              }
+            </ul>
+          }
+          @if (pendingHint()) {
+            <p class="pending-hint" role="status">{{ pendingHint() }}</p>
           }
           <app-label-picker
             [availableLabels]="labelsSession.labels()"
@@ -430,7 +472,7 @@
             <p class="form-error" role="alert">{{ formError() }}</p>
           }
           <div class="form-actions">
-            <button class="primary" type="submit" [disabled]="saving()">
+            <button class="primary" type="submit" [disabled]="saving() || pendingBusy()">
               {{ saving() ? '追加中…' : 'アイテムを追加' }}
             </button>
           </div>

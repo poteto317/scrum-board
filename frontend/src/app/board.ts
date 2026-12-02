@@ -105,6 +105,13 @@ import { TODO_COLUMN_MISSING, todoColumnId } from './todo-column';
 import { AuthSession } from './auth-session';
 import { ItemTemplateCreatePanel } from './item-template-create-panel';
 import { ItemTemplatesCreateSession } from './item-templates-create-session';
+import { ATTACHMENT_IMAGE_ACCEPT } from './attachment-image';
+import {
+  CreateItemPendingAttachments,
+  resolveCreateAttachProjectId,
+  uploadCreateItemPendingAttachments,
+} from './create-item-pending-attachments';
+import { clipboardFilesToAttach } from './paste-content';
 
 @Component({
   selector: 'app-board',
@@ -161,6 +168,12 @@ export class Board implements OnInit {
   readonly labelsSession = inject(LabelsSession);
   readonly managingLabels = signal(false);
   readonly newItemLabelIds = signal<number[]>([]);
+  readonly createPending = new CreateItemPendingAttachments();
+  readonly pendingFiles = this.createPending.pendingFiles;
+  readonly pendingHint = this.createPending.pendingHint;
+  readonly pendingBusy = this.createPending.pendingBusy;
+  readonly createAttachError = signal('');
+  readonly attachmentAccept = ATTACHMENT_IMAGE_ACCEPT;
   private readonly boardScroll = viewChild<ElementRef<HTMLElement>>('boardScroll');
   private readonly columnsContainer = viewChild<ElementRef<HTMLElement>>('columnsContainer');
   private scrollRestoreGeneration = 0;
@@ -819,6 +832,8 @@ export class Board implements OnInit {
     this.itemForm.reset({ title: '', description: '' });
     this.formError.set('');
     this.newItemLabelIds.set([]);
+    this.createPending.clear();
+    this.createAttachError.set('');
     this.itemTemplates.resetSelection();
     this.itemTemplates.load(this.projectSession.activeId());
     this.modal.set('item');
@@ -838,6 +853,30 @@ export class Board implements OnInit {
   dismissReorderError() {
     if (this.reorderConflict()) return;
     this.reorderError.set('');
+  }
+
+  dismissCreateAttachError() {
+    this.createAttachError.set('');
+  }
+
+  onCreateDescriptionPaste(event: ClipboardEvent) {
+    const files = clipboardFilesToAttach(event.clipboardData);
+    if (!files.length) return;
+    event.preventDefault();
+    void this.createPending.queue(files, this.saving());
+  }
+
+  onCreateAttachmentSelected(event: Event) {
+    const input = event.target as HTMLInputElement | null;
+    const list = input?.files;
+    if (!list?.length) return;
+    const files = Array.from(list);
+    if (input) input.value = '';
+    void this.createPending.queue(files, this.saving());
+  }
+
+  removeCreatePendingAt(index: number) {
+    this.createPending.removeAt(index, this.saving());
   }
 
   addColumn() {
@@ -877,6 +916,7 @@ export class Board implements OnInit {
       this.itemForm.markAllAsTouched();
       return;
     }
+    if (this.createPending.blockSubmitIfBusy()) return;
     const todoId = todoColumnId(this.data().columns);
     if (todoId == null) {
       this.formError.set(TODO_COLUMN_MISSING);
@@ -902,11 +942,24 @@ export class Board implements OnInit {
       )
       .subscribe({
         next: (card) => {
-          this.data.update((d) => ({ ...d, items: [...d.items, normalizeItem(card)] }));
+          const normalized = normalizeItem(card);
+          this.data.update((d) => ({ ...d, items: [...d.items, normalized] }));
           this.rememberBoardCache(this.data());
           this.newItemLabelIds.set([]);
+          const files = this.createPending.takeSnapshotAndClear();
+          const itemNumber = normalized.number;
+          const projectId = resolveCreateAttachProjectId(
+            normalized.projectId,
+            this.projectSession.activeId(),
+          );
           this.modal.set(null);
           this.scheduleCardHeightMeasure();
+          uploadCreateItemPendingAttachments({
+            files,
+            upload: (file) =>
+              this.api.uploadAttachment(itemNumber, file, 'description', projectId),
+            onFailure: (message) => this.createAttachError.set(message),
+          });
         },
         error: (e) => this.formError.set(errorMessage(e)),
       });
