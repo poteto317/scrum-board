@@ -720,8 +720,9 @@ export class ProjectAiChat implements OnChanges {
     };
     // Accept immediately: clear compose so the next message can be typed (#245).
     this.draft.set('');
-    // 送信した画像の previewUrl は、仮の user 行のサムネイルがまだ使う。revoke は送信が終わったとき（releaseJobPreviews）。
-    this.pendingImages.set([]);
+    // 送る画像の previewUrl は、仮の user 行のサムネイルがまだ使う。revoke は送信が終わったとき（releaseJobPreviews）。
+    // 送らない画像（編集再送の間に足された分）は、行に載らないのでここで解放する。
+    this.pendingImages.set(imageIds ? [] : clearPendingChatImages(pending));
     this.clearEditing();
     this.error.set('');
     this.stickAndScrollToBottom();
