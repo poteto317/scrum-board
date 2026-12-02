@@ -19,8 +19,8 @@ const ATTACHMENT_FILE_TYPES: ReadonlySet<string> = new Set([
 /** ファイル選択の `accept` に渡す並び。 */
 export const ATTACHMENT_IMAGE_ACCEPT = [...ATTACHMENT_FILE_TYPES].join(',');
 export const ATTACHMENT_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
-/** 1 回の貼り付け・ドロップ・選択で追加できる添付の数。 */
-const ATTACHMENT_IMAGE_BATCH_MAX = 10;
+/** 1 回の貼り付け・ドロップ・選択で追加できる添付の数（累積 pending の上限にも使う）。 */
+export const ATTACHMENT_IMAGE_BATCH_MAX = 10;
 
 export const ATTACHMENT_IMAGE_HINT =
   'JPEG / PNG / GIF / WebP / PDF。大きい画像はアップロード前に縮小します。縮小後も 5MiB を超えるものは送れません。';
