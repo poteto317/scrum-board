@@ -1809,6 +1809,44 @@ describe('ProjectAiChat', () => {
       await vi.waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:p7'));
     });
 
+    it('releases pending previews that are not sent with the message (edit resend)', () => {
+      const { f, c } = setup({ postProjectAIChat: vi.fn(() => new Subject<ProjectAIChatPostResponse>()) });
+      f.detectChanges();
+      c.startEdit(m1);
+      expect(c.editing()).toBe(true);
+      // 編集を開いたあとにアップロードが終わった画像（編集再送では送られない）
+      c.pendingImages.set([
+        { id: 8, contentType: 'image/png', contentUrl: '/api/x/8', previewUrl: 'blob:p8' },
+      ]);
+      c.draft.set('直して');
+      c.send();
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:p8');
+    });
+
+    it('releases the preview of a queued send that is dropped when the chat is destroyed', () => {
+      const { f, c } = setup({ postProjectAIChat: vi.fn(() => new Subject<ProjectAIChatPostResponse>()) });
+      f.detectChanges();
+      c.draft.set('一つ目');
+      c.send();
+      c.pendingImages.set([
+        { id: 9, contentType: 'image/png', contentUrl: '/api/x/9', previewUrl: 'blob:p9' },
+      ]);
+      c.draft.set('二つ目');
+      c.send();
+      expect(c.queuedCount()).toBe(1);
+      expect(URL.revokeObjectURL).not.toHaveBeenCalledWith('blob:p9');
+      f.destroy();
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:p9');
+    });
+
+    it('does not revoke anything when a message is sent without images', () => {
+      const { f, c } = setup({ postProjectAIChat: vi.fn(() => new Subject<ProjectAIChatPostResponse>()) });
+      f.detectChanges();
+      c.draft.set('画像なし');
+      c.send();
+      expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+    });
+
     it('releases the sent image preview when the chat is destroyed mid-stream', () => {
       const reply = new Subject<ProjectAIChatPostResponse>();
       const { f, c } = setup({ postProjectAIChat: vi.fn(() => reply) });
