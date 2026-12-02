@@ -833,7 +833,6 @@ export class Board implements OnInit {
     this.formError.set('');
     this.newItemLabelIds.set([]);
     this.createPending.clear();
-    this.createAttachError.set('');
     this.itemTemplates.resetSelection();
     this.itemTemplates.load(this.projectSession.activeId());
     this.modal.set('item');

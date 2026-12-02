@@ -26,6 +26,16 @@
     [countLabel]="filteredItems().length + ' / ' + activeItems().length + ' 件'"
     (managingLabelsChange)="managingLabels.set($event)"
   />
+  @if (createAttachError()) {
+    <div class="page-alert" role="alert">
+      <p>{{ createAttachError() }}</p>
+      <div class="page-alert-actions">
+        <button type="button" class="secondary" (click)="dismissCreateAttachError()">
+          閉じる
+        </button>
+      </div>
+    </div>
+  }
   @if (!loading() && !error()) {
     <app-copy-feedback-banner
       [message]="copyFeedback()"
@@ -41,16 +51,6 @@
     </div>
   } @else {
     <div class="sr-only" aria-live="polite">{{ reorderAnnouncement() }}</div>
-    @if (createAttachError()) {
-      <div class="page-alert" role="alert">
-        <p>{{ createAttachError() }}</p>
-        <div class="page-alert-actions">
-          <button type="button" class="secondary" (click)="dismissCreateAttachError()">
-            閉じる
-          </button>
-        </div>
-      </div>
-    }
     @if (reorderError()) {
       <div class="reorder-alert" role="alert">
         <p>{{ reorderError() }}</p>
@@ -299,7 +299,7 @@
           </ul>
         }
         @if (pendingHint()) {
-          <p class="pending-hint" role="status">{{ pendingHint() }}</p>
+          <p class="pending-hint" role="alert">{{ pendingHint() }}</p>
         }
         <app-label-picker
           [availableLabels]="labelsSession.labels()"

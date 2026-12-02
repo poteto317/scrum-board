@@ -3458,7 +3458,9 @@ describe('Board create-item pending attachments (#251)', () => {
     await vi.waitFor(() => expect(board.createAttachError()).toContain('容量超過'));
     expect(board.data().items).toHaveLength(1);
     expect(board.modal()).toBeNull();
-    // Re-open clears pending but must not clear the already-set page alert (L-1610 / no swallow).
+    // Re-open clears pending but must not clear the page alert (L-1610 / dismiss only).
+    board.openItem(1);
+    expect(board.createAttachError()).toContain('容量超過');
     board.dismissCreateAttachError();
     expect(board.createAttachError()).toBe('');
   });

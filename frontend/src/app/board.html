@@ -455,7 +455,7 @@
             </ul>
           }
           @if (pendingHint()) {
-            <p class="pending-hint" role="status">{{ pendingHint() }}</p>
+            <p class="pending-hint" role="alert">{{ pendingHint() }}</p>
           }
           <app-label-picker
             [availableLabels]="labelsSession.labels()"
