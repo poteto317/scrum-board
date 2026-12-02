@@ -176,6 +176,23 @@ describe('Recurring page', () => {
     f.destroy();
   });
 
+  it('styles only the add-rule and save buttons as primary (#256)', () => {
+    const { f } = setup();
+    const primary = () =>
+      [...f.nativeElement.querySelectorAll('button.primary')].map((b) =>
+        (b as HTMLButtonElement).textContent?.trim(),
+      );
+    expect(primary()).toEqual(['ルールを追加']);
+    const add = [...f.nativeElement.querySelectorAll('button.primary')].find(
+      (b) => (b as HTMLButtonElement).textContent?.trim() === 'ルールを追加',
+    ) as HTMLButtonElement;
+    add.click();
+    f.detectChanges();
+    // The editor form (with the save button) is rendered only while it is open.
+    expect(primary()).toEqual(['ルールを追加', '保存']);
+    f.destroy();
+  });
+
   it('shows empty only on successful zero-rule GET', () => {
     const { f } = setup({ listRecurringRules: vi.fn(() => of({ rules: [] })) });
     expect(f.nativeElement.textContent).toContain('繰り返しルールはまだありません');
