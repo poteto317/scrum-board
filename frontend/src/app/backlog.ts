@@ -78,6 +78,13 @@ import { TODO_COLUMN_MISSING, todoColumnId } from './todo-column';
 import { AuthSession } from './auth-session';
 import { ItemTemplateCreatePanel } from './item-template-create-panel';
 import { ItemTemplatesCreateSession } from './item-templates-create-session';
+import { ATTACHMENT_IMAGE_ACCEPT } from './attachment-image';
+import {
+  CreateItemPendingAttachments,
+  resolveCreateAttachProjectId,
+  uploadCreateItemPendingAttachments,
+} from './create-item-pending-attachments';
+import { clipboardFilesToAttach } from './paste-content';
 
 type RowBounds = { top: number; height: number };
 type RowSnapshot = { elements: HTMLElement[]; bounds: RowBounds[]; scrollOffset: number };
@@ -140,6 +147,12 @@ export class Backlog implements OnInit {
   readonly labelsSession = inject(LabelsSession);
   readonly managingLabels = signal(false);
   readonly newItemLabelIds = signal<number[]>([]);
+  readonly createPending = new CreateItemPendingAttachments();
+  readonly pendingFiles = this.createPending.pendingFiles;
+  readonly pendingHint = this.createPending.pendingHint;
+  readonly pendingBusy = this.createPending.pendingBusy;
+  readonly createAttachError = signal('');
+  readonly attachmentAccept = ATTACHMENT_IMAGE_ACCEPT;
   private readonly backlogScroll = viewChild<ElementRef<HTMLElement>>('backlogScroll');
   private readonly listContainer = viewChild<ElementRef<HTMLElement>>('listContainer');
   private scrollRestoreGeneration = 0;
@@ -710,6 +723,7 @@ export class Backlog implements OnInit {
     this.itemForm.reset({ title: '', description: '' });
     this.formError.set('');
     this.newItemLabelIds.set([]);
+    this.createPending.clear();
     this.itemTemplates.resetSelection();
     this.itemTemplates.load(this.projectSession.activeId());
     this.modal.set('item');
@@ -731,11 +745,36 @@ export class Backlog implements OnInit {
     this.reorderError.set('');
   }
 
+  dismissCreateAttachError() {
+    this.createAttachError.set('');
+  }
+
+  onCreateDescriptionPaste(event: ClipboardEvent) {
+    const files = clipboardFilesToAttach(event.clipboardData);
+    if (!files.length) return;
+    event.preventDefault();
+    void this.createPending.queue(files, this.saving());
+  }
+
+  onCreateAttachmentSelected(event: Event) {
+    const input = event.target as HTMLInputElement | null;
+    const list = input?.files;
+    if (!list?.length) return;
+    const files = Array.from(list);
+    if (input) input.value = '';
+    void this.createPending.queue(files, this.saving());
+  }
+
+  removeCreatePendingAt(index: number) {
+    this.createPending.removeAt(index, this.saving());
+  }
+
   addItem() {
     if (this.itemForm.invalid || this.saving() || this.projectSession.switching()) {
       this.itemForm.markAllAsTouched();
       return;
     }
+    if (this.createPending.blockSubmitIfBusy()) return;
     const todoId = todoColumnId(this.columns());
     if (todoId == null) {
       this.formError.set(TODO_COLUMN_MISSING);
@@ -764,7 +803,19 @@ export class Backlog implements OnInit {
           this.items.update((list) => [...list, card]);
           this.rememberBacklogCache(this.items(), this.columns());
           this.newItemLabelIds.set([]);
+          const files = this.createPending.takeSnapshotAndClear();
+          const itemNumber = card.number;
+          const projectId = resolveCreateAttachProjectId(
+            card.projectId,
+            this.projectSession.activeId(),
+          );
           this.modal.set(null);
+          uploadCreateItemPendingAttachments({
+            files,
+            upload: (file) =>
+              this.api.uploadAttachment(itemNumber, file, 'description', projectId),
+            onFailure: (message) => this.createAttachError.set(message),
+          });
         },
         error: (e) => this.formError.set(errorMessage(e)),
       });

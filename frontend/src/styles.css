@@ -357,7 +357,8 @@ dialog.modal-backdrop::backdrop {
   white-space: nowrap;
   border: 0;
 }
-.reorder-alert {
+.reorder-alert,
+.page-alert {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -371,12 +372,39 @@ dialog.modal-backdrop::backdrop {
   color: #8b3b32;
   font-size: 10px;
 }
-.reorder-alert p {
+.reorder-alert p,
+.page-alert p {
   margin: 0;
 }
-.reorder-alert-actions {
+.reorder-alert-actions,
+.page-alert-actions {
   display: flex;
   gap: 8px;
+}
+.create-pending-files {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.create-pending-file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+.create-pending-attach {
+  display: inline-flex;
+  margin-top: 8px;
+  cursor: pointer;
+}
+.pending-hint {
+  margin: 6px 0 0;
+  color: var(--muted, #6b7280);
+  font-size: 12px;
 }
 [draggable='true'] {
   cursor: grab;

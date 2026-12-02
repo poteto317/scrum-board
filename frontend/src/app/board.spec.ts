@@ -3334,3 +3334,189 @@ describe('Board labels integration', () => {
     }
   });
 });
+
+describe('Board create-item pending attachments (#251)', () => {
+  const pdf = (name: string) => new File([new Uint8Array(4)], name, { type: 'application/pdf' });
+
+  function pasteEvent(files: File[]): ClipboardEvent {
+    const dt = {
+      getData: () => '',
+      files,
+      items: [],
+      types: [],
+    } as unknown as DataTransfer;
+    const ev = new Event('paste', { bubbles: true, cancelable: true }) as ClipboardEvent;
+    Object.defineProperty(ev, 'clipboardData', { value: dt });
+    return ev;
+  }
+
+  function fileInputEvent(files: File[]): Event {
+    const input = document.createElement('input');
+    Object.defineProperty(input, 'files', { value: files });
+    const ev = new Event('change');
+    Object.defineProperty(ev, 'target', { value: input });
+    return ev;
+  }
+
+  function mountBoard(apiExtra: Record<string, unknown> = {}) {
+    const createItem = vi.fn(() =>
+      of({
+        id: 9,
+        number: 42,
+        projectId: 7,
+        columnId: 1,
+        title: 'n',
+        description: '',
+        position: 0,
+        backlogPosition: 0,
+        offsetY: 0,
+        prUrls: [],
+        relatedItems: [],
+        assignee: '',
+        closeReason: '',
+        solution: '',
+        favorite: false,
+        dueAt: null,
+        createdAt: '',
+        updatedAt: '',
+      }),
+    );
+    const uploadAttachment = vi.fn(() => of({ id: 1, originalName: 'a.pdf', contentType: 'application/pdf', field: 'description' }));
+    TestBed.configureTestingModule({
+      providers: [
+        CommandTemplatesSession,
+        ItemTemplatesCreateSession,
+        {
+          provide: Api,
+          useValue: {
+            createItem,
+            uploadAttachment,
+            listCommandTemplates: () => of({ templates: [] }),
+            listItemTemplates: () => of({ templates: [] }),
+            listLabels: () => of({ labels: [] }),
+            listItemCommandTemplatesByNumber: () => of({ templates: [] }),
+            ...apiExtra,
+          },
+        },
+      ],
+    });
+    const board = TestBed.runInInjectionContext(() => new Board());
+    board.loading.set(false);
+    board.data.set(
+      normalizeBoardData({
+        columns: [{ id: 1, name: 'Todo', position: 0 }],
+        items: [],
+      }),
+    );
+    return { board, createItem, uploadAttachment };
+  }
+
+  it('paste and file select append pending; remove clears one; close keeps; open clears', async () => {
+    const { board } = mountBoard();
+    board.openItem(1);
+    board.onCreateDescriptionPaste(pasteEvent([pdf('paste.pdf')]));
+    await vi.waitFor(() => expect(board.pendingFiles()).toHaveLength(1));
+    board.onCreateAttachmentSelected(fileInputEvent([pdf('pick.pdf')]));
+    await vi.waitFor(() => expect(board.pendingFiles()).toHaveLength(2));
+    board.removeCreatePendingAt(0);
+    expect(board.pendingFiles().map((f) => f.name)).toEqual(['pick.pdf']);
+    board.close();
+    expect(board.pendingFiles()).toHaveLength(1);
+    board.openItem(1);
+    expect(board.pendingFiles()).toHaveLength(0);
+  });
+
+  it('rejects paste/select/submit while pendingBusy and uploads after create', async () => {
+    const { board, createItem, uploadAttachment } = mountBoard();
+    board.openItem(1);
+    board.createPending.setBusy(true);
+    board.onCreateDescriptionPaste(pasteEvent([pdf('busy.pdf')]));
+    expect(board.pendingFiles()).toHaveLength(0);
+    expect(board.pendingHint()).toContain('処理中');
+    board.itemForm.setValue({ title: 't', description: '' });
+    board.addItem();
+    expect(createItem).not.toHaveBeenCalled();
+    board.createPending.setBusy(false);
+    board.createPending.setHint('');
+    board.createPending.seedPending([pdf('ok.pdf')]);
+    board.addItem();
+    expect(createItem).toHaveBeenCalled();
+    await vi.waitFor(() => expect(uploadAttachment).toHaveBeenCalled());
+    expect(uploadAttachment).toHaveBeenCalledWith(42, expect.any(File), 'description', 7);
+    expect(board.modal()).toBeNull();
+    expect(board.data().items).toHaveLength(1);
+  });
+
+  it('sets createAttachError on upload failure without clearing the created item (L-1610)', async () => {
+    const { board } = mountBoard({
+      uploadAttachment: vi.fn(() => throwError(() => ({ error: { message: '容量超過' } }))),
+    });
+    board.openItem(1);
+    board.createPending.seedPending([pdf('fail.pdf')]);
+    board.itemForm.setValue({ title: 't', description: '' });
+    board.addItem();
+    await vi.waitFor(() => expect(board.createAttachError()).toContain('容量超過'));
+    expect(board.data().items).toHaveLength(1);
+    expect(board.modal()).toBeNull();
+    // Re-open clears pending but must not clear the page alert (L-1610 / dismiss only).
+    board.openItem(1);
+    expect(board.createAttachError()).toContain('容量超過');
+    board.dismissCreateAttachError();
+    expect(board.createAttachError()).toBe('');
+  });
+
+  it('falls back to active projectId when card.projectId is missing', async () => {
+    const createItem = vi.fn(() =>
+      of({
+        id: 9,
+        number: 42,
+        projectId: 0,
+        columnId: 1,
+        title: 'n',
+        description: '',
+        position: 0,
+        backlogPosition: 0,
+        offsetY: 0,
+        prUrls: [],
+        relatedItems: [],
+        assignee: '',
+        closeReason: '',
+        solution: '',
+        favorite: false,
+        dueAt: null,
+        createdAt: '',
+        updatedAt: '',
+      }),
+    );
+    const uploadAttachment = vi.fn(() => of({ id: 1 }));
+    TestBed.configureTestingModule({
+      providers: [
+        CommandTemplatesSession,
+        ItemTemplatesCreateSession,
+        {
+          provide: Api,
+          useValue: {
+            createItem,
+            uploadAttachment,
+            listCommandTemplates: () => of({ templates: [] }),
+            listItemTemplates: () => of({ templates: [] }),
+            listLabels: () => of({ labels: [] }),
+            listItemCommandTemplatesByNumber: () => of({ templates: [] }),
+          },
+        },
+      ],
+    });
+    const board = TestBed.runInInjectionContext(() => new Board());
+    board.loading.set(false);
+    board.data.set(
+      normalizeBoardData({ columns: [{ id: 1, name: 'Todo', position: 0 }], items: [] }),
+    );
+    // activeId may be null in unit mount; seedPending + upload still called with undefined project ok.
+    board.openItem(1);
+    board.createPending.seedPending([pdf('ok.pdf')]);
+    board.itemForm.setValue({ title: 't', description: '' });
+    board.addItem();
+    await vi.waitFor(() => expect(uploadAttachment).toHaveBeenCalled());
+    expect(uploadAttachment).toHaveBeenCalledWith(42, expect.any(File), 'description', undefined);
+  });
+});
