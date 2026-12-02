@@ -22,12 +22,12 @@ describe('prepareAttachmentUploads', () => {
     expect(plan.rejected).toBe(1);
   });
 
-  it('honors max via options: resizes inputs then truncates accepted to max', async () => {
+  it('honors max via options: stops resizing once the slot is full', async () => {
     const a = new File([new Uint8Array(4)], 'a.png', { type: 'image/png' });
     const b = new File([new Uint8Array(4)], 'b.png', { type: 'image/png' });
     const resize = vi.fn(async (file: File) => file);
     const plan = await prepareAttachmentUploads([a, b], { max: 1, resize });
-    expect(resize).toHaveBeenCalledTimes(2);
+    expect(resize).toHaveBeenCalledTimes(1);
     expect(plan.accepted).toHaveLength(1);
     expect(plan.overflow).toBe(1);
   });

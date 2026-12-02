@@ -1,5 +1,7 @@
 import {
+  ATTACHMENT_IMAGE_BATCH_MAX,
   ATTACHMENT_IMAGE_MAX_BYTES,
+  isAllowedImageFile,
   planImageUpload,
   type ImageUploadPlan,
 } from './attachment-image';
@@ -17,6 +19,7 @@ export type PrepareAttachmentUploadsOptions = {
  * 必要なら jpeg/png/webp を縮小し、結果に planImageUpload を適用する。
  * GIF/PDF はそのまま。縮小失敗は plan.rejected に加算する。
  * 第2引数は従来どおり resize 関数、または `{ max?, resize? }`。
+ * `max` があるときは、受け入れる枠が埋まったあとのファイルは resize しない。
  */
 export async function prepareAttachmentUploads(
   files: readonly File[],
@@ -25,9 +28,20 @@ export async function prepareAttachmentUploads(
   const opts: PrepareAttachmentUploadsOptions =
     typeof resizeOrOpts === 'function' ? { resize: resizeOrOpts } : resizeOrOpts;
   const resize = opts.resize ?? defaultResize;
+  const max = opts.max ?? ATTACHMENT_IMAGE_BATCH_MAX;
   const prepared: File[] = [];
   let resizeRejected = 0;
+  let skippedOverflow = 0;
+  let typeRejected = 0;
   for (const file of files) {
+    if (!isAllowedImageFile(file)) {
+      typeRejected += 1;
+      continue;
+    }
+    if (prepared.length >= max) {
+      skippedOverflow += 1;
+      continue;
+    }
     if (!isResizableImageType(file.type)) {
       prepared.push(file);
       continue;
@@ -38,13 +52,10 @@ export async function prepareAttachmentUploads(
       resizeRejected += 1;
     }
   }
-  const plan =
-    opts.max === undefined ? planImageUpload(prepared) : planImageUpload(prepared, opts.max);
-  if (resizeRejected > 0) {
-    return {
-      ...plan,
-      rejected: plan.rejected + resizeRejected,
-    };
-  }
-  return plan;
+  const plan = planImageUpload(prepared, max);
+  return {
+    accepted: plan.accepted,
+    rejected: plan.rejected + typeRejected + resizeRejected,
+    overflow: plan.overflow + skippedOverflow,
+  };
 }
