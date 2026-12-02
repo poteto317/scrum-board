@@ -12,7 +12,8 @@
   box-sizing: border-box;
   min-height: 34px;
 }
-/* グローバルの label { margin: 23px 0 10px } を打ち消し、ボタンと縦中央を揃える（#253） */
+/* グローバルの label { margin: 23px 0 10px } を打ち消し、ボタンと縦中央を揃える（#253）。
+   frontend/scripts/check-dialog-modal-open-css.mjs がこのセレクタ並び（.list-filter-query, .list-filter-status）ちょうどを検査するので、並びを変えるときは検査も直す */
 .list-filter-query,
 .list-filter-status {
   margin: 0;
