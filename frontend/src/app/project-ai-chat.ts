@@ -42,6 +42,7 @@ import {
   AI_CHAT_IMAGE_BUSY_HINT,
   AI_CHAT_IMAGE_TURN_MAX,
   clearPendingChatImages,
+  revokePendingPreview,
   removePendingChatImage,
   toStreamingUserImages,
   uploadAiChatComposeImages,
@@ -692,7 +693,8 @@ export class ProjectAiChat implements OnChanges {
     };
     // Accept immediately: clear compose so the next message can be typed (#245).
     this.draft.set('');
-    this.clearPendingImages();
+    // 送信した画像の previewUrl は、仮の user 行のサムネイルがまだ使う。revoke は送信が終わったとき（releaseJobPreviews）。
+    this.pendingImages.set([]);
     this.clearEditing();
     this.error.set('');
     this.stickAndScrollToBottom();
@@ -704,7 +706,16 @@ export class ProjectAiChat implements OnChanges {
     this.startSendJob(job);
   }
 
+  /**
+   * 送信ジョブが持つ画像のローカルプレビュー（blob URL）を解放する。何度呼んでも害は無い。
+   * 実行中のジョブは完了・失敗・中止のハンドラ、待機中のジョブは破棄する経路（clearSendQueue・drainSendQueue）が解放する。
+   */
+  private releaseJobPreviews(job: QueuedSend) {
+    for (const img of job.pendingForStream ?? []) revokePendingPreview(img);
+  }
+
   private clearSendQueue() {
+    for (const job of this.sendQueue) this.releaseJobPreviews(job);
     this.sendQueue = [];
     this.syncQueuedCount();
   }
@@ -718,12 +729,16 @@ export class ProjectAiChat implements OnChanges {
     while (this.sendQueue.length > 0) {
       const job = this.sendQueue.shift()!;
       this.syncQueuedCount();
-      if (!this.stillCurrent(job.scope)) continue;
+      if (!this.stillCurrent(job.scope)) {
+        this.releaseJobPreviews(job);
+        continue;
+      }
       // Brand-new chat jobs enqueue with sentTo=null; after the first reply the
       // shown id is set. Bind to the current conversation unless the user switched
       // away from a *different* concrete id (queue is cleared on switch).
       if (job.sentTo != null && !sameConversation(job.sentTo, this.conversationId())) {
         this.error.set(PROJECT_AI_QUEUED_SEND_DROPPED_SWITCH);
+        this.releaseJobPreviews(job);
         continue;
       }
       const sentTo = job.sentTo ?? this.conversationId();
@@ -738,6 +753,7 @@ export class ProjectAiChat implements OnChanges {
             ? AI_CHAT_IMAGE_BUSY_HINT
             : this.blockedMessage() || PROJECT_AI_QUEUED_SEND_DROPPED_BLOCKED,
         );
+        this.releaseJobPreviews(job);
         continue;
       }
       this.startSendJob(bound);
@@ -760,6 +776,7 @@ export class ProjectAiChat implements OnChanges {
     );
     const abort = new AbortController();
     this.sendAbort = abort;
+    abort.signal.addEventListener('abort', () => this.releaseJobPreviews(job), { once: true });
     void this.api
       .postProjectAIChatStream(
         scope.projectId,
@@ -773,6 +790,7 @@ export class ProjectAiChat implements OnChanges {
           onDone: (res) => {
             if (!this.stillCurrent(scope)) {
               this.restorePreStreamMessages();
+              this.releaseJobPreviews(job);
               this.setSending(false);
               this.clearSendQueue();
               return;
@@ -780,16 +798,19 @@ export class ProjectAiChat implements OnChanges {
             this.streamRestoreMessages = null;
             this.clearStreamingPlaceholder();
             this.onSent(job.sentTo, res);
+            this.releaseJobPreviews(job);
             this.drainSendQueue();
           },
           onError: (err) => {
             if (!this.stillCurrent(scope)) {
               this.restorePreStreamMessages();
+              this.releaseJobPreviews(job);
               this.setSending(false);
               this.clearSendQueue();
               return;
             }
             this.restorePreStreamMessages();
+            this.releaseJobPreviews(job);
             this.onSendFailed(job.sentTo, err);
             this.drainSendQueue();
           },
