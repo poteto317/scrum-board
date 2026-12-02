@@ -5,6 +5,87 @@ export function stripCssComments(css) {
   return css.replace(/\/\*[\s\S]*?\*\//g, '');
 }
 
+/** Index just after the string literal that starts at `start` (`"…"` or `'…'`, honouring `\\` escapes); `css.length` if it is never closed. */
+function endOfString(css, start) {
+  const quote = css[start];
+  let i = start + 1;
+  while (i < css.length && css[i] !== quote) i += css[i] === '\\' ? 2 : 1;
+  return Math.min(i + 1, css.length);
+}
+
+/** Index just after the at-rule that starts at `start`: past its `;`, or past its balanced `{ … }` block. -1 = unclosed. */
+function endOfAtRule(css, start) {
+  let i = start;
+  let parens = 0;
+  while (i < css.length) {
+    const c = css[i];
+    if (c === '"' || c === "'") i = endOfString(css, i);
+    else {
+      if (c === '(') parens += 1;
+      else if (c === ')') parens = Math.max(0, parens - 1);
+      else if (parens === 0 && c === ';') return i + 1;
+      else if (parens === 0 && c === '{') return endOfBlock(css, i);
+      i += 1;
+    }
+  }
+  return -1;
+}
+
+/** Index just after the `}` that closes the `{` at `open`, ignoring braces inside strings. -1 = unclosed. */
+function endOfBlock(css, open) {
+  let depth = 0;
+  let i = open;
+  while (i < css.length) {
+    const c = css[i];
+    if (c === '"' || c === "'") {
+      i = endOfString(css, i);
+      continue;
+    }
+    if (c === '{') depth += 1;
+    else if (c === '}' && --depth === 0) return i + 1;
+    i += 1;
+  }
+  return -1;
+}
+
+/**
+ * Remove every top-level `@name … { … }` block (e.g. `@media`, with its nested rules) and keep top-level rules and
+ * statement at-rules (`@import …;`). Use it when a contract must hold unconditionally, because `ruleDeclares` alone
+ * would also accept a rule that only exists inside a media query. An `@` only starts an at-rule at the start of a
+ * top-level statement, so `content: "@"` is left alone; strings are skipped everywhere and `url()` in an at-rule prologue; an unclosed block drops the rest.
+ */
+export function withoutAtRuleBlocks(css) {
+  let out = '';
+  let depth = 0;
+  // True while only whitespace has been seen since the start of the file or the last top-level `}` / `;`.
+  let statementStart = true;
+  let i = 0;
+  while (i < css.length) {
+    const c = css[i];
+    if (depth === 0 && statementStart && c === '@') {
+      const end = endOfAtRule(css, i);
+      if (end === -1) break;
+      if (css[end - 1] === ';') out += css.slice(i, end);
+      i = end;
+      continue;
+    }
+    if (c === '"' || c === "'") {
+      const end = endOfString(css, i);
+      out += css.slice(i, end);
+      i = end;
+      statementStart = false;
+      continue;
+    }
+    if (c === '{') depth += 1;
+    else if (c === '}') depth = Math.max(0, depth - 1);
+    if (depth === 0 && (c === '}' || c === ';')) statementStart = true;
+    else if (!/\s/.test(c)) statementStart = false;
+    out += c;
+    i += 1;
+  }
+  return out;
+}
+
 const SIDES = ['top', 'right', 'bottom', 'left'];
 
 function escapeRegExp(text) {
