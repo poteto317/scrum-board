@@ -230,7 +230,7 @@ export class ProjectAiChat implements OnChanges {
   readonly imageAttachLocked = computed(
     () => this.composeInactive() || this.sending() || this.editing(),
   );
-  /** 画像の追加 UI（ロック中に加え、処理中と枚数の上限でも押せない） */
+  /** 画像の追加 UI。`imageAttachLocked` に、画像の処理中と枚数の上限を足したもの（添付ボタンの無効化に使う）。 */
   readonly imageAttachInactive = computed(
     () =>
       this.imageAttachLocked() ||
@@ -790,6 +790,7 @@ export class ProjectAiChat implements OnChanges {
   }
 
   private startSendJob(job: QueuedSend) {
+    // job の画像プレビューは、abort・onDone・onError のどれで終わっても releaseJobPreviews で解放する。
     const scope = job.scope;
     this.setSending(true);
     this.error.set('');
