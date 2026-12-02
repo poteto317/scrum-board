@@ -249,7 +249,7 @@
                   [class.selected]="item()!.assignee === chip.name"
                   [disabled]="chip.disabled || assignee.saving() || !item() || editLocked()"
                   [attr.title]="chip.disabled ? '無効なユーザーです' : null"
-                  (click)="assignee.selectPreset(chip.name)"
+                  (click)="assignee.togglePreset(chip.name)"
                 >
                   {{ chip.name }}
                 </button>

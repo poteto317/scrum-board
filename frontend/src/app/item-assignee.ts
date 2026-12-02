@@ -36,11 +36,12 @@ export class ItemAssignee {
     this.saving.set(false);
   }
 
-  selectPreset(name: string) {
+  togglePreset(name: string) {
     const card = this.current();
     if (!card || this.saving()) return;
+    // Tapping the selected preset again unsets it (toggle); the draft is cleared only after the save succeeds.
     if (card.assignee === name) {
-      this.draft.reset('', { emitEvent: false });
+      this.clear();
       return;
     }
     this.save(name, () => this.draft.reset('', { emitEvent: false }));
