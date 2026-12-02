@@ -35,12 +35,32 @@
   z-index: 12;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  overflow-x: visible;
+  overflow-y: auto;
   border-left: 1px solid var(--line);
   border-radius: 0;
   background: var(--surface, #fff);
   box-shadow: -4px 0 16px rgb(0 0 0 / 8%);
   padding: 0.75rem;
+}
+
+.ai-chat-fab-resize-handle {
+  display: none;
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0.5rem;
+  margin-left: -0.25rem;
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 1;
+}
+
+@media (min-width: 640px) {
+  .ai-chat-fab-resize-handle {
+    display: block;
+  }
 }
 
 .ai-chat-fab-header {

@@ -13,6 +13,11 @@ import { Api, AICredits } from './api';
 import { AuthSession } from './auth-session';
 import { ProjectAiChat } from './project-ai-chat';
 import {
+  AI_CHAT_DOCK_WIDTH_CSS_VAR,
+  AI_CHAT_DOCK_WIDTH_PX_KEY,
+  clearAiChatDockWidthPx,
+} from './ai-chat-dock-width-prefs';
+import {
   AI_CHAT_REOPEN_MODE_KEY,
   setAiChatReopenModeReadOverrideForTests,
 } from './project-ai-chat-reopen-prefs';
@@ -234,6 +239,8 @@ describe('AiChatFab', () => {
   afterEach(() => {
     setAiChatReopenModeReadOverrideForTests(null);
     localStorage.removeItem(AI_CHAT_REOPEN_MODE_KEY);
+    clearAiChatDockWidthPx();
+    document.documentElement.style.removeProperty(AI_CHAT_DOCK_WIDTH_CSS_VAR);
     TestBed.resetTestingModule();
     vi.restoreAllMocks();
     vi.useRealTimers();
@@ -948,6 +955,85 @@ describe('AiChatFab', () => {
       expect(nav).not.toHaveBeenCalled();
       expect(f.componentInstance.open()).toBe(true);
       expect(f.componentInstance.expanding()).toBe(false);
+    });
+  });
+
+  describe('dock width resize', () => {
+    function stubDesktopMatchMedia() {
+      vi.stubGlobal(
+        'matchMedia',
+        vi.fn(() => ({
+          matches: false,
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+        })),
+      );
+    }
+
+    it('shows a left-edge resize handle when the panel is open', () => {
+      stubDesktopMatchMedia();
+      const { f, ctx } = setup();
+      ctx.setBoard();
+      f.detectChanges();
+      openPanel(f);
+      const handle = f.nativeElement.querySelector('.ai-chat-fab-resize-handle') as HTMLElement;
+      expect(handle).toBeTruthy();
+      expect(handle.getAttribute('aria-orientation')).toBe('vertical');
+    });
+
+    it('updates the dock CSS variable while dragging and persists on pointer up', () => {
+      stubDesktopMatchMedia();
+      const { f, ctx } = setup();
+      ctx.setBoard();
+      f.detectChanges();
+      openPanel(f);
+      const panel = f.nativeElement.querySelector('#ai-chat-fab-panel') as HTMLElement;
+      const handle = f.nativeElement.querySelector('.ai-chat-fab-resize-handle') as HTMLElement;
+      vi.spyOn(panel, 'getBoundingClientRect').mockReturnValue({
+        width: 400,
+        height: 600,
+        top: 0,
+        left: 0,
+        right: 400,
+        bottom: 600,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      });
+      handle.setPointerCapture = vi.fn();
+      handle.releasePointerCapture = vi.fn();
+      handle.hasPointerCapture = vi.fn(() => true);
+      handle.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, clientX: 500, pointerId: 1 }),
+      );
+      handle.dispatchEvent(
+        new PointerEvent('pointermove', { bubbles: true, clientX: 420, pointerId: 1 }),
+      );
+      expect(document.documentElement.style.getPropertyValue(AI_CHAT_DOCK_WIDTH_CSS_VAR).trim()).toBe(
+        '480px',
+      );
+      handle.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 }));
+      expect(localStorage.getItem(AI_CHAT_DOCK_WIDTH_PX_KEY)).toBe('480');
+    });
+
+    it('does not start resize on mobile viewport', () => {
+      vi.stubGlobal(
+        'matchMedia',
+        vi.fn((q: string) => ({
+          matches: q.includes('639'),
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+        })),
+      );
+      const { f, ctx } = setup();
+      ctx.setBoard();
+      f.detectChanges();
+      openPanel(f);
+      const handle = f.nativeElement.querySelector('.ai-chat-fab-resize-handle') as HTMLElement;
+      handle.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, clientX: 500, pointerId: 2 }),
+      );
+      expect(f.componentInstance['dockResizePointerId']).toBeNull();
     });
   });
 
