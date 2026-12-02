@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Guard: styles.css shared chrome + dialog flex; app.css header project switcher center (#225); list-filter-bar.css label margin reset (#253); styles.css .layout-toggle label margin/nowrap/input width (#254). */
+/** Guard: styles.css shared chrome + dialog flex; app.css header project switcher center (#225); list-filter-bar.css label margin reset (#253); styles.css .layout-toggle label margin/nowrap/input width (#254); styles.css .primary background and the shared button nowrap (#256). */
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -71,13 +71,16 @@ if (!marginIsResetByRule(styles, '.layout-toggle')) {
   console.error('styles.css missing contract: .layout-toggle label margin reset (#254)');
   failed = true;
 }
-for (const [selector, prop, value] of [
-  ['.layout-toggle', 'white-space', 'nowrap'],
-  ['.layout-toggle input', 'flex', 'none'],
-  ['.layout-toggle input', 'width', 'auto'],
+for (const [selector, prop, value, card] of [
+  ['.layout-toggle', 'white-space', 'nowrap', '#254'],
+  ['.layout-toggle input', 'flex', 'none', '#254'],
+  ['.layout-toggle input', 'width', 'auto', '#254'],
+  // Button background/border/padding come from these classes (bare `button` rules only cover font, disabled and focus); the recurring page add/save buttons rely on them (#256).
+  ['.primary', 'background', 'var(--accent)', '#256'],
+  ['.primary, .secondary, .danger-button', 'white-space', 'nowrap', '#256'],
 ]) {
   if (!ruleDeclares(styles, selector, prop, value)) {
-    console.error(`styles.css missing contract: ${selector} { ${prop}: ${value} } (#254)`);
+    console.error(`styles.css missing contract: ${selector} { ${prop}: ${value} } (${card})`);
     failed = true;
   }
 }

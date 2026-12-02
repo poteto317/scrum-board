@@ -12,6 +12,7 @@
       </p>
     </div>
     <button
+      class="primary"
       type="button"
       [disabled]="
         pageBusy() || editorOpen() || confirmDelete() || session.rules() === null
@@ -178,7 +179,7 @@
           >
             キャンセル
           </button>
-          <button type="submit" [disabled]="busy() || projectSwitching()">
+          <button class="primary" type="submit" [disabled]="busy() || projectSwitching()">
             {{ busy() ? '保存中…' : '保存' }}
           </button>
         </div>
