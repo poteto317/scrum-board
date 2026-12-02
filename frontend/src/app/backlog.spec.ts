@@ -1744,3 +1744,151 @@ describe('Backlog labels integration', () => {
     }
   });
 });
+
+describe('Backlog create-item pending attachments (#251)', () => {
+  const pdf = (name: string) => new File([new Uint8Array(4)], name, { type: 'application/pdf' });
+
+  function pasteEvent(files: File[]): ClipboardEvent {
+    const dt = {
+      getData: () => '',
+      files,
+      items: [],
+      types: [],
+    } as unknown as DataTransfer;
+    const ev = new Event('paste', { bubbles: true, cancelable: true }) as ClipboardEvent;
+    Object.defineProperty(ev, 'clipboardData', { value: dt });
+    return ev;
+  }
+
+  function fileInputEvent(files: File[]): Event {
+    const input = document.createElement('input');
+    Object.defineProperty(input, 'files', { value: files });
+    const ev = new Event('change');
+    Object.defineProperty(ev, 'target', { value: input });
+    return ev;
+  }
+
+  async function mount(apiExtra: Record<string, unknown> = {}) {
+    const columns = [{ id: 1, name: 'Todo', position: 0 }];
+    const createItem = vi.fn(() =>
+      of({
+        id: 10,
+        number: 55,
+        projectId: 3,
+        columnId: 1,
+        title: 'New',
+        description: '',
+        position: 0,
+        backlogPosition: 0,
+        offsetY: 0,
+        prUrls: [],
+        relatedItems: [],
+        assignee: '',
+        closeReason: '',
+        solution: '',
+        favorite: false,
+        dueAt: null,
+        createdAt: '',
+        updatedAt: '',
+      }),
+    );
+    const uploadAttachment = vi.fn(() =>
+      of({ id: 1, originalName: 'a.pdf', contentType: 'application/pdf', field: 'description' }),
+    );
+    TestBed.configureTestingModule({
+      imports: [Backlog],
+      providers: [
+        provideRouter([]),
+        {
+          provide: Api,
+          useValue: {
+            backlog: () => of({ items: [] }),
+            board: () => of({ columns, items: [], settings: { cardLayout: 'pack', activeProjectId: 1 } }),
+            createItem,
+            uploadAttachment,
+            listCommandTemplates: () => of({ templates: [] }),
+            listItemTemplates: () => of({ templates: [] }),
+            listLabels: () => of({ labels: [] }),
+            listFilter: () =>
+              of({ board: { query: '', statusIds: [] }, backlog: { query: '', statusIds: [] } }),
+            putListFilter: (f: {
+              board: { query: string; statusIds: number[] };
+              backlog: { query: string; statusIds: number[] };
+            }) => of(f),
+            ...apiExtra,
+          },
+        },
+      ],
+    });
+    const f = TestBed.createComponent(Backlog);
+    f.detectChanges();
+    await f.whenStable();
+    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
+      showModal?: () => void;
+      close?: () => void;
+    };
+    const origShow = proto.showModal;
+    const origClose = proto.close;
+    proto.showModal = function () {
+      this.open = true;
+    };
+    proto.close = function () {
+      this.open = false;
+    };
+    return { f, createItem, uploadAttachment, restore: () => {
+      proto.showModal = origShow;
+      proto.close = origClose;
+      f.destroy();
+    } };
+  }
+
+  it('paste/select/remove/open-clear and uploads after create', async () => {
+    const { f, createItem, uploadAttachment, restore } = await mount();
+    try {
+      f.componentInstance.openItem();
+      f.componentInstance.onCreateDescriptionPaste(pasteEvent([pdf('paste.pdf')]));
+      await vi.waitFor(() => expect(f.componentInstance.pendingFiles()).toHaveLength(1));
+      f.componentInstance.onCreateAttachmentSelected(fileInputEvent([pdf('pick.pdf')]));
+      await vi.waitFor(() => expect(f.componentInstance.pendingFiles()).toHaveLength(2));
+      f.componentInstance.removeCreatePendingAt(1);
+      expect(f.componentInstance.pendingFiles().map((x) => x.name)).toEqual(['paste.pdf']);
+      f.componentInstance.close();
+      expect(f.componentInstance.pendingFiles()).toHaveLength(1);
+      f.componentInstance.openItem();
+      expect(f.componentInstance.pendingFiles()).toHaveLength(0);
+
+      f.componentInstance.createPending.seedPending([pdf('ok.pdf')]);
+      f.componentInstance.itemForm.setValue({ title: 'With file', description: '' });
+      f.componentInstance.addItem();
+      expect(createItem).toHaveBeenCalled();
+      await vi.waitFor(() => expect(uploadAttachment).toHaveBeenCalled());
+      expect(uploadAttachment).toHaveBeenCalledWith(55, expect.any(File), 'description', 3);
+      expect(f.componentInstance.modal()).toBeNull();
+    } finally {
+      restore();
+    }
+  });
+
+  it('busy blocks submit; upload failure sets createAttachError (L-1610)', async () => {
+    const { f, createItem, restore } = await mount({
+      uploadAttachment: vi.fn(() => throwError(() => ({ error: { message: '失敗' } }))),
+    });
+    try {
+      f.componentInstance.openItem();
+      f.componentInstance.createPending.setBusy(true);
+      f.componentInstance.itemForm.setValue({ title: 't', description: '' });
+      f.componentInstance.addItem();
+      expect(createItem).not.toHaveBeenCalled();
+      expect(f.componentInstance.pendingHint()).toContain('処理中');
+
+      f.componentInstance.createPending.setBusy(false);
+      f.componentInstance.createPending.setHint('');
+      f.componentInstance.createPending.seedPending([pdf('fail.pdf')]);
+      f.componentInstance.addItem();
+      await vi.waitFor(() => expect(f.componentInstance.createAttachError()).toContain('失敗'));
+      expect(f.componentInstance.items().some((c) => c.number === 55)).toBe(true);
+    } finally {
+      restore();
+    }
+  });
+});
