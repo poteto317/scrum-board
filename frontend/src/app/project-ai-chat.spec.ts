@@ -1675,6 +1675,80 @@ describe('ProjectAiChat', () => {
     });
   });
 
+  describe('sent image preview (#258)', () => {
+    const origUrl = { create: URL.createObjectURL, revoke: URL.revokeObjectURL };
+
+    beforeEach(() => {
+      useLatestReopen();
+      URL.createObjectURL = vi.fn(() => 'blob:test');
+      URL.revokeObjectURL = vi.fn();
+    });
+
+    afterEach(() => {
+      // 破棄時の clearPendingImages が revokeObjectURL を呼ぶので、先に破棄してから元へ戻す。
+      TestBed.resetTestingModule();
+      if (origUrl.create) URL.createObjectURL = origUrl.create;
+      else delete (URL as { createObjectURL?: unknown }).createObjectURL;
+      if (origUrl.revoke) URL.revokeObjectURL = origUrl.revoke;
+      else delete (URL as { revokeObjectURL?: unknown }).revokeObjectURL;
+    });
+
+    it('releases the sent image preview when the reply fails', async () => {
+      const reply = new Subject<ProjectAIChatPostResponse>();
+      const { f, c } = setup({ postProjectAIChat: vi.fn(() => reply) });
+      f.detectChanges();
+      c.pendingImages.set([
+        { id: 7, contentType: 'image/png', contentUrl: '/api/x/7', previewUrl: 'blob:p7' },
+      ]);
+      c.draft.set('見て');
+      c.send();
+      f.detectChanges();
+      expect(URL.revokeObjectURL).not.toHaveBeenCalledWith('blob:p7');
+      reply.error({ status: 500 });
+      await vi.waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:p7'));
+    });
+
+    it('releases the sent image preview when the chat is destroyed mid-stream', () => {
+      const reply = new Subject<ProjectAIChatPostResponse>();
+      const { f, c } = setup({ postProjectAIChat: vi.fn(() => reply) });
+      f.detectChanges();
+      c.pendingImages.set([
+        { id: 7, contentType: 'image/png', contentUrl: '/api/x/7', previewUrl: 'blob:p7' },
+      ]);
+      c.draft.set('見て');
+      c.send();
+      f.detectChanges();
+      expect(URL.revokeObjectURL).not.toHaveBeenCalledWith('blob:p7');
+      f.destroy();
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:p7');
+    });
+
+    it('keeps the sent image thumbnail alive until the reply is saved, then releases it', async () => {
+      const reply = new Subject<ProjectAIChatPostResponse>();
+      const { f, c } = setup({ postProjectAIChat: vi.fn(() => reply) });
+      f.detectChanges();
+      c.pendingImages.set([
+        { id: 7, contentType: 'image/png', contentUrl: '/api/x/7', previewUrl: 'blob:p7' },
+      ]);
+      c.draft.set('見て');
+      c.send();
+      f.detectChanges();
+      const sentThumb = () =>
+        Array.from(
+          (f.nativeElement as HTMLElement).querySelectorAll<HTMLImageElement>('.ai-chat-msg[data-role="user"] .ai-chat-msg-thumb'),
+        ).filter((img) => img.getAttribute('src') === 'blob:p7');
+      expect(sentThumb()).toHaveLength(1);
+      expect(URL.revokeObjectURL).not.toHaveBeenCalledWith('blob:p7');
+      reply.next(posted);
+      reply.complete();
+      await vi.waitFor(() => {
+        f.detectChanges();
+        expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:p7');
+      });
+      expect(sentThumb()).toHaveLength(0);
+    });
+  });
+
   describe('message list autoscroll', () => {
     beforeEach(() => {
       useLatestReopen();
