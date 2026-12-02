@@ -1,6 +1,6 @@
 # カード #254 自由配置チェックボックスの縦位置と改行 実装プラン
 
-設計: `docs/superpowers/specs/2026-12-02-card254-free-layout-checkbox-design.md`（#253 と同じ、グローバル規則の漏れの取りこぼし）
+設計: `docs/superpowers/specs/2026-12-02-card254-free-layout-checkbox-design.md`（#253 と同じ、グローバル規則の漏れの取りこぼし。#253 は #242 `2026-12-01-card242-filter-bar-align-design.md` の見落としを直したもの）
 
 以下のコマンドは、特記が無ければ `cd /Users/mash/Desktop/scrum-board/frontend` で実行する。Node は v24.15.0 以上（`export PATH=$HOME/.nvm/versions/node/v24.15.0/bin:$PATH`）。
 

@@ -7,7 +7,7 @@
 1. チェックボックスと文言が、隣の要素（「アイテム数」「完了／ステータス数」）より下にずれて見える。
 2. 「自由配置」の文言が 2 行に折り返される。
 
-#253（絞り込みバー）と同じ原因の取りこぼしで、グローバル規則が部品に漏れていた。
+#253（絞り込みバー）と同じ原因の取りこぼしで、グローバル規則が部品に漏れていた。#253 は、#242（`2026-12-01-card242-filter-bar-align-design.md`）で高さだけを揃えて見落としたマージンを直したもので、本カードはその同じ種類の漏れを、ボードのツールバーの自由配置にも当てはめる。
 
 実測（本番ボード、幅 1470px、修正前）:
 
@@ -27,13 +27,17 @@
 
 幅 1470px: ラベル・チェックボックス・文言・「アイテム数」・「完了／ステータス数」の中心がすべて 151.5。文言は 1 行（高さ 18px、幅 48px）、チェックボックスは 13px。
 
-他の要素の中心が 161.5 から 151.5 に動いたのは、ラベルのマージン（上 23px・下 10px）と 2 行の高さ（36px）でツールバー全体の高さが 69px だったのが、49px に詰まり、中央揃えの基準線が 10px 上がったため（ツールバーの高さ 69 → 49 の差の半分）。
+他の要素の中心が 161.5 から 151.5 に動いたのは、ラベルのマージン（上 23px・下 10px）と 2 行の高さ（36px）で`.board-toolbar` の高さ（下罫線 1px を含む）が 70px だったのが 50px に詰まり、中央揃えの基準線が 10px 上がったため（70 → 50 の差の半分）。見出し（`.active-tab`）の高さは罫線を含まないので 69px → 49px と測れる。
 
 幅の確認: ボードがモバイル表示になるのは 700px 以下（`BOARD_MOBILE_MAX_PX`）で、そのとき `.layout-toggle` は描画されない。デスクトップ表示（701px 以上）の最小幅を、本番ページのツールバー（幅 1170px）を 1170 − (1470 − 701) = 401px に絞って再現して測った。全ての子要素の右端がツールバーの右端（661）以内に収まり、`scrollWidth`（401）と `clientWidth`（401）も一致する（溢れなし）。`flex-wrap` は `.board-toolbar`（`board.css` 17〜25 行）には無く、`.board-page.board-mobile .board-toolbar`（`board.css` 385〜387 行）だけにある。
 
 ## テスト
 
-- 契約チェックに 4 件の検査を追加（`.layout-toggle` の margin 1 件、`white-space`・`flex`・`width` の 3 件）（`.layout-toggle` の margin は #253 と同じ純粋関数 `marginIsResetByRule`（四辺・後勝ちを判定）で、`white-space: nowrap`、`.layout-toggle input` の `flex: none` と `width: auto` は、同じく `css-contract.mjs` の `ruleDeclares`（セレクタ完全一致のルールの最終値を、順序によらず判定）で検査）。`nowrap` を `normal` に、`width: auto` を `100%` に戻すと失敗することを確認済み。
+- 契約チェックに 4 件の検査を追加する（`.layout-toggle` の margin 1 件、`white-space`・`flex`・`width` の 3 件）。
+  - margin は #253 と同じ純粋関数 `marginIsResetByRule`（四辺・後勝ちを判定）で検査する。
+  - `white-space: nowrap`、`.layout-toggle input` の `flex: none` と `width: auto` は、`css-contract.mjs` の `ruleDeclares`（セレクタ完全一致のルールの最終値を、順序によらず判定）で検査する。
+  - 4 件とも、値を 1 つずつ壊すと失敗することを確認済み（`nowrap` → `normal`、`width: auto` → `100%` など）。
+  - 検査スクリプト（`check-dialog-modal-open-css.mjs`）を改名しない判断は、#253 の設計書に記録済み。
 - 既存のユニットテスト（`board-free-layout.spec.ts` など）は挙動を変えないので変更なし。
 - 契約チェックは CSS のテキスト検査で、別ファイルの後勝ちのカスケードは保証しない。実測で補った。
 
