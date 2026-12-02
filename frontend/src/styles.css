@@ -476,12 +476,19 @@ dialog.modal-backdrop::backdrop {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  /* グローバルの label { margin: 23px 0 10px } を打ち消し、ツールバーの他の要素と縦中央を揃える（#254） */
+  margin: 0;
   font-size: 12px;
   color: var(--ink);
   cursor: pointer;
   user-select: none;
+  /* 文言を 1 行に保つ（狭幅でも折り返さない） */
+  white-space: nowrap;
 }
 .layout-toggle input {
+  /* グローバルの input { width: 100% } でチェックボックスが広がり、文言が潰れて改行されるのを防ぐ */
+  flex: none;
+  width: auto;
   margin: 0;
   accent-color: var(--accent);
 }
