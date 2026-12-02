@@ -18,6 +18,11 @@ export function filesFromDataTransfer(dt: DataTransfer | null | undefined): File
   return fromItems;
 }
 
+/** ドラッグにファイルが含まれるか（`types` に `Files` がある）。テキストだけのドラッグは偽。 */
+export function dataTransferHasFiles(dt: DataTransfer | null | undefined): boolean {
+  return Array.from((dt?.types ?? []) as ArrayLike<string>).includes('Files');
+}
+
 /**
  * 貼り付けを添付の追加として扱うなら、そのファイルを返す（種類は見ない。選別・縮小は `prepareAttachmentUploads`）。
  * ファイルと一緒に、テキストと HTML の両方が入っている（表計算・文書ソフトのコピー）ときは、
