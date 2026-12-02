@@ -412,7 +412,7 @@
             placeholder="何に取り組みますか？"
             autofocus
           />
-          @if (itemForm.controls.title.touched && itemForm.controls.title.invalid) {
+          @if (titleErrorArmed() && itemForm.controls.title.invalid) {
             <p class="form-error">タイトルを1〜200文字で入力してください。</p>
           }
           <label for="card-description">説明 <span class="optional">任意</span></label
