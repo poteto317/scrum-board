@@ -24,6 +24,12 @@ function isZeroLength(value) {
   return typeof value === 'string' && /^[+-]?0*\.?0*(?:px|em|rem|%|vw|vh|ch|ex)?$/.test(value) && /0/.test(value);
 }
 
+/** Declaration blocks (comments stripped) of every rule whose selector list is exactly `selector`, in source order. */
+function ruleBodies(css, selector) {
+  const rule = new RegExp(`(?<=^|[{}])\\s*${selectorPattern(selector)}\\s*\\{([^}]*)\\}`, 'g');
+  return [...stripCssComments(css).matchAll(rule)].map((match) => match[1]);
+}
+
 /** Sides left at 0 after applying `margin` / `margin-*` declarations in source order. */
 function applyMarginDeclarations(block, sides) {
   for (const decl of block.matchAll(/(?:^|[;\s])(margin(?:-(?:top|right|bottom|left))?)\s*:\s*([^;]+?)\s*(?:;|$)/g)) {
@@ -49,12 +55,23 @@ function applyMarginDeclarations(block, sides) {
  * Text-level only: it cannot see the cascade across files.
  */
 export function marginIsResetByRule(css, selector) {
-  const rule = new RegExp(`(?<=^|[{}])\\s*${selectorPattern(selector)}\\s*\\{([^}]*)\\}`, 'g');
   const sides = {};
-  let found = false;
-  for (const match of stripCssComments(css).matchAll(rule)) {
-    found = true;
-    applyMarginDeclarations(match[1], sides);
-  }
+  const bodies = ruleBodies(css, selector);
+  const found = bodies.length > 0;
+  for (const body of bodies) applyMarginDeclarations(body, sides);
   return found && SIDES.every((side) => isZeroLength(sides[side]));
+}
+
+/**
+ * True when the rule whose selector list is exactly `selector` ends up declaring `prop: value`
+ * (later declarations win, `!important` is ignored, order-independent). Same text-level limits as marginIsResetByRule.
+ */
+export function ruleDeclares(css, selector, prop, value) {
+  let final;
+  for (const body of ruleBodies(css, selector)) {
+    for (const decl of body.matchAll(/(?:^|[;\s])([a-z-]+)\s*:\s*([^;]+?)\s*(?:;|$)/g)) {
+      if (decl[1] === prop) final = decl[2].replace(/\s*!important\s*$/i, '').trim();
+    }
+  }
+  return final === value;
 }
