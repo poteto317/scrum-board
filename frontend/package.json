@@ -7,10 +7,11 @@
     "start:docker": "ng serve --host 0.0.0.0 --port 4200 --poll 1000 --proxy-config proxy.docker.json",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
-    "test": "node scripts/check-dialog-modal-open-css.mjs && npm run test:run-ng-test-options && node scripts/run-ng-test.mjs",
+    "test": "node scripts/check-dialog-modal-open-css.mjs && npm run test:css-contract-lib && npm run test:run-ng-test-options && node scripts/run-ng-test.mjs",
     "test:docker-start": "node --test scripts/start-docker.test.mjs",
     "test:run-ng-test-options": "node --test scripts/run-ng-test-node-options.test.mjs",
-    "test:css-contract": "node scripts/check-dialog-modal-open-css.mjs"
+    "test:css-contract": "node scripts/check-dialog-modal-open-css.mjs",
+    "test:css-contract-lib": "node --test scripts/css-contract.test.mjs"
   },
   "private": true,
   "packageManager": "npm@11.12.1",

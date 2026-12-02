@@ -12,6 +12,11 @@
   box-sizing: border-box;
   min-height: 34px;
 }
+/* グローバルの label { margin: 23px 0 10px } を打ち消し、ボタンと縦中央を揃える（#253） */
+.list-filter-query,
+.list-filter-status {
+  margin: 0;
+}
 .list-filter-query {
   display: inline-flex;
   align-items: center;

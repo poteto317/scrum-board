@@ -1,12 +1,15 @@
 #!/usr/bin/env node
-/** Guard: styles.css shared chrome + dialog flex; app.css header project switcher center (#225). */
+/** Guard: styles.css shared chrome + dialog flex; app.css header project switcher center (#225); list-filter-bar.css label margin reset (#253). */
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { marginIsResetByRule, stripCssComments } from './css-contract.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const styles = readFileSync(resolve(root, 'src/styles.css'), 'utf8');
-const appCss = readFileSync(resolve(root, 'src/app/app.css'), 'utf8');
+// Comments are stripped so a commented-out declaration cannot satisfy a contract.
+const readCss = (path) => stripCssComments(readFileSync(resolve(root, path), 'utf8'));
+const styles = readCss('src/styles.css');
+const appCss = readCss('src/app/app.css');
 
 const styleChecks = [
   [
@@ -27,6 +30,8 @@ const styleChecks = [
     /\.page-topbar\s*>\s*\.breadcrumb\s*\{[^}]*min-width:\s*0[^}]*text-overflow:\s*ellipsis/s,
   ],
 ];
+
+const listFilterCss = readCss('src/app/list-filter-bar.css');
 
 const appChecks = [
   [
@@ -56,6 +61,11 @@ for (const [name, re] of appChecks) {
     failed = true;
   }
 }
+// The global `label { margin: 23px 0 10px }` must stay cancelled: all four sides end at 0 (#253).
+if (!marginIsResetByRule(listFilterCss, '.list-filter-query, .list-filter-status')) {
+  console.error('list-filter-bar.css missing contract: list-filter-query/status cancel global label margin (#253)');
+  failed = true;
+}
 const switcherBlock = appCss.match(/\.app-header\s*>\s*app-project-switcher\s*\{([^}]*)\}/);
 if (!switcherBlock) {
   console.error('app.css missing contract: .app-header > app-project-switcher block');
@@ -69,4 +79,4 @@ if (/\.page-topbar\s*>\s*app-project-switcher\s*\{/.test(styles)) {
   failed = true;
 }
 if (failed) process.exit(1);
-console.log('ok: styles.css shared chrome + dialog flex; app.css header switcher contracts');
+console.log('ok: styles.css shared chrome + dialog flex; app.css header switcher contracts; list-filter-bar.css label margin reset');
