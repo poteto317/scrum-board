@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   clipboardFilesToAttach,
+  dataTransferHasFiles,
   filesFromDataTransfer,
   pasteLinkOverSelection,
 } from './paste-content';
@@ -50,6 +51,23 @@ describe('filesFromDataTransfer', () => {
         }),
       ),
     ).toEqual([a]);
+  });
+});
+
+describe('dataTransferHasFiles', () => {
+  it('is true when types include Files', () => {
+    expect(dataTransferHasFiles({ types: ['Files'] } as unknown as DataTransfer)).toBe(true);
+    expect(dataTransferHasFiles({ types: ['text/plain', 'Files'] } as unknown as DataTransfer)).toBe(
+      true,
+    );
+  });
+
+  it('is false for text-only drags, empty types, and a missing transfer', () => {
+    expect(dataTransferHasFiles({ types: ['text/plain'] } as unknown as DataTransfer)).toBe(false);
+    expect(dataTransferHasFiles({ types: [] } as unknown as DataTransfer)).toBe(false);
+    expect(dataTransferHasFiles({} as unknown as DataTransfer)).toBe(false);
+    expect(dataTransferHasFiles(null)).toBe(false);
+    expect(dataTransferHasFiles(undefined)).toBe(false);
   });
 });
 
