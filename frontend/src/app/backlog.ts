@@ -235,6 +235,8 @@ export class Backlog implements OnInit {
     title: new FormControl('', { nonNullable: true, validators: [textLimit(200, true)] }),
     description: new FormControl('', { nonNullable: true, validators: [textLimit(10000)] }),
   });
+  /** The title error is armed only when the add button was pressed with an invalid title, never by blur (#255). */
+  readonly titleErrorArmed = signal(false);
 
   ngOnInit() {
     this.aiChat.setBacklog();
@@ -721,6 +723,7 @@ export class Backlog implements OnInit {
       return;
     }
     this.itemForm.reset({ title: '', description: '' });
+    this.titleErrorArmed.set(false);
     this.formError.set('');
     this.newItemLabelIds.set([]);
     this.createPending.clear();
@@ -770,10 +773,8 @@ export class Backlog implements OnInit {
   }
 
   addItem() {
-    if (this.itemForm.invalid || this.saving() || this.projectSession.switching()) {
-      this.itemForm.markAllAsTouched();
-      return;
-    }
+    if (this.itemForm.controls.title.invalid) this.titleErrorArmed.set(true);
+    if (this.itemForm.invalid || this.saving() || this.projectSession.switching()) return;
     if (this.createPending.blockSubmitIfBusy()) return;
     const todoId = todoColumnId(this.columns());
     if (todoId == null) {

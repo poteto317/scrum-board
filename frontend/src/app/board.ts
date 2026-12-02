@@ -298,6 +298,8 @@ export class Board implements OnInit {
     title: new FormControl('', { nonNullable: true, validators: [textLimit(200, true)] }),
     description: new FormControl('', { nonNullable: true, validators: [textLimit(10000)] }),
   });
+  /** The title error is armed only when the add button was pressed with an invalid title, never by blur (#255). */
+  readonly titleErrorArmed = signal(false);
   readonly appliedFilter = computed(() =>
     appliedListFilter(
       this.listFilter.filter('board'),
@@ -830,6 +832,7 @@ export class Board implements OnInit {
   openItem(_columnId?: number) {
     if (this.loading() || this.reordering() || this.projectSession.switching()) return;
     this.itemForm.reset({ title: '', description: '' });
+    this.titleErrorArmed.set(false);
     this.formError.set('');
     this.newItemLabelIds.set([]);
     this.createPending.clear();
@@ -906,13 +909,13 @@ export class Board implements OnInit {
   }
 
   addItem() {
+    if (this.itemForm.controls.title.invalid) this.titleErrorArmed.set(true);
     if (
       this.itemForm.invalid ||
       this.saving() ||
       this.reordering() ||
       this.projectSession.switching()
     ) {
-      this.itemForm.markAllAsTouched();
       return;
     }
     if (this.createPending.blockSubmitIfBusy()) return;
