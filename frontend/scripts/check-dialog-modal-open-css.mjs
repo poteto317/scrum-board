@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-/** Guard: styles.css shared chrome + dialog flex; app.css header project switcher center (#225); list-filter-bar.css label margin reset (#253). */
+/** Guard: styles.css shared chrome + dialog flex; app.css header project switcher center (#225); list-filter-bar.css label margin reset (#253); styles.css .layout-toggle label margin/nowrap/input width (#254). */
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { marginIsResetByRule, stripCssComments } from './css-contract.mjs';
+import { marginIsResetByRule, ruleDeclares, stripCssComments } from './css-contract.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 // Comments are stripped so a commented-out declaration cannot satisfy a contract.
@@ -65,6 +65,21 @@ for (const [name, re] of appChecks) {
 if (!marginIsResetByRule(listFilterCss, '.list-filter-query, .list-filter-status')) {
   console.error('list-filter-bar.css missing contract: list-filter-query/status cancel global label margin (#253)');
   failed = true;
+}
+// The global label margin must also stay cancelled on the board toolbar's free-layout toggle (#254).
+if (!marginIsResetByRule(styles, '.layout-toggle')) {
+  console.error('styles.css missing contract: .layout-toggle label margin reset (#254)');
+  failed = true;
+}
+for (const [selector, prop, value] of [
+  ['.layout-toggle', 'white-space', 'nowrap'],
+  ['.layout-toggle input', 'flex', 'none'],
+  ['.layout-toggle input', 'width', 'auto'],
+]) {
+  if (!ruleDeclares(styles, selector, prop, value)) {
+    console.error(`styles.css missing contract: ${selector} { ${prop}: ${value} } (#254)`);
+    failed = true;
+  }
 }
 const switcherBlock = appCss.match(/\.app-header\s*>\s*app-project-switcher\s*\{([^}]*)\}/);
 if (!switcherBlock) {
