@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/go-sql-driver/mysql"
 )
 
 // POST /api/projects/{id}/ai-chat, one step per function: read the request, find the
@@ -104,10 +106,10 @@ func (h handler) postProjectAIChat(w http.ResponseWriter, r *http.Request) {
 		}
 		if stream != nil {
 			_ = stream.writeEvent("error", map[string]string{"code": "server_error", "message": "処理に失敗しました。時間をおいて再試行してください。"})
-			slog.Error("project ai chat storage failed", "stage", stage)
+			logProjectChatStorageFailed(stage, err)
 			return
 		}
-		projectChatStorageFailed(w, stage)
+		projectChatStorageFailed(w, stage, err)
 		return
 	}
 	before := projectChatHistoryInStored(stored.ID, projectChatConversationID(conversation), in.history)
@@ -307,13 +309,13 @@ func (a *projectChatAdmission) release() {
 
 // projectChatInput is everything read before the model is called.
 type projectChatInput struct {
-	system         string
-	turns          []ChatTurn         // the history for the model, ending with the new message
-	columns        []Column           // read once: used by the prompt and by the tools' status filter
-	labels         []Label            // read once: used by the prompt and by search_items labels filter
-	history        []ProjectAIMessage // the conversation's stored messages as they were before this message
-	crossProject   bool
-	projectNames   map[int64]string
+	system       string
+	turns        []ChatTurn         // the history for the model, ending with the new message
+	columns      []Column           // read once: used by the prompt and by the tools' status filter
+	labels       []Label            // read once: used by the prompt and by search_items labels filter
+	history      []ProjectAIMessage // the conversation's stored messages as they were before this message
+	crossProject bool
+	projectNames map[int64]string
 }
 
 // loadProjectChatInput reads the columns, the open item and the history (in this order). The
@@ -544,18 +546,34 @@ func writeProjectChatFailure(w http.ResponseWriter, failure projectChatFailure, 
 		slog.Error("project ai chat failed", "kind", "timeout", "stage", "tool")
 		aiChatToolTimeout(w)
 	case projectChatToolFailed:
-		projectChatStorageFailed(w, "tool")
+		projectChatStorageFailed(w, "tool", chatErr)
 	case projectChatModelFailed:
 		logChatFailure(chatErr)
 		aiChatFailed(w)
 	}
 }
 
-// projectChatStorageFailed answers a repository failure with the fixed 500. Only the stage is
-// logged: the error text may carry what the user or the model searched for.
-func projectChatStorageFailed(w http.ResponseWriter, stage string) {
-	slog.Error("project ai chat storage failed", "stage", stage)
+// projectChatStorageFailed answers a repository failure with the fixed 500.
+// Logs stage and MySQL errno only (not err text: it may carry user/model search terms).
+func projectChatStorageFailed(w http.ResponseWriter, stage string, err error) {
+	logProjectChatStorageFailed(stage, err)
 	aiChatServerError(w)
+}
+
+func logProjectChatStorageFailed(stage string, err error) {
+	attrs := []any{"stage", stage}
+	if n, ok := mysqlErrno(err); ok {
+		attrs = append(attrs, "mysql_errno", n)
+	}
+	slog.Error("project ai chat storage failed", attrs...)
+}
+
+func mysqlErrno(err error) (uint16, bool) {
+	var me *mysql.MySQLError
+	if errors.As(err, &me) {
+		return me.Number, true
+	}
+	return 0, false
 }
 
 // ---- 6. storing and answering ----

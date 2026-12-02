@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/go-sql-driver/mysql"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -373,7 +374,6 @@ func TestNewProjectChatInput(t *testing.T) {
 	}
 }
 
-
 func TestLoadProjectChatFocusStaysOnURLProjectWhenCross(t *testing.T) {
 	repo := fresh()
 	ctx := context.Background()
@@ -407,5 +407,17 @@ func TestLoadProjectChatFocusStaysOnURLProjectWhenCross(t *testing.T) {
 	}
 	if !strings.Contains(in.system, "# いま開いているアイテム") || !strings.Contains(in.system, "here-focus") {
 		t.Fatalf("URL focus must enter system:\n%s", in.system)
+	}
+}
+
+func TestMySQLErrnoFromWrappedError(t *testing.T) {
+	inner := &mysql.MySQLError{Number: 3144, Message: "Cannot create a JSON value from a string with CHARACTER SET 'binary'."}
+	wrapped := fmt.Errorf("append project ai proposal: %w", inner)
+	n, ok := mysqlErrno(wrapped)
+	if !ok || n != 3144 {
+		t.Fatalf("got %v %v", n, ok)
+	}
+	if _, ok := mysqlErrno(errors.New("no mysql")); ok {
+		t.Fatal("expected false")
 	}
 }
