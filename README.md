@@ -220,7 +220,7 @@ node scripts/upload-coverage-record.mjs \
   --note "local kanban cover"
 ```
 
-環境変数: `SCRUM_BOARD_BASE_URL`、`SCRUM_BOARD_LOGIN_NAME`、`SCRUM_BOARD_LOGIN_PASSWORD`、`COVERAGE_PROJECT_ID`。ゲートウェイ Basic がある場合は任意で `SCRUM_BOARD_AUTH_USER` / `SCRUM_BOARD_AUTH_PASSWORD`（**https** またはループバック http のみ）。GitHub Actions は `.github/workflows/coverage-upload.yml`（vars/secrets が揃っているときだけ upload）。詳細は `node scripts/upload-coverage-record.mjs --help`。
+環境変数: `SCRUM_BOARD_BASE_URL`、`SCRUM_BOARD_LOGIN_NAME`、`SCRUM_BOARD_LOGIN_PASSWORD`、`COVERAGE_PROJECT_ID`。ゲートウェイ Basic がある場合は任意で `SCRUM_BOARD_AUTH_USER` / `SCRUM_BOARD_AUTH_PASSWORD`（**https** またはループバック http のみ）。GitHub Actions は `.github/workflows/coverage-upload.yml`（ステップ内で env が揃っているときだけ upload。未設定は skip）。詳細は `node scripts/upload-coverage-record.mjs --help`。
 
 ## 検証
 
