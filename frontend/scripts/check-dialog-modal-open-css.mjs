@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Guard: styles.css shared chrome + dialog flex; app.css header project switcher center (#225); list-filter-bar.css label margin reset (#253); styles.css .layout-toggle label margin/nowrap/input width (#254); styles.css .primary background and the shared button nowrap (#256); recurring.css .checkbox-row checkbox flex/width/margin, no-wrap and top margin (#257); recurring.css .recurring-main flex + wrap so the cron label wraps on narrow screens (#260); recurring.css .recurring-date-hint list margin/indent/wrap (#261). */
+/** Guard: styles.css shared chrome + dialog flex; app.css header project switcher center (#225); list-filter-bar.css label margin reset (#253); styles.css .layout-toggle label margin/nowrap/input width (#254); styles.css .primary background and the shared button nowrap (#256); recurring.css .checkbox-row checkbox flex/width/margin, no-wrap and top margin (#257); recurring.css .recurring-main flex + wrap so the cron label wraps on narrow screens (#260); recurring.css .recurring-date-hint list margin/indent/wrap (#261); settings.css .reopen-mode label margin/nowrap and input flex/width/margin (#262). */
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +12,7 @@ const styles = readCss('src/styles.css');
 const appCss = readCss('src/app/app.css');
 // Contracts must hold at every width, so rules that only exist inside a media query do not count.
 const recurringCss = withoutAtRuleBlocks(readCss('src/app/recurring.css'));
+const settingsCss = withoutAtRuleBlocks(readCss('src/app/settings.css'));
 
 const styleChecks = [
   [
@@ -117,6 +118,31 @@ for (const [selector, prop, value, card] of [
 ]) {
   if (!ruleDeclares(recurringCss, selector, prop, value)) {
     console.error(`recurring.css missing contract: ${selector} { ${prop}: ${value} } (${card})`);
+    failed = true;
+  }
+}
+// The global `label { margin: 23px 0 10px }` and the radio's default margin must stay cancelled on the "再表示時の初期画面" options: all four sides end at 0 (#262).
+for (const selector of ['.reopen-mode label', '.reopen-mode input']) {
+  if (!marginIsResetByRule(settingsCss, selector)) {
+    console.error(`settings.css missing contract: ${selector} cancels the margin (#262)`);
+    failed = true;
+  }
+}
+// Pin the "再表示時の初期画面" options' layout (#262): settings.css .reopen-mode padding/min-width, .reopen-mode label margin/display/align-items/nowrap, .reopen-mode input flex/width/margin, .reopen-mode-text min-width/overflow/ellipsis (one row, radio centred on the text, global `input { width: 100% }` cancelled, long text cut with an ellipsis instead of widening the row).
+for (const [selector, prop, value, card] of [
+  ['.reopen-mode label', 'display', 'flex', '#262'],
+  ['.reopen-mode label', 'align-items', 'center', '#262'],
+  ['.reopen-mode label', 'white-space', 'nowrap', '#262'],
+  ['.reopen-mode', 'padding', '0', '#262'],
+  ['.reopen-mode', 'min-width', '0', '#262'],
+  ['.reopen-mode input', 'flex', 'none', '#262'],
+  ['.reopen-mode input', 'width', 'auto', '#262'],
+  ['.reopen-mode-text', 'min-width', '0', '#262'],
+  ['.reopen-mode-text', 'overflow', 'hidden', '#262'],
+  ['.reopen-mode-text', 'text-overflow', 'ellipsis', '#262'],
+]) {
+  if (!ruleDeclares(settingsCss, selector, prop, value)) {
+    console.error(`settings.css missing contract: ${selector} { ${prop}: ${value} } (${card})`);
     failed = true;
   }
 }
