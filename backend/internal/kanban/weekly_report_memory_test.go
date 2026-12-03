@@ -2,7 +2,6 @@ package kanban
 
 import (
 	"context"
-	"slices"
 	"time"
 )
 
@@ -48,15 +47,7 @@ func (m *memoryRepo) ListWeeklyReportSuggestions(ctx context.Context, user User,
 	for _, c := range m.columns {
 		colName[c.ID] = c.Name
 	}
-	ids := make([]int64, 0, len(items))
-	for _, it := range items {
-		ids = append(ids, it.ID)
-	}
-	aclMap, err := m.ListACLEntriesForItems(ctx, ids)
-	if err != nil {
-		return nil, err
-	}
-	var candidates []weeklyReportCandidate
+	finishedInWeek := make([]Item, 0, len(items))
 	for _, it := range items {
 		if !isWeeklyReportFinishedColumn(colName[it.ColumnID]) {
 			continue
@@ -64,48 +55,7 @@ func (m *memoryRepo) ListWeeklyReportSuggestions(ctx context.Context, user User,
 		if !itemDoneInWeek(it, weekStart, weekEnd) {
 			continue
 		}
-		if !itemTouchedByUser(it, user, weekStart, weekEnd) {
-			continue
-		}
-		state := ItemACLState{
-			ViewAccess:      it.ViewAccess,
-			EditAccess:      it.EditAccess,
-			CreatedByUserID: it.CreatedByUserID,
-		}
-		if acl, ok := aclMap[it.ID]; ok {
-			state.ViewUserIDs = acl.ViewUserIDs
-			state.EditUserIDs = acl.EditUserIDs
-		}
-		if !CanView(state, &user) {
-			continue
-		}
-		if it.DoneAt == nil {
-			continue
-		}
-		candidates = append(candidates, weeklyReportCandidate{
-			doneAt: it.DoneAt.UTC(),
-			number: it.Number,
-			title:  it.Title,
-		})
+		finishedInWeek = append(finishedInWeek, it)
 	}
-	slices.SortFunc(candidates, func(a, b weeklyReportCandidate) int {
-		if c := b.doneAt.Compare(a.doneAt); c != 0 {
-			return c
-		}
-		if a.number < b.number {
-			return 1
-		}
-		if a.number > b.number {
-			return -1
-		}
-		return 0
-	})
-	out := make([]WeeklyReportSuggestion, 0, len(candidates))
-	for _, c := range candidates {
-		out = append(out, WeeklyReportSuggestion{Number: c.number, Title: c.title})
-		if len(out) >= weeklyReportSuggestionsMax {
-			break
-		}
-	}
-	return out, nil
+	return buildWeeklyReportSuggestions(ctx, m, user, weekStart, weekEnd, finishedInWeek)
 }

@@ -66,31 +66,66 @@ type weeklyReportCandidate struct {
 
 func (r MySQLRepository) ListWeeklyReportSuggestions(ctx context.Context, user User, weekStart time.Time) ([]WeeklyReportSuggestion, error) {
 	weekEnd := weeklyReportWeekEnd(weekStart)
-	items, err := r.ListLivingItems(ctx)
+	// Finished column names must stay in sync with isFinishedColumnName (same as archive.go).
+	rows, err := r.DB.QueryContext(ctx, `
+SELECT i.id, n.item_number, i.title, i.column_id, i.assignee, i.view_access, i.edit_access,
+       i.created_by_user_id, i.updated_at, i.done_at
+FROM items i
+JOIN item_numbers n ON n.item_id = i.id
+JOIN board_columns c ON c.id = i.column_id
+WHERE i.deleted_at IS NULL AND i.archived_at IS NULL
+  AND (BINARY c.name = BINARY 'Done' OR BINARY c.name = BINARY 'Close')
+  AND i.done_at IS NOT NULL AND i.done_at >= ? AND i.done_at < ?`,
+		weekStart.UTC(), weekEnd.UTC())
 	if err != nil {
 		return nil, err
 	}
-	_, cols, err := r.columnsWithKnownIDs(ctx)
-	if err != nil {
+	defer rows.Close()
+	var items []Item
+	for rows.Next() {
+		var it Item
+		var createdBy sql.NullInt64
+		var doneAt time.Time
+		if err := rows.Scan(
+			&it.ID, &it.Number, &it.Title, &it.ColumnID, &it.Assignee,
+			&it.ViewAccess, &it.EditAccess, &createdBy, &it.UpdatedAt, &doneAt,
+		); err != nil {
+			return nil, err
+		}
+		if createdBy.Valid {
+			v := createdBy.Int64
+			it.CreatedByUserID = &v
+		}
+		d := doneAt.UTC()
+		it.DoneAt = &d
+		it.UpdatedAt = it.UpdatedAt.UTC()
+		items = append(items, it)
+	}
+	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	colName := map[int64]string{}
-	for _, c := range cols {
-		colName[c.ID] = c.Name
-	}
+	return buildWeeklyReportSuggestions(ctx, r, user, weekStart, weekEnd, items)
+}
+
+func buildWeeklyReportSuggestions(
+	ctx context.Context,
+	repo interface {
+		ListACLEntriesForItems(context.Context, []int64) (map[int64]ItemACL, error)
+	},
+	user User,
+	weekStart, weekEnd time.Time,
+	items []Item,
+) ([]WeeklyReportSuggestion, error) {
 	ids := make([]int64, 0, len(items))
 	for _, it := range items {
 		ids = append(ids, it.ID)
 	}
-	aclMap, err := r.ListACLEntriesForItems(ctx, ids)
+	aclMap, err := repo.ListACLEntriesForItems(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
 	var candidates []weeklyReportCandidate
 	for _, it := range items {
-		if !isWeeklyReportFinishedColumn(colName[it.ColumnID]) {
-			continue
-		}
 		if !itemDoneInWeek(it, weekStart, weekEnd) {
 			continue
 		}
