@@ -128,7 +128,7 @@ for (const selector of ['.reopen-mode label', '.reopen-mode input']) {
     failed = true;
   }
 }
-// Pin the "再表示時の初期画面" options' layout (#262): settings.css .reopen-mode padding/min-width, .reopen-mode label margin/display/align-items/nowrap, .reopen-mode input flex/width/margin, .reopen-mode-text min-width/overflow/ellipsis (one row, radio centred on the text, global `input { width: 100% }` cancelled, long text cut with an ellipsis instead of widening the row).
+// Pin the "再表示時の初期画面" options' layout: one row, radio centred on the text, long text cut with an ellipsis instead of widening the row (#262).
 for (const [selector, prop, value, card] of [
   ['.reopen-mode label', 'display', 'flex', '#262'],
   ['.reopen-mode label', 'align-items', 'center', '#262'],
