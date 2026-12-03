@@ -9,6 +9,10 @@ import { FavoritesSession } from './favorites-session';
 import { ProjectSession } from './project-session';
 import { PROJECT_QUERY_NOT_FOUND } from './project-query';
 import { SIDEBAR_COLLAPSED_KEY } from './sidebar-collapse-storage';
+import {
+  SIDEBAR_WIDTH_CSS_VAR,
+  SIDEBAR_WIDTH_PX_KEY,
+} from './sidebar-width-prefs';
 
 @Component({ standalone: true, template: '' })
 class SpecStubPage {}
@@ -275,13 +279,188 @@ describe('App header and sidebar', () => {
   });
 });
 
-describe('App sidebar collapse', () => {
+describe('App sidebar width resize', () => {
   beforeEach(() => {
     localStorage.removeItem(SIDEBAR_COLLAPSED_KEY);
+    localStorage.removeItem(SIDEBAR_WIDTH_PX_KEY);
+    document.documentElement.style.removeProperty(SIDEBAR_WIDTH_CSS_VAR);
   });
 
   afterEach(() => {
     localStorage.removeItem(SIDEBAR_COLLAPSED_KEY);
+    localStorage.removeItem(SIDEBAR_WIDTH_PX_KEY);
+    document.documentElement.style.removeProperty(SIDEBAR_WIDTH_CSS_VAR);
+    TestBed.resetTestingModule();
+    vi.restoreAllMocks();
+  });
+
+  it('shows a right-edge resize handle when expanded', () => {
+    const { f } = setupApp();
+    const handle = f.nativeElement.querySelector('.app-sidebar-resize-handle') as HTMLElement;
+    expect(handle).toBeTruthy();
+    expect(handle.getAttribute('aria-label')).toBe('サイドバーの幅を変更');
+  });
+
+  it('hides the resize handle when collapsed', () => {
+    const { f } = setupApp();
+    const toggle = f.nativeElement.querySelector('.sidebar-toggle') as HTMLButtonElement;
+    toggle.click();
+    f.detectChanges();
+    expect(f.nativeElement.querySelector('.app-sidebar-resize-handle')).toBeNull();
+  });
+
+  it('updates the sidebar CSS variable while dragging and persists on pointer up', () => {
+    const { f } = setupApp();
+    const sidebar = f.nativeElement.querySelector('.app-sidebar') as HTMLElement;
+    const handle = f.nativeElement.querySelector('.app-sidebar-resize-handle') as HTMLElement;
+    vi.spyOn(sidebar, 'getBoundingClientRect').mockReturnValue({
+      width: 220,
+      height: 800,
+      top: 0,
+      left: 0,
+      right: 220,
+      bottom: 800,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    handle.setPointerCapture = vi.fn();
+    handle.releasePointerCapture = vi.fn();
+    handle.hasPointerCapture = vi.fn(() => true);
+    handle.dispatchEvent(
+      new PointerEvent('pointerdown', { bubbles: true, clientX: 220, pointerId: 1 }),
+    );
+    handle.dispatchEvent(
+      new PointerEvent('pointermove', { bubbles: true, clientX: 300, pointerId: 1 }),
+    );
+    expect(document.documentElement.style.getPropertyValue(SIDEBAR_WIDTH_CSS_VAR).trim()).toBe(
+      '300px',
+    );
+    handle.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 }));
+    expect(localStorage.getItem(SIDEBAR_WIDTH_PX_KEY)).toBe('300');
+  });
+
+  it('does not persist width when pointer up without a drag', () => {
+    localStorage.removeItem(SIDEBAR_WIDTH_PX_KEY);
+    const { f } = setupApp();
+    const sidebar = f.nativeElement.querySelector('.app-sidebar') as HTMLElement;
+    const handle = f.nativeElement.querySelector('.app-sidebar-resize-handle') as HTMLElement;
+    vi.spyOn(sidebar, 'getBoundingClientRect').mockReturnValue({
+      width: 220,
+      height: 800,
+      top: 0,
+      left: 0,
+      right: 220,
+      bottom: 800,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    handle.setPointerCapture = vi.fn();
+    handle.releasePointerCapture = vi.fn();
+    handle.hasPointerCapture = vi.fn(() => true);
+    handle.dispatchEvent(
+      new PointerEvent('pointerdown', { bubbles: true, clientX: 220, pointerId: 7 }),
+    );
+    handle.dispatchEvent(
+      new PointerEvent('pointermove', { bubbles: true, clientX: 220, pointerId: 7 }),
+    );
+    handle.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 7 }));
+    expect(localStorage.getItem(SIDEBAR_WIDTH_PX_KEY)).toBeNull();
+    expect(document.documentElement.style.getPropertyValue(SIDEBAR_WIDTH_CSS_VAR)).toBe('');
+  });
+
+  it('cancels an in-progress resize when the sidebar collapses', () => {
+    const { f } = setupApp();
+    const sidebar = f.nativeElement.querySelector('.app-sidebar') as HTMLElement;
+    const handle = f.nativeElement.querySelector('.app-sidebar-resize-handle') as HTMLElement;
+    vi.spyOn(sidebar, 'getBoundingClientRect').mockReturnValue({
+      width: 220,
+      height: 800,
+      top: 0,
+      left: 0,
+      right: 220,
+      bottom: 800,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    handle.setPointerCapture = vi.fn();
+    handle.releasePointerCapture = vi.fn();
+    handle.hasPointerCapture = vi.fn(() => true);
+    handle.dispatchEvent(
+      new PointerEvent('pointerdown', { bubbles: true, clientX: 220, pointerId: 4 }),
+    );
+    handle.dispatchEvent(
+      new PointerEvent('pointermove', { bubbles: true, clientX: 300, pointerId: 4 }),
+    );
+    expect(document.documentElement.style.getPropertyValue(SIDEBAR_WIDTH_CSS_VAR).trim()).toBe(
+      '300px',
+    );
+    const toggle = f.nativeElement.querySelector('.sidebar-toggle') as HTMLButtonElement;
+    toggle.click();
+    f.detectChanges();
+    expect(f.componentInstance['sidebarResizePointerId']).toBeNull();
+    expect(localStorage.getItem(SIDEBAR_WIDTH_PX_KEY)).toBeNull();
+    expect(document.documentElement.style.getPropertyValue(SIDEBAR_WIDTH_CSS_VAR)).toBe('');
+    expect(f.nativeElement.querySelector('.app-sidebar-resize-handle')).toBeNull();
+  });
+
+  it('ignores pointerup from a different pointerId', () => {
+    const { f } = setupApp();
+    const sidebar = f.nativeElement.querySelector('.app-sidebar') as HTMLElement;
+    const handle = f.nativeElement.querySelector('.app-sidebar-resize-handle') as HTMLElement;
+    vi.spyOn(sidebar, 'getBoundingClientRect').mockReturnValue({
+      width: 220,
+      height: 800,
+      top: 0,
+      left: 0,
+      right: 220,
+      bottom: 800,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    handle.setPointerCapture = vi.fn();
+    handle.releasePointerCapture = vi.fn();
+    handle.hasPointerCapture = vi.fn(() => true);
+    handle.dispatchEvent(
+      new PointerEvent('pointerdown', { bubbles: true, clientX: 220, pointerId: 1 }),
+    );
+    handle.dispatchEvent(
+      new PointerEvent('pointermove', { bubbles: true, clientX: 310, pointerId: 1 }),
+    );
+    handle.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 99 }));
+    expect(f.componentInstance['sidebarResizePointerId']).toBe(1);
+    expect(localStorage.getItem(SIDEBAR_WIDTH_PX_KEY)).toBeNull();
+    handle.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 }));
+    expect(localStorage.getItem(SIDEBAR_WIDTH_PX_KEY)).toBe('310');
+  });
+
+  it('applies saved sidebar width on construct and leaves fallback when unset', () => {
+    expect(document.documentElement.style.getPropertyValue(SIDEBAR_WIDTH_CSS_VAR)).toBe('');
+    setupApp();
+    expect(document.documentElement.style.getPropertyValue(SIDEBAR_WIDTH_CSS_VAR)).toBe('');
+    TestBed.resetTestingModule();
+    localStorage.setItem(SIDEBAR_WIDTH_PX_KEY, '340');
+    setupApp();
+    expect(document.documentElement.style.getPropertyValue(SIDEBAR_WIDTH_CSS_VAR).trim()).toBe(
+      '340px',
+    );
+  });
+});
+
+describe('App sidebar collapse', () => {
+  beforeEach(() => {
+    localStorage.removeItem(SIDEBAR_COLLAPSED_KEY);
+    localStorage.removeItem(SIDEBAR_WIDTH_PX_KEY);
+    document.documentElement.style.removeProperty(SIDEBAR_WIDTH_CSS_VAR);
+  });
+
+  afterEach(() => {
+    localStorage.removeItem(SIDEBAR_COLLAPSED_KEY);
+    localStorage.removeItem(SIDEBAR_WIDTH_PX_KEY);
+    document.documentElement.style.removeProperty(SIDEBAR_WIDTH_CSS_VAR);
     TestBed.resetTestingModule();
     vi.restoreAllMocks();
   });
