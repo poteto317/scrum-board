@@ -1884,6 +1884,9 @@ paths:
     get:
       summary: コメント一覧
       operationId: get_api_items_by_number_number_comments
+      description: >
+        最新50件を1ページ（created_at DESC keyset）。before 省略で最新ページ。
+        comments は表示用 ASC。nextBefore は続きがあればページ内最古 id、無ければ 0。
       responses:
         '200':
           description: 成功
@@ -1893,18 +1896,36 @@ paths:
                 type: object
                 required:
                 - comments
+                - nextBefore
                 properties:
                   comments:
                     type: array
                     items:
                       $ref: '#/components/schemas/ItemComment'
+                  nextBefore:
+                    type: integer
+                    format: int64
                 additionalProperties: false
+        '400':
+          description: before が不正
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
       parameters:
       - name: number
         in: path
         required: true
         schema:
           type: integer
+      - name: before
+        in: query
+        required: false
+        description: 直前ページの最古 comment id（正の整数）
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
       security:
       - cookieAuth: []
       - basicAuth: []
