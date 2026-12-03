@@ -31,7 +31,7 @@ func (m *memoryRepo) ListSprints(_ context.Context, projectID int64) ([]Sprint, 
 		if s.ProjectID != projectID {
 			continue
 		}
-		cp := m.sprintWithItems(s.ID)
+		cp := m.sprintWithACLStubs(s.ID)
 		out = append(out, cp)
 	}
 	slices.SortFunc(out, func(a, b Sprint) int {
@@ -366,8 +366,7 @@ func (m *memoryRepo) assertSprintMemberEligible(sprint Sprint, itemID int64) err
 	return nil
 }
 
-// sprintWithItems returns the sprint with its living members of the same project, each carrying
-// what visibility takes (as the MySQL list and detail do).
+// sprintWithItems returns the sprint with full living members (detail / mutate paths).
 func (m *memoryRepo) sprintWithItems(id int64) Sprint {
 	s := m.sprints[id]
 	ids := m.sprintItems[id]
@@ -378,6 +377,23 @@ func (m *memoryRepo) sprintWithItems(id int64) Sprint {
 			continue
 		}
 		items = append(items, SprintItem{ID: c.ID, Number: c.Number, Title: c.Title, ColumnID: c.ColumnID, ViewAccess: c.ViewAccess, EditAccess: c.EditAccess, CreatedByUserID: c.CreatedByUserID})
+	}
+	s.Items = items
+	s.ItemCount = len(items)
+	return s
+}
+
+// sprintWithACLStubs mirrors MySQL ListSprints: ACL fields only for list ItemCount.
+func (m *memoryRepo) sprintWithACLStubs(id int64) Sprint {
+	s := m.sprints[id]
+	ids := m.sprintItems[id]
+	items := make([]SprintItem, 0, len(ids))
+	for _, iid := range ids {
+		c, ok := m.cards[iid]
+		if !ok || !m.living(c) || m.cardProjectID(c) != s.ProjectID {
+			continue
+		}
+		items = append(items, SprintItem{ID: c.ID, ViewAccess: c.ViewAccess, EditAccess: c.EditAccess, CreatedByUserID: c.CreatedByUserID})
 	}
 	s.Items = items
 	s.ItemCount = len(items)

@@ -85,9 +85,21 @@ func TestMySQLListSprintsStatementCountDoesNotGrowWithSprintsOrItems(t *testing.
 			t.Fatalf("sprint %d: itemCount %d, items %d", s.ID, s.ItemCount, len(s.Items))
 		}
 		for _, it := range s.Items {
-			if it.Title == "" || it.Number == 0 {
-				t.Fatalf("a listed member must carry what visibility needs: %+v", it)
+			if it.ID == 0 || it.ViewAccess == "" || it.EditAccess == "" {
+				t.Fatalf("list stubs must carry ACL fields for visibility: %+v", it)
 			}
+			if it.Title != "" || it.Number != 0 {
+				t.Fatalf("list must not load title/number: %+v", it)
+			}
+		}
+	}
+	detail, err := r.GetSprint(ctx, many[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range detail.Items {
+		if it.Title == "" || it.Number == 0 {
+			t.Fatalf("detail members must carry title/number: %+v", it)
 		}
 	}
 }

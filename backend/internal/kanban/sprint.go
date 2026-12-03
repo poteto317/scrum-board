@@ -115,7 +115,8 @@ ORDER BY start_date DESC, id DESC`, projectID)
 	for i, s := range out {
 		ids[i] = s.ID
 	}
-	members, err := loadSprintItemsBySprint(ctx, r.DB, ids)
+	// List only needs ACL stubs for ItemCount; full members load on GetSprint / mutate paths.
+	members, err := loadSprintItemACLStubsBySprint(ctx, r.DB, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -649,6 +650,50 @@ ORDER BY si.sprint_id, si.position ASC, c.id ASC`, int64Args(chunk)...)
 			if err != nil {
 				rows.Close()
 				return nil, err
+			}
+			out[sprintID] = append(out[sprintID], it)
+		}
+		err = rows.Err()
+		rows.Close()
+		if err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// sprintACLStubColumns are enough for list ItemCount after ACL (see visibleSprintItemIDs).
+const sprintACLStubColumns = "c.id, c.view_access, c.edit_access, c.created_by_user_id"
+
+// loadSprintItemACLStubsBySprint loads ACL fields only (no title/number/column, no item_numbers).
+// Chunking matches loadSprintItemsBySprint.
+func loadSprintItemACLStubsBySprint(ctx context.Context, q interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}, sprintIDs []int64) (map[int64][]SprintItem, error) {
+	out := map[int64][]SprintItem{}
+	for chunk := range slices.Chunk(sprintIDs, sprintBatchSize) {
+		rows, err := q.QueryContext(ctx, `
+SELECT si.sprint_id, `+sprintACLStubColumns+`
+FROM sprint_items si
+JOIN sprints s ON s.id=si.sprint_id
+JOIN items c ON c.id=si.item_id AND c.project_id=s.project_id
+JOIN item_numbers n ON n.item_id=c.id
+WHERE si.sprint_id IN (`+placeholders(len(chunk))+`) AND c.deleted_at IS NULL
+ORDER BY si.sprint_id, si.position ASC, c.id ASC`, int64Args(chunk)...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var sprintID int64
+			var it SprintItem
+			var createdBy sql.NullInt64
+			if err := rows.Scan(&sprintID, &it.ID, &it.ViewAccess, &it.EditAccess, &createdBy); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			if createdBy.Valid {
+				v := createdBy.Int64
+				it.CreatedByUserID = &v
 			}
 			out[sprintID] = append(out[sprintID], it)
 		}
