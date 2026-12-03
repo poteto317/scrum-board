@@ -312,6 +312,12 @@ func (m *memoryRepo) matchingCards(projectID int64, s ItemSearch) []Item {
 		if s.DueTo != nil && (card.DueAt == nil || !card.DueAt.Before(*s.DueTo)) {
 			continue
 		}
+		if s.DoneFrom != nil && (card.DoneAt == nil || card.DoneAt.Before(*s.DoneFrom)) {
+			continue
+		}
+		if s.DoneTo != nil && (card.DoneAt == nil || !card.DoneAt.Before(*s.DoneTo)) {
+			continue
+		}
 		if !m.matchesAllTerms(card, s.Terms, matchComments) {
 			continue
 		}

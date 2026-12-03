@@ -25,6 +25,9 @@ type ItemSearch struct {
 	// DueFrom keeps items due at or after this instant; DueTo keeps items due before this
 	// instant (exclusive). Either one drops items without a due date.
 	DueFrom, DueTo *time.Time
+	// DoneFrom keeps items whose done_at is at or after this instant; DoneTo keeps items whose
+	// done_at is before this instant (exclusive). Either one drops items without done_at.
+	DoneFrom, DoneTo *time.Time
 	// SortByDue orders by due date (soonest first, items without one last) instead of by update time.
 	SortByDue bool
 	// LabelIDs keeps only items that carry every one of these labels (AND).
@@ -142,6 +145,14 @@ func itemSearchFromWhere(projectID int64, s ItemSearch) (string, []any) {
 	if s.DueTo != nil {
 		b.WriteString(" AND c.due_at<?")
 		args = append(args, s.DueTo.UTC())
+	}
+	if s.DoneFrom != nil {
+		b.WriteString(" AND c.done_at>=?")
+		args = append(args, s.DoneFrom.UTC())
+	}
+	if s.DoneTo != nil {
+		b.WriteString(" AND c.done_at<?")
+		args = append(args, s.DoneTo.UTC())
 	}
 	for _, labelID := range s.LabelIDs {
 		b.WriteString(" AND EXISTS (SELECT 1 FROM item_labels il WHERE il.item_id=c.id AND il.label_id=?)")

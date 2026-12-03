@@ -27,6 +27,8 @@ type searchItemsInput struct {
 	Assignee string          `json:"assignee"`
 	DueFrom  string          `json:"dueFrom"`
 	DueTo    string          `json:"dueTo"`
+	DoneFrom string          `json:"doneFrom"`
+	DoneTo   string          `json:"doneTo"`
 	Sort     string          `json:"sort"`
 	Limit    *float64        `json:"limit"`
 	Offset   *float64        `json:"offset"`
@@ -68,6 +70,10 @@ func parseSearchItemsInput(raw json.RawMessage, columns []Column, labels []Label
 	if problem != "" {
 		return plan, problem
 	}
+	plan.Search.DoneFrom, plan.Search.DoneTo, problem = parseSearchDoneRange(in.DoneFrom, in.DoneTo)
+	if problem != "" {
+		return plan, problem
+	}
 	plan.Search.Terms = splitSearchTerms(in.Query)
 	plan.Search.Assignee = strings.TrimSpace(in.Assignee)
 	plan.Search.ColumnID, plan.UnknownStatus = resolveSearchStatus(in.Status, columns)
@@ -92,6 +98,27 @@ func parseSearchDueRange(dueFromRaw, dueToRaw string) (fromPtr, toPtr *time.Time
 			return nil, nil, toolErrDateFormat
 		}
 		// The day itself is included: everything before the next day starts.
+		next := day.AddDate(0, 0, 1)
+		toPtr = &next
+	}
+	return fromPtr, toPtr, ""
+}
+
+// parseSearchDoneRange is the done_at twin of parseSearchDueRange (Asia/Tokyo day bounds).
+// Kept separate so due parsing is not refactored for this card.
+func parseSearchDoneRange(doneFromRaw, doneToRaw string) (fromPtr, toPtr *time.Time, problem string) {
+	if from := strings.TrimSpace(doneFromRaw); from != "" {
+		day, ok := parseTokyoDate(from)
+		if !ok {
+			return nil, nil, toolErrDateFormat
+		}
+		fromPtr = &day
+	}
+	if to := strings.TrimSpace(doneToRaw); to != "" {
+		day, ok := parseTokyoDate(to)
+		if !ok {
+			return nil, nil, toolErrDateFormat
+		}
 		next := day.AddDate(0, 0, 1)
 		toPtr = &next
 	}
@@ -163,6 +190,7 @@ type searchItemOut struct {
 	Labels      []string `json:"labels"`
 	Assignee    string   `json:"assignee"`
 	DueAt       *string  `json:"dueAt"`
+	DoneAt      *string  `json:"doneAt"`
 	Archived    bool     `json:"archived"`
 	UpdatedAt   string   `json:"updatedAt"`
 	Snippet     string   `json:"snippet"`
@@ -197,7 +225,8 @@ func searchItemsPage(viewable []Item, more bool, plan searchItemsPlan, columns [
 		out.Items = append(out.Items, searchItemOut{
 			Number: it.Number, ProjectID: it.ProjectID, ProjectName: projectNames[it.ProjectID],
 			Title: it.Title, Status: names[it.ColumnID], Labels: labelNameList(it.Labels), Assignee: it.Assignee,
-			DueAt: tokyoTimePtr(it.DueAt), Archived: it.ArchivedAt != nil, UpdatedAt: tokyoTime(it.UpdatedAt),
+			DueAt: tokyoTimePtr(it.DueAt), DoneAt: tokyoTimePtr(it.DoneAt),
+			Archived: it.ArchivedAt != nil, UpdatedAt: tokyoTime(it.UpdatedAt),
 			Snippet: searchSnippet(it.Description, it.Solution, plan.Search.Terms),
 		})
 	}
