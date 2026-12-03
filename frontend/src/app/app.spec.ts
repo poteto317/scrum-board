@@ -362,8 +362,48 @@ describe('App sidebar width resize', () => {
     handle.dispatchEvent(
       new PointerEvent('pointerdown', { bubbles: true, clientX: 220, pointerId: 7 }),
     );
+    handle.dispatchEvent(
+      new PointerEvent('pointermove', { bubbles: true, clientX: 220, pointerId: 7 }),
+    );
     handle.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 7 }));
     expect(localStorage.getItem(SIDEBAR_WIDTH_PX_KEY)).toBeNull();
+    expect(document.documentElement.style.getPropertyValue(SIDEBAR_WIDTH_CSS_VAR)).toBe('');
+  });
+
+  it('cancels an in-progress resize when the sidebar collapses', () => {
+    const { f } = setupApp();
+    const sidebar = f.nativeElement.querySelector('.app-sidebar') as HTMLElement;
+    const handle = f.nativeElement.querySelector('.app-sidebar-resize-handle') as HTMLElement;
+    vi.spyOn(sidebar, 'getBoundingClientRect').mockReturnValue({
+      width: 220,
+      height: 800,
+      top: 0,
+      left: 0,
+      right: 220,
+      bottom: 800,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    handle.setPointerCapture = vi.fn();
+    handle.releasePointerCapture = vi.fn();
+    handle.hasPointerCapture = vi.fn(() => true);
+    handle.dispatchEvent(
+      new PointerEvent('pointerdown', { bubbles: true, clientX: 220, pointerId: 4 }),
+    );
+    handle.dispatchEvent(
+      new PointerEvent('pointermove', { bubbles: true, clientX: 300, pointerId: 4 }),
+    );
+    expect(document.documentElement.style.getPropertyValue(SIDEBAR_WIDTH_CSS_VAR).trim()).toBe(
+      '300px',
+    );
+    const toggle = f.nativeElement.querySelector('.sidebar-toggle') as HTMLButtonElement;
+    toggle.click();
+    f.detectChanges();
+    expect(f.componentInstance['sidebarResizePointerId']).toBeNull();
+    expect(localStorage.getItem(SIDEBAR_WIDTH_PX_KEY)).toBeNull();
+    expect(document.documentElement.style.getPropertyValue(SIDEBAR_WIDTH_CSS_VAR)).toBe('');
+    expect(f.nativeElement.querySelector('.app-sidebar-resize-handle')).toBeNull();
   });
 
   it('ignores pointerup from a different pointerId', () => {

@@ -85,6 +85,10 @@ export class App implements OnInit {
   }
 
   toggleSidebar() {
+    if (this.sidebarResizePointerId != null) {
+      this.sidebarResizeLastWidthPx = this.sidebarResizeStartWidthPx;
+      this.finishSidebarResize();
+    }
     const next = !this.collapsed();
     this.collapsed.set(next);
     writeSidebarCollapsed(next);
