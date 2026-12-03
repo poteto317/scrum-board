@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Guard: styles.css shared chrome + dialog flex; app.css header project switcher center (#225); list-filter-bar.css label margin reset (#253); styles.css .layout-toggle label margin/nowrap/input width (#254); styles.css .primary background and the shared button nowrap (#256); recurring.css .checkbox-row checkbox flex/width/margin, no-wrap and top margin (#257); recurring.css .recurring-main flex + wrap so the cron label wraps on narrow screens (#260). */
+/** Guard: styles.css shared chrome + dialog flex; app.css header project switcher center (#225); list-filter-bar.css label margin reset (#253); styles.css .layout-toggle label margin/nowrap/input width (#254); styles.css .primary background and the shared button nowrap (#256); recurring.css .checkbox-row checkbox flex/width/margin, no-wrap and top margin (#257); recurring.css .recurring-main flex + wrap so the cron label wraps on narrow screens (#260); recurring.css .recurring-date-hint list margin/indent/wrap (#261). */
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -103,6 +103,17 @@ for (const [selector, prop, value, card] of [
 for (const [selector, prop, value, card] of [
   ['.recurring-main', 'display', 'flex', '#260'],
   ['.recurring-main', 'flex-wrap', 'wrap', '#260'],
+]) {
+  if (!ruleDeclares(recurringCss, selector, prop, value)) {
+    console.error(`recurring.css missing contract: ${selector} { ${prop}: ${value} } (${card})`);
+    failed = true;
+  }
+}
+// Pin the date-placeholder list's spacing, indent and wrapping so the list neither collapses nor overflows on narrow screens (#261).
+for (const [selector, prop, value, card] of [
+  ['.recurring-date-hint ul', 'margin', '0.25rem 0 0', '#261'],
+  ['.recurring-date-hint ul', 'padding-inline-start', '1.25rem', '#261'],
+  ['.recurring-date-hint li', 'overflow-wrap', 'anywhere', '#261'],
 ]) {
   if (!ruleDeclares(recurringCss, selector, prop, value)) {
     console.error(`recurring.css missing contract: ${selector} { ${prop}: ${value} } (${card})`);
