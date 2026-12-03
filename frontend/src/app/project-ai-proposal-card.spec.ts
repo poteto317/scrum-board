@@ -2,7 +2,6 @@ import { signal } from '@angular/core';
 import { ProjectSession } from './project-session';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { HttpHeaders, HttpResponse } from '@angular/common/http';
 import { Observable, of, Subject, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Api, ProjectAIProposal } from './api';
@@ -42,8 +41,7 @@ type Stubs = {
   createRecurringRule: Stub;
   patchRecurringRule: Stub;
   deleteRecurringRule: Stub;
-  getProjectAIChatImageContent: Stub;
-  uploadAttachment: Stub;
+  attachmentsFromAIChatImages: Stub;
 };
 
 function setup(proposal: ProjectAIProposal, api: Partial<Stubs> = {}, admin = false) {
@@ -75,15 +73,7 @@ function setup(proposal: ProjectAIProposal, api: Partial<Stubs> = {}, admin = fa
     ),
     patchRecurringRule: vi.fn(() => of({ id: 3, enabled: false })),
     deleteRecurringRule: vi.fn(() => of(undefined)),
-    getProjectAIChatImageContent: vi.fn(() =>
-      of(
-        new HttpResponse({
-          body: new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' }),
-          headers: new HttpHeaders({ 'Content-Type': 'image/png' }),
-        }),
-      ),
-    ),
-    uploadAttachment: vi.fn(() => of({ id: 1, originalName: 'chat-image-1.png', contentType: 'image/png', field: 'description' })),
+    attachmentsFromAIChatImages: vi.fn(() => of({ attached: 1, failed: 0 })),
     ...api,
   };
   const activeId = signal<number | null>(1);
@@ -570,28 +560,26 @@ describe('ProjectAiProposalCard', () => {
     expect(el(f).textContent).toContain(proposalCopy.recurringEnabledStale);
   });
 
-  it('uploads each sourceImageId after item_create (manual apply)', async () => {
+  it('copies each sourceImageId via server after item_create (manual apply)', async () => {
     const proposal: ProjectAIProposal = { ...create, sourceImageIds: [11, 22] };
-    const { c, api } = setup(proposal);
+    const { c, api } = setup(proposal, {
+      attachmentsFromAIChatImages: vi.fn(() => of({ attached: 2, failed: 0 })),
+    });
     await c.apply();
-    expect(api.getProjectAIChatImageContent).toHaveBeenCalledTimes(2);
-    expect(api.getProjectAIChatImageContent).toHaveBeenNthCalledWith(1, 1, 11);
-    expect(api.getProjectAIChatImageContent).toHaveBeenNthCalledWith(2, 1, 22);
-    expect(api.uploadAttachment).toHaveBeenCalledTimes(2);
-    expect(api.uploadAttachment).toHaveBeenCalledWith(12, expect.any(File), 'description', 1);
+    expect(api.attachmentsFromAIChatImages).toHaveBeenCalledTimes(1);
+    expect(api.attachmentsFromAIChatImages).toHaveBeenCalledWith(12, [11, 22], 1);
   });
 
-  it('does not upload when sourceImageIds is empty', async () => {
+  it('does not copy when sourceImageIds is empty', async () => {
     const { c, api } = setup(create);
     await c.apply();
-    expect(api.getProjectAIChatImageContent).not.toHaveBeenCalled();
-    expect(api.uploadAttachment).not.toHaveBeenCalled();
+    expect(api.attachmentsFromAIChatImages).not.toHaveBeenCalled();
   });
 
   it('keeps the item and shows attach failure separately (L-001)', async () => {
     const proposal: ProjectAIProposal = { ...create, sourceImageIds: [11] };
     const { c, api, f } = setup(proposal, {
-      uploadAttachment: vi.fn(() => throwError(() => new Error('fail'))),
+      attachmentsFromAIChatImages: vi.fn(() => throwError(() => new Error('fail'))),
     });
     await c.apply();
     f.detectChanges();
@@ -600,11 +588,12 @@ describe('ProjectAiProposalCard', () => {
     expect(c.status()).not.toContain('失敗');
   });
 
-  it('applyFromAuto uses the same chat image upload path', async () => {
+  it('applyFromAuto uses the same chat image server-copy path', async () => {
     const proposal: ProjectAIProposal = { ...create, sourceImageIds: [5] };
     const { c, api } = setup(proposal);
     expect(await c.applyFromAuto()).toBe(true);
-    expect(api.uploadAttachment).toHaveBeenCalledTimes(1);
+    expect(api.attachmentsFromAIChatImages).toHaveBeenCalledTimes(1);
+    expect(api.attachmentsFromAIChatImages).toHaveBeenCalledWith(12, [5], 1);
   });
 
   it('does nothing more after it is destroyed during the apply', async () => {

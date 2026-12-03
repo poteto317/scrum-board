@@ -536,6 +536,18 @@ export class Api {
       )
       .pipe(map((res) => res.attachments ?? []));
   }
+  attachmentsFromAIChatImages(
+    number: number,
+    imageIds: number[],
+    projectId?: number,
+  ) {
+    const params = projectId && projectId > 0 ? { projectId: String(projectId) } : undefined;
+    return this.http.post<{ attached: number; failed: number }>(
+      `/api/items/by-number/${number}/attachments/from-ai-chat-images`,
+      { imageIds },
+      params ? { params } : {},
+    );
+  }
   uploadAttachment(
     number: number,
     file: File,
