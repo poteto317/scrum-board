@@ -4,6 +4,7 @@ import {
   catalogLabel,
   emptyWorkspaceHeaderMenu,
   filterMenuIdsForRole,
+  isCatalogItemId,
   resolvePageKind,
   visibleMenuItemIds,
 } from './header-menu';
@@ -57,9 +58,7 @@ describe('header-menu pure helpers', () => {
     expect(catalogIdsForPageKind('board')).toEqual([
       'open_projects',
       'open_trash',
-      'open_archive',
       'open_users',
-      'open_recurring',
       'open_weekly_report',
       'open_settings',
       'open_item_templates',
@@ -67,9 +66,7 @@ describe('header-menu pure helpers', () => {
     expect(catalogIdsForPageKind('itemDetail')).toEqual([
       'open_projects',
       'open_trash',
-      'open_archive',
       'open_users',
-      'open_recurring',
       'open_weekly_report',
       'open_settings',
       'open_item_templates',
@@ -83,18 +80,14 @@ describe('header-menu pure helpers', () => {
     const prefs = { hiddenIds: ['open_trash', 'item_history'] };
     expect(visibleMenuItemIds('board', prefs)).toEqual([
       'open_projects',
-      'open_archive',
       'open_users',
-      'open_recurring',
       'open_weekly_report',
       'open_settings',
       'open_item_templates',
     ]);
     expect(visibleMenuItemIds('itemDetail', prefs)).toEqual([
       'open_projects',
-      'open_archive',
       'open_users',
-      'open_recurring',
       'open_weekly_report',
       'open_settings',
       'open_item_templates',
@@ -103,10 +96,16 @@ describe('header-menu pure helpers', () => {
     ]);
   });
 
+  it('no longer lists archive and recurring as catalog items', () => {
+    expect(isCatalogItemId('open_archive')).toBe(false);
+    expect(isCatalogItemId('open_recurring')).toBe(false);
+    expect(isCatalogItemId('open_projects')).toBe(true);
+  });
+
   it('empty workspace has no hidden ids', () => {
     const empty = emptyWorkspaceHeaderMenu();
-    expect(visibleMenuItemIds('board', empty.board)).toHaveLength(8);
-    expect(visibleMenuItemIds('itemDetail', empty.itemDetail)).toHaveLength(11);
+    expect(visibleMenuItemIds('board', empty.board)).toHaveLength(6);
+    expect(visibleMenuItemIds('itemDetail', empty.itemDetail)).toHaveLength(9);
   });
 
   it('hides open_item_templates for non-admin roles', () => {

@@ -66,6 +66,27 @@ describe('HeaderMenuSession', () => {
     req.flush(req.request.body);
   });
 
+  // The server still accepts open_archive / open_recurring in hiddenIds (they moved to the sidebar in #266),
+  // so a saved list that holds them must not be rejected or trimmed when another item is hidden.
+  it('keeps hidden ids that are no longer in the catalog when saving again', async () => {
+    vi.useFakeTimers();
+    session.load();
+    http.expectOne('/api/header-menu').flush({
+      board: { hiddenIds: ['open_archive', 'open_recurring'] },
+      backlog: { hiddenIds: [] },
+      itemDetail: { hiddenIds: [] },
+    });
+    session.setHidden('board', 'open_projects', true);
+    await vi.advanceTimersByTimeAsync(300);
+    const req = http.expectOne('/api/header-menu');
+    expect(req.request.body.board.hiddenIds).toEqual([
+      'open_archive',
+      'open_recurring',
+      'open_projects',
+    ]);
+    req.flush(req.request.body);
+  });
+
   it('does not PUT before hydrate', async () => {
     vi.useFakeTimers();
     session.setHidden('board', 'open_projects', true);
