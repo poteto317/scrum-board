@@ -12,6 +12,7 @@
 import { spawnSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import { parseGoCoverTotal } from './parse-go-cover-total.mjs';
+import { parseGoCoverPackages } from './parse-go-cover-packages.mjs';
 
 const SESSION_COOKIE = 'sb_session';
 
@@ -58,7 +59,18 @@ function parseCli() {
   return values;
 }
 
-function resolvePercent(values) {
+function runGoCoverFunc(profile) {
+  const ran = spawnSync('go', ['tool', 'cover', `-func=${profile}`], {
+    encoding: 'utf8',
+  });
+  if (ran.error) die(`go tool cover failed: ${ran.error.message}`);
+  if (ran.status !== 0) {
+    die(`go tool cover exited ${ran.status}: ${ran.stderr || ran.stdout}`);
+  }
+  return ran.stdout;
+}
+
+function resolvePercentAndPackages(values) {
   if (values.percent != null && values['from-go-cover']) {
     die('use only one of --percent or --from-go-cover');
   }
@@ -67,18 +79,15 @@ function resolvePercent(values) {
     if (!Number.isFinite(percent) || percent < 0 || percent > 100) {
       die(`invalid --percent: ${values.percent}`);
     }
-    return Math.round(percent * 10) / 10;
+    return { percent: Math.round(percent * 10) / 10, packages: [] };
   }
   const profile = values['from-go-cover'];
   if (!profile) die('need --percent or --from-go-cover');
-  const ran = spawnSync('go', ['tool', 'cover', `-func=${profile}`], {
-    encoding: 'utf8',
-  });
-  if (ran.error) die(`go tool cover failed: ${ran.error.message}`);
-  if (ran.status !== 0) {
-    die(`go tool cover exited ${ran.status}: ${ran.stderr || ran.stdout}`);
-  }
-  return parseGoCoverTotal(ran.stdout);
+  const stdout = runGoCoverFunc(profile);
+  return {
+    percent: parseGoCoverTotal(stdout),
+    packages: parseGoCoverPackages(stdout),
+  };
 }
 
 function assertSafeBasicTransport(baseUrl, hasBasic) {
@@ -147,7 +156,7 @@ async function main() {
   }
   assertSafeBasicTransport(baseUrl, hasBasic);
 
-  const percent = resolvePercent(values);
+  const { percent, packages } = resolvePercentAndPackages(values);
   const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
   if (hasBasic) headers.Authorization = basicHeader(basicUser, basicPass);
 
@@ -168,6 +177,7 @@ async function main() {
     branch,
     commitSha: values.commit || undefined,
     note: values.note || undefined,
+    packages: packages.length ? packages : undefined,
   };
   const postHeaders = { ...headers, Cookie: sessionCookie };
   const postRes = await fetch(`${baseUrl}/api/coverage-records?projectId=${encodeURIComponent(projectId)}`, {
