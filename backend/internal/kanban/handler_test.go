@@ -15,65 +15,67 @@ import (
 )
 
 type memoryRepo struct {
-	columns            []Column
-	cards              map[int64]Item
-	next               int64
-	templates          []CommandTemplate
-	nextTemplateID     int64
-	itemTemplates      []ItemTemplate
-	nextItemTemplateID int64
-	itemTemplateSeedFail error
-	roadmapNodes       []RoadmapNodeRecord
-	roadmapNodeItems   map[int64][]int64
-	roadmapEdges       []RoadmapNodeEdge
-	nextRoadmapNodeID  int64
-	nextRoadmapEdgeID  int64
-	labels             []Label
-	nextLabelID        int64
-	cardTemplateIDs    map[int64][]int64
-	defaultTemplateIDs []int64
-	settings           BoardSettings
-	settingsFail       error
-	boardMetaFail      error
-	boardCalls         atomic.Int64
-	activeIDCalls      atomic.Int64
-	columnsCalls       atomic.Int64
-	getItemCalls       atomic.Int64
-	aclListCalls       atomic.Int64
-	aclListFail        error
-	listFilter         *WorkspaceListFilters
-	headerMenu         *WorkspaceHeaderMenu
-	weeklyReports      map[weeklyReportKey]memoryWeeklyReport
-	projects               []Project
-	drawMyMapEmbedURLs     map[int64]string
-	nextProject            int64
-	comments           map[int64]Comment
-	nextCommentID      int64
-	users                  []User
-	nextUserID             int64
-	securityAuditEvents    []SecurityAuditEvent
-	nextSecurityAuditID    int64
-	listSecurityAuditFail  error
-	getProjectFail         error
-	getDrawMyMapEmbedFail  error
-	attachmentKeyExistsFail error
-	attachmentKeyExists     map[string]bool
-	sessions           map[string]Session
-	aclEntries         map[int64]ItemACL
-	sprints                map[int64]Sprint
-	sprintItems            map[int64][]int64
-	nextSprintID           int64
-	sprintWeeklyRules      map[int64]SprintWeeklyRule
+	columns                  []Column
+	cards                    map[int64]Item
+	next                     int64
+	templates                []CommandTemplate
+	nextTemplateID           int64
+	itemTemplates            []ItemTemplate
+	nextItemTemplateID       int64
+	itemTemplateSeedFail     error
+	roadmapNodes             []RoadmapNodeRecord
+	roadmapNodeItems         map[int64][]int64
+	roadmapEdges             []RoadmapNodeEdge
+	nextRoadmapNodeID        int64
+	nextRoadmapEdgeID        int64
+	labels                   []Label
+	nextLabelID              int64
+	cardTemplateIDs          map[int64][]int64
+	defaultTemplateIDs       []int64
+	settings                 BoardSettings
+	settingsFail             error
+	boardMetaFail            error
+	boardCalls               atomic.Int64
+	activeIDCalls            atomic.Int64
+	columnsCalls             atomic.Int64
+	getItemCalls             atomic.Int64
+	aclListCalls             atomic.Int64
+	aclListFail              error
+	listFilter               *WorkspaceListFilters
+	headerMenu               *WorkspaceHeaderMenu
+	weeklyReports            map[weeklyReportKey]memoryWeeklyReport
+	projects                 []Project
+	drawMyMapEmbedURLs       map[int64]string
+	nextProject              int64
+	comments                 map[int64]Comment
+	nextCommentID            int64
+	users                    []User
+	nextUserID               int64
+	securityAuditEvents      []SecurityAuditEvent
+	nextSecurityAuditID      int64
+	listSecurityAuditFail    error
+	getProjectFail           error
+	getDrawMyMapEmbedFail    error
+	attachmentKeyExistsFail  error
+	attachmentKeyExists      map[string]bool
+	sessions                 map[string]Session
+	aclEntries               map[int64]ItemACL
+	sprints                  map[int64]Sprint
+	sprintItems              map[int64][]int64
+	nextSprintID             int64
+	sprintWeeklyRules        map[int64]SprintWeeklyRule
 	sprintWeeklyRuleBySprint map[int64]int64 // sprintID → ruleID (MySQL weekly_rule_id parity)
-	nextSprintWeeklyRuleID int64
-	recurringRules     map[int64]RecurringRule
-	nextRecurringID    int64
-	attachments        map[int64]memoryAttachment
-	nextAttachmentID   int64
-	aiMessages         map[int64]AIMessage
-	nextAIMessageID    int64
-	aiUsage            AIUsage
-	projectAIMessages  map[int64]memoryProjectAIMessage
+	nextSprintWeeklyRuleID   int64
+	recurringRules           map[int64]RecurringRule
+	nextRecurringID          int64
+	coverageRecords          map[int64]CoverageRecord
+	nextCoverageID           int64
+	attachments              map[int64]memoryAttachment
+	nextAttachmentID         int64
+	aiMessages               map[int64]AIMessage
+	nextAIMessageID          int64
+	aiUsage                  AIUsage
+	projectAIMessages        map[int64]memoryProjectAIMessage
 	// project chat conversations (ai_project_chat_memory_test.go)
 	projectAIConversations      map[int64]memoryProjectAIConversation
 	nextProjectAIConversationID int64
@@ -82,11 +84,11 @@ type memoryRepo struct {
 	nextProjectAIProposalID     int64
 	projectAIChatImages         map[int64]memoryProjectAIChatImage
 	nextProjectAIChatImageID    int64
-	listLivingFail error
+	listLivingFail              error
 	// evidenceURLs is test-only history evidence for PR title ACL (MySQL contract parity).
-	evidenceURLs map[int64][]string
-	updateItemFail              error
-	updateItemFailID            int64
+	evidenceURLs     map[int64][]string
+	updateItemFail   error
+	updateItemFailID int64
 }
 
 func fresh() *memoryRepo {
@@ -96,13 +98,13 @@ func fresh() *memoryRepo {
 	}
 	now := time.Now().UTC()
 	m := &memoryRepo{
-		columns:         []Column{{ID: 1, Name: "Todo"}, {ID: 2, Name: "Doing"}, {ID: 3, Name: "Done"}},
-		cards:           map[int64]Item{},
-		next:            1,
+		columns:            []Column{{ID: 1, Name: "Todo"}, {ID: 2, Name: "Doing"}, {ID: 3, Name: "Done"}},
+		cards:              map[int64]Item{},
+		next:               1,
 		nextTemplateID:     1,
 		nextItemTemplateID: 1,
 		cardTemplateIDs:    map[int64][]int64{},
-		settings:        BoardSettings{CardLayout: CardLayoutPack, MobileBoardColumnID: 1, ActiveProjectID: 1, PasswordMaxAgeDays: DefaultPasswordMaxAgeDays},
+		settings:           BoardSettings{CardLayout: CardLayoutPack, MobileBoardColumnID: 1, ActiveProjectID: 1, PasswordMaxAgeDays: DefaultPasswordMaxAgeDays},
 		projects: []Project{{
 			ID: 1, Name: "メイン", Position: 0,
 			RoadmapView: RoadmapViewMembers, RoadmapEdit: RoadmapEditMembers,

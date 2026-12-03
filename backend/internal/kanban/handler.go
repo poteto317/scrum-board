@@ -28,8 +28,8 @@ type handler struct {
 	checkPassword func(hash, password string) bool
 	// credSuccessCache skips bcrypt after a recent success when the DB hash is unchanged.
 	// nil disables the cache (get/put no-ops); NewHandler always installs one.
-	credSuccessCache *credentialSuccessCache
-	messageMax       int
+	credSuccessCache  *credentialSuccessCache
+	messageMax        int
 	historyTurns      int
 	schedulerJobToken string
 	attachmentSlots   chan struct{}
@@ -206,6 +206,9 @@ func NewHandler(repo Repository, opts ...Option) http.Handler {
 	mux.HandleFunc("POST /api/sprints/run-weekly", h.runWeeklySprints)
 	mux.HandleFunc("GET /api/backlog", h.backlog)
 	mux.HandleFunc("PUT /api/backlog/order", h.reorderBacklog)
+	mux.HandleFunc("GET /api/coverage-records", h.listCoverageRecords)
+	mux.HandleFunc("POST /api/coverage-records", h.createCoverageRecord)
+	mux.HandleFunc("DELETE /api/coverage-records/{id}", h.deleteCoverageRecord)
 	mux.HandleFunc("GET /api/archive", h.listArchivedItems)
 	mux.HandleFunc("POST /api/archive/auto-archive", h.autoArchive)
 	mux.HandleFunc("POST /api/admin/repair-doubled-text", h.repairDoubledText)
