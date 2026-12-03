@@ -191,7 +191,7 @@ HTTP API の**契約正本**は [OpenAPI（`docs/openapi.yaml`）](docs/openapi.
 | PATCH | `/api/items/by-number/{number}/assignee` | 対応者変更 |
 | PATCH | `/api/items/{id}` | アイテム部分更新 |
 | DELETE | `/api/items/{id}` | 削除 |
-| GET | `/api/archive?projectId={id}` | プロジェクト別アーカイブ一覧 |
+| GET | `/api/archive?projectId={id}&limit=&before=` | プロジェクト別アーカイブ一覧（既定 limit 50・応答 `{items,nextBefore}`） |
 | POST | `/api/items/{id}/unarchive?projectId={id}` | アーカイブ解除して元の列（Done または Close）へ戻す |
 | POST | `/api/archive/auto-archive` | Done・Closeから10日経過したアイテムを自動アーカイブ（Scheduler token または管理者セッション） |
 | GET | `/api/command-templates` | コマンドテンプレート一覧 |
