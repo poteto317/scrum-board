@@ -125,26 +125,24 @@ func (r MySQLRepository) CountItemSearch(ctx context.Context, projectID int64, s
 
 `model.go` の `Repository`: `CountItemSearch(ctx context.Context, projectID int64, search ItemSearch) (int, error)`（コメント: SearchProjectItems / SearchViewableItems と同じ条件の件数。`FetchLimit` は無視）。
 
-`memoryRepo`（テスト用）: `searchItems` の絞り込みと並べ替えを `matchingCards(projectID, s) []Item`（`FetchLimit` を使わない）に切り出し、`searchItems` は `matchingCards` の結果を `itemSearchFetchLimit` で切って `shapeItemSearchList` を掛ける。`CountItemSearch` は `projectID == 0` なら `OmitCommentMatch = true` にして `len(matchingCards)`。
+`memoryRepo`（テスト用）: `searchItems` の絞り込みと並べ替えを `matchingCards(projectID, s) []Item`（`FetchLimit` を使わない）に切り出し、`searchItems` は `matchingCards` の結果を `itemSearchFetchLimit` で切って `shapeItemSearchList` を掛ける。`matchingCards` の中で `projectID == 0` のとき `OmitCommentMatch = true` にする（`SearchViewableItems` も `CountItemSearch` も同じ 1 か所を通る）。`CountItemSearch` は `len(matchingCards)`。
 
-`ai_project_tool_search_items.go`: `searchItemsOut` に `MatchCount *int \`json:"matchCount,omitempty"\`` を足す。`searchItemsPage(viewable, more, plan, columns, projectNames, counted int)` は、`items` を詰めた後に `n := counted; if len(out.Items) > 0 { n = max(counted, plan.Offset+len(out.Items)) }; out.MatchCount = &n` とする（`items` が空のときは補正しない）。
+`ai_project_tool_search_items.go`: `searchItemsOut` に `MatchCount *int \`json:"matchCount,omitempty"\`` を足す。`searchItemsPage(viewable, more, plan, columns, projectNames, counted int)` は、`items` を詰めた後に `counted = raiseMatchCount(counted, plan.Offset, len(out.Items))`、`out.MatchCount = &counted` とする。`raiseMatchCount` は純粋関数で、`shown == 0` のときは補正せず、それ以外は `max(counted, offset+shown)`。
 
 `ai_project_tool_executor.go` の `searchItems`: `matches, more := searchFetchWindow(...)` の直後に、
 
 ```go
-	counted := len(matches)
-	if more {
-		scope := e.projectID
-		if e.crossProject {
-			scope = 0
-		}
-		if counted, err = e.repo.CountItemSearch(ctx, scope, plan.Search); err != nil {
-			return "", err
-		}
+	visible, err := e.viewable(ctx, matches)
+	if err != nil {
+		return "", err
+	}
+	counted, err := e.matchCount(ctx, plan.Search, len(visible), more)
+	if err != nil {
+		return "", err
 	}
 ```
 
-を置き、`searchItemsPage(visible, more, plan, e.columns, e.projectNames, counted)` へ渡す。
+を置く（`matchCount` は、窓がいっぱいでなければ閲覧できる件数 `len(visible)`（`total` と同じ基準）を返し、いっぱいのときだけ `e.repo.CountItemSearch(ctx, e.searchScope(), search)`。`searchScope()` は横断なら 0、そうでなければ `e.projectID`）。続けて `searchItemsPage(visible, more, plan, e.columns, e.projectNames, counted)` へ渡す。
 
 プロンプトとツールの説明: `ai_project_chat_context.go` の既存の `total` の文の次に「件数を答えるときは、search_items の matchCount（条件に合う全件の数）を使う。一覧を読むときは total と truncated に従う。」を 1 行足す。`ai_project_tools.go` の `searchDesc`（横断あり・なしの両方の代入）に「結果は {matchCount, total, truncated, items}。件数を答えるときは matchCount（条件に合う全件の数）を使う。」を反映する。
 
