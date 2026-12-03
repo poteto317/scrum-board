@@ -1596,7 +1596,7 @@ func (m *memoryRepo) ApplyCommandTemplatesToAllItems(_ context.Context, template
 		return err
 	}
 	for cardID, c := range m.cards {
-		if !m.living(c) {
+		if !m.living(c) || c.ArchivedAt != nil {
 			continue
 		}
 		m.cardTemplateIDs[cardID] = append([]int64(nil), ids...)
