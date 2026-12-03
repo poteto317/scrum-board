@@ -10,6 +10,21 @@ grep -q 'add_header Strict-Transport-Security "max-age=31536000; includeSubDomai
 grep -q 'server_tokens off;' "$CONF"
 grep -q "frame-ancestors 'none'" "$CONF"
 grep -q 'add_header Content-Security-Policy' "$CONF"
+# #273: frame-src must be host-fixed (not https: wildcard). Keep in sync with FE/BE defaults.
+for csp_file in \
+  "$CONF" \
+  "$ROOT/frontend/nginx.conf" \
+  "$ROOT/frontend/src/index.html"
+do
+  grep -q 'frame-src https://draw-my-map.example' "$csp_file" || {
+    echo "error: $csp_file must set frame-src https://draw-my-map.example" >&2
+    exit 1
+  }
+  if grep -E 'frame-src[[:space:]]+https:' "$csp_file" | grep -qv 'draw-my-map.example'; then
+    echo "error: $csp_file must not use wildcard frame-src https:" >&2
+    exit 1
+  fi
+done
 # Edge Basic on UI only; /api must not require it (mobile Safari drops Authorization on XHR).
 grep -q 'location /api/' "$CONF"
 awk '
