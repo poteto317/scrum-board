@@ -106,7 +106,7 @@
   gap: 0.5rem;
   /* グローバルの label { margin: 23px 0 10px } を打ち消し、2 つの選択肢の間隔を gap だけにそろえる（#262） */
   margin: 0;
-  /* 文言を 1 行に保つ */
+  /* 文言を折り返さず 1 行に保つ（#262） */
   white-space: nowrap;
 }
 .reopen-mode-text {
