@@ -12,11 +12,11 @@
 - 変更: `src/app/item-templates.css`（規則の追加）
 - 変更: `src/app/item-templates.spec.ts`（クラス束縛のテストを追加）
 - 変更: `scripts/check-dialog-modal-open-css.mjs`（`item-templates.css` の契約を追加）
-- 新規（未コミット）: 設計書とこのプラン。Task 6 で設計書の「検証結果」を、各 Task の完了時にプランの「実施状況」を更新する
+- 新規: 設計書とこのプラン（Task 7 の 3 つ目のコミットで追加。Task 6 で設計書の「検証結果」を、各 Task の完了時にプランの「実施状況」を更新した）
 
 ## Task 1: テスト（クラスの束縛と `keydown`。実装前は赤）
 
-- [ ] `src/app/item-templates.spec.ts` の末尾（最後の `});` の前）に、次の `describe` を足す。`ItemTemplatesPage` の既存の 2 件と同じ形のスタブを使う。
+- [x] `src/app/item-templates.spec.ts` の末尾（最後の `});` の前）に、次の `describe` を足す。`ItemTemplatesPage` の既存の 2 件と同じ形のスタブを使う。
 
 ```ts
 describe('item template list layout', () => {
@@ -118,13 +118,13 @@ describe('item template list layout', () => {
 });
 ```
 
-- [ ] 追加行だけの整形確認: `describe('item template list layout'` から閉じまでの行範囲と、`diff <(npx prettier src/app/item-templates.spec.ts) src/app/item-templates.spec.ts` のハンクの行範囲が重ならないことを確かめる（重なれば、その行を prettier の出力に合わせる。`|| true` を付け、重なる行が 0 件であることを合格条件にする）。
-- [ ] `node scripts/run-ng-test.mjs --no-watch --include src/app/item-templates.spec.ts` を実行し、追加した 6 件がすべて赤になることを確認する（クラスや `.item-template-actions` がまだ無いため。既存の 2 件は緑のまま）。
+- [x] 追加行だけの整形確認: `describe('item template list layout'` から閉じまでの行範囲と、`diff <(npx prettier src/app/item-templates.spec.ts) src/app/item-templates.spec.ts` のハンクの行範囲が重ならないことを確かめる（重なれば、その行を prettier の出力に合わせる。`|| true` を付け、重なる行が 0 件であることを合格条件にする）。
+- [x] `node scripts/run-ng-test.mjs --no-watch --include src/app/item-templates.spec.ts` を実行し、追加した 6 件がすべて赤になることを確認する（クラスや `.item-template-actions` がまだ無いため。既存の 2 件は緑のまま）。
 
 ## Task 2: 契約（先に赤にする）
 
-- [ ] `scripts/check-dialog-modal-open-css.mjs` の 15 行目付近（`settingsCss` の定義の下）に `const itemTemplatesCss = withoutAtRuleBlocks(readCss('src/app/item-templates.css'));` を足す。
-- [ ] 「上限なし」の契約ブロック（`#263`）の直後（`const switcherBlock` の前）に次を足す。
+- [x] `scripts/check-dialog-modal-open-css.mjs` の 15 行目付近（`settingsCss` の定義の下）に `const itemTemplatesCss = withoutAtRuleBlocks(readCss('src/app/item-templates.css'));` を足す。
+- [x] 「上限なし」の契約ブロック（`#263`）の直後（`const switcherBlock` の前）に次を足す。
 
 ```js
 // Pin the item-templates page's list layout (#264): the add button keeps its content width, the name is cut with an ellipsis
@@ -158,24 +158,24 @@ for (const [selector, prop, value] of [
 }
 ```
 
-- [ ] 先頭の説明コメント（2 行目）の末尾に `item-templates.css list layout (#264)` を足す（`(#263). */` の前）。
-- [ ] 追加行だけの整形確認（Task 1 と同じ方法）。
-- [ ] `node scripts/check-dialog-modal-open-css.mjs` を実行し、`item-templates.css missing contract:` が 20 件出ることを確認する（実装前は赤）。
+- [x] 先頭の説明コメント（2 行目）の末尾に `item-templates.css list layout (#264)` を足す（`(#263). */` の前）。
+- [x] 追加行だけの整形確認（Task 1 と同じ方法）。
+- [x] `node scripts/check-dialog-modal-open-css.mjs` を実行し、`item-templates.css missing contract:` が 20 件出ることを確認する（実装前は赤）。
 
 ## Task 3: HTML
 
-- [ ] `src/app/item-templates.html` を次のように変える。束縛（`(click)`・`(keydown)`・`[disabled]`）は 1 つも落とさない。
+- [x] `src/app/item-templates.html` を次のように変える。束縛（`(click)`・`(keydown)`・`[disabled]`）は 1 つも落とさない。
   - 「追加」: `class="primary item-template-add"` を足す。
   - 管理者の行（`@else` の中のドラッグハンドルの後）: `<span>{{ t.name }}</span>` を `<span class="item-template-name" [attr.title]="t.name">{{ t.name }}</span>` にし、↑・↓・編集・削除の 4 つのボタンを `<div class="item-template-actions">…</div>` で包み、それぞれ `class="secondary"` を足す。
   - 管理者でない人の一覧: `<li><span>{{ t.name }}</span></li>` を `<li><span class="item-template-name" [attr.title]="t.name">{{ t.name }}</span></li>` にする。
   - 編集中の行（`session.editingId() === t.id`）は変えない。
-- [ ] `git diff src/app/item-templates.html` で、`(click)`・`(keydown)`・`[disabled]` の束縛の数が変更前と同じであることを確かめる（`git diff` の `-` と `+` の行で、束縛を含む行を数える）。
-- [ ] 追加行だけの整形確認（Task 1 と同じ方法）。HTML は `div` で包むとインデントが変わるので、`npx prettier src/app/item-templates.html` の出力との差分のハンクが、追加・変更した行と重ならないことを確かめる（重なれば prettier の出力に合わせる）。
-- [ ] `node scripts/run-ng-test.mjs --no-watch --include src/app/item-templates.spec.ts` が緑になることを確認する。
+- [x] `git diff src/app/item-templates.html` で、`(click)`・`(keydown)`・`[disabled]` の束縛の数が変更前と同じであることを確かめる（`git diff` の `-` と `+` の行で、束縛を含む行を数える）。
+- [x] 追加行だけの整形確認（Task 1 と同じ方法）。HTML は `div` で包むとインデントが変わるので、`npx prettier src/app/item-templates.html` の出力との差分のハンクが、追加・変更した行と重ならないことを確かめる（重なれば prettier の出力に合わせる）。
+- [x] `node scripts/run-ng-test.mjs --no-watch --include src/app/item-templates.spec.ts` が緑になることを確認する。
 
 ## Task 4: CSS
 
-- [ ] `src/app/item-templates.css` に次を足す・変える。
+- [x] `src/app/item-templates.css` に次を足す・変える。
 
 ```css
 .item-template-add {
@@ -231,18 +231,18 @@ for (const [selector, prop, value] of [
 ```
 
 既存の 2 つの規則は、次の統合後の形にする（`.drag-handle` の `cursor: grab` を残し、同じセレクタの規則を重ねて書かない）。`.item-template-manage-list` は既存の `list-style` から `gap` の後に `grid-template-columns: minmax(0, 1fr)` を足す。`.drag-handle` は `cursor: grab` の後に `height`・`min-width`・`border`・`background`・`color` の 5 宣言を足す（契約は `color` を除く 4 つ。`padding` は付けない: 測定で効果が無かった）。上のコードブロックのうち、この 2 つのセレクタは宣言だけを足す。新しい規則（`.item-template-add`・`.item-template-name`・`.item-template-actions`・`.item-template-actions button`・`.item-template-actions .secondary:disabled`）は、既存の `.item-template-manage-list li` の後に、上の順で置く。
-- [ ] 追加行だけの整形確認（Task 1 と同じ方法）と、`node scripts/check-dialog-modal-open-css.mjs` が緑になることの確認。
+- [x] 追加行だけの整形確認（Task 1 と同じ方法）と、`node scripts/check-dialog-modal-open-css.mjs` が緑になることの確認。
 
 ## Task 5: 変異テスト（契約とテスト。元に戻して確かめる）
 
-- [ ] 変異ごとの結果（赤・緑と、赤の件数）を、「実施状況」に表で残す。
-- [ ] 変異の前に、`src/app/item-templates.css` と `src/app/item-templates.html` を、スクラッチパッドの `bak264/` へ `cp` する。1 変異ごとに「変異を入れる → 実行（CSS は `node scripts/check-dialog-modal-open-css.mjs`、HTML は Task 1 のテストのコマンド）→ バックアップから `cp` で戻す → `cmp` で一致を確認 → 再実行して緑」を繰り返す。全部の後に `git status` と `git diff` で、Task 7 のコミット対象以外に差分が無いことを確かめる。
+- [x] 変異ごとの結果（赤・緑と、赤の件数）を、「実施状況」に表で残す。
+- [x] 変異の前に、`src/app/item-templates.css` と `src/app/item-templates.html` を、スクラッチパッドの `bak264/` へ `cp` する。1 変異ごとに「変異を入れる → 実行（CSS は `node scripts/check-dialog-modal-open-css.mjs`、HTML は Task 1 のテストのコマンド）→ バックアップから `cp` で戻す → `cmp` で一致を確認 → 再実行して緑」を繰り返す。全部の後に `git status` と `git diff` で、Task 7 のコミット対象以外に差分が無いことを確かめる。
 
 | 種類 | 変異 | 期待 |
 | --- | --- | --- |
 | CSS | 契約の対象の宣言（上の 20 件）を 1 つずつ削除 | 契約が赤（各 1 件） |
 | CSS | 契約の対象の宣言（20 件）を 1 つずつ別の値に書き換え（例: `justify-self: center`、`white-space: normal`、`flex: 1 1 0`、`padding: 0 0.5rem`、`border: 1px solid`、`height: 2rem`、`background: #fffefa`、`grid-template-columns: 1fr`） | 契約が赤（各 1 件） |
-| CSS | 契約の対象の 8 つの規則（`.item-template-manage-list`・`.item-template-add`・`.item-template-name`・`.item-template-actions`・`.item-template-actions button`・`.item-template-actions .secondary:disabled`・`.drag-handle` の契約の宣言）を、1 つずつ `@media (max-width: 375px) { … }` の中へ移す | 契約が赤（その規則の契約の宣言の件数ぶん） |
+| CSS | 契約の対象の 7 つの規則（`.item-template-manage-list`・`.item-template-add`・`.item-template-name`・`.item-template-actions`・`.item-template-actions button`・`.item-template-actions .secondary:disabled`・`.drag-handle` の契約の宣言）を、1 つずつ `@media (max-width: 375px) { … }` の中へ移す | 契約が赤（その規則の契約の宣言の件数ぶん） |
 | CSS（限界） | セレクタ・リスト（`.item-template-name, .foo { white-space: normal }`）を後ろに足す | 緑のまま（既知の限界） |
 | HTML | 「追加」から `primary` を外す、`item-template-add` を外す | テストが赤 |
 | HTML | 行の 4 つのボタンから `secondary` を外す（1 つだけでも） | テストが赤 |
@@ -254,19 +254,19 @@ for (const [selector, prop, value] of [
 
 ## Task 6: 検証と測定
 
-- [ ] `npm test` と `npm run build`（エラー 0 件）。
-- [ ] `git status --short` と `git diff --stat` の両方で、`styles.css`・他の画面の CSS・HTML に差分が無いことを確かめる（変更は `item-templates.*`・スペック・契約のスクリプト・docs だけ。docs は未追跡なので `git status` で見る）。
-- [ ] 検証用ページ（スクラッチパッドの `harness264/`。リポジトリには入れない）で、ビルド済み `styles.css` と実際の `item-templates.css`（実装後のファイルそのもの）を読み込む。DOM は実際の `item-templates.html` と同じ入れ子にする: 管理者側は `main.item-templates-page > .item-template-manage > ul.item-template-manage-list`（短い名前の 2 行、端の ↑・↓ が無効、長い名前の行）、読み取り専用側は `main.item-templates-page > .state-panel > ul.item-template-manage-list`（長い名前）。外側は、枠の幅を指定した要素に入れる。枠は 600px・440px・360px・240px・140px・112px・100px の 7 通りで、次を測る。
+- [x] `npm test` と `npm run build`（エラー 0 件）。
+- [x] `git status --short` と `git diff --stat` の両方で、`styles.css`・他の画面の CSS・HTML に差分が無いことを確かめる（変更は `item-templates.*`・スペック・契約のスクリプト・docs だけ。docs は未追跡なので `git status` で見る）。
+- [x] 検証用ページ（スクラッチパッドの `harness264/`。リポジトリには入れない）で、ビルド済み `styles.css` と実際の `item-templates.css`（実装後のファイルそのもの）を読み込む。DOM は実際の `item-templates.html` と同じ入れ子にする: 管理者側は `main.item-templates-page > .item-template-manage > ul.item-template-manage-list`（短い名前の 2 行、端の ↑・↓ が無効、長い名前の行）、読み取り専用側は `main.item-templates-page > .state-panel > ul.item-template-manage-list`（長い名前）。外側は、枠の幅を指定した要素に入れる。枠は 600px・440px・360px・240px・140px・112px・100px の 7 通りで、次を測る。
   - 「追加」の幅と高さ（内容幅 58px・高さ 42px）。
   - 行のボタンの高さ（36px で揃う）と幅（ハンドル 36px、↑・↓ 37px、編集・削除 54px）。縦中心の差（折り返さない枠 440px 以上で 0.5px 以内）。
   - 長い名前の行（管理者・読み取り専用の両方）で、名前の行数（1 行）、`li` の `scrollWidth` と `clientWidth`、各ボタンの右端と `li` の内側の右端（枠 112px 以上で収まる）。枠 100px で「編集」「削除」が最大 12px はみ出すこと（限界）。読み取り専用の行は、枠 600px・140px でも 1 行・`scrollWidth` が `clientWidth` 以下であること。
   - 折り返し: 枠 440px 未満でボタンのまとまりが名前の下の行へ移ること。まとまりの行数が、枠 240px で 2 行、140px で 3 行、112px で 4 行になること（行数は、まとまり内のボタンの上端の種類の数で数える）。読み取り専用の行の名前が左寄せ（名前の左端が行の内側の左端）であること。
   - 無効の ↑ の文字の対比（3.36:1）。端の無効と通信中の無効は同じ CSS（`.item-template-actions .secondary:disabled`）が効くので、通信中は測らない。
   - 宣言ごとの「外したときの変化」の表（`button` の `transition` を切ってから背景色・文字色を読む）。変化の無い宣言があれば削除する。
-- [ ] 測定結果を設計書の「検証結果」に記録する（上の項目ごとに、枠の幅と測った値、宣言ごとの表、限界）。設計書の値と食い違えば、設計書の値を実測に直す。
-- [ ] 検証用ページの DOM のクラス構成が、実際の `item-templates.html` と一致していることを確かめる（`.item-template-add`・`.item-template-name`・`.item-template-actions`・`.drag-handle`・`.secondary`・`.primary` の付く場所を、`grep` で `item-templates.html` と検証用ページの両方に対して比べる）。
-- [ ] 省略表示（`…`）は、見た目だけで測定値に出ないので、スクリーンショットで目視する。
-- [ ] 実機（スマートフォン）の目視は未確認として、PR と完了報告に書く。
+- [x] 測定結果を設計書の「検証結果」に記録する（上の項目ごとに、枠の幅と測った値、宣言ごとの表、限界）。設計書の値と食い違えば、設計書の値を実測に直す。
+- [x] 検証用ページの DOM のクラス構成が、実際の `item-templates.html` と一致していることを確かめる（`.item-template-add`・`.item-template-name`・`.item-template-actions`・`.drag-handle`・`.secondary`・`.primary` の付く場所を、`grep` で `item-templates.html` と検証用ページの両方に対して比べる）。
+- [x] 省略表示（`…`）は、見た目だけで測定値に出ないので、スクリーンショットで目視する。
+- [x] 実機（スマートフォン）の目視は未確認として、PR と完了報告に書く。
 
 ## Task 7: コミット計画（責務ごとに 3 つ）
 
