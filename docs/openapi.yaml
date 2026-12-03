@@ -768,10 +768,12 @@ paths:
       summary: draw-my-map 埋込用共有 URL
       operationId: get_api_roadmap_embed
       description: |
-        プロジェクトに設定した draw-my-map 共有閲覧 URL を返す。未設定は embedUrl=null。
+        プロジェクトに設定した draw-my-map 共有閲覧 URL を返す。未設定、または
+        許可ホスト外・不正（非 https / path に /share/ 無し 等）で sanitize 不合格のときは embedUrl=null。
         roadmapView=public のプロジェクトでは未ログインでも 200。
         roadmapView=members（既定）では未ログイン 401。
         一覧 API の Project JSON には embed URL を載せない。
+
       parameters:
       - name: projectId
         in: query
@@ -3248,7 +3250,7 @@ paths:
       description: |
         name の変更はログイン済みユーザーなら誰でも可（従来どおり）。
         roadmapView（members|public）と roadmapEdit（members|admins）は管理者のみ変更可。未知値は 400。
-        drawMyMapEmbedUrl は roadmapEdit に従う（https・パスに /share/ を含む共有閲覧 URL。空文字でクリア。最大 2048 文字。任意ホスト可・CSP frame-src https: と整合）。
+        drawMyMapEmbedUrl は roadmapEdit に従う（https・許可ホスト・パスに /share/ を含む共有閲覧 URL。空文字でクリア。最大 2048 文字。既定許可ホストは draw-my-map.example。BE は DRAW_MY_MAP_EMBED_HOSTS で上書き可。CSP frame-src は同ホストに固定し deploy 時に揃える）。
       requestBody:
         content:
           application/json:
