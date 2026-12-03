@@ -288,6 +288,41 @@ func TestCommentAPIUnknownAndPath(t *testing.T) {
 	}
 }
 
+func TestCommentCursorValidationWithoutDatabase(t *testing.T) {
+	m := fresh()
+	hash, _ := HashPassword("x")
+	m.users = append(m.users, User{ID: 1, LoginName: "a", DisplayName: "A", PasswordHash: hash, Role: RoleAdmin})
+	card, _ := m.CreateItem(t.Context(), ItemInput{ColumnID: 1, Title: "c"})
+	c, err := m.CreateComment(t.Context(), card.ID, "A", "b", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess := Session{ID: "s", UserID: 1, ExpiresAt: time.Now().UTC().Add(time.Hour)}
+	m.putSession(sess)
+	h := NewHandler(m)
+	base := "/api/items/by-number/" + strconv.FormatInt(card.Number, 10) + "/comments"
+	for _, tc := range []struct {
+		name, path string
+		status     int
+	}{
+		{"no cursor", base + "?projectId=1", 200},
+		{"positive cursor", base + "?projectId=1&before=" + strconv.FormatInt(c.ID, 10), 200},
+		{"zero cursor", base + "?projectId=1&before=0", 400},
+		{"negative cursor", base + "?projectId=1&before=-1", 400},
+		{"empty cursor", base + "?projectId=1&before=", 400},
+		{"non numeric cursor", base + "?projectId=1&before=abc", 400},
+		{"repeated cursor", base + "?projectId=1&before=1&before=2", 400},
+		{"overflowing cursor", base + "?projectId=1&before=99999999999999999999", 400},
+		{"missing card", "/api/items/by-number/99/comments?projectId=1", 404},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if w := requestWithCookie(h, "GET", tc.path, "", sess.ID); w.Code != tc.status {
+				t.Fatalf("status=%d body=%s", w.Code, w.Body)
+			}
+		})
+	}
+}
+
 func TestListCommentsPageBeforeAndLimit(t *testing.T) {
 	m := fresh()
 	hash, _ := HashPassword("x")
