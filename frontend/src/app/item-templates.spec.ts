@@ -105,7 +105,7 @@ describe('ItemTemplatesPage', () => {
   });
 });
 
-const templates = [
+const layoutTemplates = [
   {
     id: 3,
     projectId: 1,
@@ -138,7 +138,7 @@ const renderPage = async (isAdmin: boolean) => {
       {
         provide: Api,
         useValue: {
-          listItemTemplates: vi.fn(() => of({ templates })),
+          listItemTemplates: vi.fn(() => of({ templates: layoutTemplates })),
           listProjects: () => of({ projects: [{ id: 1, name: 'P', position: 0 }] }),
           board: () => of({ columns: [], items: [], settings: { activeProjectId: 1 } }),
         },
