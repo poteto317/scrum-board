@@ -333,6 +333,7 @@ type Repository interface {
 	GetHeaderMenu(context.Context) (WorkspaceHeaderMenu, error)
 	PutHeaderMenu(context.Context, WorkspaceHeaderMenu) (WorkspaceHeaderMenu, error)
 	ListComments(context.Context, int64) ([]Comment, error)
+	ListCommentsPage(context.Context, int64, int64) (CommentPage, error)
 	GetComment(context.Context, int64, int64) (Comment, error)
 	CreateComment(context.Context, int64, string, string, int64) (Comment, error)
 	UpdateComment(context.Context, int64, int64, *string) (Comment, error)

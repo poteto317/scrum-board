@@ -2,6 +2,7 @@ package kanban
 
 import (
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -12,12 +13,29 @@ func (h handler) listComments(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	list, err := h.repo.ListComments(r.Context(), card.ID)
+	var before int64
+	if values, exists := r.URL.Query()["before"]; exists {
+		if len(values) != 1 {
+			invalid(w, "コメントのカーソルが不正です。")
+			return
+		}
+		n, err := strconv.ParseInt(values[0], 10, 64)
+		if err != nil || n <= 0 {
+			invalid(w, "コメントのカーソルが不正です。")
+			return
+		}
+		before = n
+	}
+	page, err := h.repo.ListCommentsPage(r.Context(), card.ID, before)
 	if err != nil {
+		if errors.Is(err, errCommentListBefore) {
+			invalid(w, "コメントのカーソルが不正です。")
+			return
+		}
 		fail(w, err)
 		return
 	}
-	reply(w, http.StatusOK, map[string][]Comment{"comments": list})
+	reply(w, http.StatusOK, page)
 }
 
 func (h handler) createComment(w http.ResponseWriter, r *http.Request) {
