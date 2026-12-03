@@ -380,14 +380,21 @@ export class Api {
       params: Object.keys(params).length ? params : {},
     });
   }
-  listComments(number: number, projectId?: number) {
-    const params = projectId && projectId > 0 ? { projectId: String(projectId) } : undefined;
+  listComments(number: number, projectId?: number, before?: number) {
+    const params: Record<string, string> = {};
+    if (projectId && projectId > 0) params['projectId'] = String(projectId);
+    if (before && before > 0) params['before'] = String(before);
     return this.http
-      .get<{ comments: ItemComment[] }>(
+      .get<{ comments: ItemComment[]; nextBefore: number }>(
         `/api/items/by-number/${number}/comments`,
-        params ? { params } : {},
+        { params },
       )
-      .pipe(map((res) => (res.comments ?? []).map((c) => normalizeComment(c))));
+      .pipe(
+        map((res) => ({
+          comments: (res.comments ?? []).map((c) => normalizeComment(c)),
+          nextBefore: res.nextBefore ?? 0,
+        })),
+      );
   }
   createComment(
     number: number,

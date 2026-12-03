@@ -202,7 +202,7 @@ describe('ItemComments', () => {
   });
 
   it('shows heading and empty success copy', () => {
-    const f = setup({ listComments: vi.fn(() => of([])) });
+    const f = setup({ listComments: vi.fn(() => of({ comments: [], nextBefore: 0 })) });
     expect(f.nativeElement.textContent).toContain('コメント');
     expect(f.nativeElement.textContent).toContain('まだコメントはありません。');
   });
@@ -219,7 +219,7 @@ describe('ItemComments', () => {
       .mockReturnValueOnce(of(c2))
       .mockReturnValueOnce(throwError(() => new Error('no')));
     const f = setup({
-      listComments: vi.fn(() => of([c1])),
+      listComments: vi.fn(() => of({ comments: [c1], nextBefore: 0 })),
       createComment: create,
     });
     f.componentInstance.draftBody.set('world');
@@ -239,7 +239,7 @@ describe('ItemComments', () => {
   it('disables compose while posting', () => {
     const pending = new Subject<ItemComment>();
     const f = setup({
-      listComments: vi.fn(() => of([])),
+      listComments: vi.fn(() => of({ comments: [], nextBefore: 0 })),
       createComment: vi.fn(() => pending),
     });
     f.componentInstance.draftBody.set('x');
@@ -255,15 +255,15 @@ describe('ItemComments', () => {
   });
 
   it('reloads on number/project change and ignores stale GET', () => {
-    const pending = new Subject<ItemComment[]>();
+    const pending = new Subject<{ comments: ItemComment[]; nextBefore: number }>();
     const list = vi
       .fn()
       .mockReturnValueOnce(pending)
-      .mockReturnValue(of([c2]));
+      .mockReturnValue(of({ comments: [c2], nextBefore: 0 }));
     const f = setup({ listComments: list }, 3, 1);
     f.componentRef.setInput('number', 7);
     f.detectChanges();
-    pending.next([c1]);
+    pending.next({ comments: [c1], nextBefore: 0 });
     pending.complete();
     expect(f.componentInstance.comments()).toEqual([c2]);
     expect(list).toHaveBeenLastCalledWith(7, 1);
@@ -272,7 +272,7 @@ describe('ItemComments', () => {
   it('ignores stale mutation success after number change', () => {
     const pending = new Subject<ItemComment>();
     const f = setup({
-      listComments: vi.fn(() => of([c1])),
+      listComments: vi.fn(() => of({ comments: [c1], nextBefore: 0 })),
       createComment: vi.fn(() => pending),
     });
     f.componentInstance.draftBody.set('late');
@@ -289,7 +289,7 @@ describe('ItemComments', () => {
   it('rolls back edit on failure and restores on cancel', () => {
     const update = vi.fn(() => throwError(() => new Error('no')));
     const f = setup({
-      listComments: vi.fn(() => of([c1])),
+      listComments: vi.fn(() => of({ comments: [c1], nextBefore: 0 })),
       updateComment: update,
     });
     f.componentInstance.startEdit(c1);
@@ -313,7 +313,7 @@ describe('ItemComments', () => {
       of({ ...withImage, ...patch }),
     );
     const f = setup({
-      listComments: vi.fn(() => of([withImage])),
+      listComments: vi.fn(() => of({ comments: [withImage], nextBefore: 0 })),
       updateComment: update,
     });
     const btn = f.nativeElement.querySelector(
@@ -335,7 +335,7 @@ describe('ItemComments', () => {
     const withImage = { ...c1, body };
     const update = vi.fn();
     const f = setup({
-      listComments: vi.fn(() => of([withImage])),
+      listComments: vi.fn(() => of({ comments: [withImage], nextBefore: 0 })),
       updateComment: update,
     });
     f.componentRef.setInput('readOnly', true);
@@ -350,7 +350,7 @@ describe('ItemComments', () => {
     const withImage = { ...c1, body };
     const update = vi.fn();
     const f = setup({
-      listComments: vi.fn(() => of([withImage])),
+      listComments: vi.fn(() => of({ comments: [withImage], nextBefore: 0 })),
       updateComment: update,
     });
     f.componentInstance.startEdit(withImage);
@@ -363,7 +363,7 @@ describe('ItemComments', () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     const del = vi.fn(() => of(undefined));
     const f = setup({
-      listComments: vi.fn(() => of([c1])),
+      listComments: vi.fn(() => of({ comments: [c1], nextBefore: 0 })),
       deleteComment: del,
     });
     f.componentInstance.remove(c1);
@@ -375,7 +375,7 @@ describe('ItemComments', () => {
   it('does not apply delayed success after destroy', () => {
     const pending = new Subject<ItemComment>();
     const f = setup({
-      listComments: vi.fn(() => of([])),
+      listComments: vi.fn(() => of({ comments: [], nextBefore: 0 })),
       createComment: vi.fn(() => pending),
     });
     f.componentInstance.draftBody.set('x');
@@ -390,7 +390,7 @@ describe('ItemComments', () => {
   it('inserts attachment ref into draft without upload', () => {
     const upload = vi.fn(() => of({ id: 99, originalName: 'x.png' }));
     const f = setup({
-      listComments: vi.fn(() => of([])),
+      listComments: vi.fn(() => of({ comments: [], nextBefore: 0 })),
       uploadAttachment: upload,
     });
     f.componentInstance.draftBody.set('hi');
@@ -411,7 +411,7 @@ describe('ItemComments', () => {
   });
 
   it('rejects broken MIME and wrong item without upload', () => {
-    const f = setup({ listComments: vi.fn(() => of([])) });
+    const f = setup({ listComments: vi.fn(() => of({ comments: [], nextBefore: 0 })) });
     const api = TestBed.inject(Api) as unknown as { uploadAttachment: ReturnType<typeof vi.fn> };
     f.componentInstance.draftBody.set('keep');
     f.componentInstance.tryInsertAttachmentRefFromDataTransfer(
@@ -443,7 +443,7 @@ describe('ItemComments', () => {
 
   it('does not fall back to upload when MIME type is present with Files', async () => {
     const upload = vi.fn(() => of({ id: 99, originalName: 'x.png' }));
-    const f = setup({ listComments: vi.fn(() => of([])), uploadAttachment: upload });
+    const f = setup({ listComments: vi.fn(() => of({ comments: [], nextBefore: 0 })), uploadAttachment: upload });
     f.componentInstance.draftBody.set('keep');
     const file = new File([new Uint8Array([1])], 'a.png', { type: 'image/png' });
     Object.defineProperty(file, 'size', { value: 1 });
@@ -482,7 +482,7 @@ describe('ItemComments', () => {
   });
 
   it('falls back to file upload only when MIME type is absent', async () => {
-    const f = setup({ listComments: vi.fn(() => of([])) });
+    const f = setup({ listComments: vi.fn(() => of({ comments: [], nextBefore: 0 })) });
     const api = TestBed.inject(Api) as unknown as { uploadAttachment: ReturnType<typeof vi.fn> };
     const file = new File([new Uint8Array([1, 2, 3])], 'a.png', { type: 'image/png' });
     Object.defineProperty(file, 'size', { value: 3 });
@@ -496,7 +496,7 @@ describe('ItemComments', () => {
   });
 
   it('does not change draft when markup would exceed max length', () => {
-    const f = setup({ listComments: vi.fn(() => of([])) });
+    const f = setup({ listComments: vi.fn(() => of({ comments: [], nextBefore: 0 })) });
     const almost = 'あ'.repeat(COMMENT_BODY_MAX - 5);
     f.componentInstance.draftBody.set(almost);
     f.componentInstance.tryInsertAttachmentRefFromDataTransfer(
@@ -517,7 +517,7 @@ describe('ItemComments', () => {
   });
 
   it('ignores drop when readOnly without error UI', () => {
-    const f = setup({ listComments: vi.fn(() => of([])) });
+    const f = setup({ listComments: vi.fn(() => of({ comments: [], nextBefore: 0 })) });
     f.componentRef.setInput('readOnly', true);
     f.detectChanges();
     f.componentInstance.draftBody.set('x');
@@ -539,7 +539,7 @@ describe('ItemComments', () => {
   });
 
   it('guards double draft insert in the same turn', () => {
-    const f = setup({ listComments: vi.fn(() => of([])) });
+    const f = setup({ listComments: vi.fn(() => of({ comments: [], nextBefore: 0 })) });
     const dt = mockDataTransfer({
       types: [SCRUM_ATTACHMENT_MIME],
       data: {
@@ -558,7 +558,7 @@ describe('ItemComments', () => {
   });
 
   it('inserts attachment ref into edit body without upload', () => {
-    const f = setup({ listComments: vi.fn(() => of([c1])) });
+    const f = setup({ listComments: vi.fn(() => of({ comments: [c1], nextBefore: 0 })) });
     const api = TestBed.inject(Api) as unknown as { uploadAttachment: ReturnType<typeof vi.fn> };
     f.componentInstance.startEdit(c1);
     f.componentInstance.editBody.set('ab');
@@ -583,7 +583,7 @@ describe('ItemComments', () => {
   });
 
   it('guards double edit insert and rejects over-length edit insert', () => {
-    const f = setup({ listComments: vi.fn(() => of([c1])) });
+    const f = setup({ listComments: vi.fn(() => of({ comments: [c1], nextBefore: 0 })) });
     f.componentInstance.startEdit(c1);
     f.componentInstance.editBody.set('');
     const dt = mockDataTransfer({
@@ -612,7 +612,7 @@ describe('ItemComments', () => {
   });
 
   it('edit drop without focus appends at end; focused caret inserts there', () => {
-    const f = setup({ listComments: vi.fn(() => of([c1])) });
+    const f = setup({ listComments: vi.fn(() => of({ comments: [c1], nextBefore: 0 })) });
     f.componentInstance.startEdit(c1);
     f.componentInstance.editBody.set('keep');
     f.detectChanges();
@@ -669,7 +669,7 @@ describe('ItemComments', () => {
   });
 
   it('edit drop ignores files-only and rejects bad payload', () => {
-    const f = setup({ listComments: vi.fn(() => of([c1])) });
+    const f = setup({ listComments: vi.fn(() => of({ comments: [c1], nextBefore: 0 })) });
     const api = TestBed.inject(Api) as unknown as { uploadAttachment: ReturnType<typeof vi.fn> };
     f.componentInstance.startEdit(c1);
     f.componentInstance.editBody.set('keep');
@@ -746,7 +746,7 @@ describe('ItemComments', () => {
       const first = new Subject<{ id: number; originalName: string }>();
       const second = new Subject<{ id: number; originalName: string }>();
       const upload = vi.fn().mockReturnValueOnce(first).mockReturnValueOnce(second);
-      const f = setup({ listComments: vi.fn(() => of([])), uploadAttachment: upload });
+      const f = setup({ listComments: vi.fn(() => of({ comments: [], nextBefore: 0 })), uploadAttachment: upload });
       f.componentInstance.draftBody.set('ab');
       const ev = pasteEvent(area('ab', 1, 1), { files: [png('a.png'), png('b.png')] });
       f.componentInstance.onDraftPaste(ev);
@@ -771,7 +771,7 @@ describe('ItemComments', () => {
         .fn()
         .mockReturnValueOnce(of({ id: 1, originalName: 'a.png' }))
         .mockReturnValueOnce(throwError(() => new Error('fail')));
-      const f = setup({ listComments: vi.fn(() => of([])), uploadAttachment: upload });
+      const f = setup({ listComments: vi.fn(() => of({ comments: [], nextBefore: 0 })), uploadAttachment: upload });
       await f.componentInstance.uploadDraftImages([png('a.png'), png('b.png')]);
       expect(f.componentInstance.draftBody()).toBe(buildAttachmentMarkup(3, 1, 'a.png'));
       expect(f.componentInstance.actionError()).toContain('2件中1件');
@@ -781,7 +781,7 @@ describe('ItemComments', () => {
     it('releases the busy state when the item changes during an upload', async () => {
       const pending = new Subject<{ id: number; originalName: string }>();
       const upload = vi.fn(() => pending);
-      const f = setup({ listComments: vi.fn(() => of([])), uploadAttachment: upload });
+      const f = setup({ listComments: vi.fn(() => of({ comments: [], nextBefore: 0 })), uploadAttachment: upload });
       const done = f.componentInstance.uploadDraftImages([png('a.png'), png('b.png')]);
       await vi.waitFor(() => {
         expect(upload).toHaveBeenCalledTimes(1);
@@ -799,7 +799,7 @@ describe('ItemComments', () => {
       const posting = new Subject<ItemComment>();
       const upload = vi.fn(() => of({ id: 1, originalName: 'a.png' }));
       const f = setup({
-        listComments: vi.fn(() => of([])),
+        listComments: vi.fn(() => of({ comments: [], nextBefore: 0 })),
         createComment: vi.fn(() => posting),
         uploadAttachment: upload,
       });
@@ -813,7 +813,7 @@ describe('ItemComments', () => {
     it('says so when more images arrive during an upload', async () => {
       const pending = new Subject<{ id: number; originalName: string }>();
       const upload = vi.fn(() => pending);
-      const f = setup({ listComments: vi.fn(() => of([])), uploadAttachment: upload });
+      const f = setup({ listComments: vi.fn(() => of({ comments: [], nextBefore: 0 })), uploadAttachment: upload });
       const done = f.componentInstance.uploadDraftImages([png('a.png')]);
       await vi.waitFor(() => {
         expect(upload).toHaveBeenCalledTimes(1);
@@ -831,7 +831,7 @@ describe('ItemComments', () => {
         .fn()
         .mockReturnValueOnce(of({ id: 1, originalName: 'a.png' }))
         .mockReturnValueOnce(of({ id: 2, originalName: 'b.png' }));
-      const f = setup({ listComments: vi.fn(() => of([])), uploadAttachment: upload });
+      const f = setup({ listComments: vi.fn(() => of({ comments: [], nextBefore: 0 })), uploadAttachment: upload });
       const first = buildAttachmentMarkup(3, 1, 'a.png');
       f.componentInstance.draftBody.set('x'.repeat(COMMENT_BODY_MAX - first.length));
       await f.componentInstance.uploadDraftImages([png('a.png'), png('b.png'), png('c.png')]);
@@ -842,7 +842,7 @@ describe('ItemComments', () => {
     });
 
     it('rejects pasted files that are not allowed', async () => {
-      const f = setup({ listComments: vi.fn(() => of([])) });
+      const f = setup({ listComments: vi.fn(() => of({ comments: [], nextBefore: 0 })) });
       const api = TestBed.inject(Api) as unknown as { uploadAttachment: ReturnType<typeof vi.fn> };
       const ev = pasteEvent(area('', 0, 0), { files: [png('a.html', 'text/html')] });
       f.componentInstance.onDraftPaste(ev);
@@ -856,7 +856,7 @@ describe('ItemComments', () => {
       const upload = vi.fn(() =>
         of({ id: 9, originalName: 'doc.pdf', contentType: 'application/pdf' }),
       );
-      const f = setup({ listComments: vi.fn(() => of([])), uploadAttachment: upload });
+      const f = setup({ listComments: vi.fn(() => of({ comments: [], nextBefore: 0 })), uploadAttachment: upload });
       const ev = pasteEvent(area('hello', 5, 5), {
         files: [png('doc.pdf', 'application/pdf')],
       });
@@ -870,7 +870,7 @@ describe('ItemComments', () => {
 
     it('does not change the draft when a PDF upload fails', async () => {
       const upload = vi.fn(() => throwError(() => new Error('fail')));
-      const f = setup({ listComments: vi.fn(() => of([])), uploadAttachment: upload });
+      const f = setup({ listComments: vi.fn(() => of({ comments: [], nextBefore: 0 })), uploadAttachment: upload });
       f.componentInstance.draftBody.set('hello');
       await f.componentInstance.uploadDraftImages([png('doc.pdf', 'application/pdf')]);
       expect(f.componentInstance.draftBody()).toBe('hello');
@@ -878,7 +878,7 @@ describe('ItemComments', () => {
     });
 
     it('turns the selection of the draft into a link when a URL is pasted', async () => {
-      const f = setup({ listComments: vi.fn(() => of([])) });
+      const f = setup({ listComments: vi.fn(() => of({ comments: [], nextBefore: 0 })) });
       f.componentInstance.draftBody.set('see docs');
       const ev = pasteEvent(area('see docs', 4, 8), { text: 'https://example.com' });
       f.componentInstance.onDraftPaste(ev);
@@ -889,7 +889,7 @@ describe('ItemComments', () => {
     });
 
     it('turns the selection of an edited comment into a link, without uploading images', () => {
-      const f = setup({ listComments: vi.fn(() => of([c1])) });
+      const f = setup({ listComments: vi.fn(() => of({ comments: [c1], nextBefore: 0 })) });
       const api = TestBed.inject(Api) as unknown as { uploadAttachment: ReturnType<typeof vi.fn> };
       f.componentInstance.startEdit(c1);
       const link = pasteEvent(area('hello', 0, 5), { text: 'https://example.com' });
@@ -905,7 +905,7 @@ describe('ItemComments', () => {
     });
 
     it('leaves ordinary pastes to the browser', async () => {
-      const f = setup({ listComments: vi.fn(() => of([])) });
+      const f = setup({ listComments: vi.fn(() => of({ comments: [], nextBefore: 0 })) });
       f.componentInstance.draftBody.set('see docs');
       const noSelection = pasteEvent(area('see docs', 3, 3), { text: 'https://example.com' });
       f.componentInstance.onDraftPaste(noSelection);
@@ -926,7 +926,7 @@ describe('ItemComments', () => {
     });
 
     it('refuses a pasted link over the comment limit', async () => {
-      const f = setup({ listComments: vi.fn(() => of([])) });
+      const f = setup({ listComments: vi.fn(() => of({ comments: [], nextBefore: 0 })) });
       const body = 'a' + 'x'.repeat(COMMENT_BODY_MAX - 1);
       f.componentInstance.draftBody.set(body);
       const ev = pasteEvent(area(body, 0, 1), { text: 'https://example.com' });
@@ -939,7 +939,7 @@ describe('ItemComments', () => {
     });
 
     it('ignores paste when readOnly', async () => {
-      const f = setup({ listComments: vi.fn(() => of([])) });
+      const f = setup({ listComments: vi.fn(() => of({ comments: [], nextBefore: 0 })) });
       const api = TestBed.inject(Api) as unknown as { uploadAttachment: ReturnType<typeof vi.fn> };
       f.componentRef.setInput('readOnly', true);
       f.detectChanges();
@@ -956,7 +956,7 @@ describe('ItemComments', () => {
         .fn()
         .mockReturnValueOnce(of({ id: 1, originalName: 'a.png' }))
         .mockReturnValueOnce(of({ id: 2, originalName: 'b.png' }));
-      const f = setup({ listComments: vi.fn(() => of([])), uploadAttachment: upload });
+      const f = setup({ listComments: vi.fn(() => of({ comments: [], nextBefore: 0 })), uploadAttachment: upload });
       f.componentInstance.draftBody.set('x');
       const ev = new Event('drop') as DragEvent;
       Object.defineProperty(ev, 'dataTransfer', {

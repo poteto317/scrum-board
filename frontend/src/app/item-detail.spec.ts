@@ -115,7 +115,7 @@ describe('ItemDetail autosave', () => {
     api = {
       listUsers: vi.fn(() => of([])),
       history: vi.fn(() => of({ events: [], nextBefore: 0 })),
-      listComments: vi.fn(() => of([])),
+      listComments: vi.fn(() => of({ comments: [], nextBefore: 0 })),
       board: vi.fn(() =>
         of({
           columns: [
@@ -1070,7 +1070,7 @@ describe('ItemDetail copy card link', () => {
     api = {
       listUsers: vi.fn(() => of([])),
       history: vi.fn(() => of({ events: [], nextBefore: 0 })),
-      listComments: vi.fn(() => of([])),
+      listComments: vi.fn(() => of({ comments: [], nextBefore: 0 })),
       board: vi.fn(() =>
         of({
           columns: [{ id: 1, name: 'Todo', position: 0 }],
@@ -1235,7 +1235,7 @@ describe('ItemDetail copy command menu and management', () => {
     const api = {
       listUsers: vi.fn(() => of([])),
       history: vi.fn(() => of({ events: [], nextBefore: 0 })),
-      listComments: vi.fn(() => of([])),
+      listComments: vi.fn(() => of({ comments: [], nextBefore: 0 })),
       board: vi.fn(() => of({ columns: [{ id: 1, name: 'Todo', position: 0 }], items: [] })),
       itemByNumber: vi.fn(() => of(card)),
       itemByNumberConditional: vi.fn(() =>
@@ -1672,7 +1672,7 @@ describe('ItemDetail IME response handling', () => {
             useValue: {
               listUsers: () => of([]),
               history: () => of({ events: [], nextBefore: 0 }),
-              listComments: () => of([]),
+              listComments: () => of({ comments: [], nextBefore: 0 }),
               listAttachments: () => of([]),
               listLabels: () => of({ labels: [] }),
               uploadAttachment: () => of({ id: 1, originalName: 'x.png' }),
@@ -1744,7 +1744,7 @@ describe('ItemDetail live refresh', () => {
     api = {
       listUsers: vi.fn(() => of([])),
       history: vi.fn(() => of({ events: [], nextBefore: 0 })),
-      listComments: vi.fn(() => of([])),
+      listComments: vi.fn(() => of({ comments: [], nextBefore: 0 })),
       board: vi.fn(() =>
         of({
           columns: [
@@ -1905,7 +1905,7 @@ describe('ItemDetail board meta wiring (#118)', () => {
     api = {
       listUsers: vi.fn(() => of([])),
       history: vi.fn(() => of({ events: [], nextBefore: 0 })),
-      listComments: vi.fn(() => of([])),
+      listComments: vi.fn(() => of({ comments: [], nextBefore: 0 })),
       // The full board must never be requested: items are not needed here (L-060: assert wiring).
       board: vi.fn(() => {
         throw new Error('GET /api/board must not be used by item detail');
@@ -2042,7 +2042,7 @@ describe('ItemDetail Close reason', () => {
     api = {
       listUsers: vi.fn(() => of([])),
       history: vi.fn(() => of({ events: [], nextBefore: 0 })),
-      listComments: vi.fn(() => of([])),
+      listComments: vi.fn(() => of({ comments: [], nextBefore: 0 })),
       board: vi.fn(() =>
         of({
           columns: [
@@ -2254,7 +2254,7 @@ describe('ItemDetail description text links', () => {
     api = {
       listUsers: vi.fn(() => of([])),
       history: vi.fn(() => of({ events: [], nextBefore: 0 })),
-      listComments: vi.fn(() => of([])),
+      listComments: vi.fn(() => of({ comments: [], nextBefore: 0 })),
       board: vi.fn(() =>
         of({
           columns: [
@@ -2514,7 +2514,7 @@ describe('ItemDetail dueAt picker', () => {
     api = {
       listUsers: vi.fn(() => of([])),
       history: vi.fn(() => of({ events: [], nextBefore: 0 })),
-      listComments: vi.fn(() => of([])),
+      listComments: vi.fn(() => of({ comments: [], nextBefore: 0 })),
       board: vi.fn(() =>
         of({
           columns: [
@@ -2907,7 +2907,7 @@ describe('ItemDetail labels integration', () => {
       .mockReturnValueOnce(throwError(() => ({ status: 400, error: { message: 'ラベル保存失敗' } })));
     const api = {
       history: vi.fn(() => of({ events: [], nextBefore: 0 })),
-      listComments: vi.fn(() => of([])),
+      listComments: vi.fn(() => of({ comments: [], nextBefore: 0 })),
       board: vi.fn(() => of({ columns: [{ id: 1, name: 'Todo', position: 0 }], items: [] })),
       boardMeta: vi.fn(() => of({ columns: [{ id: 1, name: 'Todo', position: 0 }], settings: { cardLayout: 'pack' } })),
       itemByNumber: vi.fn(() => of(item3)),
@@ -3029,7 +3029,7 @@ describe('ItemDetail labels integration', () => {
     const listLabels = vi.fn(() => of({ labels: [] }));
     const api = {
       history: vi.fn(() => of({ events: [], nextBefore: 0 })),
-      listComments: vi.fn(() => of([])),
+      listComments: vi.fn(() => of({ comments: [], nextBefore: 0 })),
       board: vi.fn(() => of({ columns: [{ id: 1, name: 'Todo', position: 0 }], items: [] })),
       boardMeta: vi.fn(() =>
         of({ columns: [{ id: 1, name: 'Todo', position: 0 }], settings: { cardLayout: 'pack' } }),

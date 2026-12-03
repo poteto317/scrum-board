@@ -132,6 +132,8 @@ export class ItemComments implements OnChanges {
   private deleteGuard = false;
   private insertGuard = false;
   readonly comments = signal<ItemComment[]>([]);
+  readonly nextBefore = signal(0);
+  readonly loadingOlder = signal(false);
   readonly loading = signal(false);
   readonly error = signal(false);
   readonly posting = signal(false);
@@ -598,6 +600,29 @@ export class ItemComments implements OnChanges {
     this.load();
   }
 
+  loadOlder() {
+    const before = this.nextBefore();
+    if (!before || this.loading() || this.loadingOlder()) return;
+    const generation = this.generation;
+    const number = this.number;
+    const projectId = this.scopedProjectId();
+    this.loadingOlder.set(true);
+    this.listRequest?.unsubscribe();
+    this.listRequest = this.api.listComments(number, projectId, before).subscribe({
+      next: (page) => {
+        if (!this.stillCurrent(generation, number, projectId)) return;
+        this.comments.update((rows) => page.comments.concat(rows));
+        this.nextBefore.set(page.nextBefore);
+        this.loadingOlder.set(false);
+      },
+      error: () => {
+        if (!this.stillCurrent(generation, number, projectId)) return;
+        this.loadingOlder.set(false);
+        // 既存コメントは残し、履歴の failedBefore と同様に一覧を隠さない
+      },
+    });
+  }
+
   private load() {
     if (this.number <= 0) return;
     this.listRequest?.unsubscribe();
@@ -605,11 +630,14 @@ export class ItemComments implements OnChanges {
     const number = this.number;
     const projectId = this.scopedProjectId();
     this.loading.set(true);
+    this.loadingOlder.set(false);
+    this.nextBefore.set(0);
     this.error.set(false);
     this.listRequest = this.api.listComments(number, projectId).subscribe({
-      next: (list) => {
+      next: (page) => {
         if (!this.stillCurrent(generation, number, projectId)) return;
-        this.comments.set(list);
+        this.comments.set(page.comments);
+        this.nextBefore.set(page.nextBefore);
       },
       error: () => {
         if (!this.stillCurrent(generation, number, projectId)) return;

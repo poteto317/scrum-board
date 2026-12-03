@@ -52,7 +52,7 @@ it('guards real router reuse: rejecting discard retains the old card, then flush
   };
   const api = {
     history: vi.fn(() => of({ events: [], nextBefore: 0 })),
-    listComments: vi.fn(() => of([])),
+    listComments: vi.fn(() => of({ comments: [], nextBefore: 0 })),
     listUsers: vi.fn(() => of([])),
     uploadAttachment: vi.fn(() => of({ id: 1, originalName: 'x.png' })),
     deleteAttachment: vi.fn(() => of(undefined)),
