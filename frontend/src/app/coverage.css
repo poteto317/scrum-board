@@ -104,3 +104,31 @@
   white-space: nowrap;
   border: 0;
 }
+
+.coverage-chart {
+  margin: 0 0 24px;
+}
+
+.coverage-chart-title {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.coverage-chart-svg {
+  display: block;
+  width: 100%;
+  max-width: 640px;
+  height: auto;
+  background: color-mix(in srgb, var(--panel, #f6f7f5) 80%, transparent);
+  border: 1px solid color-mix(in srgb, var(--muted) 35%, transparent);
+}
+
+.coverage-chart-line {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+.coverage-chart-point {
+  fill: var(--ink);
+}

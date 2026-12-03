@@ -17,6 +17,7 @@ import { errorMessage } from './api-error';
 import { textLimit } from './form-validation';
 import { ProjectSession } from './project-session';
 import { bindProjectSwitchReload } from './project-switch-reload';
+import { buildCoverageChartModel } from './coverage-chart';
 
 @Component({
   selector: 'app-coverage',
@@ -40,6 +41,10 @@ export class CoveragePage implements OnInit {
   readonly pageBusy = computed(
     () => this.saving() || this.busyId() !== null || this.projectSwitching(),
   );
+  readonly chart = computed(() => {
+    if (this.loading() || this.error() || this.projectSession.activeId() == null) return null;
+    return buildCoverageChartModel(this.items());
+  });
 
   private loadGeneration = 0;
   private actionGeneration = 0;

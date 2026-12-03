@@ -7,7 +7,7 @@
     <div>
       <p class="eyebrow">COVERAGE</p>
       <h1>カバレッジ<span class="heading-dot">.</span></h1>
-      <p>アクティブプロジェクトのテストカバレッジを手入力で記録します。推移グラフや CI 連携は別カードです。</p>
+      <p>アクティブプロジェクトのテストカバレッジを手入力で記録します。下に推移グラフを表示します。パッケージ別内訳は別カードです。</p>
     </div>
   </div>
 
@@ -46,6 +46,28 @@
   } @else if (items().length === 0) {
     <div class="state-panel" role="status">カバレッジ記録はまだありません。</div>
   } @else {
+    @if (chart(); as chartModel) {
+      <section class="coverage-chart" aria-labelledby="coverage-chart-heading">
+        <h2 id="coverage-chart-heading" class="coverage-chart-title">推移</h2>
+        <svg
+          class="coverage-chart-svg"
+          [attr.viewBox]="'0 0 ' + chartModel.width + ' ' + chartModel.height"
+          role="img"
+          [attr.aria-label]="chartModel.ariaLabel"
+        >
+          @if (chartModel.points.length >= 2) {
+            <polyline
+              class="coverage-chart-line"
+              fill="none"
+              [attr.points]="chartModel.polyline"
+            />
+          }
+          @for (p of chartModel.points; track p.id) {
+            <circle class="coverage-chart-point" [attr.cx]="p.x" [attr.cy]="p.y" r="4" />
+          }
+        </svg>
+      </section>
+    }
     <div class="coverage-table-wrap">
       <table class="coverage-table" aria-label="カバレッジ記録一覧">
         <thead>

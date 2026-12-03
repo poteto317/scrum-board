@@ -81,6 +81,15 @@ describe('Coverage page', () => {
   it('shows an empty state only when the list succeeds with no items', () => {
     const { f } = setup({ listCoverageRecords: vi.fn(() => of({ items: [] })) });
     expect(f.nativeElement.textContent).toContain('カバレッジ記録はまだありません');
+    expect(f.nativeElement.querySelector('.coverage-chart-svg')).toBeNull();
+    f.destroy();
+  });
+
+  it('renders a coverage chart with aria-label when records exist', () => {
+    const { f } = setup();
+    const svg = f.nativeElement.querySelector('.coverage-chart-svg') as SVGElement | null;
+    expect(svg).toBeTruthy();
+    expect(svg?.getAttribute('aria-label')).toContain('カバレッジ推移');
     f.destroy();
   });
 
