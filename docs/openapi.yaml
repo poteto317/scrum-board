@@ -3350,6 +3350,8 @@ paths:
       description: |
         ログインが必要。画像行の所有者（user_id）かつ同一プロジェクトのみ 200。
         未ログインは 401。他人・不存在は 404。
+        ETag / `private, no-cache` / `Vary: Cookie, Authorization` で再検証する（HTTP ヘッダは添付 content と同型。
+        304 時も所有者確認のため画像行を読む。添付のようにストレージ blob だけ省略する経路ではない）。
       parameters:
       - name: id
         in: path
@@ -3361,9 +3363,28 @@ paths:
         required: true
         schema:
           type: integer
+      - name: If-None-Match
+        in: header
+        required: false
+        schema:
+          type: string
+        description: 前回応答の ETag。一致すれば 304
       responses:
         '200':
           description: 画像バイト
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: 強い ETag（`"<画像ID>-<バイト数>"`）
+            Cache-Control:
+              schema:
+                type: string
+              description: private, no-cache
+            Vary:
+              schema:
+                type: string
+              description: Cookie, Authorization
           content:
             image/png:
               schema:
@@ -3381,6 +3402,21 @@ paths:
               schema:
                 type: string
                 format: binary
+        '304':
+          description: 未変更（本文なし）。認証・所有者確認は 200 と同じ
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: 200 と同じ ETag
+            Cache-Control:
+              schema:
+                type: string
+              description: private, no-cache
+            Vary:
+              schema:
+                type: string
+              description: Cookie, Authorization
         '401':
           description: 未ログイン
           content:

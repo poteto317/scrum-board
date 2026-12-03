@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 )
 
@@ -103,7 +104,17 @@ func (h handler) getProjectAIChatImageContent(w http.ResponseWriter, r *http.Req
 		fail(w, err)
 		return
 	}
+	etag := projectAIChatImageETag(img)
+	if etagMatches(r.Header.Get("If-None-Match"), etag) {
+		setAttachmentCacheHeaders(w, etag)
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	setAttachmentCacheHeaders(w, etag)
 	w.Header().Set("Content-Type", img.ContentType)
-	w.Header().Set("Cache-Control", "private, max-age=3600")
 	http.ServeContent(w, r, "", img.CreatedAt, bytes.NewReader(data))
+}
+
+func projectAIChatImageETag(img ProjectAIChatImage) string {
+	return `"` + strconv.FormatInt(img.ID, 10) + "-" + strconv.FormatInt(img.ByteSize, 10) + `"`
 }
