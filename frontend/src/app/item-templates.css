@@ -15,6 +15,8 @@
   margin: 12px 0 0;
   padding: 0;
   display: grid;
+  /* 行の最小幅が名前の長さまで広がり、親からはみ出すのを防ぐ（#264） */
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
 
@@ -27,8 +29,51 @@
   border: 1px solid var(--border, #ddd);
 }
 
+.item-template-add {
+  /* 内容に合った幅にする。grid の子は既定で全幅に伸びる（#264） */
+  justify-self: start;
+}
+
+.item-template-name {
+  /* 長い名前は折り返さず、はみ出す分を … にする。基準の幅は 8rem で、狭い枠では縮む（#264） */
+  flex: 1 1 8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  /* 管理者でない人の一覧は .state-panel（中央寄せ）の中にあるので、名前を左寄せにする（#264） */
+  text-align: left;
+}
+
+.item-template-actions {
+  /* 狭いときは、ボタンのまとまりごと名前の下の行へ折り返す（#264） */
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.item-template-actions button {
+  /* 行のボタンの高さと最小幅を揃える（#264） */
+  height: 2.25rem;
+  min-width: 2.25rem;
+  padding: 0 0.75rem;
+}
+
+.item-template-actions .secondary:disabled {
+  /* 押せないことが分かる見た目（文字の対比は設計書の「決めたこと」を参照）。カーソルは変えない（#264） */
+  opacity: 1;
+  border-color: transparent;
+  background: #f1f3ec;
+  color: #7d8774;
+}
+
 .drag-handle {
   cursor: grab;
+  /* ほかのボタンと高さと最小幅を揃え、枠と背景は付けない（#264） */
+  height: 2.25rem;
+  min-width: 2.25rem;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
 }
 
 .field-note {
