@@ -1608,6 +1608,76 @@ paths:
                   - comment
                 commentId:
                   type: integer
+  /api/items/by-number/{number}/attachments/from-ai-chat-images:
+    post:
+      summary: AIチャット画像をアイテム添付へサーバコピー
+      operationId: post_api_items_by_number_attachments_from_ai_chat_images
+      description: >
+        認証ユーザーの project AI チャット画像を、アイテムの description 添付としてサーバ側でコピーする。
+        クライアントは画像バイトを往復させない。
+      parameters:
+        - $ref: '#/components/parameters/ItemNumber'
+        - $ref: '#/components/parameters/ProjectIdQuery'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [imageIds]
+              properties:
+                imageIds:
+                  type: array
+                  items:
+                    type: integer
+                    format: int64
+      responses:
+        '200':
+          description: コピー結果（部分失敗は failed に計上し 200）
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [attached, failed]
+                properties:
+                  attached:
+                    type: integer
+                  failed:
+                    type: integer
+        '400':
+          description: 不正な imageIds（空・非正など）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未認証
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 編集権限なし
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 対象アイテムなし
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: ストレージ未設定、または同時実行枠満杯（待たず即 503）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+        - cookieAuth: []
+        - basicAuth: []
+
   /api/items/by-number/{number}/attachments/{id}:
     delete:
       summary: 添付削除
