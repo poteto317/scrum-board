@@ -33,15 +33,26 @@ require GCP_REGION
 require SCHEDULER_JOB_TOKEN
 require PUBLIC_ORIGIN
 
+echo "==> Ensuring Cloud Scheduler API is enabled"
+gcloud services enable cloudscheduler.googleapis.com --project="$GCP_PROJECT"
+
 ORIGIN="${PUBLIC_ORIGIN%/}"
 if [[ "$ORIGIN" != https://* ]]; then
   echo "error: PUBLIC_ORIGIN must start with https:// (got: $ORIGIN)" >&2
   exit 1
 fi
+if [[ "$ORIGIN" == https://*/* || "$ORIGIN" == *"?"* || "$ORIGIN" == *"#"* ]]; then
+  echo "error: PUBLIC_ORIGIN must be an origin only (no path/query/fragment): $ORIGIN" >&2
+  exit 1
+fi
 URI="${ORIGIN}/api/trash/purge"
 
-TOKEN_HEADER="X-Scheduler-Token=${SCHEDULER_JOB_TOKEN}"
-CT_HEADER="Content-Type=application/json"
+# Single --headers/--update-headers string (flag cannot be repeated; first '=' splits key/value).
+if [[ "$SCHEDULER_JOB_TOKEN" == *","* ]]; then
+  echo "error: SCHEDULER_JOB_TOKEN must not contain a comma (breaks gcloud --headers CSV)" >&2
+  exit 1
+fi
+HTTP_HEADERS="Content-Type=application/json,X-Scheduler-Token=${SCHEDULER_JOB_TOKEN}"
 
 echo "==> Ensuring Cloud Scheduler job ${SCHEDULER_JOB_NAME}"
 echo "    URI: ${URI}"
@@ -57,9 +68,12 @@ if gcloud scheduler jobs describe "$SCHEDULER_JOB_NAME" \
     --time-zone="$SCHEDULER_TZ" \
     --uri="$URI" \
     --http-method=POST \
-    --headers="$CT_HEADER" \
-    --headers="$TOKEN_HEADER" \
-    --attempt-deadline=120s
+    --update-headers="$HTTP_HEADERS" \
+    --attempt-deadline=120s \
+    >/dev/null 2>&1 || {
+      echo "error: failed to update Cloud Scheduler job ${SCHEDULER_JOB_NAME}" >&2
+      exit 1
+    }
   echo "Updated existing job ${SCHEDULER_JOB_NAME}"
 else
   gcloud scheduler jobs create http "$SCHEDULER_JOB_NAME" \
@@ -69,12 +83,15 @@ else
     --time-zone="$SCHEDULER_TZ" \
     --uri="$URI" \
     --http-method=POST \
-    --headers="$CT_HEADER" \
-    --headers="$TOKEN_HEADER" \
-    --attempt-deadline=120s
+    --headers="$HTTP_HEADERS" \
+    --attempt-deadline=120s \
+    >/dev/null 2>&1 || {
+      echo "error: failed to create Cloud Scheduler job ${SCHEDULER_JOB_NAME}" >&2
+      exit 1
+    }
   echo "Created job ${SCHEDULER_JOB_NAME}"
 fi
 
 echo ""
-echo "Manual check (against PUBLIC_ORIGIN):"
-echo "  curl -sS -H \"Content-Type: application/json\" -H \"X-Scheduler-Token: \$SCHEDULER_JOB_TOKEN\" -X POST \"\${PUBLIC_ORIGIN%/}/api/trash/purge\" -d '{}'"
+echo "Manual check:"
+echo "  curl -sS -H \"Content-Type: application/json\" -H \"X-Scheduler-Token: \$SCHEDULER_JOB_TOKEN\" -X POST \"\$URI\" -d '{}'"
