@@ -1,0 +1,36 @@
+name: coverage-upload
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  kanban-cover:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: Test with coverprofile
+        working-directory: backend
+        run: go test ./internal/kanban/ -count=1 -coverprofile=coverage.out
+      - name: Upload coverage record
+        if: ${{ secrets.SCRUM_BOARD_LOGIN_PASSWORD != '' && vars.COVERAGE_PROJECT_ID != '' && vars.SCRUM_BOARD_BASE_URL != '' && vars.SCRUM_BOARD_LOGIN_NAME != '' }}
+        env:
+          SCRUM_BOARD_BASE_URL: ${{ vars.SCRUM_BOARD_BASE_URL }}
+          SCRUM_BOARD_LOGIN_NAME: ${{ vars.SCRUM_BOARD_LOGIN_NAME }}
+          SCRUM_BOARD_LOGIN_PASSWORD: ${{ secrets.SCRUM_BOARD_LOGIN_PASSWORD }}
+          SCRUM_BOARD_AUTH_USER: ${{ secrets.SCRUM_BOARD_AUTH_USER }}
+          SCRUM_BOARD_AUTH_PASSWORD: ${{ secrets.SCRUM_BOARD_AUTH_PASSWORD }}
+          COVERAGE_PROJECT_ID: ${{ vars.COVERAGE_PROJECT_ID }}
+        run: |
+          node scripts/upload-coverage-record.mjs \
+            --from-go-cover backend/coverage.out \
+            --branch "${GITHUB_REF_NAME}" \
+            --commit "${GITHUB_SHA}" \
+            --note "ci kanban cover"

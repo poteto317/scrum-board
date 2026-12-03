@@ -205,6 +205,23 @@ HTTP API の**契約正本**は [OpenAPI（`docs/openapi.yaml`）](docs/openapi.
 
 フィールド・ステータスコード・認証要否の詳細は OpenAPI を参照してください。
 
+## カバレッジ記録の自動アップロード
+
+手入力のほか、CI / 手元から `POST /api/coverage-records` へ投稿できます。
+
+```sh
+# go coverprofile から投稿（要ログイン用 env）
+cd backend && go test ./internal/kanban/ -coverprofile=coverage.out
+cd ..
+node scripts/upload-coverage-record.mjs \
+  --from-go-cover backend/coverage.out \
+  --branch "$(git branch --show-current)" \
+  --commit "$(git rev-parse HEAD)" \
+  --note "local kanban cover"
+```
+
+環境変数: `SCRUM_BOARD_BASE_URL`、`SCRUM_BOARD_LOGIN_NAME`、`SCRUM_BOARD_LOGIN_PASSWORD`、`COVERAGE_PROJECT_ID`。ゲートウェイ Basic がある場合は任意で `SCRUM_BOARD_AUTH_USER` / `SCRUM_BOARD_AUTH_PASSWORD`（**https** またはループバック http のみ）。GitHub Actions は `.github/workflows/coverage-upload.yml`（vars/secrets が揃っているときだけ upload）。詳細は `node scripts/upload-coverage-record.mjs --help`。
+
 ## 検証
 
 ```sh
