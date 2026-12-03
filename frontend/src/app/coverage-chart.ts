@@ -45,5 +45,6 @@ export function buildCoverageChartModel(records: CoverageRecord[]): CoverageChar
 }
 
 function formatPercent(p: number): string {
-  return (Math.round(p * 10) / 10).toFixed(1).replace(/\.0$/, '');
+  const clamped = Math.min(100, Math.max(0, p));
+  return (Math.round(clamped * 10) / 10).toFixed(1).replace(/\.0$/, '');
 }
