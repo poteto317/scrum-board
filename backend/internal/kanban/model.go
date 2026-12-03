@@ -382,6 +382,9 @@ type Repository interface {
 	// SearchViewableItems is SearchProjectItems across every project (item CanView only).
 	// Comment-body matches are always omitted.
 	SearchViewableItems(ctx context.Context, search ItemSearch) ([]Item, error)
+	// CountItemSearch is how many items SearchProjectItems (projectID > 0) or SearchViewableItems
+	// (projectID 0) would match, whatever search.FetchLimit says (it is ignored).
+	CountItemSearch(ctx context.Context, projectID int64, search ItemSearch) (int, error)
 	AddAIUsage(ctx context.Context, requests, inTok, outTok int64) error
 	GetAIUsage(context.Context) (AIUsage, error)
 	SetAICreditLimit(ctx context.Context, limit *int64) error

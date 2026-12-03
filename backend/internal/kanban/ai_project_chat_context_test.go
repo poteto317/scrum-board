@@ -110,3 +110,12 @@ func TestSelectProjectChatHistoryKeepsImagesOnLastUserOnly(t *testing.T) {
 		t.Fatalf("last past user keeps images: %+v", got[4])
 	}
 }
+
+func TestBuildProjectChatSystemTellsTheModelToCountWithMatchCount(t *testing.T) {
+	for _, cross := range []bool{false, true} {
+		got := buildProjectChatSystem("p", time.Now(), nil, nil, nil, cross)
+		if !strings.Contains(got, "matchCount") || !strings.Contains(got, "search_items の total は今回の取得窓の件数") {
+			t.Fatalf("cross=%v: the prompt must name matchCount and keep the total rule:\n%s", cross, got)
+		}
+	}
+}

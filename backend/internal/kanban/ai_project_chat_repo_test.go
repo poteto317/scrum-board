@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -757,5 +758,112 @@ func TestProjectItemSearchViewConditionMatchesCanViewMySQL(t *testing.T) {
 	}
 	if !visibleSomewhere || !hiddenSomewhere {
 		t.Fatal("the matrix must contain both viewable and hidden cases")
+	}
+}
+
+func TestItemSearchCountSQLSharesFromWhereWithTheList(t *testing.T) {
+	col := int64(2)
+	from := time.Date(2026, 11, 25, 15, 0, 0, 0, time.UTC)
+	cases := map[string]struct {
+		project   int64
+		search    ItemSearch
+		fragments []string
+	}{
+		"empty":       {1, ItemSearch{}, []string{"c.deleted_at IS NULL", "c.project_id=?", "c.view_access"}},
+		"column":      {1, ItemSearch{ColumnID: &col}, []string{"c.column_id=?"}},
+		"terms":       {0, ItemSearch{Terms: []string{"abc"}}, []string{"c.title LIKE"}},
+		"number term": {1, ItemSearch{Terms: []string{"12"}}, []string{"n.item_number=?"}},
+		"assignee":    {0, ItemSearch{Assignee: "a"}, []string{"LOWER(c.assignee)"}},
+		"due":         {0, ItemSearch{DueFrom: &from, DueTo: &from}, []string{"c.due_at>=?", "c.due_at<?"}},
+		"labels":      {1, ItemSearch{LabelIDs: []int64{3, 4}}, []string{"item_labels"}},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			list, listArgs := projectItemSearchSQL(tc.project, tc.search)
+			count, countArgs := itemSearchCountSQL(tc.project, tc.search)
+			const head = "SELECT COUNT(*)"
+			if !strings.HasPrefix(count, head) || strings.Contains(count, "ORDER BY") || strings.Contains(count, "LIMIT") {
+				t.Fatalf("count sql: %s", count)
+			}
+			if !strings.Contains(list, strings.TrimPrefix(count, head)) || !reflect.DeepEqual(listArgs, countArgs) {
+				t.Fatalf("list and count differ:\nlist=%s\ncount=%s\nlistArgs=%v countArgs=%v", list, count, listArgs, countArgs)
+			}
+			for _, frag := range tc.fragments {
+				if !strings.Contains(count, frag) {
+					t.Fatalf("count sql lacks %q: %s", frag, count)
+				}
+			}
+		})
+	}
+}
+
+func TestItemSearchCountAcrossProjectsSkipsCommentBodies(t *testing.T) {
+	s := ItemSearch{Terms: []string{"abc"}}
+	across, _ := itemSearchCountSQL(0, s)
+	inProject, _ := itemSearchCountSQL(1, s)
+	if strings.Contains(across, "item_comments") || !strings.Contains(inProject, "item_comments") {
+		t.Fatalf("across=%s\ninProject=%s", across, inProject)
+	}
+}
+
+func TestCountItemSearchMatchesSearchMySQL(t *testing.T) {
+	repo := MySQLRepository{DB: mysqlTestDB(t, "")}
+	admin, member, _ := mysqlToolUsers(t, repo)
+	ctx := t.Context()
+	other, err := repo.CreateProject(ctx, "count-other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mk := func(title string, projectID int64) Item {
+		in := ItemInput{ColumnID: 1, Title: title}
+		if projectID != 0 {
+			in.ProjectID = &projectID
+		}
+		card, err := repo.CreateItem(ctx, in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return card
+	}
+	mk("zzcount here 1", 0)
+	mk("zzcount here 2", 0)
+	mk("zzcount there", other.ID)
+	hidden := mk("zzcount hidden", other.ID)
+	if _, err := repo.ReplaceItemACL(ctx, hidden.ID, ViewAccessRestricted, EditAccessRestricted, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	trashed := mk("zzcount trashed", 0)
+	if err := repo.DeleteItem(ctx, trashed.ID); err != nil {
+		t.Fatal(err)
+	}
+	counts := map[string]int{}
+	for _, viewer := range []ItemSearchViewer{itemSearchViewer(&admin), itemSearchViewer(&member)} {
+		for _, projectID := range []int64{0, 1, other.ID} {
+			s := ItemSearch{Terms: []string{"zzcount"}, Viewer: viewer, FetchLimit: maxItemSearchMatches + 1}
+			var rows []Item
+			if projectID == 0 {
+				rows, err = repo.SearchViewableItems(ctx, s)
+			} else {
+				rows, err = repo.SearchProjectItems(ctx, projectID, s)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			n, err := repo.CountItemSearch(ctx, projectID, s)
+			if err != nil || n != len(rows) {
+				t.Fatalf("viewer=%+v project=%d: count=%d rows=%d err=%v", viewer, projectID, n, len(rows), err)
+			}
+			counts[fmt.Sprint(viewer.Admin, projectID)] = n
+			// A full window is the case that needs the count: it must not follow the fetch limit.
+			s.FetchLimit = 1
+			if limited, err := repo.CountItemSearch(ctx, projectID, s); err != nil || limited != n {
+				t.Fatalf("viewer=%+v project=%d: count %d changes with the fetch limit: %d err=%v", viewer, projectID, n, limited, err)
+			}
+		}
+	}
+	// The comparison must not pass on empty results: the restricted item is counted for an admin only.
+	adminOther, memberOther := counts[fmt.Sprint(true, other.ID)], counts[fmt.Sprint(false, other.ID)]
+	if adminOther != 2 || memberOther != 1 || counts[fmt.Sprint(true, int64(1))] != 2 {
+		t.Fatalf("counts: %v", counts)
 	}
 }

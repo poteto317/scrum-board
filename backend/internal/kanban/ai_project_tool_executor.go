@@ -124,7 +124,29 @@ func (e *projectToolExecutor) searchItems(ctx context.Context, raw json.RawMessa
 	if err != nil {
 		return "", err
 	}
-	return searchItemsResultText(searchItemsPage(visible, more, plan, e.columns, e.projectNames), limit), nil
+	counted, err := e.matchCount(ctx, plan.Search, len(visible), more)
+	if err != nil {
+		return "", err
+	}
+	return searchItemsResultText(searchItemsPage(visible, more, plan, e.columns, e.projectNames, counted), limit), nil
+}
+
+// matchCount is how many items match in all. A window that was not full holds every match, so the items
+// the viewer may see (what total counts too) are the count; only a full window needs a COUNT, which is
+// the SQL's own count of the same view rules.
+func (e *projectToolExecutor) matchCount(ctx context.Context, search ItemSearch, visibleCount int, windowFull bool) (int, error) {
+	if !windowFull {
+		return visibleCount, nil
+	}
+	return e.repo.CountItemSearch(ctx, e.searchScope(), search)
+}
+
+// searchScope is the projectID the repository counts by: 0 means every project.
+func (e *projectToolExecutor) searchScope() int64 {
+	if e.crossProject {
+		return 0
+	}
+	return e.projectID
 }
 
 func (e *projectToolExecutor) getItem(ctx context.Context, raw json.RawMessage, limit int) (string, error) {
