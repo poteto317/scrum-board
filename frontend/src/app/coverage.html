@@ -1,0 +1,88 @@
+<main class="coverage-page">
+  <nav class="breadcrumb" aria-label="パンくず">
+    <a routerLink="/">ボード</a><span>/</span><strong>カバレッジ</strong>
+  </nav>
+  <app-active-project-context />
+  <div class="page-heading">
+    <div>
+      <p class="eyebrow">COVERAGE</p>
+      <h1>カバレッジ<span class="heading-dot">.</span></h1>
+      <p>アクティブプロジェクトのテストカバレッジを手入力で記録します。推移グラフや CI 連携は別カードです。</p>
+    </div>
+  </div>
+
+  <form class="coverage-form" [formGroup]="form" (ngSubmit)="add()" aria-label="カバレッジ記録を追加">
+    <label>
+      カバー率（％）
+      <input type="number" formControlName="percent" min="0" max="100" step="0.1" required />
+    </label>
+    <label>
+      ブランチ
+      <input type="text" formControlName="branch" required autocomplete="off" />
+    </label>
+    <label>
+      コミット（任意）
+      <input type="text" formControlName="commitSha" autocomplete="off" />
+    </label>
+    <label class="coverage-note">
+      メモ（任意）
+      <textarea formControlName="note" rows="2"></textarea>
+    </label>
+    <button class="primary" type="submit" [disabled]="pageBusy()">追加</button>
+  </form>
+
+  @if (actionError()) {
+    <div class="state-panel" role="alert">{{ actionError() }}</div>
+  }
+  @if (loading()) {
+    <div class="state-panel" role="status">読み込み中…</div>
+  } @else if (error()) {
+    <div class="state-panel" role="alert">
+      <p>{{ error() }}</p>
+      <button class="secondary" type="button" (click)="load()" [disabled]="projectSwitching()">
+        再読み込み
+      </button>
+    </div>
+  } @else if (items().length === 0) {
+    <div class="state-panel" role="status">カバレッジ記録はまだありません。</div>
+  } @else {
+    <div class="coverage-table-wrap">
+      <table class="coverage-table" aria-label="カバレッジ記録一覧">
+        <thead>
+          <tr>
+            <th scope="col">記録日時</th>
+            <th scope="col">％</th>
+            <th scope="col">ブランチ</th>
+            <th scope="col">コミット</th>
+            <th scope="col">メモ</th>
+            <th scope="col">記録者</th>
+            <th scope="col"><span class="visually-hidden">操作</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of items(); track row.id) {
+            <tr>
+              <td>{{ row.createdAt | date: 'yyyy/MM/dd HH:mm' }}</td>
+              <td>{{ row.percent | number: '1.0-1' }}%</td>
+              <td>{{ row.branch }}</td>
+              <td>{{ row.commitSha || '—' }}</td>
+              <td class="coverage-note-cell">{{ row.note || '—' }}</td>
+              <td>{{ row.createdByName }}</td>
+              <td>
+                <button
+                  type="button"
+                  class="secondary"
+                  [disabled]="pageBusy()"
+                  [attr.aria-label]="row.branch + ' の記録を削除'"
+                  (click)="remove(row)"
+                >
+                  {{ busyId() === row.id ? '削除中…' : '削除' }}
+                </button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</main>
