@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Guard: styles.css shared chrome + dialog flex; app.css header project switcher center (#225); list-filter-bar.css label margin reset (#253); styles.css .layout-toggle label margin/nowrap/input width (#254); styles.css .primary background and the shared button nowrap (#256); recurring.css .checkbox-row checkbox flex/width/margin, no-wrap and top margin (#257); recurring.css .recurring-main flex + wrap so the cron label wraps on narrow screens (#260); recurring.css .recurring-date-hint list margin/indent/wrap (#261); settings.css .reopen-mode label margin/nowrap and input flex/width/margin (#262). */
+/** Guard: styles.css shared chrome + dialog flex; app.css header project switcher center (#225); list-filter-bar.css label margin reset (#253); styles.css .layout-toggle label margin/nowrap/input width (#254); styles.css .primary background and the shared button nowrap (#256); recurring.css .checkbox-row checkbox flex/width/margin, no-wrap and top margin (#257); recurring.css .recurring-main flex + wrap so the cron label wraps on narrow screens (#260); recurring.css .recurring-date-hint list margin/indent/wrap (#261); settings.css .reopen-mode options layout (#262); settings.css .unlimited-label white-space and .unlimited-label input width/margin (#263). */
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -140,6 +140,21 @@ for (const [selector, prop, value, card] of [
   ['.reopen-mode-text', 'min-width', '0', '#262'],
   ['.reopen-mode-text', 'overflow', 'hidden', '#262'],
   ['.reopen-mode-text', 'text-overflow', 'ellipsis', '#262'],
+]) {
+  if (!ruleDeclares(settingsCss, selector, prop, value)) {
+    console.error(`settings.css missing contract: ${selector} { ${prop}: ${value} } (${card})`);
+    failed = true;
+  }
+}
+// The checkbox's default margin must stay cancelled on the "上限なし" row: all four sides end at 0 (#263).
+if (!marginIsResetByRule(settingsCss, '.unlimited-label input')) {
+  console.error('settings.css missing contract: .unlimited-label input cancels the margin (#263)');
+  failed = true;
+}
+// Pin the "上限なし" row: no wrap, and the checkbox keeps its natural width (#263).
+for (const [selector, prop, value, card] of [
+  ['.unlimited-label', 'white-space', 'nowrap', '#263'],
+  ['.unlimited-label input', 'width', 'auto', '#263'],
 ]) {
   if (!ruleDeclares(settingsCss, selector, prop, value)) {
     console.error(`settings.css missing contract: ${selector} { ${prop}: ${value} } (${card})`);
