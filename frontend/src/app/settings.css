@@ -89,6 +89,8 @@
   border: 0;
   margin: 0;
   padding: 0;
+  /* fieldset の既定の min-width（中身の最小幅）を外し、狭い画面で行が本文の幅を超えて広がらないようにする（#262） */
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
@@ -102,6 +104,24 @@
   display: flex;
   align-items: center;
   gap: 0.5rem;
+  /* グローバルの label { margin: 23px 0 10px } を打ち消し、2 つの選択肢の間隔を gap だけにそろえる（#262） */
+  margin: 0;
+  /* 文言を 1 行に保つ */
+  white-space: nowrap;
+}
+.reopen-mode-text {
+  /* 本文の幅に収まらないときは、折り返さず「…」で省略する（#262） */
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.reopen-mode input {
+  /* 行の中で縮まず、自然な大きさ（13px）を保つ（#262） */
+  flex: none;
+  /* グローバルの input { width: 100% } でラジオが広がり、文言が押し出されるのを防ぐ（#262） */
+  width: auto;
+  /* ブラウザ既定の余白（左 5px・上 3px など）を消し、左端を見出しに揃え、縦中心を文言に揃える（#262） */
+  margin: 0;
 }
 .unlimited-label,
 .limit-label {
