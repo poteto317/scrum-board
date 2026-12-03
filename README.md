@@ -377,6 +377,7 @@ gcloud services enable \
   sqladmin.googleapis.com \
   artifactregistry.googleapis.com \
   servicenetworking.googleapis.com \
+  cloudscheduler.googleapis.com \
   --project="$GCP_PROJECT"
 ```
 
@@ -459,10 +460,16 @@ gcloud projects get-iam-policy "$GCP_PROJECT" \
 #   --filter="bindings.role:roles/secretmanager.secretAccessor AND bindings.members:serviceAccount:${RUNTIME_SA}"
 ```
 
-アーカイブ・ゴミ箱 purge・セッション purge・recurring run の Cloud Scheduler ジョブは、デプロイ時には作成・実行されません。ゴミ箱 purge のジョブは、ゴミ箱の一覧が削除をしないため、実質必須です（#130）。セッション purge（`POST /api/sessions/purge`、ensure-sessions-purge-scheduler.sh、既定 03:20 Asia/Tokyo）はログイン時の機会削除もあるため必須ではありませんが、ログインが稀な環境では推奨です。ほかのジョブは必要なものだけ、デプロイ後に同じ `GCP_PROJECT` / `GCP_REGION` と Cloud Run の `SCHEDULER_JOB_TOKEN`、`PUBLIC_ORIGIN` を設定して個別スクリプトを実行してください。アーカイブは毎日 03:30（Asia/Tokyo）です。ゴミ箱 purge のジョブが無い環境では、保持期間（30 日）を過ぎた行は一覧に出なくなりますが、DB と添付の実体には残ります（ゴミ箱の一覧は読み取りだけで、削除しません）。
+アーカイブ・ゴミ箱 purge・セッション purge・recurring run の Cloud Scheduler ジョブは、デプロイ時には作成・実行されません。ゴミ箱 purge のジョブは、ゴミ箱の一覧が削除をしないため、実質必須です（#130）。セッション purge（`POST /api/sessions/purge`、ensure-sessions-purge-scheduler.sh、既定 03:20 Asia/Tokyo）はログイン時の機会削除もあるため必須ではありませんが、ログインが稀な環境では推奨です。ほかのジョブは必要なものだけ、デプロイ後に同じ `GCP_PROJECT` / `GCP_REGION` と Cloud Run の `SCHEDULER_JOB_TOKEN`、`PUBLIC_ORIGIN` を設定して個別スクリプトを実行してください（各 ensure スクリプト先頭でも `cloudscheduler.googleapis.com` を enable します。§1 の一覧は初回セットアップ用）。アーカイブは毎日 03:30（Asia/Tokyo）です。ゴミ箱 purge のジョブが無い環境では、保持期間（30 日）を過ぎた行は一覧に出なくなりますが、DB と添付の実体には残ります（ゴミ箱の一覧は読み取りだけで、削除しません）。
 
 ```sh
-SCHEDULER_JOB_TOKEN=... PUBLIC_ORIGIN="$SERVICE_URL" ./scripts/ensure-archive-scheduler.sh
+# トークンはコマンド行に直書きしない
+export GCP_PROJECT=...
+export SCHEDULER_JOB_TOKEN="$(gcloud secrets versions access latest --secret=scrum-board-scheduler-job-token --project="$GCP_PROJECT")"
+export PUBLIC_ORIGIN="$SERVICE_URL"
+./scripts/ensure-trash-purge-scheduler.sh
+./scripts/ensure-archive-scheduler.sh
+./scripts/ensure-recurring-run-scheduler.sh
 ```
 
 **イメージタグとハードニング:** `deploy/Dockerfile` のベースイメージは digest 固定、API プロセスはコンテナ内の非 root ユーザーで起動します。`deploy-gcp.sh` は **クリーンな git 作業ツリー** 上で `git rev-parse HEAD` を Artifact Registry のタグにし、Cloud Run デプロイもその **SHA タグ** を参照します（`:latest` は併記 push のみ）。デプロイ／nginx／ルート `.dockerignore`／Actions ピン／stylesheet onload／GCP_PROJECT フォールバック／任意 Anthropic SM を直す前後で `./scripts/check-deploy-image-hardening.sh`・`./scripts/check-nginx-tls-headers.sh`・`./scripts/check-nginx-gzip.sh`・`./scripts/check-nginx-cache.sh`・`./scripts/check-nginx-real-ip.sh`・`./scripts/check-root-dockerignore.sh`・`./scripts/check-workflow-action-pins.sh`・`./scripts/check-no-deferred-stylesheet-onload.sh`・`./scripts/check-no-gcp-project-fallback.sh`・`./scripts/check-deploy-anthropic-optional.sh` を実行してください（`secret-scan` workflow の `deploy-guards` job でも同セット＋該当 `--selftest` を実行。gzip は `./scripts/check-nginx-gzip.sh --selftest`、キャッシュ指定は `./scripts/check-nginx-cache.sh --selftest`、接続元 IP の復元は `./scripts/check-nginx-real-ip.sh --selftest`、Anthropic 任意マウントは `./scripts/check-deploy-anthropic-optional.sh --selftest` も）。ロールバックは過去のコミット SHA タグを `--image` に指定して再デプロイします。
