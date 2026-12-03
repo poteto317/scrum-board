@@ -103,9 +103,14 @@ func shapeItemSearchList(it Item) Item {
 
 // itemSearchFromWhere builds the FROM (items joined to item_numbers, which a number term needs), the
 // WHERE and its arguments. The list query and the count query both use it, so they cannot disagree
-// about what matches. projectID > 0 limits to that project; 0 means every project (cross-project search). LIKE uses the default escape character (backslash).
+// about what matches.
+//
+// projectID > 0 limits to that project; 0 means every project (cross-project search).
+// LIKE uses the default escape character (backslash).
+//
 // Who may view an item is decided here, before the LIMIT: a match the viewer may not see takes
 // none of the rows, so neither the row count nor "there are more" says anything about it.
+//
 // OmitCommentMatch skips comment-body matches, and is always on across every project (latency), so the
 // list and the count agree on that too.
 func itemSearchFromWhere(projectID int64, s ItemSearch) (string, []any) {
@@ -160,6 +165,7 @@ func itemSearchFromWhere(projectID int64, s ItemSearch) (string, []any) {
 }
 
 // projectItemSearchSQL builds the search query over itemSearchFromWhere: ordered, and cut at the fetch limit.
+// Columns are cardListFields (list-shaped).
 func projectItemSearchSQL(projectID int64, s ItemSearch) (string, []any) {
 	fromWhere, args := itemSearchFromWhere(projectID, s)
 	var b strings.Builder
