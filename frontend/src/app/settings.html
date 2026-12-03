@@ -61,7 +61,7 @@
       @if (passwordOk()) {
         <p class="state-panel" role="status">{{ passwordOk() }}</p>
       }
-      <button type="submit" [disabled]="passwordSaving()">
+      <button class="primary" type="submit" [disabled]="passwordSaving()">
         {{ passwordSaving() ? '変更中…' : 'パスワードを変更' }}
       </button>
     </form>
