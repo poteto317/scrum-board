@@ -71,33 +71,41 @@ func (r MySQLRepository) ApplyCommandTemplatesToAllItems(ctx context.Context, te
 	if err = validateTemplateIDsTx(ctx, tx, ids); err != nil {
 		return err
 	}
-	// Lock living rows so concurrent archive/delete cannot race the bulk rewrite.
+	// Lock living rows and rewrite only that snapshot (not rows inserted after the lock scan).
 	rows, err := tx.QueryContext(ctx, `SELECT id FROM items
 WHERE deleted_at IS NULL AND archived_at IS NULL ORDER BY id FOR UPDATE`)
 	if err != nil {
 		return err
 	}
+	var cardIDs []int64
 	for rows.Next() {
 		var id int64
 		if err = rows.Scan(&id); err != nil {
 			rows.Close()
 			return err
 		}
+		cardIDs = append(cardIDs, id)
 	}
 	err = rows.Err()
 	rows.Close()
 	if err != nil {
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, `DELETE ict FROM item_command_templates ict
-INNER JOIN items i ON i.id = ict.item_id
-WHERE i.deleted_at IS NULL AND i.archived_at IS NULL`); err != nil {
+	if len(cardIDs) == 0 {
+		return tx.Commit()
+	}
+	in := placeholders(len(cardIDs))
+	args := make([]any, len(cardIDs))
+	for i, id := range cardIDs {
+		args[i] = id
+	}
+	if _, err = tx.ExecContext(ctx, `DELETE FROM item_command_templates WHERE item_id IN (`+in+`)`, args...); err != nil {
 		return err
 	}
 	for pos, templateID := range ids {
+		insertArgs := append([]any{templateID, pos}, args...)
 		if _, err = tx.ExecContext(ctx, `INSERT INTO item_command_templates(item_id, template_id, position)
-SELECT i.id, ?, ? FROM items i
-WHERE i.deleted_at IS NULL AND i.archived_at IS NULL`, templateID, pos); err != nil {
+SELECT id, ?, ? FROM items WHERE id IN (`+in+`)`, insertArgs...); err != nil {
 			return err
 		}
 	}
