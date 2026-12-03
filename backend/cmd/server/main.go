@@ -68,6 +68,9 @@ func run() error {
 		err = repo.InitializeRecurringRules(migrationCtx)
 	}
 	if err == nil {
+		err = repo.InitializeCoverageRecords(migrationCtx)
+	}
+	if err == nil {
 		err = repo.InitializeBoardSettings(migrationCtx)
 	}
 	if err == nil {
