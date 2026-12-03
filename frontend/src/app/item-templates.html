@@ -23,7 +23,9 @@
       <p>テンプレートの編集は管理者のみが行えます。一覧は参照できます。</p>
       <ul class="item-template-manage-list" aria-label="テンプレート一覧">
         @for (t of session.list(); track t.id) {
-          <li><span>{{ t.name }}</span></li>
+          <li>
+            <span class="item-template-name" [attr.title]="t.name">{{ t.name }}</span>
+          </li>
         }
       </ul>
     </div>
@@ -43,7 +45,14 @@
         rows="3"
         [disabled]="pageBusy()"
       ></textarea>
-      <button type="button" (click)="create()" [disabled]="pageBusy()">追加</button>
+      <button
+        type="button"
+        class="primary item-template-add"
+        (click)="create()"
+        [disabled]="pageBusy()"
+      >
+        追加
+      </button>
       <ul
         class="item-template-manage-list"
         cdkDropList
@@ -71,27 +80,45 @@
               >
                 ⋮⋮
               </button>
-              <span>{{ t.name }}</span>
-              <button
-                type="button"
-                aria-label="上へ"
-                [disabled]="i === 0 || pageBusy()"
-                (click)="move(i, -1)"
-                (keydown)="onMoveKeydown($event)"
-              >
-                ↑
-              </button>
-              <button
-                type="button"
-                aria-label="下へ"
-                [disabled]="i === session.list().length - 1 || pageBusy()"
-                (click)="move(i, 1)"
-                (keydown)="onMoveKeydown($event)"
-              >
-                ↓
-              </button>
-              <button type="button" (click)="session.startEdit(t)" [disabled]="pageBusy()">編集</button>
-              <button type="button" (click)="remove(t.id)" [disabled]="pageBusy()">削除</button>
+              <span class="item-template-name" [attr.title]="t.name">{{ t.name }}</span>
+              <div class="item-template-actions">
+                <button
+                  type="button"
+                  class="secondary"
+                  aria-label="上へ"
+                  [disabled]="i === 0 || pageBusy()"
+                  (click)="move(i, -1)"
+                  (keydown)="onMoveKeydown($event)"
+                >
+                  ↑
+                </button>
+                <button
+                  type="button"
+                  class="secondary"
+                  aria-label="下へ"
+                  [disabled]="i === session.list().length - 1 || pageBusy()"
+                  (click)="move(i, 1)"
+                  (keydown)="onMoveKeydown($event)"
+                >
+                  ↓
+                </button>
+                <button
+                  type="button"
+                  class="secondary"
+                  (click)="session.startEdit(t)"
+                  [disabled]="pageBusy()"
+                >
+                  編集
+                </button>
+                <button
+                  type="button"
+                  class="secondary"
+                  (click)="remove(t.id)"
+                  [disabled]="pageBusy()"
+                >
+                  削除
+                </button>
+              </div>
             }
           </li>
         }
