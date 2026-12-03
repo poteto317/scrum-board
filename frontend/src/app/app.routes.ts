@@ -57,6 +57,11 @@ export const routes: Routes = [
     canActivate: [authGuard],
   },
   {
+    path: 'coverage',
+    loadComponent: () => import('./coverage').then((m) => m.CoveragePage),
+    canActivate: [authGuard],
+  },
+  {
     path: 'settings',
     loadComponent: () => import('./settings').then((m) => m.SettingsPage),
     canActivate: [authGuard],

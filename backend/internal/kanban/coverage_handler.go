@@ -1,0 +1,114 @@
+package kanban
+
+import (
+	"errors"
+	"net/http"
+	"strconv"
+)
+
+func failCoverage(w http.ResponseWriter, err error) {
+	if errors.Is(err, ErrNotFound) {
+		reply(w, 404, map[string]string{"message": "カバレッジ記録が見つかりません。"})
+		return
+	}
+	fail(w, err)
+}
+
+func coveragePathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	n, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || n <= 0 {
+		invalid(w, "カバレッジ記録IDが不正です。")
+		return 0, false
+	}
+	return n, true
+}
+
+func (h handler) requireCoverageProjectID(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	pid, scoped, err := optionalQueryProjectID(r)
+	if err != nil {
+		invalid(w, "projectId は正の整数で指定してください。")
+		return 0, false
+	}
+	if !scoped {
+		invalid(w, "projectId を指定してください。")
+		return 0, false
+	}
+	projects, listErr := h.repo.ListProjects(r.Context())
+	if listErr != nil {
+		fail(w, listErr)
+		return 0, false
+	}
+	if !projectIDExists(projects, pid) {
+		failProject(w, ErrNotFound)
+		return 0, false
+	}
+	return pid, true
+}
+
+func (h handler) listCoverageRecords(w http.ResponseWriter, r *http.Request) {
+	if _, ok := CurrentUser(r.Context()); !ok {
+		reply(w, 401, map[string]string{"message": msgLoginRequired})
+		return
+	}
+	projectID, ok := h.requireCoverageProjectID(w, r)
+	if !ok {
+		return
+	}
+	list, err := h.repo.ListCoverageRecords(r.Context(), projectID)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if list == nil {
+		list = []CoverageRecord{}
+	}
+	reply(w, 200, map[string][]CoverageRecord{"items": list})
+}
+
+func (h handler) createCoverageRecord(w http.ResponseWriter, r *http.Request) {
+	actor, ok := CurrentUser(r.Context())
+	if !ok {
+		reply(w, 401, map[string]string{"message": msgLoginRequired})
+		return
+	}
+	projectID, ok := h.requireCoverageProjectID(w, r)
+	if !ok {
+		return
+	}
+	var body CoverageRecordInput
+	if !decode(w, r, &body) {
+		return
+	}
+	prepared, problem := prepareCoverageRecordInput(body)
+	if problem != "" {
+		invalid(w, problem)
+		return
+	}
+	created, err := h.repo.CreateCoverageRecord(r.Context(), projectID, actor.ID, prepared)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	reply(w, 201, created)
+}
+
+func (h handler) deleteCoverageRecord(w http.ResponseWriter, r *http.Request) {
+	_, ok := CurrentUser(r.Context())
+	if !ok {
+		reply(w, 401, map[string]string{"message": msgLoginRequired})
+		return
+	}
+	id, ok := coveragePathID(w, r)
+	if !ok {
+		return
+	}
+	projectID, ok := h.requireCoverageProjectID(w, r)
+	if !ok {
+		return
+	}
+	if err := h.repo.DeleteCoverageRecord(r.Context(), projectID, id); err != nil {
+		failCoverage(w, err)
+		return
+	}
+	w.WriteHeader(204)
+}

@@ -64,6 +64,25 @@ export type ItemAttachment = {
   createdAt: string;
 };
 
+export type CoverageRecord = {
+  id: number;
+  projectId: number;
+  percent: number;
+  branch: string;
+  commitSha: string;
+  note: string;
+  createdByUserId: number;
+  createdByName: string;
+  createdAt: string;
+};
+
+export type CoverageRecordInput = {
+  percent: number;
+  branch: string;
+  commitSha?: string;
+  note?: string;
+};
+
 export type RecurringRule = {
   id: number;
   projectId: number;
@@ -695,6 +714,21 @@ export class Api {
   listTrash(projectId?: number) {
     const params = projectId && projectId > 0 ? { projectId: String(projectId) } : undefined;
     return this.http.get<{ items: TrashItem[] }>('/api/trash', params ? { params } : {});
+  }
+  listCoverageRecords(projectId: number) {
+    return this.http.get<{ items: CoverageRecord[] }>('/api/coverage-records', {
+      params: { projectId: String(projectId) },
+    });
+  }
+  createCoverageRecord(projectId: number, body: CoverageRecordInput) {
+    return this.http.post<CoverageRecord>('/api/coverage-records', body, {
+      params: { projectId: String(projectId) },
+    });
+  }
+  deleteCoverageRecord(id: number, projectId: number) {
+    return this.http.delete<void>(`/api/coverage-records/${id}`, {
+      params: { projectId: String(projectId) },
+    });
   }
   listArchivedItems(projectId?: number) {
     const params = projectId && projectId > 0 ? { projectId: String(projectId) } : undefined;

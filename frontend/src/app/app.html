@@ -187,6 +187,33 @@
           }
         </a>
         <a
+          routerLink="/coverage"
+          routerLinkActive="active"
+          ariaCurrentWhenActive="page"
+          [attr.aria-label]="collapsed() ? 'カバレッジ' : null"
+        >
+          @if (collapsed()) {
+            <svg
+              class="nav-icon nav-icon-coverage"
+              aria-hidden="true"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M12 20V10" />
+              <path d="M18 20V4" />
+              <path d="M6 20v-6" />
+            </svg>
+          } @else {
+            <span class="nav-label">カバレッジ</span>
+          }
+        </a>
+        <a
           routerLink="/recurring"
           routerLinkActive="active"
           ariaCurrentWhenActive="page"

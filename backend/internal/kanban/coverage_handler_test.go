@@ -1,0 +1,145 @@
+package kanban
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestCoverageRecordsCRUDAndScope(t *testing.T) {
+	r := fresh()
+	p2, err := r.CreateProject(t.Context(), "他")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := NewHandler(r)
+
+	w := request(h, "GET", "/api/coverage-records", "")
+	if w.Code != 400 {
+		t.Fatalf("missing projectId: %d %s", w.Code, w.Body.String())
+	}
+	w = request(h, "GET", "/api/coverage-records?projectId=999", "")
+	if w.Code != 404 {
+		t.Fatalf("missing project: %d", w.Code)
+	}
+	w = requestAnon(h, "GET", "/api/coverage-records?projectId=1", "")
+	if w.Code != 401 {
+		t.Fatalf("anon list: %d", w.Code)
+	}
+
+	w = request(h, "GET", "/api/coverage-records?projectId=1", "")
+	if w.Code != 200 {
+		t.Fatalf("empty list: %d %s", w.Code, w.Body.String())
+	}
+	var listed struct {
+		Items []CoverageRecord `json:"items"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &listed); err != nil || len(listed.Items) != 0 {
+		t.Fatalf("empty %+v err=%v", listed.Items, err)
+	}
+
+	w = request(h, "POST", "/api/coverage-records?projectId=1",
+		`{"percent":88.5,"branch":"main","commitSha":"abc","note":"ok"}`)
+	if w.Code != 201 {
+		t.Fatalf("create: %d %s", w.Code, w.Body.String())
+	}
+	var created CoverageRecord
+	if err := json.Unmarshal(w.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	if created.ID == 0 || created.ProjectID != 1 || created.Percent != 88.5 ||
+		created.Branch != "main" || created.CommitSha != "abc" || created.Note != "ok" ||
+		created.CreatedByUserID != 1 || created.CreatedByName != "admin" {
+		t.Fatalf("created %+v", created)
+	}
+
+	w = request(h, "POST", "/api/coverage-records?projectId=1", `{"branch":"main"}`)
+	if w.Code != 400 {
+		t.Fatalf("missing percent: %d %s", w.Code, w.Body.String())
+	}
+	w = request(h, "POST", "/api/coverage-records?projectId=1", `{"percent":101,"branch":"main"}`)
+	if w.Code != 400 {
+		t.Fatalf("percent high: %d", w.Code)
+	}
+	w = request(h, "POST", "/api/coverage-records?projectId=1", `{"percent":0,"branch":""}`)
+	if w.Code != 400 {
+		t.Fatalf("empty branch: %d", w.Code)
+	}
+
+	w = request(h, "GET", "/api/coverage-records?projectId=1", "")
+	if err := json.Unmarshal(w.Body.Bytes(), &listed); err != nil || len(listed.Items) != 1 {
+		t.Fatalf("list after create %+v", listed.Items)
+	}
+
+	w = request(h, "DELETE", "/api/coverage-records/"+itoa(created.ID)+"?projectId="+itoa(p2.ID), "")
+	if w.Code != 404 {
+		t.Fatalf("delete wrong project: %d", w.Code)
+	}
+	w = request(h, "DELETE", "/api/coverage-records/"+itoa(created.ID)+"?projectId=1", "")
+	if w.Code != 204 {
+		t.Fatalf("delete: %d %s", w.Code, w.Body.String())
+	}
+	w = request(h, "GET", "/api/coverage-records?projectId=1", "")
+	if err := json.Unmarshal(w.Body.Bytes(), &listed); err != nil || len(listed.Items) != 0 {
+		t.Fatalf("after delete %+v", listed.Items)
+	}
+}
+
+func TestCoverageRecordsMemberCanMutate(t *testing.T) {
+	r := fresh()
+	memberHash, err := HashPassword("member-pass")
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	r.users = append(r.users, User{
+		ID: 2, LoginName: "member", DisplayName: "Member User",
+		PasswordHash: memberHash, Role: RoleMember,
+	})
+	r.putSession(Session{ID: "member-session", UserID: 2, ExpiresAt: now.Add(time.Hour), CreatedAt: now})
+	h := NewHandler(r)
+
+	w := requestWithCookie(h, "POST", "/api/coverage-records?projectId=1",
+		`{"percent":50,"branch":"develop"}`, "member-session")
+	if w.Code != 201 {
+		t.Fatalf("member create: %d %s", w.Code, w.Body.String())
+	}
+	var created CoverageRecord
+	if err := json.Unmarshal(w.Body.Bytes(), &created); err != nil || created.CreatedByName != "Member User" {
+		t.Fatalf("created %+v", created)
+	}
+	w = requestWithCookie(h, "DELETE", "/api/coverage-records/"+itoa(created.ID)+"?projectId=1", "", "member-session")
+	if w.Code != 204 {
+		t.Fatalf("member delete: %d", w.Code)
+	}
+}
+
+func TestCoverageRecordValidationBoundaries(t *testing.T) {
+	r := fresh()
+	h := NewHandler(r)
+	for _, body := range []string{
+		`{"percent":-0.1,"branch":"main"}`,
+		`{"percent":100.05,"branch":"main"}`,
+	} {
+		w := request(h, "POST", "/api/coverage-records?projectId=1", body)
+		if w.Code != 400 {
+			t.Fatalf("body %s: %d", body, w.Code)
+		}
+	}
+	longBranch := `{"percent":100,"branch":"` + strings.Repeat("b", 201) + `"}`
+	w := request(h, "POST", "/api/coverage-records?projectId=1", longBranch)
+	if w.Code != 400 {
+		t.Fatalf("branch len: %d", w.Code)
+	}
+	w = request(h, "POST", "/api/coverage-records?projectId=1",
+		`{"percent":0,"branch":"min","commitSha":"","note":""}`)
+	if w.Code != 201 {
+		t.Fatalf("zero percent: %d %s", w.Code, w.Body.String())
+	}
+	w = request(h, "POST", "/api/coverage-records?projectId=1",
+		`{"percent":100,"branch":"max"}`)
+	if w.Code != 201 {
+		t.Fatalf("max percent: %d", w.Code)
+	}
+}
