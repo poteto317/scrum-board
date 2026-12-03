@@ -24,11 +24,13 @@ Task 1〜5 は実施済み。
 - [ ] 次のテストを追加する（SRP レビューで、1 件のテストが持つ責務を分けて 3 件にした）。HTML は変えないので、このテストは実装前も緑（既存の挙動を固定するテスト）。2 つ目の選択肢の `label` を `div` に替える変異で赤になることを Task 4 で確かめる。
 
 ```ts
-describe('clicking the label text of a reopen option', () => {
+describe('reopen option labels', () => {
   const radio = (f: ReturnType<typeof setup>['f'], value: string) =>
-    f.nativeElement.querySelector(`input[name="ai-chat-reopen-mode"][value="${value}"]`) as HTMLInputElement;
+    f.nativeElement.querySelector(
+      `input[name="ai-chat-reopen-mode"][value="${value}"]`,
+    ) as HTMLInputElement;
 
-  it('moves the selection to that option and back', () => {
+  it('clicking the text moves the selection to that option and back', () => {
     const { f } = setup();
     // Preconditions: the default option, "new", is selected, and each radio has exactly one label.
     expect(radio(f, 'new').checked).toBe(true);
@@ -47,7 +49,7 @@ describe('clicking the label text of a reopen option', () => {
     expect(radio(f, 'latest').checked).toBe(false);
   });
 
-  it('persists the chosen option', () => {
+  it('clicking the text persists the chosen option', () => {
     const { f } = setup();
     radio(f, 'latest').labels![0].click();
     f.detectChanges();
@@ -56,15 +58,19 @@ describe('clicking the label text of a reopen option', () => {
     f.detectChanges();
     expect(localStorage.getItem(AI_CHAT_REOPEN_MODE_KEY)).toBe('new');
   });
-});
 
-it('shows the two reopen options with their labels', () => {
-  const { f } = setup();
-  const radios = Array.from(
-    f.nativeElement.querySelectorAll('input[name="ai-chat-reopen-mode"]') as NodeListOf<HTMLInputElement>,
-  );
-  const texts = radios.map((r) => (r.labels?.[0]?.textContent ?? '').replace(/\s+/g, ' ').trim());
-  expect(texts).toEqual(['新しい会話', '前回の続き（いちばん新しい会話）']);
+  it('shows the text of each option as its label', () => {
+    const { f } = setup();
+    const radios = Array.from(
+      f.nativeElement.querySelectorAll(
+        'input[name="ai-chat-reopen-mode"]',
+      ) as NodeListOf<HTMLInputElement>,
+    );
+    const texts = radios.map((r) =>
+      (r.labels?.[0]?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+    );
+    expect(texts).toEqual(['新しい会話', '前回の続き（いちばん新しい会話）']);
+  });
 });
 ```
 
