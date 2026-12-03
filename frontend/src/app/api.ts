@@ -742,9 +742,17 @@ export class Api {
       params: { projectId: String(projectId) },
     });
   }
-  listArchivedItems(projectId?: number) {
-    const params = projectId && projectId > 0 ? { projectId: String(projectId) } : undefined;
-    return this.http.get<{ items: Item[] }>('/api/archive', params ? { params } : {});
+  listArchivedItems(
+    projectId?: number,
+    opts?: { limit?: number; before?: number },
+  ) {
+    const params: Record<string, string> = {};
+    if (projectId && projectId > 0) params['projectId'] = String(projectId);
+    if (opts?.limit && opts.limit > 0) params['limit'] = String(opts.limit);
+    if (opts?.before && opts.before > 0) params['before'] = String(opts.before);
+    return this.http.get<{ items: Item[]; nextBefore: number }>('/api/archive', {
+      params,
+    });
   }
   restoreArchivedItem(id: number, projectId?: number) {
     const params = projectId && projectId > 0 ? { projectId: String(projectId) } : undefined;

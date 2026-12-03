@@ -36,7 +36,9 @@ describe('Archive page', () => {
   function setup(apiOverrides: Record<string, unknown> = {}) {
     const api = {
       listLabels: vi.fn(() => of({ labels: [] })),
-      listArchivedItems: vi.fn(() => of({ items: [archivedItem({ id: 7, title: 'Archived task' })] })),
+      listArchivedItems: vi.fn(() =>
+        of({ items: [archivedItem({ id: 7, title: 'Archived task' })], nextBefore: 0 }),
+      ),
       restoreArchivedItem: vi.fn(() => of(archivedItem({ id: 7, title: 'Archived task', archivedAt: null }))),
       ...apiOverrides,
     };
@@ -79,7 +81,7 @@ describe('Archive page', () => {
   });
 
   it('shows an empty state only when the list request succeeds with no items', () => {
-    const { f } = setup({ listArchivedItems: vi.fn(() => of({ items: [] })) });
+    const { f } = setup({ listArchivedItems: vi.fn(() => of({ items: [], nextBefore: 0 })) });
     expect(f.nativeElement.textContent).toContain('アーカイブは空です');
     f.destroy();
   });
@@ -100,7 +102,10 @@ describe('Archive page', () => {
     expect(restoreArchivedItem).toHaveBeenCalled();
 
     listArchivedItems.mockReturnValueOnce(
-      of({ items: [archivedItem({ id: 9, title: 'Other project', number: 9, projectId: 2 })] }),
+      of({
+        items: [archivedItem({ id: 9, title: 'Other project', number: 9, projectId: 2 })],
+        nextBefore: 0,
+      }),
     );
     session.switching.set(true);
     f.componentInstance.reloadForProjectSwitch();
