@@ -816,6 +816,9 @@ func TestCountItemSearchMatchesSearchMySQL(t *testing.T) {
 	}
 	mk := func(title string, projectID int64) Item {
 		in := ItemInput{ColumnID: 1, Title: title}
+		if title == "zzcount here 2" {
+			in.Assignee = "zztaro"
+		}
 		if projectID != 0 {
 			in.ProjectID = &projectID
 		}
@@ -837,27 +840,43 @@ func TestCountItemSearchMatchesSearchMySQL(t *testing.T) {
 		t.Fatal(err)
 	}
 	counts := map[string]int{}
-	for _, viewer := range []ItemSearchViewer{itemSearchViewer(&admin), itemSearchViewer(&member)} {
-		for _, projectID := range []int64{0, 1, other.ID} {
-			s := ItemSearch{Terms: []string{"zzcount"}, Viewer: viewer, FetchLimit: maxItemSearchMatches + 1}
-			var rows []Item
-			if projectID == 0 {
-				rows, err = repo.SearchViewableItems(ctx, s)
-			} else {
-				rows, err = repo.SearchProjectItems(ctx, projectID, s)
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			n, err := repo.CountItemSearch(ctx, projectID, s)
-			if err != nil || n != len(rows) {
-				t.Fatalf("viewer=%+v project=%d: count=%d rows=%d err=%v", viewer, projectID, n, len(rows), err)
-			}
-			counts[fmt.Sprint(viewer.Admin, projectID)] = n
-			// A full window is the case that needs the count: it must not follow the fetch limit.
-			s.FetchLimit = 1
-			if limited, err := repo.CountItemSearch(ctx, projectID, s); err != nil || limited != n {
-				t.Fatalf("viewer=%+v project=%d: count %d changes with the fetch limit: %d err=%v", viewer, projectID, n, limited, err)
+	col1, noColumn := int64(1), int64(999999)
+	// Each variant is compared the same way; filters beyond the term must agree between list and count too.
+	variants := map[string]ItemSearch{
+		"term":         {Terms: []string{"zzcount"}},
+		"column":       {Terms: []string{"zzcount"}, ColumnID: &col1},
+		"other column": {Terms: []string{"zzcount"}, ColumnID: &noColumn},
+		"assignee":     {Terms: []string{"zzcount"}, Assignee: "zztaro"},
+		"number term":  {Terms: []string{"zzcount", "#1"}},
+		"sort by due":  {Terms: []string{"zzcount"}, SortByDue: true},
+	}
+	for name, base := range variants {
+		for _, viewer := range []ItemSearchViewer{itemSearchViewer(&admin), itemSearchViewer(&member)} {
+			for _, projectID := range []int64{0, 1, other.ID} {
+				s := base
+				s.Viewer = viewer
+				s.FetchLimit = maxItemSearchMatches + 1
+				var rows []Item
+				if projectID == 0 {
+					rows, err = repo.SearchViewableItems(ctx, s)
+				} else {
+					rows, err = repo.SearchProjectItems(ctx, projectID, s)
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				n, err := repo.CountItemSearch(ctx, projectID, s)
+				if err != nil || n != len(rows) {
+					t.Fatalf("%s viewer=%+v project=%d: count=%d rows=%d err=%v", name, viewer, projectID, n, len(rows), err)
+				}
+				if name == "term" {
+					counts[fmt.Sprint(viewer.Admin, projectID)] = n
+				}
+				// A full window is the case that needs the count: it must not follow the fetch limit.
+				s.FetchLimit = 1
+				if limited, err := repo.CountItemSearch(ctx, projectID, s); err != nil || limited != n {
+					t.Fatalf("%s viewer=%+v project=%d: count %d changes with the fetch limit: %d err=%v", name, viewer, projectID, n, limited, err)
+				}
 			}
 		}
 	}
