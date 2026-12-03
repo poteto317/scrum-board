@@ -115,6 +115,16 @@ describe('Roadmap page', () => {
     f.destroy();
   });
 
+  it('hides iframe when API returns a disallowed host', () => {
+    const { f } = setup({
+      getRoadmapEmbed: vi.fn(() => of({ embedUrl: 'https://evil.example/share/hijack' })),
+    });
+    expect(f.componentInstance.embedUrl()).toBeNull();
+    expect(f.nativeElement.querySelector('.roadmap-embed')).toBeFalsy();
+    expect(f.nativeElement.textContent).toContain('ロードマップはまだ設定されていません');
+    f.destroy();
+  });
+
   it('hides embed form for guests', () => {
     const { f } = setup(
       { getRoadmapEmbed: vi.fn(() => of({ embedUrl: null })) },
