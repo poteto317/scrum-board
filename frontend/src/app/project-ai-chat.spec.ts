@@ -2758,7 +2758,7 @@ describe('ProjectAiChat', () => {
       expect(changedItems).toBe(0);
     });
 
-    it('does not auto-apply; manual apply exposes undo', async () => {
+    it('does not auto-apply; applyFromAuto still exposes undo', async () => {
       const proposal: ProjectAIProposal = {
         id: 41,
         messageId: 2,
@@ -2803,7 +2803,7 @@ describe('ProjectAiChat', () => {
       expect(api.postProjectAIChat).toHaveBeenCalled();
     });
 
-    it('manual-applies multiple pendings in order and keeps only the latest undo slot', async () => {
+    it('applyFromAuto applies multiple pendings in order and keeps only the latest undo slot', async () => {
       const p1: ProjectAIProposal = {
         id: 61,
         messageId: 2,
@@ -2984,7 +2984,7 @@ describe('ProjectAiChat', () => {
       expect(deleteRecurringRule).not.toHaveBeenCalled();
     });
 
-    it('manual-applies recurring_create and undo deletes the rule', async () => {
+    it('applyFromAuto recurring_create and undo deletes the rule', async () => {
       const proposal: ProjectAIProposal = {
         id: 91,
         messageId: 2,
