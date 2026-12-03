@@ -50,6 +50,15 @@ const DOW_NAMES: Record<string, number> = {
 };
 const DOW_CHARS = ['日', '月', '火', '水', '木', '金', '土'];
 const WEEKDAYS = [1, 2, 3, 4, 5];
+/** 曜日の並び（月曜始まり、日曜は最後）。「毎週」の表記はこの順に曜日名を並べる。 */
+const WEEK_ORDER_MON_FIRST = [1, 2, 3, 4, 5, 6, 0];
+/**
+ * フィールドの区切り。ASCII の空白だけ。JS の `\s` は BOM も空白にするので使わない。
+ * 全角空白・ノーブレークスペースは、サーバーが空白として受け付けても変換せず、元の式を出す（安全な側に倒す）。
+ */
+const FIELD_SEPARATOR = /[ \t\n\v\f\r]+/;
+/** 「毎月」の表記に変換する最大の日（28）。29〜31 日は、その日のない月に実行されないので変換しない。 */
+const MAX_CONVERTED_MONTH_DAY = 28;
 
 /** `^\d+$` に一致する文字列だけを 10 進数として読む。範囲の外・数字以外は null（Number() の緩い解釈に頼らない）。 */
 function parseIntInRange(text: string, min: number, max: number): number | null {
@@ -89,14 +98,6 @@ function dowSet(field: string): Set<number> | null {
   return days;
 }
 
-/**
- * フィールドの区切り。ASCII の空白だけ。JS の `\s` は BOM も空白にするので使わない。
- * 全角空白・ノーブレークスペースは、サーバーが空白として受け付けても変換せず、元の式を出す（安全な側に倒す）。
- */
-const FIELD_SEPARATOR = /[ \t\n\v\f\r]+/;
-/** 「毎月」の表記に変換する最大の日（28）。29〜31 日は、その日のない月に実行されないので変換しない。 */
-const MAX_CONVERTED_MONTH_DAY = 28;
-
 /** 読み取った実行の予定。文法（どの形か）だけを持ち、文言は持たない。 */
 type Schedule =
   | { kind: 'daily'; hour: number; minute: number }
@@ -126,7 +127,7 @@ function parseSchedule(cron: string): Schedule | null {
 /** 月〜金のちょうど 5 日なら「平日」。それ以外は「毎週」＋月〜日の順（日曜は最後）の曜日名を「・」でつなぎ、末尾に「曜」。 */
 function weekLabel(days: Set<number>): string {
   if (days.size === WEEKDAYS.length && WEEKDAYS.every((day) => days.has(day))) return '平日';
-  const ordered = [1, 2, 3, 4, 5, 6, 0].filter((day) => days.has(day));
+  const ordered = WEEK_ORDER_MON_FIRST.filter((day) => days.has(day));
   return `毎週${ordered.map((day) => DOW_CHARS[day]).join('・')}曜`;
 }
 
