@@ -260,11 +260,9 @@ describe('Recurring page', () => {
         '*/5 * * * * · Asia/Tokyo · Todo',
         '毎月1日 18:30 · UTC · Doing',
       ]);
-      expect(metas(f).map((m) => m.querySelector('[title]')?.getAttribute('title') ?? null)).toEqual([
-        '0 9 * * 1',
-        null,
-        '30 18 1 * *',
-      ]);
+      expect(
+        metas(f).map((m) => m.querySelector('[title]')?.getAttribute('title') ?? null),
+      ).toEqual(['0 9 * * 1', null, '30 18 1 * *']);
       f.destroy();
     });
   });
