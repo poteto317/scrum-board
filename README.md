@@ -207,7 +207,7 @@ HTTP API の**契約正本**は [OpenAPI（`docs/openapi.yaml`）](docs/openapi.
 
 ## カバレッジ記録の自動アップロード
 
-手入力のほか、CI / 手元から `POST /api/coverage-records` へ投稿できます。
+手入力のほか、CI / 手元から `POST /api/coverage-records?projectId=` へ投稿できます（カバー範囲は backend `./internal/kanban/`。`-race` 無し。リポジトリ全体の検証コマンドとは別）。
 
 ```sh
 # go coverprofile から投稿（要ログイン用 env）
