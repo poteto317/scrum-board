@@ -44,7 +44,7 @@ func (m *memoryRepo) ListCoverageRecords(_ context.Context, projectID int64) ([]
 	return out, nil
 }
 
-func (m *memoryRepo) CreateCoverageRecord(_ context.Context, projectID, userID int64, in preparedCoverageInput) (CoverageRecord, error) {
+func (m *memoryRepo) CreateCoverageRecord(_ context.Context, projectID, userID int64, in PreparedCoverageInput) (CoverageRecord, error) {
 	m.ensureCoverage()
 	if projectID <= 0 || !m.validProject(projectID) {
 		return CoverageRecord{}, ErrNotFound

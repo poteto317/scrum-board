@@ -69,8 +69,8 @@ func NormalizeCoverageNote(raw string) (string, bool) {
 	return raw, true
 }
 
-// preparedCoverageInput is validated create data for persistence.
-type preparedCoverageInput struct {
+// PreparedCoverageInput is validated create data for persistence.
+type PreparedCoverageInput struct {
 	Percent   float64
 	Branch    string
 	CommitSha string
@@ -78,7 +78,7 @@ type preparedCoverageInput struct {
 }
 
 // prepareCoverageRecordInput normalizes create input. problem is a Japanese message for the client when invalid.
-func prepareCoverageRecordInput(in CoverageRecordInput) (out preparedCoverageInput, problem string) {
+func prepareCoverageRecordInput(in CoverageRecordInput) (out PreparedCoverageInput, problem string) {
 	if in.Percent == nil {
 		return out, "カバー率は 0〜100（小数第1位まで）で指定してください。"
 	}
@@ -98,5 +98,5 @@ func prepareCoverageRecordInput(in CoverageRecordInput) (out preparedCoverageInp
 	if !ok {
 		return out, "メモは500文字以内で入力してください。"
 	}
-	return preparedCoverageInput{Percent: percent, Branch: branch, CommitSha: commitSha, Note: note}, ""
+	return PreparedCoverageInput{Percent: percent, Branch: branch, CommitSha: commitSha, Note: note}, ""
 }

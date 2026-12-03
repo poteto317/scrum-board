@@ -32,7 +32,7 @@ LIMIT ?`, projectID, coverageListLimit)
 	return list, rows.Err()
 }
 
-func (r MySQLRepository) CreateCoverageRecord(ctx context.Context, projectID, userID int64, in preparedCoverageInput) (CoverageRecord, error) {
+func (r MySQLRepository) CreateCoverageRecord(ctx context.Context, projectID, userID int64, in PreparedCoverageInput) (CoverageRecord, error) {
 	tx, err := r.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return CoverageRecord{}, err

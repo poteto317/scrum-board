@@ -28,7 +28,7 @@ func TestCoverageRecordsProjectIsolationAndOrder(t *testing.T) {
 		{1, "new", base.Add(10 * time.Minute)},
 		{p2.ID, "other", base.Add(20 * time.Minute)},
 	} {
-		in := preparedCoverageInput{Percent: float64(50 + i), Branch: spec.branch}
+		in := PreparedCoverageInput{Percent: float64(50 + i), Branch: spec.branch}
 		if _, err := r.CreateCoverageRecord(ctx, spec.project, userID, in); err != nil {
 			t.Fatal(err)
 		}
@@ -54,7 +54,7 @@ func TestCoverageRecordsListLimit200(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := 0; i < 205; i++ {
-		in := preparedCoverageInput{Percent: 10, Branch: "b"}
+		in := PreparedCoverageInput{Percent: 10, Branch: "b"}
 		if _, err := r.CreateCoverageRecord(ctx, 1, 1, in); err != nil {
 			t.Fatal(err)
 		}
