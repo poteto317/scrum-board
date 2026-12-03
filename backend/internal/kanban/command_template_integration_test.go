@@ -113,7 +113,7 @@ func TestMySQLCommandTemplatesCRUDAndLimit(t *testing.T) {
 	}
 }
 
-func TestMySQLApplyCommandTemplatesToAllItemsBulk(t *testing.T) {
+func TestMySQLApplyCommandTemplatesToAllItems(t *testing.T) {
 	db := mysqlTestDB(t, "")
 	r := MySQLRepository{DB: db}
 	ctx := context.Background()

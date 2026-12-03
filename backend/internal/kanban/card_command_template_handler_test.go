@@ -140,7 +140,7 @@ func TestDefaultsAndApplyRejectUnknownIDs(t *testing.T) {
 	}
 }
 
-func TestDecodeTemplateIDsRequiresField(t *testing.T) {
+func TestTemplateIDsFieldRequiredOnApplyAndDefaults(t *testing.T) {
 	h := NewHandler(fresh())
 	w := request(h, "PUT", "/api/command-template-defaults", `{}`)
 	if w.Code != 400 {
