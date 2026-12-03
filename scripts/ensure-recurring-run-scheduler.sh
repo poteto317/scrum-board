@@ -4,8 +4,8 @@
 # even if a rule's cron is finer.
 #
 # Usage (after deploy; same env as deploy-gcp.sh):
-#   GCP_PROJECT=... SCHEDULER_JOB_TOKEN=... PUBLIC_ORIGIN=https://....run.app \
-#     ./scripts/ensure-recurring-run-scheduler.sh
+#   export SCHEDULER_JOB_TOKEN=...   # do not put the token on the command line
+#   GCP_PROJECT=... PUBLIC_ORIGIN=https://....run.app ./scripts/ensure-recurring-run-scheduler.sh
 #
 # Required: GCP_PROJECT, SCHEDULER_JOB_TOKEN, PUBLIC_ORIGIN
 # Optional overrides:
