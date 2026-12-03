@@ -29,6 +29,7 @@ Cookie session storage and cleanup:
 - Cookie holds the raw session ID; `sessions.id` stores SHA-256 hex only.
 - Deploying hashed storage clears all sessions once (`session_id_hash_v1` marker).
 - Expired rows are removed on login and via `POST /api/sessions/purge`.
+- Unlinked AI chat compose images (`message_id` NULL) older than 24h are removed via `POST /api/ai-chat-images/purge` (Cloud Scheduler; no login opportunistic purge).
 - Do not roll this release with old plaintext-session binaries still serving the same DB: a new login may write a hashed row while an old revision still expects plaintext (or the reverse), so requests can 401 until every instance is on the hashed build.
 
 Password change (`POST /api/auth/change-password`, Cookie required):
