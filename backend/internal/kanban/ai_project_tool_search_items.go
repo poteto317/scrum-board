@@ -104,8 +104,8 @@ func parseSearchDueRange(dueFromRaw, dueToRaw string) (fromPtr, toPtr *time.Time
 	return fromPtr, toPtr, ""
 }
 
-// parseSearchDoneRange is the done_at twin of parseSearchDueRange (Asia/Tokyo day bounds).
-// Kept separate so due parsing is not refactored for this card.
+// parseSearchDoneRange parses doneFrom/doneTo as Asia/Tokyo calendar days (same bounds as
+// parseSearchDueRange). Kept as a twin so due parsing stays untouched.
 func parseSearchDoneRange(doneFromRaw, doneToRaw string) (fromPtr, toPtr *time.Time, problem string) {
 	if from := strings.TrimSpace(doneFromRaw); from != "" {
 		day, ok := parseTokyoDate(from)
@@ -119,6 +119,7 @@ func parseSearchDoneRange(doneFromRaw, doneToRaw string) (fromPtr, toPtr *time.T
 		if !ok {
 			return nil, nil, toolErrDateFormat
 		}
+		// The day itself is included: everything before the next day starts.
 		next := day.AddDate(0, 0, 1)
 		toPtr = &next
 	}
