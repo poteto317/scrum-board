@@ -213,6 +213,45 @@ describe('ItemComments', () => {
     expect(f.nativeElement.textContent).not.toContain('まだコメントはありません。');
   });
 
+  it('loadOlder prepends older page and updates nextBefore', () => {
+    const older: ItemComment = {
+      id: 0,
+      itemId: 10,
+      author: 'Admin',
+      body: 'older',
+      createdByUserId: 1,
+      createdAt: '2026-11-17T00:00:00Z',
+      updatedAt: '2026-11-17T00:00:00Z',
+    };
+    const list = vi
+      .fn()
+      .mockReturnValueOnce(of({ comments: [c1, c2], nextBefore: c1.id }))
+      .mockReturnValueOnce(of({ comments: [older], nextBefore: 0 }));
+    const f = setup({ listComments: list }, 3, 1);
+    expect(f.componentInstance.nextBefore()).toBe(c1.id);
+    expect(f.nativeElement.textContent).toContain('古いコメントを読み込む');
+    f.componentInstance.loadOlder();
+    f.detectChanges();
+    expect(list).toHaveBeenLastCalledWith(3, 1, c1.id);
+    expect(f.componentInstance.comments().map((c) => c.id)).toEqual([older.id, c1.id, c2.id]);
+    expect(f.componentInstance.nextBefore()).toBe(0);
+    expect(f.nativeElement.textContent).not.toContain('古いコメントを読み込む');
+  });
+
+  it('loadOlder failure keeps existing comments visible', () => {
+    const list = vi
+      .fn()
+      .mockReturnValueOnce(of({ comments: [c1], nextBefore: c1.id }))
+      .mockReturnValueOnce(throwError(() => new Error('fail')));
+    const f = setup({ listComments: list });
+    f.componentInstance.loadOlder();
+    f.detectChanges();
+    expect(f.componentInstance.comments()).toEqual([c1]);
+    expect(f.componentInstance.error()).toBe(false);
+    expect(f.nativeElement.textContent).toContain('hello');
+    expect(f.nativeElement.textContent).not.toContain('コメントを読み込めませんでした');
+  });
+
   it('appends on post success and leaves list unchanged on failure', () => {
     const create = vi
       .fn()
