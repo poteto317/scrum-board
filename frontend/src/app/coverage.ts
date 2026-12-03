@@ -173,7 +173,7 @@ export class CoveragePage implements OnInit {
       .subscribe({
         next: (created) => {
           if (generation !== this.actionGeneration) return;
-          this.items.update((rows) => [created, ...rows]);
+          this.items.update((rows) => [created, ...rows].slice(0, 200));
           this.form.reset({ percent: null, branch: '', commitSha: '', note: '' });
         },
         error: (err) => {
