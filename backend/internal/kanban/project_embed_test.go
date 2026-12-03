@@ -22,3 +22,12 @@ func TestIsAllowedDrawMyMapEmbedURL_EmbedHostsEnv(t *testing.T) {
 		t.Fatal("whitespace-only env should fall back to default")
 	}
 }
+
+func TestNormalizeDrawMyMapEmbedHostIPv6(t *testing.T) {
+	if got := normalizeDrawMyMapEmbedHost("[::1]:443"); got != "::1" {
+		t.Fatalf("got %q", got)
+	}
+	if got := normalizeDrawMyMapEmbedHost("draw-my-map.example:443"); got != "draw-my-map.example" {
+		t.Fatalf("got %q", got)
+	}
+}

@@ -1,6 +1,7 @@
 package kanban
 
 import (
+	"net"
 	"net/url"
 	"os"
 	"strings"
@@ -19,11 +20,11 @@ func normalizeDrawMyMapEmbedHost(host string) string {
 	if host == "" {
 		return ""
 	}
-	// Strip port (e.g. localhost:3000) while keeping bare hostnames intact.
-	if h, _, ok := strings.Cut(host, ":"); ok {
+	// host:port and [ipv6]:port — bare hostnames / IPv6 without port stay intact.
+	if h, _, err := net.SplitHostPort(host); err == nil {
 		return h
 	}
-	return host
+	return strings.Trim(host, "[]")
 }
 
 func isDrawMyMapEmbedHostAllowed(host string) bool {
@@ -75,7 +76,7 @@ func isAllowedDrawMyMapEmbedURL(raw string) bool {
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
 		return false
 	}
-	if !isDrawMyMapEmbedHostAllowed(u.Host) {
+	if !isDrawMyMapEmbedHostAllowed(u.Hostname()) {
 		return false
 	}
 	return strings.Contains(u.Path, "/share/")
