@@ -466,6 +466,10 @@ describe('SettingsPage', () => {
     const changePassword = vi.fn(() => of({ id: 2, loginName: 'm', displayName: 'M', role: 'member' }));
     const { f } = setup({ isAdmin: false, changePassword });
     expect(f.nativeElement.querySelector('#password-heading')).toBeTruthy();
+    const submit = f.nativeElement.querySelector(
+      '.password-form button[type="submit"]',
+    ) as HTMLButtonElement;
+    expect(submit.classList.contains('primary')).toBe(true);
     f.componentInstance.currentPassword.set('old-pass');
     f.componentInstance.newPassword.set('new-pass12');
     f.componentInstance.confirmPassword.set('new-pass12');
