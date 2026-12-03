@@ -87,48 +87,16 @@ func (h handler) replaceCommandTemplateDefaults(w http.ResponseWriter, r *http.R
 }
 
 func (h handler) applyCommandTemplatesToAllItems(w http.ResponseWriter, r *http.Request) {
-	user, ok := requireAdmin(w, r)
-	if !ok {
+	if _, ok := requireAdmin(w, r); !ok {
 		return
 	}
 	ids, ok := decodeTemplateIDs(w, r)
 	if !ok {
 		return
 	}
-	items, err := h.repo.ListLivingItems(r.Context())
-	if err != nil {
+	if err := h.repo.ApplyCommandTemplatesToAllItems(r.Context(), ids); err != nil {
 		fail(w, err)
 		return
-	}
-	entries, err := h.repo.ListACLEntriesForItems(r.Context(), itemIDsOf(items))
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	attachACLState(items, entries)
-	templates, err := h.repo.ListCommandTemplates(r.Context())
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	known := make(map[int64]struct{}, len(templates))
-	for _, tmpl := range templates {
-		known[tmpl.ID] = struct{}{}
-	}
-	for _, id := range ids {
-		if _, ok := known[id]; !ok {
-			invalid(w, "コマンドテンプレートを確認してください。")
-			return
-		}
-	}
-	for _, it := range items {
-		if !CanEdit(aclStateFromItem(it), &user) {
-			continue
-		}
-		if _, err := h.repo.ReplaceItemCommandTemplates(r.Context(), it.ID, ids); err != nil {
-			fail(w, err)
-			return
-		}
 	}
 	w.WriteHeader(204)
 }
