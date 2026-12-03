@@ -94,10 +94,10 @@ INNER JOIN items i ON i.id = ict.item_id
 WHERE i.deleted_at IS NULL AND i.archived_at IS NULL`); err != nil {
 		return err
 	}
-	for i, templateID := range ids {
+	for pos, templateID := range ids {
 		if _, err = tx.ExecContext(ctx, `INSERT INTO item_command_templates(item_id, template_id, position)
 SELECT i.id, ?, ? FROM items i
-WHERE i.deleted_at IS NULL AND i.archived_at IS NULL`, templateID, i); err != nil {
+WHERE i.deleted_at IS NULL AND i.archived_at IS NULL`, templateID, pos); err != nil {
 			return err
 		}
 	}
