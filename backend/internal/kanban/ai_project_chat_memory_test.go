@@ -262,11 +262,32 @@ func (m *memoryRepo) SearchProjectItems(_ context.Context, projectID int64, s It
 
 // SearchViewableItems mirrors projectItemSearchSQL with projectID 0 (all projects; no comment-body match).
 func (m *memoryRepo) SearchViewableItems(_ context.Context, s ItemSearch) ([]Item, error) {
-	s.OmitCommentMatch = true
 	return m.searchItems(0, s)
 }
 
+// CountItemSearch mirrors the count of projectItemSearchSQL: the same matches, without the fetch limit.
+func (m *memoryRepo) CountItemSearch(_ context.Context, projectID int64, s ItemSearch) (int, error) {
+	return len(m.matchingCards(projectID, s)), nil
+}
+
 func (m *memoryRepo) searchItems(projectID int64, s ItemSearch) ([]Item, error) {
+	out := m.matchingCards(projectID, s)
+	limit := itemSearchFetchLimit(s)
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	for i := range out {
+		out[i] = shapeItemSearchList(out[i])
+	}
+	return out, nil
+}
+
+// matchingCards is every match of the search, in the order of the list query, without the fetch limit.
+func (m *memoryRepo) matchingCards(projectID int64, s ItemSearch) []Item {
+	// Like itemSearchFromWhere: across every project comment bodies are never matched (list and count alike).
+	if projectID == 0 {
+		s.OmitCommentMatch = true
+	}
 	matchComments := !s.OmitCommentMatch
 	out := make([]Item, 0)
 	for _, card := range m.cards {
@@ -318,14 +339,7 @@ func (m *memoryRepo) searchItems(projectID int64, s ItemSearch) ([]Item, error) 
 		}
 		return cmp.Compare(b.ID, a.ID)
 	})
-	limit := itemSearchFetchLimit(s)
-	if len(out) > limit {
-		out = out[:limit]
-	}
-	for i := range out {
-		out[i] = shapeItemSearchList(out[i])
-	}
-	return out, nil
+	return out
 }
 
 func (m *memoryRepo) matchesAllTerms(card Item, terms []string, matchComments bool) bool {

@@ -26,16 +26,16 @@ const (
 // projectChatTools is the tool list given to the model.
 func projectChatTools(crossProject bool) []ChatTool {
 	str := func(desc string) map[string]any { return map[string]any{"type": "string", "description": desc} }
-	searchDesc := "このプロジェクトのアイテムを検索する。結果は {total, truncated, items} で、items は {number, projectId, projectName, title, status, labels, assignee, dueAt, archived, updatedAt, snippet}。" +
-		"total が items の件数より多いときは offset で続きを取れる。truncated が true のときは、全件は見ていない。本文やコメントを読むには get_item を使う。"
+	searchDesc := "このプロジェクトのアイテムを検索する。結果は {matchCount, total, truncated, items} で、items は {number, projectId, projectName, title, status, labels, assignee, dueAt, archived, updatedAt, snippet}。" +
+		"total が items の件数より多いときは offset で続きを取れる。truncated が true のときは、全件は見ていない。件数を答えるときは matchCount（条件に合う全件の数）を使う。本文やコメントを読むには get_item を使う。"
 	getDesc := "このプロジェクトのアイテム 1 件を番号で開き、タイトル・説明・ソリューション・状態・ラベル・担当・期限・コメント（新しい 30 件）を返す。"
 	getProps := map[string]any{
 		"number": map[string]any{"type": "integer", "description": "アイテムの番号（#12 なら 12）。"},
 	}
 	getRequired := []string{"number"}
 	if crossProject {
-		searchDesc = "閲覧できる全プロジェクトのアイテムを検索する。結果は {total, truncated, items} で、items は {number, projectId, projectName, title, status, labels, assignee, dueAt, archived, updatedAt, snippet}。" +
-			"total が items の件数より多いときは offset で続きを取れる。truncated が true のときは、全件は見ていない。本文やコメントを読むには get_item（projectId 必須）を使う。"
+		searchDesc = "閲覧できる全プロジェクトのアイテムを検索する。結果は {matchCount, total, truncated, items} で、items は {number, projectId, projectName, title, status, labels, assignee, dueAt, archived, updatedAt, snippet}。" +
+			"total が items の件数より多いときは offset で続きを取れる。truncated が true のときは、全件は見ていない。件数を答えるときは matchCount（条件に合う全件の数）を使う。本文やコメントを読むには get_item（projectId 必須）を使う。"
 		getDesc = "閲覧できるプロジェクトのアイテム 1 件を projectId と番号で開き、タイトル・説明・ソリューション・状態・ラベル・担当・期限・コメント（新しい 30 件）を返す。projectId は必須。"
 		getProps["projectId"] = map[string]any{"type": "integer", "description": "アイテムが属するプロジェクトの ID。"}
 		getRequired = []string{"number", "projectId"}

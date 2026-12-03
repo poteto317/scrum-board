@@ -169,6 +169,8 @@ type searchItemOut struct {
 }
 
 type searchItemsOut struct {
+	// MatchCount is how many items match in all, past the window Total is read from. Absent when nothing was searched.
+	MatchCount        *int            `json:"matchCount,omitempty"`
 	Total             int             `json:"total"`
 	Truncated         bool            `json:"truncated"`
 	Items             []searchItemOut `json:"items"`
@@ -185,8 +187,9 @@ func labelNameList(labels []Label) []string {
 }
 
 // searchItemsPage builds the result from the fetched viewable matches.
-// more says the fetch was full (more matches may exist beyond this window).
-func searchItemsPage(viewable []Item, more bool, plan searchItemsPlan, columns []Column, projectNames map[int64]string) searchItemsOut {
+// more says the fetch was full (more matches may exist beyond this window). counted is how many items
+// match in all (the rows read, or the count when the window was full).
+func searchItemsPage(viewable []Item, more bool, plan searchItemsPlan, columns []Column, projectNames map[int64]string, counted int) searchItemsOut {
 	names := columnNameByID(columns)
 	out := searchItemsOut{Total: len(viewable), Truncated: more, Items: []searchItemOut{}}
 	for i := plan.Offset; i < len(viewable) && len(out.Items) < plan.Limit; i++ {
@@ -198,7 +201,19 @@ func searchItemsPage(viewable []Item, more bool, plan searchItemsPlan, columns [
 			Snippet: searchSnippet(it.Description, it.Solution, plan.Search.Terms),
 		})
 	}
+	// Never tell the model fewer matches than the items it is shown (the data may change between the two reads).
+	counted = raiseMatchCount(counted, plan.Offset, len(out.Items))
+	out.MatchCount = &counted
 	return out
+}
+
+// raiseMatchCount keeps a count from being smaller than what the shown items prove (offset + shown),
+// because the data may change between the two reads. With nothing shown the count is left as it is.
+func raiseMatchCount(counted, offset, shown int) int {
+	if shown == 0 {
+		return counted
+	}
+	return max(counted, offset+shown)
 }
 
 // fitSearchItems drops items (or trailing available names) from the end until the JSON fits limit characters.

@@ -605,6 +605,21 @@ func TestToolResultsStayWithinPerCallAndTotalLimits(t *testing.T) {
 type failingToolRepo struct {
 	*memoryRepo
 	searchErr, commentsErr, getErr error
+	// countErr fails CountItemSearch; countOverride replaces its answer; countCalls counts the calls.
+	countErr      error
+	countOverride *int
+	countCalls    int
+}
+
+func (r *failingToolRepo) CountItemSearch(ctx context.Context, projectID int64, s ItemSearch) (int, error) {
+	r.countCalls++
+	if r.countErr != nil {
+		return 0, r.countErr
+	}
+	if r.countOverride != nil {
+		return *r.countOverride, nil
+	}
+	return r.memoryRepo.CountItemSearch(ctx, projectID, s)
 }
 
 func (r *failingToolRepo) SearchProjectItems(ctx context.Context, projectID int64, s ItemSearch) ([]Item, error) {
@@ -722,5 +737,158 @@ func TestToolInputWithUnknownFieldsIsRejected(t *testing.T) {
 	}
 	if !decodeToolInput(json.RawMessage(`{"number":1}`), &in) || !decodeToolInput(nil, &in) {
 		t.Fatal("known fields and empty input stay valid")
+	}
+}
+
+// runSearchItems runs search_items through a failingToolRepo (so the calls to CountItemSearch can be seen).
+func (f *toolFixture) runSearchItems(t *testing.T, repo *failingToolRepo, cross bool, input string) (searchItemsOut, string) {
+	t.Helper()
+	names := map[int64]string{}
+	for _, p := range f.repo.projects {
+		names[p.ID] = p.Name
+	}
+	e := newProjectToolExecutor(repo, 1, &f.admin, f.repo.sortedColumns(), f.repo.labels, cross, names)
+	raw := runTool(t, e, toolSearchItems, input)
+	var out searchItemsOut
+	if err := json.Unmarshal([]byte(raw), &out); err != nil {
+		t.Fatalf("%s: %v", raw, err)
+	}
+	return out, raw
+}
+
+func (f *toolFixture) manyItems(t *testing.T, n int, title string, projectID int64) {
+	t.Helper()
+	for i := range n {
+		in := ItemInput{Title: fmt.Sprintf("%s %d", title, i)}
+		if projectID != 0 {
+			in.ProjectID = &projectID
+		}
+		f.item(t, in)
+	}
+}
+
+func TestSearchItemsMatchCountPastTheFetchWindow(t *testing.T) {
+	f := newToolFixture(t)
+	f.manyItems(t, 12, "done thing", 0)
+	repo := &failingToolRepo{memoryRepo: f.repo}
+	out, _ := f.runSearchItems(t, repo, false, `{"query":"done thing"}`)
+	if out.Total != 11 || !out.Truncated || out.MatchCount == nil || *out.MatchCount != 12 || repo.countCalls != 1 {
+		t.Fatalf("total=%d truncated=%v matchCount=%v calls=%d", out.Total, out.Truncated, out.MatchCount, repo.countCalls)
+	}
+}
+
+func TestSearchItemsMatchCountOfASmallResultNeedsNoCount(t *testing.T) {
+	f := newToolFixture(t)
+	f.manyItems(t, 3, "few thing", 0)
+	repo := &failingToolRepo{memoryRepo: f.repo}
+	out, _ := f.runSearchItems(t, repo, false, `{"query":"few thing"}`)
+	if out.MatchCount == nil || *out.MatchCount != 3 || repo.countCalls != 0 {
+		t.Fatalf("matchCount=%v calls=%d", out.MatchCount, repo.countCalls)
+	}
+}
+
+func TestSearchItemsMatchCountStaysWhenOffsetIsPastTheEnd(t *testing.T) {
+	f := newToolFixture(t)
+	f.manyItems(t, 3, "past thing", 0)
+	repo := &failingToolRepo{memoryRepo: f.repo}
+	for _, offset := range []string{"3", "5"} {
+		out, _ := f.runSearchItems(t, repo, false, `{"query":"past thing","offset":`+offset+`}`)
+		if len(out.Items) != 0 || out.MatchCount == nil || *out.MatchCount != 3 {
+			t.Fatalf("offset %s: items=%d matchCount=%v", offset, len(out.Items), out.MatchCount)
+		}
+	}
+}
+
+func TestSearchItemsMatchCountBeyondTheWholeWindow(t *testing.T) {
+	f := newToolFixture(t)
+	f.manyItems(t, 205, "huge thing", 0)
+	repo := &failingToolRepo{memoryRepo: f.repo}
+	out, _ := f.runSearchItems(t, repo, false, `{"query":"huge thing","limit":20,"offset":199}`)
+	if out.Total != 201 || out.MatchCount == nil || *out.MatchCount != 205 {
+		t.Fatalf("total=%d matchCount=%v", out.Total, out.MatchCount)
+	}
+}
+
+func TestSearchItemsMatchCountIsRaisedToWhatTheItemsShow(t *testing.T) {
+	f := newToolFixture(t)
+	f.manyItems(t, 20, "raise thing", 0)
+	five := 5
+	repo := &failingToolRepo{memoryRepo: f.repo, countOverride: &five}
+	out, _ := f.runSearchItems(t, repo, false, `{"query":"raise thing","offset":5}`)
+	if len(out.Items) != 10 || out.MatchCount == nil || *out.MatchCount != 15 {
+		t.Fatalf("items=%d matchCount=%v", len(out.Items), out.MatchCount)
+	}
+}
+
+func TestSearchItemsMatchCountIsAbsentWhenNothingWasSearched(t *testing.T) {
+	f := newToolFixture(t)
+	repo := &failingToolRepo{memoryRepo: f.repo}
+	_, raw := f.runSearchItems(t, repo, false, `{"status":"NoSuchColumn"}`)
+	if strings.Contains(raw, "matchCount") || repo.countCalls != 0 {
+		t.Fatalf("raw=%s calls=%d", raw, repo.countCalls)
+	}
+}
+
+func TestSearchItemsMatchCountSurvivesTheSizeLimit(t *testing.T) {
+	f := newToolFixture(t)
+	for i := range 25 {
+		f.item(t, ItemInput{Title: strings.Repeat("題", 190) + fmt.Sprint(i), Description: strings.Repeat("あ", 300)})
+	}
+	repo := &failingToolRepo{memoryRepo: f.repo}
+	out, _ := f.runSearchItems(t, repo, false, `{"limit":20}`)
+	if !out.Truncated || len(out.Items) >= 20 || out.MatchCount == nil || *out.MatchCount != 25 {
+		t.Fatalf("truncated=%v items=%d matchCount=%v", out.Truncated, len(out.Items), out.MatchCount)
+	}
+}
+
+func TestSearchItemsMatchCountFollowsTheScope(t *testing.T) {
+	f := newToolFixture(t)
+	f.manyItems(t, 2, "zzscope", 0)
+	f.manyItems(t, 3, "zzscope", f.other.ID)
+	repo := &failingToolRepo{memoryRepo: f.repo}
+	cross, _ := f.runSearchItems(t, repo, true, `{"query":"zzscope","limit":1}`)
+	inside, _ := f.runSearchItems(t, repo, false, `{"query":"zzscope","limit":1}`)
+	if cross.MatchCount == nil || *cross.MatchCount != 5 || inside.MatchCount == nil || *inside.MatchCount != 2 {
+		t.Fatalf("cross=%v inside=%v", cross.MatchCount, inside.MatchCount)
+	}
+}
+
+func TestSearchItemsCountFailureStopsTheLoop(t *testing.T) {
+	boom := errors.New("count failed")
+	f := newToolFixture(t)
+	f.manyItems(t, 2, "fail thing", 0)
+	repo := &failingToolRepo{memoryRepo: f.repo, countErr: boom}
+	e := newProjectToolExecutor(repo, 1, &f.admin, f.repo.sortedColumns(), f.repo.labels, false, nil)
+	out, err := e.Run(context.Background(), ToolCall{Name: toolSearchItems, Input: json.RawMessage(`{"query":"fail thing","limit":1}`)})
+	if !errors.Is(err, boom) || out != "" || !errors.Is(e.failure(), boom) {
+		t.Fatalf("out=%q err=%v failure=%v", out, err, e.failure())
+	}
+	if out, err = e.Run(context.Background(), ToolCall{Name: toolSearchItems, Input: json.RawMessage(`{}`)}); err == nil || out != "" {
+		t.Fatalf("after a failure: out=%q err=%v", out, err)
+	}
+}
+
+func TestSearchItemsToolDescriptionNamesMatchCount(t *testing.T) {
+	for _, cross := range []bool{false, true} {
+		for _, tool := range projectChatTools(cross) {
+			if tool.Name == toolSearchItems && !strings.Contains(tool.Description, "件数を答えるときは matchCount") {
+				t.Fatalf("cross=%v: %s", cross, tool.Description)
+			}
+		}
+	}
+}
+
+func TestRaiseMatchCount(t *testing.T) {
+	cases := []struct{ counted, offset, shown, want int }{
+		{12, 0, 10, 12},
+		{5, 5, 10, 15},
+		{3, 5, 0, 3},
+		{3, 3, 0, 3},
+		{0, 0, 0, 0},
+	}
+	for _, c := range cases {
+		if got := raiseMatchCount(c.counted, c.offset, c.shown); got != c.want {
+			t.Fatalf("%+v: got %d", c, got)
+		}
 	}
 }

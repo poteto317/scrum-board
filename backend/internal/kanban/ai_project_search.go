@@ -34,7 +34,7 @@ type ItemSearch struct {
 	// FetchLimit is how many leading rows to read (0 = maxItemSearchMatches+1, capped there).
 	// No SQL OFFSET: callers that need a page pass a window covering offset+limit+1.
 	FetchLimit int
-	// OmitCommentMatch skips comment-body LIKE. SearchViewableItems always sets this.
+	// OmitCommentMatch skips comment-body LIKE. The SQL builder always sets it when projectID is 0 (every project).
 	OmitCommentMatch bool
 }
 
@@ -101,14 +101,19 @@ func shapeItemSearchList(it Item) Item {
 	return it
 }
 
-// projectItemSearchSQL builds the search query. projectID > 0 limits to that project; 0 means
-// every project (cross-project search). LIKE uses the default escape character (backslash).
+// itemSearchFromWhere builds the FROM (items joined to item_numbers, which a number term needs), the
+// WHERE and its arguments. The list query and the count query both use it, so they cannot disagree
+// about what matches. projectID > 0 limits to that project; 0 means every project (cross-project search). LIKE uses the default escape character (backslash).
 // Who may view an item is decided here, before the LIMIT: a match the viewer may not see takes
 // none of the rows, so neither the row count nor "there are more" says anything about it.
-// OmitCommentMatch skips comment-body matches. List-shaped columns (cardListFields).
-func projectItemSearchSQL(projectID int64, s ItemSearch) (string, []any) {
+// OmitCommentMatch skips comment-body matches, and is always on across every project (latency), so the
+// list and the count agree on that too.
+func itemSearchFromWhere(projectID int64, s ItemSearch) (string, []any) {
+	if projectID == 0 {
+		s.OmitCommentMatch = true
+	}
 	var b strings.Builder
-	b.WriteString("SELECT " + cardListFields + numberedCards + " WHERE c.deleted_at IS NULL")
+	b.WriteString(numberedCards + " WHERE c.deleted_at IS NULL")
 	args := []any{}
 	if projectID > 0 {
 		b.WriteString(" AND c.project_id=?")
@@ -151,6 +156,14 @@ func projectItemSearchSQL(projectID int64, s ItemSearch) (string, []any) {
 		}
 		b.WriteString(")")
 	}
+	return b.String(), args
+}
+
+// projectItemSearchSQL builds the search query over itemSearchFromWhere: ordered, and cut at the fetch limit.
+func projectItemSearchSQL(projectID int64, s ItemSearch) (string, []any) {
+	fromWhere, args := itemSearchFromWhere(projectID, s)
+	var b strings.Builder
+	b.WriteString("SELECT " + cardListFields + fromWhere)
 	if s.SortByDue {
 		b.WriteString(" ORDER BY c.due_at IS NULL, c.due_at ASC, c.id ASC")
 	} else {
@@ -158,6 +171,23 @@ func projectItemSearchSQL(projectID int64, s ItemSearch) (string, []any) {
 	}
 	fmt.Fprintf(&b, " LIMIT %d", itemSearchFetchLimit(s))
 	return b.String(), args
+}
+
+// itemSearchCountSQL counts what projectItemSearchSQL would match, without the order and the limit.
+func itemSearchCountSQL(projectID int64, s ItemSearch) (string, []any) {
+	fromWhere, args := itemSearchFromWhere(projectID, s)
+	return "SELECT COUNT(*)" + fromWhere, args
+}
+
+// CountItemSearch is how many items SearchProjectItems (projectID > 0) or SearchViewableItems
+// (projectID 0) would match, whatever the fetch limit.
+func (r MySQLRepository) CountItemSearch(ctx context.Context, projectID int64, s ItemSearch) (int, error) {
+	query, args := itemSearchCountSQL(projectID, s)
+	var n int
+	if err := r.DB.QueryRowContext(ctx, query, args...).Scan(&n); err != nil {
+		return 0, fmt.Errorf("count project items: %w", err)
+	}
+	return n, nil
 }
 
 // SearchProjectItems filters and orders the project's living items (archived ones included,
@@ -169,7 +199,6 @@ func (r MySQLRepository) SearchProjectItems(ctx context.Context, projectID int64
 // SearchViewableItems is SearchProjectItems across every project (no project_id filter).
 // Comment-body matches are always omitted (latency for cross-project search).
 func (r MySQLRepository) SearchViewableItems(ctx context.Context, s ItemSearch) ([]Item, error) {
-	s.OmitCommentMatch = true
 	return r.searchItems(ctx, 0, s)
 }
 
