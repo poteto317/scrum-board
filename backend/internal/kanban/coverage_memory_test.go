@@ -52,9 +52,13 @@ func (m *memoryRepo) CreateCoverageRecord(_ context.Context, projectID, userID i
 	now := time.Now().UTC()
 	id := m.nextCoverageID
 	m.nextCoverageID++
+	packages := in.Packages
+	if packages == nil {
+		packages = []CoveragePackage{}
+	}
 	rec := CoverageRecord{
 		ID: id, ProjectID: projectID, Percent: in.Percent, Branch: in.Branch,
-		CommitSha: in.CommitSha, Note: in.Note, CreatedByUserID: userID,
+		CommitSha: in.CommitSha, Note: in.Note, Packages: packages, CreatedByUserID: userID,
 		CreatedByName: m.coverageUserName(userID), CreatedAt: now,
 	}
 	m.coverageRecords[id] = rec

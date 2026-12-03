@@ -8,31 +8,41 @@ import (
 )
 
 const (
-	maxCoverageBranch    = 200
-	maxCoverageCommitSha = 64
-	maxCoverageNote      = 500
-	coverageListLimit    = 200
+	maxCoverageBranch       = 200
+	maxCoverageCommitSha    = 64
+	maxCoverageNote         = 500
+	maxCoveragePackageName  = 200
+	maxCoveragePackageCount = 80
+	coverageListLimit       = 200
 )
+
+// CoveragePackage is one package (or directory) line in a coverage snapshot.
+type CoveragePackage struct {
+	Name    string  `json:"name"`
+	Percent float64 `json:"percent"`
+}
 
 // CoverageRecord is a manual test-coverage snapshot for a project.
 type CoverageRecord struct {
-	ID              int64     `json:"id"`
-	ProjectID       int64     `json:"projectId"`
-	Percent         float64   `json:"percent"`
-	Branch          string    `json:"branch"`
-	CommitSha       string    `json:"commitSha"`
-	Note            string    `json:"note"`
-	CreatedByUserID int64     `json:"createdByUserId"`
-	CreatedByName   string    `json:"createdByName"`
-	CreatedAt       time.Time `json:"createdAt"`
+	ID              int64              `json:"id"`
+	ProjectID       int64              `json:"projectId"`
+	Percent         float64            `json:"percent"`
+	Branch          string             `json:"branch"`
+	CommitSha       string             `json:"commitSha"`
+	Note            string             `json:"note"`
+	Packages        []CoveragePackage  `json:"packages"`
+	CreatedByUserID int64              `json:"createdByUserId"`
+	CreatedByName   string             `json:"createdByName"`
+	CreatedAt       time.Time          `json:"createdAt"`
 }
 
 type CoverageRecordInput struct {
 	// Percent is required on create; nil / omitted is rejected (0 is allowed when present).
-	Percent   *float64 `json:"percent"`
-	Branch    string   `json:"branch"`
-	CommitSha string   `json:"commitSha"`
-	Note      string   `json:"note"`
+	Percent   *float64          `json:"percent"`
+	Branch    string            `json:"branch"`
+	CommitSha string            `json:"commitSha"`
+	Note      string            `json:"note"`
+	Packages  []CoveragePackage `json:"packages"`
 }
 
 func NormalizeCoveragePercent(v float64) (float64, bool) {
@@ -75,6 +85,29 @@ type PreparedCoverageInput struct {
 	Branch    string
 	CommitSha string
 	Note      string
+	Packages  []CoveragePackage
+}
+
+func NormalizeCoveragePackages(in []CoveragePackage) ([]CoveragePackage, bool) {
+	if len(in) == 0 {
+		return []CoveragePackage{}, true
+	}
+	if len(in) > maxCoveragePackageCount {
+		return nil, false
+	}
+	out := make([]CoveragePackage, 0, len(in))
+	for _, p := range in {
+		name := strings.TrimSpace(p.Name)
+		if name == "" || utf8.RuneCountInString(name) > maxCoveragePackageName {
+			return nil, false
+		}
+		percent, ok := NormalizeCoveragePercent(p.Percent)
+		if !ok {
+			return nil, false
+		}
+		out = append(out, CoveragePackage{Name: name, Percent: percent})
+	}
+	return out, true
 }
 
 // prepareCoverageRecordInput normalizes create input. problem is a Japanese message for the client when invalid.
@@ -98,5 +131,11 @@ func prepareCoverageRecordInput(in CoverageRecordInput) (out PreparedCoverageInp
 	if !ok {
 		return out, "メモは500文字以内で入力してください。"
 	}
-	return PreparedCoverageInput{Percent: percent, Branch: branch, CommitSha: commitSha, Note: note}, ""
+	packages, ok := NormalizeCoveragePackages(in.Packages)
+	if !ok {
+		return out, "パッケージ内訳は最大80件、名前1〜200文字、カバー率0〜100（小数第1位）で指定してください。"
+	}
+	return PreparedCoverageInput{
+		Percent: percent, Branch: branch, CommitSha: commitSha, Note: note, Packages: packages,
+	}, ""
 }

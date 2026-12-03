@@ -188,6 +188,7 @@ CREATE TABLE IF NOT EXISTS coverage_records (
  branch VARCHAR(200) NOT NULL,
  commit_sha VARCHAR(64) NOT NULL DEFAULT '',
  note VARCHAR(500) NOT NULL DEFAULT '',
+ packages_json JSON NULL,
  created_by_user_id BIGINT NOT NULL,
  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
  CONSTRAINT fk_coverage_records_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
