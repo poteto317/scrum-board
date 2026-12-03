@@ -10,6 +10,7 @@ TARGETS=(
   "$ROOT/scripts/ensure-trash-purge-scheduler.sh"
   "$ROOT/scripts/ensure-recurring-run-scheduler.sh"
   "$ROOT/scripts/ensure-sessions-purge-scheduler.sh"
+  "$ROOT/scripts/ensure-ai-chat-images-purge-scheduler.sh"
 )
 
 # Any GCP_PROJECT assignment / parameter-expansion default that hard-codes the prod project id.
