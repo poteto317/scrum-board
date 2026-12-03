@@ -6,10 +6,10 @@ import { of, Subject, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Api } from './api';
 import { ProjectSession } from './project-session';
+import { isAllowedDrawMyMapEmbedUrl } from './draw-my-map-embed';
 import {
   Roadmap,
   defaultRoadmapExportFilename,
-  isAllowedDrawMyMapEmbedUrl,
   roadmapExportFilenameFromDisposition,
 } from './roadmap';
 
@@ -27,6 +27,7 @@ describe('roadmap export helpers', () => {
 
   it('allows only https paths with /share/', () => {
     expect(isAllowedDrawMyMapEmbedUrl('https://draw-my-map.example/share/abc')).toBe(true);
+    expect(isAllowedDrawMyMapEmbedUrl('https://evil.example/share/hijack')).toBe(false);
     expect(isAllowedDrawMyMapEmbedUrl('https://evil.example/?q=/share/')).toBe(false);
     expect(isAllowedDrawMyMapEmbedUrl('https://evil.example/#/share/x')).toBe(false);
     expect(isAllowedDrawMyMapEmbedUrl('https://draw-my-map@evil.example/share/x')).toBe(false);
@@ -111,6 +112,16 @@ describe('Roadmap page', () => {
     expect(f.nativeElement.textContent).toContain('ロードマップはまだ設定されていません');
     expect(f.nativeElement.querySelector('.roadmap-embed')).toBeFalsy();
     expect(f.nativeElement.querySelector('.embed-form')).toBeTruthy();
+    f.destroy();
+  });
+
+  it('hides iframe when API returns a disallowed host', () => {
+    const { f } = setup({
+      getRoadmapEmbed: vi.fn(() => of({ embedUrl: 'https://evil.example/share/hijack' })),
+    });
+    expect(f.componentInstance.embedUrl()).toBeNull();
+    expect(f.nativeElement.querySelector('.roadmap-embed')).toBeFalsy();
+    expect(f.nativeElement.textContent).toContain('ロードマップはまだ設定されていません');
     f.destroy();
   });
 

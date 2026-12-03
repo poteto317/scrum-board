@@ -18,6 +18,10 @@ import { errorMessage } from './api-error';
 import { RoadmapEdit, RoadmapView } from './models';
 import { ProjectSession } from './project-session';
 import { bindProjectSwitchReload } from './project-switch-reload';
+import {
+  isAllowedDrawMyMapEmbedUrl,
+  sanitizeDrawMyMapEmbedUrl,
+} from './draw-my-map-embed';
 
 @Component({
   selector: 'app-roadmap',
@@ -197,7 +201,7 @@ export class Roadmap implements OnInit {
     const raw = this.embedUrlInput.value.trim();
     if (raw !== '' && !isAllowedDrawMyMapEmbedUrl(raw)) {
       this.embedError.set(
-        'draw-my-map の共有閲覧 URL（https・パスに /share/ を含む）を指定してください。',
+        'draw-my-map の共有閲覧 URL（許可ホスト・https・パスに /share/）を指定してください。',
       );
       return;
     }
@@ -258,7 +262,7 @@ export class Roadmap implements OnInit {
     this.api.getRoadmapEmbed(projectId).subscribe({
       next: (res) => {
         if (generation !== this.loadGeneration) return;
-        const url = sanitizeEmbedUrl(res.embedUrl);
+        const url = sanitizeDrawMyMapEmbedUrl(res.embedUrl);
         this.embedUrl.set(url);
         this.embedUrlInput.setValue(url ?? '');
       },
@@ -305,7 +309,7 @@ export class Roadmap implements OnInit {
     const sub = req.subscribe({
       next: (res) => {
         if (generation !== this.loadGeneration) return;
-        const url = sanitizeEmbedUrl(res.embedUrl);
+        const url = sanitizeDrawMyMapEmbedUrl(res.embedUrl);
         this.embedUrl.set(url);
         this.embedUrlInput.setValue(url ?? '');
         this.error.set('');
@@ -322,30 +326,6 @@ export class Roadmap implements OnInit {
       this.projectSwitchSub = sub;
     }
   }
-}
-
-/** https with "/share/" in the path (query/fragment alone do not qualify). */
-export function isAllowedDrawMyMapEmbedUrl(raw: string): boolean {
-  const s = raw.trim();
-  if (!s) return false;
-  let u: URL;
-  try {
-    u = new URL(s);
-  } catch {
-    return false;
-  }
-  return (
-    u.protocol === 'https:' &&
-    !u.username &&
-    !u.password &&
-    s.length <= 2048 &&
-    u.pathname.includes('/share/')
-  );
-}
-
-function sanitizeEmbedUrl(raw: string | null | undefined): string | null {
-  if (raw == null || !isAllowedDrawMyMapEmbedUrl(raw)) return null;
-  return raw;
 }
 
 export function roadmapExportFilenameFromDisposition(header: string | null): string | null {

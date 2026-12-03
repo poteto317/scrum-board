@@ -87,6 +87,7 @@ func TestProjectPatchDrawMyMapEmbedURLValidation(t *testing.T) {
 	for _, bad := range []string{
 		`http://draw-my-map.example/share/x`,
 		`https://draw-my-map.example/edit/x`,
+		`https://evil.example/share/hijack`,
 		`https://evil.example/?q=/share/`,
 		`https://evil.example/#/share/x`,
 		`https://draw-my-map@evil.example/share/x`,
@@ -142,5 +143,23 @@ func TestRoadmapNodesCRUDRemoved404(t *testing.T) {
 	w = request(h, "POST", "/api/roadmap-nodes?projectId=1", `{"title":"x"}`)
 	if w.Code != 404 {
 		t.Fatalf("nodes POST: %d", w.Code)
+	}
+}
+func TestRoadmapEmbedSanitizesDisallowedHost(t *testing.T) {
+	r := fresh()
+	r.drawMyMapEmbedURLs = map[int64]string{1: "https://evil.example/share/hijack"}
+	h := NewHandler(r)
+	w := request(h, "GET", "/api/roadmap-embed?projectId=1", "")
+	if w.Code != 200 {
+		t.Fatalf("embed: %d %s", w.Code, w.Body.String())
+	}
+	var body struct {
+		EmbedURL *string `json:"embedUrl"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.EmbedURL != nil {
+		t.Fatalf("want null for disallowed host got %q", *body.EmbedURL)
 	}
 }
