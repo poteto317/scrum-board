@@ -50,8 +50,22 @@ func TestCoverageRecordsCRUDAndScope(t *testing.T) {
 	}
 	if created.ID == 0 || created.ProjectID != 1 || created.Percent != 88.5 ||
 		created.Branch != "main" || created.CommitSha != "abc" || created.Note != "ok" ||
-		created.CreatedByUserID != 1 || created.CreatedByName != "admin" {
+		created.CreatedByUserID != 1 || created.CreatedByName != "admin" ||
+		created.Packages == nil || len(created.Packages) != 0 {
 		t.Fatalf("created %+v", created)
+	}
+
+	w = request(h, "POST", "/api/coverage-records?projectId=1",
+		`{"percent":70,"branch":"feat","packages":[{"name":"pkg/a","percent":80.5}]}`)
+	if w.Code != 201 {
+		t.Fatalf("create with packages: %d %s", w.Code, w.Body.String())
+	}
+	var withPkgs CoverageRecord
+	if err := json.Unmarshal(w.Body.Bytes(), &withPkgs); err != nil {
+		t.Fatal(err)
+	}
+	if len(withPkgs.Packages) != 1 || withPkgs.Packages[0].Name != "pkg/a" || withPkgs.Packages[0].Percent != 80.5 {
+		t.Fatalf("packages %+v", withPkgs.Packages)
 	}
 
 	w = request(h, "POST", "/api/coverage-records?projectId=1", `{"branch":"main"}`)
@@ -68,10 +82,17 @@ func TestCoverageRecordsCRUDAndScope(t *testing.T) {
 	}
 
 	w = request(h, "GET", "/api/coverage-records?projectId=1", "")
-	if err := json.Unmarshal(w.Body.Bytes(), &listed); err != nil || len(listed.Items) != 1 {
+	if err := json.Unmarshal(w.Body.Bytes(), &listed); err != nil || len(listed.Items) != 2 {
 		t.Fatalf("list after create %+v", listed.Items)
 	}
+	if listed.Items[0].Packages == nil || listed.Items[1].Packages == nil {
+		t.Fatalf("list packages nil %+v", listed.Items)
+	}
 
+	w = request(h, "DELETE", "/api/coverage-records/"+itoa(withPkgs.ID)+"?projectId=1", "")
+	if w.Code != 204 {
+		t.Fatalf("delete packages record: %d", w.Code)
+	}
 	w = request(h, "DELETE", "/api/coverage-records/"+itoa(created.ID)+"?projectId="+itoa(p2.ID), "")
 	if w.Code != 404 {
 		t.Fatalf("delete wrong project: %d", w.Code)

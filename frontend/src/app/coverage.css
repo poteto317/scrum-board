@@ -132,3 +132,30 @@
 .coverage-chart-point {
   fill: var(--ink);
 }
+
+.coverage-packages-row td {
+  background: color-mix(in srgb, var(--panel, #f6f7f5) 70%, transparent);
+  padding-top: 0;
+  padding-bottom: 14px;
+}
+
+.coverage-packages {
+  width: 100%;
+  max-width: 520px;
+  border-collapse: collapse;
+  font-size: 13px;
+  margin-top: 4px;
+}
+
+.coverage-packages th,
+.coverage-packages td {
+  padding: 6px 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line, #e8ebe6) 80%, transparent);
+  text-align: left;
+}
+
+.coverage-packages th {
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 12px;
+}

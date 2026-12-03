@@ -62,6 +62,11 @@ func (h handler) listCoverageRecords(w http.ResponseWriter, r *http.Request) {
 	if list == nil {
 		list = []CoverageRecord{}
 	}
+	for i := range list {
+		if list[i].Packages == nil {
+			list[i].Packages = []CoveragePackage{}
+		}
+	}
 	reply(w, 200, map[string][]CoverageRecord{"items": list})
 }
 

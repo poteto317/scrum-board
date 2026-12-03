@@ -5584,6 +5584,22 @@ components:
           type: string
           format: date-time
       additionalProperties: false
+    CoveragePackage:
+      type: object
+      required:
+      - name
+      - percent
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        percent:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 100
+      additionalProperties: false
     CoverageRecord:
       type: object
       required:
@@ -5593,6 +5609,7 @@ components:
       - branch
       - commitSha
       - note
+      - packages
       - createdByUserId
       - createdByName
       - createdAt
@@ -5614,6 +5631,11 @@ components:
           type: string
         note:
           type: string
+        packages:
+          type: array
+          maxItems: 80
+          items:
+            $ref: '#/components/schemas/CoveragePackage'
         createdByUserId:
           type: integer
           format: int64
@@ -5650,6 +5672,11 @@ components:
           type: string
         note:
           type: string
+        packages:
+          type: array
+          maxItems: 80
+          items:
+            $ref: '#/components/schemas/CoveragePackage'
       additionalProperties: false
     RecurringRuleList:
       type: object

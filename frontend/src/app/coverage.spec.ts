@@ -12,6 +12,7 @@ function coverageRecord(partial: Partial<CoverageRecord> & Pick<CoverageRecord, 
     percent: 80,
     commitSha: '',
     note: '',
+    packages: [],
     createdByUserId: 1,
     createdByName: 'admin',
     createdAt: '2026-12-01T09:00:00.000Z',
@@ -82,6 +83,31 @@ describe('Coverage page', () => {
     const { f } = setup({ listCoverageRecords: vi.fn(() => of({ items: [] })) });
     expect(f.nativeElement.textContent).toContain('カバレッジ記録はまだありません');
     expect(f.nativeElement.querySelector('.coverage-chart-svg')).toBeNull();
+    f.destroy();
+  });
+
+  it('shows package breakdown rows when packages are present', () => {
+    const { f } = setup({
+      listCoverageRecords: vi.fn(() =>
+        of({
+          items: [
+            coverageRecord({
+              id: 3,
+              branch: 'main',
+              percent: 88.5,
+              packages: [
+                { name: 'pkg/a', percent: 90 },
+                { name: 'pkg/b', percent: 70 },
+              ],
+            }),
+          ],
+        }),
+      ),
+    });
+    const pkgTable = f.nativeElement.querySelector('.coverage-packages') as HTMLElement;
+    expect(pkgTable).toBeTruthy();
+    expect(pkgTable.textContent).toContain('pkg/a');
+    expect(pkgTable.textContent).toContain('90');
     f.destroy();
   });
 

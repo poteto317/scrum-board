@@ -64,6 +64,11 @@ export type ItemAttachment = {
   createdAt: string;
 };
 
+export type CoveragePackage = {
+  name: string;
+  percent: number;
+};
+
 export type CoverageRecord = {
   id: number;
   projectId: number;
@@ -71,6 +76,7 @@ export type CoverageRecord = {
   branch: string;
   commitSha: string;
   note: string;
+  packages: CoveragePackage[];
   createdByUserId: number;
   createdByName: string;
   createdAt: string;
@@ -81,6 +87,7 @@ export type CoverageRecordInput = {
   branch: string;
   commitSha?: string;
   note?: string;
+  packages?: CoveragePackage[];
 };
 
 export type RecurringRule = {
