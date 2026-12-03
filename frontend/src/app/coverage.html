@@ -7,7 +7,7 @@
     <div>
       <p class="eyebrow">COVERAGE</p>
       <h1>カバレッジ<span class="heading-dot">.</span></h1>
-      <p>アクティブプロジェクトのテストカバレッジを手入力で記録します。下に推移グラフを表示します。パッケージ別内訳は別カードです。</p>
+      <p>アクティブプロジェクトのテストカバレッジを手入力で記録します。推移グラフと、記録に含まれるパッケージ別内訳を表示します。</p>
     </div>
   </div>
 
@@ -102,6 +102,28 @@
                 </button>
               </td>
             </tr>
+            @if (row.packages?.length) {
+              <tr class="coverage-packages-row">
+                <td [attr.colspan]="7">
+                  <table class="coverage-packages" [attr.aria-label]="row.branch + ' のパッケージ別内訳'">
+                    <thead>
+                      <tr>
+                        <th scope="col">パッケージ</th>
+                        <th scope="col">％</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (pkg of row.packages; track pkg.name) {
+                        <tr>
+                          <td>{{ pkg.name }}</td>
+                          <td>{{ pkg.percent | number: '1.0-1' }}%</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </td>
+              </tr>
+            }
           }
         </tbody>
       </table>
