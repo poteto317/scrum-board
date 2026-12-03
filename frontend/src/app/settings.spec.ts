@@ -499,4 +499,53 @@ describe('SettingsPage', () => {
     ).toBe(false);
     expect(f.componentInstance.aiChatReopenMode()).toBe('latest');
   });
+
+  describe('reopen option labels', () => {
+    const radio = (f: ReturnType<typeof setup>['f'], value: string) =>
+      f.nativeElement.querySelector(
+        `input[name="ai-chat-reopen-mode"][value="${value}"]`,
+      ) as HTMLInputElement;
+
+    it('clicking the text moves the selection to that option and back', () => {
+      const { f } = setup();
+      // Preconditions: the default option, "new", is selected, and each radio has exactly one label.
+      expect(radio(f, 'new').checked).toBe(true);
+      expect(radio(f, 'latest').checked).toBe(false);
+      expect(radio(f, 'new').labels?.length).toBe(1);
+      expect(radio(f, 'latest').labels?.length).toBe(1);
+
+      radio(f, 'latest').labels![0].click();
+      f.detectChanges();
+      expect(radio(f, 'latest').checked).toBe(true);
+      expect(radio(f, 'new').checked).toBe(false);
+
+      radio(f, 'new').labels![0].click();
+      f.detectChanges();
+      expect(radio(f, 'new').checked).toBe(true);
+      expect(radio(f, 'latest').checked).toBe(false);
+    });
+
+    it('clicking the text persists the chosen option', () => {
+      const { f } = setup();
+      radio(f, 'latest').labels![0].click();
+      f.detectChanges();
+      expect(localStorage.getItem(AI_CHAT_REOPEN_MODE_KEY)).toBe('latest');
+      radio(f, 'new').labels![0].click();
+      f.detectChanges();
+      expect(localStorage.getItem(AI_CHAT_REOPEN_MODE_KEY)).toBe('new');
+    });
+
+    it('shows the text of each option as its label', () => {
+      const { f } = setup();
+      const radios = Array.from(
+        f.nativeElement.querySelectorAll(
+          'input[name="ai-chat-reopen-mode"]',
+        ) as NodeListOf<HTMLInputElement>,
+      );
+      const texts = radios.map((r) =>
+        (r.labels?.[0]?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+      );
+      expect(texts).toEqual(['新しい会話', '前回の続き（いちばん新しい会話）']);
+    });
+  });
 });

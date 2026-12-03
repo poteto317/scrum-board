@@ -163,7 +163,7 @@
           [checked]="aiChatReopenMode() === 'new'"
           (change)="setAiChatReopenMode('new')"
         />
-        新しい会話
+        <span class="reopen-mode-text">新しい会話</span>
       </label>
       <label>
         <input
@@ -173,7 +173,7 @@
           [checked]="aiChatReopenMode() === 'latest'"
           (change)="setAiChatReopenMode('latest')"
         />
-        前回の続き（いちばん新しい会話）
+        <span class="reopen-mode-text">前回の続き（いちばん新しい会話）</span>
       </label>
     </fieldset>
   </section>
