@@ -115,9 +115,9 @@ export function proposalAppliesRecurring(p: ProjectAIProposal): boolean {
   return isRecurringProposalKind(p.kind);
 }
 
-/** 応答直後の auto-apply 対象か（削除は手動適用のみ） */
-export function shouldAutoApplyProposal(kind: ProjectAIProposal['kind']): boolean {
-  return kind !== 'recurring_delete';
+/** 応答直後に auto-apply するか。#272 以降は常に false（手動適用のみ。kind は互換のため残す）。 */
+export function shouldAutoApplyProposal(_kind: ProjectAIProposal['kind']): boolean {
+  return false;
 }
 
 /** URL チャットの projectId と選択中 active が一致しないときの理由 */
