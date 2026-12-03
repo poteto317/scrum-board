@@ -119,6 +119,11 @@ describe('Archive route', () => {
     const { routes } = await import('./app.routes');
     expect(routes.some((route) => route.path === 'archive')).toBe(true);
   });
+
+  it('guards /archive with authGuard (the sidebar is its only entry)', async () => {
+    const { routes } = await import('./app.routes');
+    expect(routes.find((route) => route.path === 'archive')?.canActivate).toBeTruthy();
+  });
 });
 
 describe('Archive label badges', () => {

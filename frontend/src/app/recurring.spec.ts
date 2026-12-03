@@ -1,17 +1,12 @@
-import { Component } from '@angular/core';
-import { provideRouter, Router } from '@angular/router';
+import { provideRouter } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
 import { of, Subject, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Api, RecurringRule } from './api';
-import { App } from './app';
-import { catalogLabel, resolvePageKind } from './header-menu';
+import { resolvePageKind } from './header-menu';
 import { ProjectSession } from './project-session';
 import { RecurringPage } from './recurring';
 import { RecurringSession } from './recurring-session';
-
-@Component({ standalone: true, template: '' })
-class SpecStubPage {}
 
 function rule(partial: Partial<RecurringRule> & Pick<RecurringRule, 'id' | 'name'>): RecurringRule {
   return {
@@ -642,13 +637,7 @@ describe('Recurring page', () => {
   });
 });
 
-describe('Header open_recurring', () => {
-  it('catalog label is 繰り返し on board/backlog/itemDetail', () => {
-    expect(catalogLabel('open_recurring', 'board')).toBe('繰り返し');
-    expect(catalogLabel('open_recurring', 'backlog')).toBe('繰り返し');
-    expect(catalogLabel('open_recurring', 'itemDetail')).toBe('繰り返し');
-  });
-
+describe('Recurring page entry', () => {
   it('resolvePageKind(/recurring) is board (card142)', () => {
     expect(resolvePageKind('/recurring')).toBe('board');
   });
@@ -658,64 +647,5 @@ describe('Header open_recurring', () => {
     const route = routes.find((r) => r.path === 'recurring');
     expect(route).toBeTruthy();
     expect(route?.canActivate).toBeTruthy();
-  });
-});
-
-describe('App host open_recurring wiring (L-925)', () => {
-  afterEach(() => {
-    TestBed.resetTestingModule();
-    vi.restoreAllMocks();
-  });
-
-  it('navigates to /recurring when menu item is clicked', async () => {
-    const api = {
-      me: vi.fn(() =>
-        of({ id: 1, loginName: 'admin', displayName: 'admin', role: 'admin', disabled: false }),
-      ),
-      listProjects: vi.fn(() => of({ projects: [{ id: 1, name: 'P', position: 0 }] })),
-      board: vi.fn(() =>
-        of({
-          columns: [],
-          items: [],
-          settings: { cardLayout: 'pack', activeProjectId: 1 },
-        }),
-      ),
-      patchBoardSettings: vi.fn(),
-      headerMenu: vi.fn(() =>
-        of({
-          board: { hiddenIds: [] },
-          backlog: { hiddenIds: [] },
-          itemDetail: { hiddenIds: [] },
-        }),
-      ),
-      listUsers: vi.fn(() => of([])),
-      listRecurringRules: vi.fn(() => of({ rules: [] })),
-    };
-    TestBed.configureTestingModule({
-      imports: [App],
-      providers: [
-        provideRouter([
-          { path: '', component: SpecStubPage },
-          { path: 'recurring', component: SpecStubPage },
-        ]),
-        { provide: Api, useValue: api },
-      ],
-    });
-    const f = TestBed.createComponent(App);
-    f.detectChanges();
-    const router = TestBed.inject(Router);
-    const navigateSpy = vi.spyOn(router, 'navigate');
-
-    (f.nativeElement.querySelector('#header-menu-trigger') as HTMLButtonElement).click();
-    f.detectChanges();
-    const item = f.nativeElement.querySelector(
-      '#header-menu-item-open_recurring',
-    ) as HTMLButtonElement;
-    expect(item).toBeTruthy();
-    expect(item.textContent?.trim()).toBe('繰り返し');
-    item.click();
-    f.detectChanges();
-    expect(navigateSpy).toHaveBeenCalledWith(['/recurring']);
-    f.destroy();
   });
 });

@@ -158,7 +158,7 @@ describe('App header and sidebar', () => {
     expect(router.url).toBe('/projects');
   });
 
-  it('moves board/backlog nav into the sidebar and shows empty favorites', () => {
+  it('lists every nav link in the sidebar and shows empty favorites', () => {
     const { f } = setup();
     const sidebar = f.nativeElement.querySelector('.app-sidebar') as HTMLElement;
     expect(sidebar).toBeTruthy();
@@ -171,9 +171,59 @@ describe('App header and sidebar', () => {
       { href: '/backlog', text: 'バックログ' },
       { href: '/sprints', text: 'スプリント' },
       { href: '/roadmap', text: 'ロードマップ' },
+      { href: '/archive', text: 'アーカイブ' },
+      { href: '/recurring', text: '繰り返し' },
     ]);
     expect(f.nativeElement.querySelector('header .app-nav')).toBeNull();
     expect(sidebar.querySelector('.sidebar-empty')?.textContent?.trim()).toBe('なし');
+  });
+
+  it('no longer offers archive and recurring in the hamburger menu or its settings', () => {
+    const { f } = setup();
+    openHeaderMenu(f);
+    expect(headerMenuItem(f, 'open_projects')).toBeTruthy(); // the menu did open
+    expect(headerMenuItem(f, 'open_archive')).toBeNull();
+    expect(headerMenuItem(f, 'open_recurring')).toBeNull();
+    const text =
+      (f.nativeElement.querySelector('.header-menu-popover') as HTMLElement).textContent ?? '';
+    expect(text).not.toContain('アーカイブ');
+    expect(text).not.toContain('繰り返し');
+    const settings = [
+      ...f.nativeElement.querySelectorAll('.header-menu-popover [role="menuitem"]'),
+    ].find((b) => b.textContent?.trim() === 'メニュー設定') as HTMLButtonElement;
+    expect(settings).toBeTruthy();
+    settings.click();
+    f.detectChanges();
+    const labels = [...f.nativeElement.querySelectorAll('.header-menu-settings-list label')].map(
+      (l) => l.textContent?.trim(),
+    );
+    expect(labels).toContain('プロジェクト'); // the settings list did open
+    expect(labels).not.toContain('アーカイブ');
+    expect(labels).not.toContain('繰り返し');
+  });
+
+  it('goes to archive and recurring from the sidebar and marks only that link as the current page', async () => {
+    const { f } = setup({}, [
+      { path: '', component: SpecStubPage },
+      { path: 'archive', component: SpecStubPage },
+      { path: 'recurring', component: SpecStubPage },
+    ]);
+    const router = TestBed.inject(Router);
+    const current = () =>
+      [...f.nativeElement.querySelectorAll('.app-nav a[aria-current="page"]')].map((a) =>
+        a.getAttribute('href'),
+      );
+    for (const path of ['/archive', '/recurring']) {
+      await router.navigateByUrl('/');
+      f.detectChanges();
+      expect(current()).toEqual(['/']);
+      (f.nativeElement.querySelector(`.app-nav a[href="${path}"]`) as HTMLAnchorElement).click();
+      await f.whenStable();
+      f.detectChanges();
+      expect(router.url).toBe(path);
+      expect(current()).toEqual([path]);
+      expect(f.nativeElement.querySelectorAll('.app-nav a.active').length).toBe(1);
+    }
   });
 
   it('lists favorite items with untitled fallback and reloads after switch', () => {
@@ -264,6 +314,8 @@ describe('App sidebar collapse', () => {
       'バックログ',
       'スプリント',
       'ロードマップ',
+      'アーカイブ',
+      '繰り返し',
     ]);
     expect(navLinks.every((a) => a.querySelector('.nav-label') == null)).toBe(true);
     expect(navLinks.every((a) => (a.textContent ?? '').trim() === '')).toBe(true);
