@@ -1,6 +1,15 @@
 package kanban
 
-import "net/http"
+import (
+	"errors"
+	"net/http"
+	"strconv"
+)
+
+var (
+	errArchiveListQuery  = errors.New("archive list query invalid")
+	errArchiveListBefore = errors.New("archive list before invalid")
+)
 
 func (h handler) archiveRepository(w http.ResponseWriter) (ArchiveRepository, bool) {
 	repo, ok := h.repo.(ArchiveRepository)
@@ -22,6 +31,36 @@ func (h handler) archiveProjectID(r *http.Request) (int64, error) {
 	return h.activeProjectForByNumber(r.Context())
 }
 
+func parseArchiveListLimit(r *http.Request) (int, error) {
+	values, exists := r.URL.Query()["limit"]
+	if !exists {
+		return defaultArchiveListLimit, nil
+	}
+	if len(values) != 1 {
+		return 0, errArchiveListQuery
+	}
+	n, err := strconv.Atoi(values[0])
+	if err != nil || n < 1 || n > maxArchiveListLimit {
+		return 0, errArchiveListQuery
+	}
+	return n, nil
+}
+
+func parseArchiveListBefore(r *http.Request) (int64, error) {
+	values, exists := r.URL.Query()["before"]
+	if !exists {
+		return 0, nil
+	}
+	if len(values) != 1 {
+		return 0, errArchiveListQuery
+	}
+	n, err := strconv.ParseInt(values[0], 10, 64)
+	if err != nil || n <= 0 {
+		return 0, errArchiveListQuery
+	}
+	return n, nil
+}
+
 func (h handler) listArchivedItems(w http.ResponseWriter, r *http.Request) {
 	repo, ok := h.archiveRepository(w)
 	if !ok {
@@ -32,8 +71,22 @@ func (h handler) listArchivedItems(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	items, err := repo.ListArchivedItems(r.Context(), projectID)
+	limit, err := parseArchiveListLimit(r)
 	if err != nil {
+		invalid(w, "limit が不正です。")
+		return
+	}
+	before, err := parseArchiveListBefore(r)
+	if err != nil {
+		invalid(w, "before が不正です。")
+		return
+	}
+	items, nextBefore, err := repo.ListArchivedItems(r.Context(), projectID, limit, before)
+	if err != nil {
+		if errors.Is(err, errArchiveListBefore) {
+			invalid(w, "before が不正です。")
+			return
+		}
 		fail(w, err)
 		return
 	}
@@ -42,7 +95,7 @@ func (h handler) listArchivedItems(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	reply(w, http.StatusOK, map[string][]Item{"items": visible})
+	reply(w, http.StatusOK, map[string]any{"items": visible, "nextBefore": nextBefore})
 }
 
 func (h handler) restoreArchivedItem(w http.ResponseWriter, r *http.Request) {

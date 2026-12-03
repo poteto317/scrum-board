@@ -77,7 +77,7 @@ func TestListReadsTrimArchivedItemsMySQL(t *testing.T) {
 	if _, err := db.Exec("UPDATE items SET archived_at=UTC_TIMESTAMP(6) WHERE id=?", created.ID); err != nil {
 		t.Fatal(err)
 	}
-	items, err := r.ListArchivedItems(ctx, created.ProjectID)
+	items, _, err := r.ListArchivedItems(ctx, created.ProjectID, maxArchiveListLimit, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

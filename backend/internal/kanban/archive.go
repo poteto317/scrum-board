@@ -12,9 +12,11 @@ import (
 // archiveAfterDone is how long an item stays on the board after it became Done or Close.
 const archiveAfterDone = 10 * 24 * time.Hour
 const archiveBatchSize = 100
+const defaultArchiveListLimit = 50
+const maxArchiveListLimit = 200
 
 type ArchiveRepository interface {
-	ListArchivedItems(context.Context, int64) ([]Item, error)
+	ListArchivedItems(ctx context.Context, projectID int64, limit int, before int64) (items []Item, nextBefore int64, err error)
 	ArchiveDoneItems(context.Context) (int, error)
 	RestoreArchivedItem(context.Context, int64, int64) (Item, error)
 }
@@ -29,45 +31,74 @@ WHERE id=? AND deleted_at IS NULL AND archived_at IS NULL FOR UPDATE`, itemID).S
 	return err
 }
 
-// ListArchivedItems は一覧の形（説明を切り、ソリューションを空にしたもの。cardListFields）で返す。
-// 応答にだけ使い、書き戻しには使わない。
-func (r MySQLRepository) ListArchivedItems(ctx context.Context, projectID int64) ([]Item, error) {
+// ListArchivedItems returns list-shaped archived cards (trimmed description, empty solution).
+// limit is the page size (caller should clamp); before is the previous page's last item id (0 = first page).
+// nextBefore is the last returned item's id when more rows exist, else 0.
+func (r MySQLRepository) ListArchivedItems(ctx context.Context, projectID int64, limit int, before int64) ([]Item, int64, error) {
 	if projectID <= 0 {
-		return nil, ErrProject
+		return nil, 0, ErrProject
+	}
+	if limit < 1 {
+		limit = defaultArchiveListLimit
 	}
 	var exists int
 	if err := r.DB.QueryRowContext(ctx, "SELECT COUNT(*) FROM projects WHERE id=?", projectID).Scan(&exists); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	if exists == 0 {
-		return nil, ErrProject
+		return nil, 0, ErrProject
 	}
-	rows, err := r.DB.QueryContext(ctx, "SELECT "+cardListFields+numberedCards+" WHERE c.project_id=? AND c.deleted_at IS NULL AND c.archived_at IS NOT NULL ORDER BY c.archived_at DESC,c.id DESC", projectID)
+	args := []any{projectID}
+	keyset := ""
+	if before > 0 {
+		var at sql.NullTime
+		var id int64
+		err := r.DB.QueryRowContext(ctx, `
+SELECT archived_at, id FROM items
+WHERE id=? AND project_id=? AND deleted_at IS NULL AND archived_at IS NOT NULL`, before, projectID).Scan(&at, &id)
+		if err == sql.ErrNoRows || (err == nil && !at.Valid) {
+			return nil, 0, errArchiveListBefore
+		}
+		if err != nil {
+			return nil, 0, err
+		}
+		keyset = " AND (c.archived_at < ? OR (c.archived_at = ? AND c.id < ?))"
+		args = append(args, at.Time, at.Time, id)
+	}
+	args = append(args, limit+1)
+	rows, err := r.DB.QueryContext(ctx, "SELECT "+cardListFields+numberedCards+`
+ WHERE c.project_id=? AND c.deleted_at IS NULL AND c.archived_at IS NOT NULL`+keyset+`
+ ORDER BY c.archived_at DESC,c.id DESC LIMIT ?`, args...)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer rows.Close()
 	items := []Item{}
 	for rows.Next() {
 		item, scanErr := scanCard(rows)
 		if scanErr != nil {
-			return nil, scanErr
+			return nil, 0, scanErr
 		}
 		items = append(items, item)
 	}
 	if err = rows.Err(); err != nil {
-		return nil, err
+		return nil, 0, err
+	}
+	nextBefore := int64(0)
+	if len(items) > limit {
+		items = items[:limit]
+		nextBefore = items[len(items)-1].ID
 	}
 	if err = attachPRURLs(ctx, r.DB, items); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	if err = attachRelatedItems(ctx, r.DB, items); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	if err = attachLabels(ctx, r.DB, items); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	return items, nil
+	return items, nextBefore, nil
 }
 
 func (r MySQLRepository) ArchiveDoneItems(ctx context.Context) (int, error) {
