@@ -287,7 +287,7 @@ func TestLoginOriginAndContentTypeViaGuardAndDecode(t *testing.T) {
 
 func TestJobRunnerOriginAndContentType(t *testing.T) {
 	h := NewHandler(fresh(), WithPublicOrigin(testPublicOrigin))
-	for _, path := range []string{"/api/archive/auto-archive", "/api/recurring/run", "/api/sprints/run-weekly", "/api/trash/purge", "/api/sessions/purge"} {
+	for _, path := range []string{"/api/archive/auto-archive", "/api/recurring/run", "/api/sprints/run-weekly", "/api/trash/purge", "/api/sessions/purge", "/api/ai-chat-images/purge"} {
 		send := func(ct, origin, fetchSite string) *httptest.ResponseRecorder {
 			r := originReq("POST", path, "{}", origin, fetchSite)
 			r.Header.Set("Content-Type", ct)

@@ -5,7 +5,7 @@
 ## 共通: Origin と Content-Type（#172）
 
 - GET・HEAD・OPTIONS 以外の要求は、`Origin` が `PUBLIC_ORIGIN`（未設定ならリクエストの origin）と一致しないと 403（`リクエスト元が不正です。`）になります。`Origin` が無く `Sec-Fetch-Site` が `cross-site` / `same-site` の場合も 403 です。`Origin` も `Sec-Fetch-Site` も無い要求（curl・MCP・定期ジョブ）は検証しません。この 403 は、各 API のエラーの順序より先に判定します。
-- JSON の本文を受け取る API は、`Content-Type: application/json` でないと 415 になります。本文は `{message}` です。`POST /api/items/refined`、アイテムとプロジェクトの ai-chat、`PUT /api/ai/credits` だけは `{code: "unsupported_media_type", message}` です。本文の無い更新（DELETE など）は Content-Type を問いません（ただし定期ジョブの 4 ルート `POST /api/archive/auto-archive`・`POST /api/recurring/run`・`POST /api/trash/purge`・`POST /api/sessions/purge` は、本文が無くても `application/json` 必須）。
+- JSON の本文を受け取る API は、`Content-Type: application/json` でないと 415 になります。本文は `{message}` です。`POST /api/items/refined`、アイテムとプロジェクトの ai-chat、`PUT /api/ai/credits` だけは `{code: "unsupported_media_type", message}` です。本文の無い更新（DELETE など）は Content-Type を問いません（ただし定期ジョブの 6 ルート `POST /api/archive/auto-archive`・`POST /api/recurring/run`・`POST /api/trash/purge`・`POST /api/sessions/purge`・`POST /api/sprints/run-weekly`・`POST /api/ai-chat-images/purge` は、本文が無くても `application/json` 必須）。
 
 ## by-number と列名 status
 

@@ -17,6 +17,7 @@ EXEMPT = {
     ("POST", "/api/auth/logout"),
     ("POST", "/api/trash/purge"),
     ("POST", "/api/sessions/purge"),
+    ("POST", "/api/ai-chat-images/purge"),
     ("POST", "/api/recurring/run"),
     ("POST", "/api/sprints/run-weekly"),
     ("POST", "/api/archive/auto-archive"),
@@ -26,6 +27,7 @@ EXEMPT = {
 SCHEDULER_EXEMPT = {
     ("POST", "/api/trash/purge"),
     ("POST", "/api/sessions/purge"),
+    ("POST", "/api/ai-chat-images/purge"),
     ("POST", "/api/recurring/run"),
     ("POST", "/api/sprints/run-weekly"),
     ("POST", "/api/archive/auto-archive"),

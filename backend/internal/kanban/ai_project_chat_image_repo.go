@@ -232,3 +232,14 @@ WHERE project_id=? AND user_id=? AND message_id IN (%s) ORDER BY id`, strings.Jo
 	}
 	return nil
 }
+
+// PurgeExpiredPendingProjectAIChatImages deletes unlinked images at or before cutoff.
+func (r MySQLRepository) PurgeExpiredPendingProjectAIChatImages(ctx context.Context, cutoff time.Time) (int64, error) {
+	res, err := r.DB.ExecContext(ctx, `
+DELETE FROM project_ai_chat_images
+WHERE message_id IS NULL AND created_at <= ?`, cutoff.UTC())
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}

@@ -485,6 +485,8 @@ echo "Trash purge (REQUIRED: the trash list no longer purges; daily POST /api/tr
 echo "  GCP_PROJECT=${GCP_PROJECT} PUBLIC_ORIGIN=${PUBLIC_ORIGIN} ./scripts/ensure-trash-purge-scheduler.sh"
 echo "Sessions purge (recommended when logins are rare; daily 03:20 Asia/Tokyo POST /api/sessions/purge; login also purges opportunistically):"
 echo "  GCP_PROJECT=${GCP_PROJECT} PUBLIC_ORIGIN=${PUBLIC_ORIGIN} ./scripts/ensure-sessions-purge-scheduler.sh"
+echo "AI chat pending images purge (recommended; daily 03:40 Asia/Tokyo POST /api/ai-chat-images/purge; TTL 24h):"
+echo "  GCP_PROJECT=${GCP_PROJECT} PUBLIC_ORIGIN=${PUBLIC_ORIGIN} ./scripts/ensure-ai-chat-images-purge-scheduler.sh"
 echo "Archive (daily 03:30 Asia/Tokyo POST /api/archive/auto-archive):"
 echo "  GCP_PROJECT=${GCP_PROJECT} PUBLIC_ORIGIN=${PUBLIC_ORIGIN} ./scripts/ensure-archive-scheduler.sh"
 echo "Recurring run (every 15m POST /api/recurring/run):"

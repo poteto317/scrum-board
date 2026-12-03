@@ -10,7 +10,7 @@ info:
     が無く `Sec-Fetch-Site` が cross-site / same-site の場合も 403。`Origin` も `Sec-Fetch-Site` も無い要求（curl・MCP・定期ジョブ）は検証しない。この
     403 は、各 operation に書いた「エラーの順序」より先に判定する。JSON の本文を受け取る API は `Content-Type: application/json`
     でないと 415（本文 `{message}`。`POST /api/items/refined`・アイテムとプロジェクトの ai-chat・`PUT /api/ai/credits` だけは `{code:
-    "unsupported_media_type", message}`）。    定期ジョブの 5 ルート（auto-archive・recurring/run・trash/purge・sessions/purge・sprints/run-weekly）は本文が無くても `application/json`
+    "unsupported_media_type", message}`）。    定期ジョブの 6 ルート（auto-archive・recurring/run・trash/purge・sessions/purge・sprints/run-weekly・ai-chat-images/purge）は本文が無くても `application/json`
     必須。'
 servers:
 - url: http://127.0.0.1:4200
@@ -4805,6 +4805,49 @@ paths:
             schema:
               type: object
               additionalProperties: false
+  /api/ai-chat-images/purge:
+    post:
+      summary: 未リンク AIチャット画像の期限切れ掃除（セッション免除）
+      operationId: post_api_ai_chat_images_purge
+      description: >-
+        message_id が NULL の compose 画像のうち、created_at が現在UTCから 24 時間以上前のものを削除する。
+        セッション Cookie ミドルウェアは免除。`X-Scheduler-Token` または管理者セッションが必要。
+        `Content-Type: application/json` 必須。
+      responses:
+        '200':
+          description: 削除件数
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [purged]
+                properties:
+                  purged:
+                    type: integer
+                    format: int64
+        '403':
+          description: トークン・管理者セッションなし、または Origin 不一致
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '415':
+          description: Content-Type が application/json 以外
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - schedulerJobToken: []
+      - cookieAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+
   /api/trash/{id}:
     delete:
       summary: ゴミ箱から完全削除
