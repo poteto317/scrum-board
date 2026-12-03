@@ -70,7 +70,8 @@
   padding-right: var(--ai-chat-dock-width);
 }
 .app-sidebar {
-  width: 220px;
+  position: relative;
+  width: var(--app-sidebar-width, 220px);
   flex-shrink: 0;
   border-right: 1px solid var(--line);
   background: var(--paper);
@@ -80,6 +81,25 @@
 .app-sidebar.is-collapsed {
   width: 52px;
   padding: 12px 6px 24px;
+}
+.app-sidebar-resize-handle {
+  position: absolute;
+  top: 0;
+  right: -3px;
+  width: 6px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: col-resize;
+  z-index: 2;
+}
+.app-sidebar-resize-handle:hover,
+.app-sidebar-resize-handle:focus-visible {
+  background: color-mix(in srgb, var(--accent, #5b8c5a) 35%, transparent);
+}
+.app-sidebar.is-collapsed .app-sidebar-resize-handle {
+  display: none;
 }
 .sidebar-toolbar {
   display: flex;

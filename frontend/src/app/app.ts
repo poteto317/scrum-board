@@ -24,6 +24,13 @@ import { ProjectSwitcher } from './project-switcher';
 import { isBoardPath, resolveProjectDeepLinkAction } from './project-query';
 import { initAiChatDockWidthSync } from './ai-chat-dock-width-prefs';
 import { readSidebarCollapsed, writeSidebarCollapsed } from './sidebar-collapse-storage';
+import {
+  SIDEBAR_WIDTH_DEFAULT_PX,
+  applySavedSidebarWidthCss,
+  applySidebarWidthCss,
+  clampSidebarWidthPx,
+  writeSidebarWidthPx,
+} from './sidebar-width-prefs';
 
 @Component({
   selector: 'app-root',
@@ -55,9 +62,14 @@ export class App implements OnInit {
   /** Sidebar rail vs expanded. Read once from localStorage; showChrome changes do not re-read. */
   readonly collapsed = signal(readSidebarCollapsed());
   private projectDeepLinkApplied = false;
+  private sidebarResizePointerId: number | null = null;
+  private sidebarResizeStartX = 0;
+  private sidebarResizeStartWidthPx = 0;
+  private sidebarResizeLastWidthPx = 0;
 
   constructor() {
     if (typeof document !== 'undefined') {
+      applySavedSidebarWidthCss();
       const stopDockWidthSync = initAiChatDockWidthSync(document);
       this.destroyRef.onDestroy(stopDockWidthSync);
     }
@@ -82,6 +94,58 @@ export class App implements OnInit {
     if ((event.key === 'Enter' || event.key === ' ') && event.repeat) {
       event.preventDefault();
     }
+  }
+
+  onSidebarResizePointerDown(event: PointerEvent) {
+    if (this.collapsed()) return;
+    const handle = event.currentTarget;
+    if (!(handle instanceof HTMLElement)) return;
+    const sidebar = handle.closest('.app-sidebar');
+    event.preventDefault();
+    handle.setPointerCapture?.(event.pointerId);
+    this.sidebarResizePointerId = event.pointerId;
+    this.sidebarResizeStartX = event.clientX;
+    const rawWidth =
+      sidebar instanceof HTMLElement
+        ? sidebar.getBoundingClientRect().width
+        : SIDEBAR_WIDTH_DEFAULT_PX;
+    this.sidebarResizeStartWidthPx = clampSidebarWidthPx(rawWidth);
+    this.sidebarResizeLastWidthPx = this.sidebarResizeStartWidthPx;
+  }
+
+  onSidebarResizePointerMove(event: PointerEvent) {
+    if (this.sidebarResizePointerId !== event.pointerId) return;
+    const next = clampSidebarWidthPx(this.sidebarResizeStartWidthPx + (event.clientX - this.sidebarResizeStartX));
+    this.sidebarResizeLastWidthPx = next;
+    applySidebarWidthCss(next);
+  }
+
+  onSidebarResizePointerUp(event: PointerEvent) {
+    if (this.sidebarResizePointerId !== event.pointerId) return;
+    const handle = event.currentTarget;
+    if (handle instanceof HTMLElement && handle.hasPointerCapture?.(event.pointerId)) {
+      handle.releasePointerCapture(event.pointerId);
+    }
+    this.finishSidebarResize();
+  }
+
+  onSidebarResizeLostCapture(event: PointerEvent) {
+    if (this.sidebarResizePointerId !== event.pointerId) return;
+    this.finishSidebarResize();
+  }
+
+  private finishSidebarResize() {
+    if (
+      this.sidebarResizeLastWidthPx > 0 &&
+      this.sidebarResizeLastWidthPx !== this.sidebarResizeStartWidthPx
+    ) {
+      writeSidebarWidthPx(this.sidebarResizeLastWidthPx);
+      applySidebarWidthCss(this.sidebarResizeLastWidthPx);
+    } else {
+      // Drop click-only preview so unset prefs keep the CSS fallback (L-1611).
+      applySavedSidebarWidthCss();
+    }
+    this.sidebarResizePointerId = null;
   }
 
   ngOnInit() {

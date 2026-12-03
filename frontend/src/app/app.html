@@ -27,6 +27,18 @@
       [class.is-collapsed]="collapsed()"
       aria-label="サイドバー"
     >
+      @if (!collapsed()) {
+        <button
+          type="button"
+          class="app-sidebar-resize-handle"
+          aria-label="サイドバーの幅を変更"
+          (pointerdown)="onSidebarResizePointerDown($event)"
+          (pointermove)="onSidebarResizePointerMove($event)"
+          (pointerup)="onSidebarResizePointerUp($event)"
+          (pointercancel)="onSidebarResizePointerUp($event)"
+          (lostpointercapture)="onSidebarResizeLostCapture($event)"
+        ></button>
+      }
       <div class="sidebar-toolbar">
         <button
           type="button"
