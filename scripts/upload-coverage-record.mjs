@@ -22,7 +22,7 @@ Required:
   --branch <name>
   --project-id <id>          (or COVERAGE_PROJECT_ID)
   --percent <0-100>          or --from-go-cover <profile>
-  --login-name / --password  (or SCRUM_BOARD_LOGIN_NAME / SCRUM_BOARD_LOGIN_PASSWORD)
+  --login-name / --login-password|--password  (or SCRUM_BOARD_LOGIN_NAME / SCRUM_BOARD_LOGIN_PASSWORD)
   --base-url                 (or SCRUM_BOARD_BASE_URL)
 
 Optional:
@@ -49,6 +49,7 @@ function parseCli() {
       note: { type: 'string' },
       'login-name': { type: 'string' },
       password: { type: 'string' },
+      'login-password': { type: 'string' },
       'basic-user': { type: 'string' },
       'basic-password': { type: 'string' },
     },
@@ -125,7 +126,8 @@ async function main() {
   const projectId = values['project-id'] || process.env.COVERAGE_PROJECT_ID || '';
   const branch = values.branch || '';
   const loginName = values['login-name'] || process.env.SCRUM_BOARD_LOGIN_NAME || '';
-  const password = values.password || process.env.SCRUM_BOARD_LOGIN_PASSWORD || '';
+  const password =
+    values['login-password'] || values.password || process.env.SCRUM_BOARD_LOGIN_PASSWORD || '';
   const basicUser = values['basic-user'] || process.env.SCRUM_BOARD_AUTH_USER || '';
   const basicPass = values['basic-password'] || process.env.SCRUM_BOARD_AUTH_PASSWORD || '';
   const hasBasic = Boolean(basicUser && basicPass);
