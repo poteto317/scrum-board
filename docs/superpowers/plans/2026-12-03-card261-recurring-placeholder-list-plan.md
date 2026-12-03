@@ -10,9 +10,9 @@
 
 ## 実施状況
 
-Task 1〜5 は実施済み（コミットは Task 6 で未実施）。
+Task 1〜6 は実施済み（Task 6 のコミットは 3 つに分けて済み）。
 
-- Task 1: テスト 7 件（SRP レビューで 5 件から分割）を先に書き、5 件が赤（`has two .recurring-date-hint elements` と `keeps the description hint text` は緑のまま）であることを確認。
+- Task 1: テスト 7 件（SRP レビューで 5 件から分割）を先に書き、5 件が赤（`has two .recurring-date-hint elements` と `keeps the description hint text and has no list` は緑のまま）であることを確認。
 - Task 2: テンプレートを置換（`assert` 付き）。変更範囲は 129〜145 行だけ（`prettier` の形に合わせ、`<li>` は複数行にした）。`recurring.spec.ts` が 31 件緑。
 - Task 3: 契約チェック（`margin`・`padding-inline-start`・`overflow-wrap` の 3 つ）を先に足し、CSS が無い状態で赤（終了コード 1）を確認してから `recurring.css` を書き、緑（終了コード 0）。
 - Task 4: 変異 14 通り（構造 6、文言 3（「日曜日」、「ルールのタイムゾーン」、起票説明の下の説明の文言）、CSS 5（`margin`・`padding-inline-start` の消す・値を替える、`overflow-wrap` を消す）。うち「起票説明を箇条書きにする」は、最初の変異が `<p>` の中の `<ul>` でテンプレートのコンパイルエラーになり、意図したテストでは赤にならなかったので、`<div>` の中の `<ul>` の形に直して再実行）がすべて表の期待どおりに赤。すべて元に戻し（`cmp` で確認）。SRP レビューでテストを実装の詳細（タグ名・text node の直下）に寄りかからない形（`closest('p')`・`ul` を除いたクローンの本文・説明文の全文）に直したあと、構造と文言の変異を再実行して赤になるテスト名を確かめ、要件を満たす構造の変更（見出しを `<span>` で包む、hint の `<div>` を `<section>` にする）は緑のままであることも確認した。
@@ -59,9 +59,8 @@ describe('date placeholder hint (#261)', () => {
     f.destroy();
   });
 
-  it('keeps the list inside the title hint and not inside a paragraph', () => {
+  it('does not put the title hint inside a paragraph', () => {
     const { f, hints } = openCreate();
-    expect(hints[0].querySelector('ul')).not.toBeNull();
     expect(hints[0].closest('p')).toBeNull();
     f.destroy();
   });
@@ -110,7 +109,7 @@ describe('date placeholder hint (#261)', () => {
 });
 ```
 
-- [ ] `node scripts/run-ng-test.mjs --no-watch --include src/app/recurring.spec.ts` を実行し、追加した 7 件のうち、`lists the four items`（`li` が無い）・`keeps the list inside the title hint and not inside a paragraph`（`ul` が無い）・`shows the heading outside the list`（見出しの文が違う）・`wraps each placeholder…`（`li` が無いので `code` の一覧が空になる。`<code>` は旧文面にも有る）・`does not keep the old sentence`（「ルール TZ」が残る）の 5 件が赤になり、`has two .recurring-date-hint elements` と `keeps the description hint text and has no list` は今も緑のままであることを確認する。
+- [ ] `node scripts/run-ng-test.mjs --no-watch --include src/app/recurring.spec.ts` を実行し、追加した 7 件のうち、`lists the four items`（`li` が無い）・`does not put the title hint inside a paragraph`（`p` で囲む変異は Angular のコンパイルエラー NG5002 になるので、このテスト単独では赤にできない。`<ul>` を `<p>` に置けないという制約を、コンパイラが許す形に変わったときにも守る保険）・`shows the heading outside the list`（見出しの文が違う）・`wraps each placeholder…`（`li` が無いので `code` の一覧が空になる。`<code>` は旧文面にも有る）・`does not keep the old sentence`（「ルール TZ」が残る）の 5 件が赤になり、`has two .recurring-date-hint elements` と `keeps the description hint text and has no list` は今も緑のままであることを確認する。
 
 ## Task 2: テンプレートを書き換える
 
@@ -191,7 +190,7 @@ for (const [selector, prop, value, card] of [
 | --- | --- | --- |
 | 構造 | `li` の 2 件の本文を入れ替える | `lists the four items in the title hint`（本文の順）と `wraps each placeholder…`（`code` の並び） |
 | 構造 | `li` を 1 件削る | `lists the four items in the title hint` と `wraps each placeholder…` |
-| 構造 | `<ul>` を `<div>` に替える | `lists the four items in the title hint`（`ul > li` が空）・`keeps the list inside the title hint…`（`ul` が無い）・`shows the heading outside the list…` |
+| 構造 | `<ul>` を `<div>` に替える | `lists the four items in the title hint`（`ul > li` が空）・`shows the heading outside the list…` |
 | 構造 | 見出しを `<ul>` の中へ入れる | `shows the heading outside the list in the title hint`（見出しの取得） |
 | 構造 | `li` は残し、`<code>` を外す（文字だけ残す） | `wraps each placeholder and the example in <code>` |
 | 構造 | 起票説明の下の説明を `<ul>` にする | `keeps the description hint text and has no list` |
@@ -217,7 +216,7 @@ for (const [selector, prop, value, card] of [
 ## Task 6: コミット（`/commit-ja` が責務ごとに行う）
 
 1. `feat: 繰り返し画面の日付プレースホルダの説明を箇条書きにする（#261）` — `recurring.html`・`recurring.css`・`recurring.spec.ts`
-2. `test: 繰り返し画面の日付プレースホルダの説明の字下げと折り返しを CSS の契約で固定する（#261）` — `check-dialog-modal-open-css.mjs`
+2. `test: 繰り返し画面の日付プレースホルダの説明の余白・字下げ・折り返しを CSS の契約で固定する（#261）` — `check-dialog-modal-open-css.mjs`
 3. `docs: 繰り返し画面の日付プレースホルダの設計書と実装プランを追加する（#261）` — 設計書・プラン
 
 PR の本文と完了報告には、「実機の端末（狭い画面）は確認できていない。検証用ページでの測定と CSS の契約で固定した」と書く（設計書の「範囲外」）。
