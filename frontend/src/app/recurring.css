@@ -91,6 +91,15 @@
   color: var(--muted);
 }
 
+.recurring-date-hint ul {
+  margin: 0.25rem 0 0;
+  padding-inline-start: 1.25rem;
+}
+
+.recurring-date-hint li {
+  overflow-wrap: anywhere;
+}
+
 .checkbox-row {
   display: flex;
   align-items: center;

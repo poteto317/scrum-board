@@ -346,6 +346,90 @@ describe('Recurring page', () => {
     f.destroy();
   });
 
+  describe('date placeholder hint (#261)', () => {
+    const squash = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ').trim();
+    const openCreate = () => {
+      const { f } = setup({ listRecurringRules: vi.fn(() => of({ rules: [] })) });
+      const addBtn = [...f.nativeElement.querySelectorAll('button')].find((b) =>
+        b.textContent?.includes('ルールを追加'),
+      ) as HTMLButtonElement;
+      addBtn.click();
+      f.detectChanges();
+      const dialog = f.nativeElement.querySelector('dialog[open]') as HTMLElement | null;
+      expect(dialog).not.toBeNull();
+      const hints = dialog!.querySelectorAll('.recurring-date-hint');
+      return { f, hints: [...hints] as HTMLElement[] };
+    };
+
+    it('has two .recurring-date-hint elements in the dialog', () => {
+      const { f, hints } = openCreate();
+      expect(hints).toHaveLength(2);
+      f.destroy();
+    });
+
+    it('lists the four items in the title hint', () => {
+      const { f, hints } = openCreate();
+      expect([...hints[0].querySelectorAll('ul > li')].map((li) => squash(li.textContent))).toEqual(
+        [
+          '{{weekStart}}：その週の日曜日',
+          '{{date}}：起票日',
+          '例：週次レビュー {{weekStart}}',
+          '未知の {{...}} はそのまま残ります',
+        ],
+      );
+      f.destroy();
+    });
+
+    it('keeps the list inside the title hint and not inside a paragraph', () => {
+      const { f, hints } = openCreate();
+      expect(hints[0].querySelector('ul')).not.toBeNull();
+      expect(hints[0].closest('p')).toBeNull();
+      f.destroy();
+    });
+
+    it('shows the heading outside the list in the title hint', () => {
+      const { f, hints } = openCreate();
+      const withoutList = hints[0].cloneNode(true) as HTMLElement;
+      withoutList.querySelector('ul')?.remove();
+      expect(squash(withoutList.textContent)).toBe(
+        '日付プレースホルダ（起票時にルールのタイムゾーンで展開）',
+      );
+      f.destroy();
+    });
+
+    it('wraps each placeholder and the example in <code>', () => {
+      const { f, hints } = openCreate();
+      const codes = [...hints[0].querySelectorAll('li')].map((li) =>
+        [...li.querySelectorAll('code')].map((c) => squash(c.textContent)),
+      );
+      expect(codes).toEqual([
+        ['{{weekStart}}'],
+        ['{{date}}'],
+        ['週次レビュー {{weekStart}}'],
+        ['{{...}}'],
+      ]);
+      f.destroy();
+    });
+
+    it('does not keep the old sentence in the title hint', () => {
+      const { f, hints } = openCreate();
+      const text = squash(hints[0].textContent);
+      expect(text).not.toContain('ルール TZ');
+      expect(text).not.toContain('（その週の日曜）');
+      f.destroy();
+    });
+
+    it('keeps the description hint text and has no list', () => {
+      const { f, hints } = openCreate();
+      const description = hints[1];
+      expect(description.querySelector('ul')).toBeNull();
+      expect(squash(description.textContent)).toBe(
+        '説明でも {{weekStart}}・ {{date}} が使えます（run 時のみ・ルール TZ。未知の {{...}} はそのまま残ります）。',
+      );
+      f.destroy();
+    });
+  });
+
   it('applies textLimit on name/title/description like board forms', () => {
     const { f } = setup({ listRecurringRules: vi.fn(() => of({ rules: [] })) });
     const form = f.componentInstance.form;

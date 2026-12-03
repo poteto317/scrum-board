@@ -126,13 +126,23 @@
           <input id="recurring-name" [formControl]="form.controls.name" />
           <label for="recurring-title">起票タイトル</label>
           <input id="recurring-title" [formControl]="form.controls.title" />
-          <p class="field-hint recurring-date-hint">
-            日付プレースホルダ（起票時にルール TZ で展開）:
-            <code>{{ '{{weekStart}}' }}</code>（その週の日曜）・
-            <code>{{ '{{date}}' }}</code>（起票日）。例:
-            <code>週次レビュー {{ '{{weekStart}}' }}</code>。
-            未知の <code>{{ '{{...}}' }}</code> はそのまま残ります。
-          </p>
+          <div class="field-hint recurring-date-hint">
+            日付プレースホルダ（起票時にルールのタイムゾーンで展開）
+            <ul>
+              <li>
+                <code>{{ '{{weekStart}}' }}</code>：その週の日曜日
+              </li>
+              <li>
+                <code>{{ '{{date}}' }}</code>：起票日
+              </li>
+              <li>
+                例：<code>週次レビュー {{ '{{weekStart}}' }}</code>
+              </li>
+              <li>
+                未知の <code>{{ '{{...}}' }}</code> はそのまま残ります
+              </li>
+            </ul>
+          </div>
           <label for="recurring-description">起票説明</label>
           <textarea
             id="recurring-description"
