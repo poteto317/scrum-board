@@ -33,7 +33,8 @@ func TestArchiveListFiltersByViewACL(t *testing.T) {
 		t.Fatalf("archive list: %d %s", w.Code, w.Body)
 	}
 	var body struct {
-		Items []Item `json:"items"`
+		Items      []Item `json:"items"`
+		NextBefore int64  `json:"nextBefore"`
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
@@ -51,6 +52,45 @@ func TestArchiveListFiltersByViewACL(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("open archived item missing")
+	}
+}
+
+func TestArchiveListACLEmptyPageKeepsNextBefore(t *testing.T) {
+	m := fresh()
+	hash, _ := HashPassword("x")
+	m.users = append(m.users, User{ID: 2, LoginName: "mem", DisplayName: "mem", PasswordHash: hash, Role: RoleMember})
+	now := time.Now().UTC()
+	secret, _ := m.CreateItem(t.Context(), ItemInput{ColumnID: 3, Title: "secret archived", Description: "d"})
+	secret.ArchivedAt = &now
+	secret.ViewAccess = ViewAccessRestricted
+	secret.EditAccess = EditAccessRestricted
+	m.cards[secret.ID] = secret
+	m.aclEntries[secret.ID] = ItemACL{ViewUserIDs: []int64{1}}
+	open, _ := m.CreateItem(t.Context(), ItemInput{ColumnID: 3, Title: "older open", Description: "d"})
+	older := now.Add(-time.Hour)
+	open.ArchivedAt = &older
+	m.cards[open.ID] = open
+
+	sess := Session{ID: "mem-sess", UserID: 2, ExpiresAt: time.Now().UTC().Add(time.Hour)}
+	m.putSession(sess)
+	h := NewHandler(m)
+	// newest is secret-only; with limit=1 the page items are empty after ACL but nextBefore remains
+	w := requestWithCookie(h, "GET", "/api/archive?projectId=1&limit=1", "", sess.ID)
+	if w.Code != 200 {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	var body struct {
+		Items      []Item `json:"items"`
+		NextBefore int64  `json:"nextBefore"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if len(body.Items) != 0 {
+		t.Fatalf("want empty visible page, got %+v", body.Items)
+	}
+	if body.NextBefore != secret.ID {
+		t.Fatalf("nextBefore=%d want %d", body.NextBefore, secret.ID)
 	}
 }
 
