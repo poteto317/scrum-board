@@ -63,8 +63,13 @@ func (h handler) createAttachmentsFromAIChatImages(w http.ResponseWriter, r *htt
 			)
 			if cerr != nil {
 				if errors.Is(cerr, ErrBlobStorageUnavailable) {
-					failAttachment(w, cerr)
-					return
+					if attached == 0 {
+						failAttachment(w, cerr)
+						return
+					}
+					// 一部成功済みなら契約どおり 200 + failed（先行添付は残す）
+					failed = len(ids) - attached
+					break
 				}
 				failed++
 				continue
