@@ -1,0 +1,71 @@
+package kanban
+
+import (
+	"bytes"
+	"net/http"
+	"strconv"
+	"strings"
+)
+
+type attachmentsFromAIChatImagesBody struct {
+	ImageIDs []int64 `json:"imageIds"`
+}
+
+func (h handler) createAttachmentsFromAIChatImages(w http.ResponseWriter, r *http.Request) {
+	card, ok := h.commentParentItem(w, r, true)
+	if !ok {
+		return
+	}
+	u, uok := CurrentUser(r.Context())
+	if !uok {
+		reply(w, http.StatusUnauthorized, map[string]string{"message": msgLoginRequired})
+		return
+	}
+	var body attachmentsFromAIChatImagesBody
+	if !decode(w, r, &body) {
+		return
+	}
+	ids, err := normalizeProjectChatImageIDs(body.ImageIDs)
+	if err != nil {
+		invalid(w, msgProjectChatImageIDsInvalid)
+		return
+	}
+	if len(ids) == 0 {
+		reply(w, http.StatusOK, map[string]any{"attached": 0, "failed": 0})
+		return
+	}
+	h.withAttachmentSlot(w, r, attachmentSlotNoWait, func() {
+		attached, failed := 0, 0
+		for _, imageID := range ids {
+			img, data, gerr := h.repo.GetProjectAIChatImage(r.Context(), card.ProjectID, u.ID, imageID)
+			if gerr != nil || len(data) == 0 {
+				failed++
+				continue
+			}
+			ct := strings.TrimSpace(strings.ToLower(img.ContentType))
+			name := "chat-image-" + strconv.FormatInt(imageID, 10)
+			switch ct {
+			case "image/png":
+				name += ".png"
+			case "image/jpeg":
+				name += ".jpg"
+			case "image/gif":
+				name += ".gif"
+			case "image/webp":
+				name += ".webp"
+			default:
+				name += ".bin"
+			}
+			_, cerr := h.repo.CreateAttachment(
+				r.Context(), h.blobs, card.ID, "description", nil,
+				name, ct, int64(len(data)), bytes.NewReader(data), &u.ID,
+			)
+			if cerr != nil {
+				failed++
+				continue
+			}
+			attached++
+		}
+		reply(w, http.StatusOK, map[string]any{"attached": attached, "failed": failed})
+	})
+}
