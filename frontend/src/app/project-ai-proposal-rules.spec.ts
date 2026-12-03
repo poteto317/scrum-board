@@ -99,10 +99,12 @@ describe('project-ai-proposal-rules', () => {
     expect(resolveItemCreateFields(p, null, [], { title: '', description: '' })).toEqual(p);
   });
 
-  it('auto-applies every proposal kind except recurring_delete', () => {
-    expect(shouldAutoApplyProposal('item_create')).toBe(true);
-    expect(shouldAutoApplyProposal('recurring_create')).toBe(true);
-    expect(shouldAutoApplyProposal('recurring_set_enabled')).toBe(true);
+  it('does not auto-apply any proposal kind (manual apply only)', () => {
+    expect(shouldAutoApplyProposal('item_create')).toBe(false);
+    expect(shouldAutoApplyProposal('status_change')).toBe(false);
+    expect(shouldAutoApplyProposal('description_edit')).toBe(false);
+    expect(shouldAutoApplyProposal('recurring_create')).toBe(false);
+    expect(shouldAutoApplyProposal('recurring_set_enabled')).toBe(false);
     expect(shouldAutoApplyProposal('recurring_delete')).toBe(false);
   });
 });

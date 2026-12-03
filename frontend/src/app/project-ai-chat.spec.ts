@@ -1,10 +1,12 @@
 import { ApplicationRef, signal } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { TestBed, type ComponentFixture } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { isObservable, of, Subject, throwError } from 'rxjs';
 import type { ProjectAIChatStreamHandlers } from './project-ai-chat-stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AiChatFocusItem } from './ai-chat-target';
+import { ProjectAiProposalCard } from './project-ai-proposal-card';
 import {
   Api,
   AICredits,
@@ -250,6 +252,26 @@ const applyButtons = (f: Fixture) =>
 function actionsDisabled(f: Fixture) {
   const actions = [button(f, '.ai-chat-new'), ...rows(f), ...rowDeletes(f)];
   return actions.every((b) => b.disabled);
+}
+
+
+async function flushSend(f: ComponentFixture<ProjectAiChat>): Promise<void> {
+  await Promise.resolve();
+  await Promise.resolve();
+  f.detectChanges();
+  await new Promise((r) => setTimeout(r, 0));
+  f.detectChanges();
+}
+
+/** Invoke card.applyFromAuto for undo-capable apply in tests (#272 disables onDone auto-apply). */
+async function applyVisibleProposals(f: ComponentFixture<ProjectAiChat>): Promise<void> {
+  f.detectChanges();
+  const host = f.componentInstance;
+  for (const de of f.debugElement.queryAll(By.directive(ProjectAiProposalCard))) {
+    await de.componentInstance.applyFromAuto();
+    host.undoAvailable.set(host.proposalUndo.peek() != null);
+  }
+  f.detectChanges();
 }
 
 describe('ProjectAiChat', () => {
@@ -2736,7 +2758,7 @@ describe('ProjectAiChat', () => {
       expect(changedItems).toBe(0);
     });
 
-    it('auto-applies new pending proposals after send and exposes undo', async () => {
+    it('does not auto-apply; applyFromAuto still exposes undo', async () => {
       const proposal: ProjectAIProposal = {
         id: 41,
         messageId: 2,
@@ -2765,11 +2787,9 @@ describe('ProjectAiChat', () => {
       } as never);
       c.draft.set('作って');
       c.send();
-      await Promise.resolve();
-      await Promise.resolve();
-      f.detectChanges();
-      await new Promise((r) => setTimeout(r, 0));
-      f.detectChanges();
+      await flushSend(f);
+      expect(createItem).not.toHaveBeenCalled();
+      await applyVisibleProposals(f);
       expect(createItem).toHaveBeenCalledWith({
         title: '即時',
         description: 'd',
@@ -2783,7 +2803,7 @@ describe('ProjectAiChat', () => {
       expect(api.postProjectAIChat).toHaveBeenCalled();
     });
 
-    it('applies multiple new pendings in order and keeps only the latest undo slot', async () => {
+    it('applyFromAuto applies multiple pendings in order and keeps only the latest undo slot', async () => {
       const p1: ProjectAIProposal = {
         id: 61,
         messageId: 2,
@@ -2834,11 +2854,9 @@ describe('ProjectAiChat', () => {
       } as never);
       c.draft.set('二つ作って');
       c.send();
-      await Promise.resolve();
-      await Promise.resolve();
-      f.detectChanges();
-      await new Promise((r) => setTimeout(r, 0));
-      f.detectChanges();
+      await flushSend(f);
+      expect(createItem).not.toHaveBeenCalled();
+      await applyVisibleProposals(f);
       expect(createOrder).toEqual(['一件目', '二件目']);
       expect(c.undoAvailable()).toBe(true);
       await c.undoLastProposalApply();
@@ -2910,18 +2928,15 @@ describe('ProjectAiChat', () => {
       } as never);
       c.draft.set('作って');
       c.send();
-      await Promise.resolve();
-      await Promise.resolve();
-      f.detectChanges();
-      await new Promise((r) => setTimeout(r, 0));
-      f.detectChanges();
+      await flushSend(f);
+      await applyVisibleProposals(f);
       expect(c.undoAvailable()).toBe(true);
       await c.undoLastProposalApply();
       expect(c.undoAvailable()).toBe(true);
       expect(c.error()).toMatch(/削除失敗|Undo/);
     });
 
-    it('skips auto-apply for recurring_delete but still auto-applies other pendings', async () => {
+    it('does not auto-apply item_create or recurring_delete after send', async () => {
       const itemProposal: ProjectAIProposal = {
         id: 81,
         messageId: 2,
@@ -2964,16 +2979,12 @@ describe('ProjectAiChat', () => {
       } as never);
       c.draft.set('混在');
       c.send();
-      await Promise.resolve();
-      await Promise.resolve();
-      f.detectChanges();
-      await new Promise((r) => setTimeout(r, 0));
-      f.detectChanges();
-      expect(createItem).toHaveBeenCalled();
+      await flushSend(f);
+      expect(createItem).not.toHaveBeenCalled();
       expect(deleteRecurringRule).not.toHaveBeenCalled();
     });
 
-    it('auto-applies recurring_create and undo deletes the rule', async () => {
+    it('applyFromAuto recurring_create and undo deletes the rule', async () => {
       const proposal: ProjectAIProposal = {
         id: 91,
         messageId: 2,
@@ -3018,11 +3029,9 @@ describe('ProjectAiChat', () => {
       } as never);
       c.draft.set('毎週');
       c.send();
-      await Promise.resolve();
-      await Promise.resolve();
-      f.detectChanges();
-      await new Promise((r) => setTimeout(r, 0));
-      f.detectChanges();
+      await flushSend(f);
+      expect(createRecurringRule).not.toHaveBeenCalled();
+      await applyVisibleProposals(f);
       expect(createRecurringRule).toHaveBeenCalled();
       expect(c.undoAvailable()).toBe(true);
       await c.undoLastProposalApply();
