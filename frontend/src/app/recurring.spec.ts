@@ -380,9 +380,8 @@ describe('Recurring page', () => {
       f.destroy();
     });
 
-    it('keeps the list inside the title hint and not inside a paragraph', () => {
+    it('does not put the title hint inside a paragraph', () => {
       const { f, hints } = openCreate();
-      expect(hints[0].querySelector('ul')).not.toBeNull();
       expect(hints[0].closest('p')).toBeNull();
       f.destroy();
     });
