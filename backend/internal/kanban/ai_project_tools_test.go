@@ -48,18 +48,30 @@ func TestParseSearchItemsInputDatesAreTokyoDays(t *testing.T) {
 	if !plan.Search.DueFrom.Equal(wantFrom) || !plan.Search.DueTo.Equal(wantTo) {
 		t.Fatalf("from=%v to=%v", plan.Search.DueFrom, plan.Search.DueTo)
 	}
+	plan, problem = parseSearchItemsInput(json.RawMessage(`{"doneFrom":"2026-12-01","doneTo":"2026-12-03"}`), toolTestColumns, nil)
+	if problem != "" {
+		t.Fatal(problem)
+	}
+	wantDoneFrom := time.Date(2026, 11, 30, 15, 0, 0, 0, time.UTC)
+	wantDoneTo := time.Date(2026, 12, 3, 15, 0, 0, 0, time.UTC)
+	if !plan.Search.DoneFrom.Equal(wantDoneFrom) || !plan.Search.DoneTo.Equal(wantDoneTo) {
+		t.Fatalf("doneFrom=%v doneTo=%v", plan.Search.DoneFrom, plan.Search.DoneTo)
+	}
 }
 
 func TestParseSearchItemsInputRejectsBadInput(t *testing.T) {
 	cases := map[string]string{
-		`{"limit":"10"}`:             toolErrInvalidInput,
-		`{"limit":1.5}`:              toolErrInvalidInput,
-		`{"query":12}`:               toolErrInvalidInput,
-		`{"sort":"title"}`:           toolErrInvalidInput,
-		`[1,2]`:                      toolErrInvalidInput,
-		`{"dueFrom":"11/26"}`:        toolErrDateFormat,
-		`{"dueTo":"2026-02-30"}`:     toolErrDateFormat,
-		`{"dueFrom":"2026-11-26T0"}`: toolErrDateFormat,
+		`{"limit":"10"}`:              toolErrInvalidInput,
+		`{"limit":1.5}`:               toolErrInvalidInput,
+		`{"query":12}`:                toolErrInvalidInput,
+		`{"sort":"title"}`:            toolErrInvalidInput,
+		`[1,2]`:                       toolErrInvalidInput,
+		`{"dueFrom":"11/26"}`:         toolErrDateFormat,
+		`{"dueTo":"2026-02-30"}`:      toolErrDateFormat,
+		`{"dueFrom":"2026-11-26T0"}`:  toolErrDateFormat,
+		`{"doneFrom":"12/01"}`:        toolErrDateFormat,
+		`{"doneTo":"2026-02-30"}`:     toolErrDateFormat,
+		`{"doneFrom":"2026-12-01T0"}`: toolErrDateFormat,
 	}
 	for raw, want := range cases {
 		if _, problem := parseSearchItemsInput(json.RawMessage(raw), toolTestColumns, nil); problem != want {
@@ -400,6 +412,111 @@ func TestSearchItemsAssigneeDueSortAndOffset(t *testing.T) {
 	}
 }
 
+func seedDoneRangeSearchFixture(t *testing.T) (f *toolFixture, hitHome, hitOther, archived, hidden Item) {
+	t.Helper()
+	f = newToolFixture(t)
+	f.repo.columns = append(f.repo.columns, Column{ID: 4, Name: "Close", Position: 3})
+	inRange := time.Date(2026, 12, 2, 3, 0, 0, 0, time.UTC)
+	outRange := time.Date(2026, 11, 30, 3, 0, 0, 0, time.UTC)
+	mk := func(title string, col int64, projectID int64, doneAt *time.Time) Item {
+		card := f.item(t, ItemInput{Title: title, ColumnID: col, ProjectID: &projectID})
+		card.DoneAt = doneAt
+		f.repo.cards[card.ID] = card
+		return card
+	}
+	hitHome = mk("今週Done本", 3, 1, &inRange)
+	hitOther = mk("今週Done他", 3, f.other.ID, &inRange)
+	_ = mk("先週Done", 3, 1, &outRange)
+	_ = mk("今週Close", 4, 1, &inRange)
+	_ = mk("Done日時なし", 3, 1, nil)
+	hidden = mk("制限Done", 3, 1, &inRange)
+	if _, err := f.repo.ReplaceItemACL(context.Background(), hidden.ID, ViewAccessRestricted, EditAccessRestricted, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	archived = mk("アーカイブDone", 3, f.other.ID, &inRange)
+	archAt := time.Date(2026, 12, 2, 4, 0, 0, 0, time.UTC)
+	archived.ArchivedAt = &archAt
+	f.repo.cards[archived.ID] = archived
+	return f, hitHome, hitOther, archived, hidden
+}
+
+func TestSearchItemsDoneRangeFiltersStatusDoneAcrossProjects(t *testing.T) {
+	f, hitHome, hitOther, archived, _ := seedDoneRangeSearchFixture(t)
+	e := f.execCross(f.admin, 1, true)
+	out, numbers := searchNumbers(t, e, `{"status":"Done","doneFrom":"2026-12-01","doneTo":"2026-12-03"}`)
+	slices.Sort(numbers)
+	want := []int64{hitHome.Number, hitOther.Number, archived.Number}
+	// admin also sees restricted; assert core open hits are present and Close/out-of-range are not.
+	for _, n := range []int64{hitHome.Number, hitOther.Number, archived.Number} {
+		if !slices.Contains(numbers, n) {
+			t.Fatalf("missing %d in %v", n, numbers)
+		}
+	}
+	if out.MatchCount == nil || *out.MatchCount < len(want) {
+		t.Fatalf("matchCount=%v", out.MatchCount)
+	}
+	for _, it := range out.Items {
+		if it.Status != "Done" {
+			t.Fatalf("Close must not appear with status Done: %+v", it)
+		}
+		if it.DoneAt == nil || !strings.HasPrefix(*it.DoneAt, "2026-12-02") {
+			t.Fatalf("doneAt=%v item=%+v", it.DoneAt, it)
+		}
+		if it.ProjectName == "" {
+			t.Fatalf("projectName required: %+v", it)
+		}
+	}
+}
+
+func TestSearchItemsDoneRangeUnknownStatusSkipsSearch(t *testing.T) {
+	f, _, _, _, _ := seedDoneRangeSearchFixture(t)
+	out, _ := searchNumbers(t, f.execCross(f.admin, 1, true), `{"status":"Review","doneFrom":"2026-12-01","doneTo":"2026-12-03"}`)
+	if out.MatchCount != nil || out.Total != 0 || len(out.Items) != 0 {
+		t.Fatalf("unknown status: %+v", out)
+	}
+}
+
+func TestSearchItemsDoneRangeHidesRestrictedFromMember(t *testing.T) {
+	f, hitHome, hitOther, archived, hidden := seedDoneRangeSearchFixture(t)
+	memberOut, memberNums := searchNumbers(t, f.execCross(f.member, 1, true), `{"status":"Done","doneFrom":"2026-12-01","doneTo":"2026-12-03"}`)
+	slices.Sort(memberNums)
+	wantMember := []int64{hitHome.Number, hitOther.Number, archived.Number}
+	slices.Sort(wantMember)
+	if !slices.Equal(memberNums, wantMember) {
+		t.Fatalf("member numbers=%v want %v (hidden=%d)", memberNums, wantMember, hidden.Number)
+	}
+	if memberOut.MatchCount == nil || *memberOut.MatchCount != 3 {
+		t.Fatalf("member matchCount=%v", memberOut.MatchCount)
+	}
+}
+
+func TestMemorySearchDoneRangeMatchesCount(t *testing.T) {
+	f, hitHome, hitOther, archived, _ := seedDoneRangeSearchFixture(t)
+	from := time.Date(2026, 11, 30, 15, 0, 0, 0, time.UTC) // 2026-12-01 JST
+	to := time.Date(2026, 12, 3, 15, 0, 0, 0, time.UTC)    // exclusive end of 2026-12-03 JST
+	col := int64(3)
+	s := ItemSearch{ColumnID: &col, DoneFrom: &from, DoneTo: &to, Viewer: itemSearchViewer(&f.admin)}
+	got, err := f.repo.SearchViewableItems(context.Background(), s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, err := f.repo.CountItemSearch(context.Background(), 0, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != len(got) {
+		t.Fatalf("count=%d len=%d", n, len(got))
+	}
+	nums := make([]int64, 0, len(got))
+	for _, it := range got {
+		nums = append(nums, it.Number)
+	}
+	slices.Sort(nums)
+	if !slices.Contains(nums, hitHome.Number) || !slices.Contains(nums, hitOther.Number) || !slices.Contains(nums, archived.Number) {
+		t.Fatalf("nums=%v", nums)
+	}
+}
+
 // total と truncated は、閲覧できる一致だけで決まる。閲覧できない一致は、200 件の枠も 201 件目の
 // 判定も使わない（件数や有無から、制限付きアイテムの中身を探れない）。
 func TestSearchItemsTotalAndTruncatedCountOnlyViewableMatches(t *testing.T) {
@@ -705,10 +822,14 @@ func TestProjectChatToolDefinitions(t *testing.T) {
 		}
 	}
 	props := tools[0].InputSchema["properties"].(map[string]any)
-	for _, key := range []string{"query", "status", "labels", "assignee", "dueFrom", "dueTo", "sort", "limit", "offset"} {
+	for _, key := range []string{"query", "status", "labels", "assignee", "dueFrom", "dueTo", "doneFrom", "doneTo", "sort", "limit", "offset"} {
 		if _, ok := props[key]; !ok {
 			t.Fatalf("search_items lacks %q", key)
 		}
+	}
+	doneFrom := props["doneFrom"].(map[string]any)["description"].(string)
+	if !strings.Contains(doneFrom, "Done/Close") {
+		t.Fatalf("doneFrom description must mention Done/Close: %s", doneFrom)
 	}
 	if required := tools[1].InputSchema["required"].([]string); !slices.Equal(required, []string{"number"}) {
 		t.Fatalf("get_item required=%v", required)

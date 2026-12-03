@@ -775,6 +775,7 @@ func TestItemSearchCountSQLSharesFromWhereWithTheList(t *testing.T) {
 		"number term": {1, ItemSearch{Terms: []string{"12"}}, []string{"n.item_number=?"}},
 		"assignee":    {0, ItemSearch{Assignee: "a"}, []string{"LOWER(c.assignee)"}},
 		"due":         {0, ItemSearch{DueFrom: &from, DueTo: &from}, []string{"c.due_at>=?", "c.due_at<?"}},
+		"done":        {0, ItemSearch{DoneFrom: &from, DoneTo: &from}, []string{"c.done_at>=?", "c.done_at<?"}},
 		"labels":      {1, ItemSearch{LabelIDs: []int64{3, 4}}, []string{"item_labels"}},
 	}
 	for name, tc := range cases {
@@ -803,6 +804,65 @@ func TestItemSearchCountAcrossProjectsSkipsCommentBodies(t *testing.T) {
 	inProject, _ := itemSearchCountSQL(1, s)
 	if strings.Contains(across, "item_comments") || !strings.Contains(inProject, "item_comments") {
 		t.Fatalf("across=%s\ninProject=%s", across, inProject)
+	}
+}
+
+func TestSearchProjectItemsDoneRangeMySQL(t *testing.T) {
+	repo := MySQLRepository{DB: mysqlTestDB(t, "")}
+	ctx := t.Context()
+	mkDone := func(title string) Item {
+		card, err := repo.CreateItem(ctx, ItemInput{ColumnID: 3, Title: title})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return card
+	}
+	early := mkDone("zzdone early")
+	mid := mkDone("zzdone mid")
+	late := mkDone("zzdone late")
+	_ = mkDone("zzdone nil-will-clear") // keep a Done with whatever Create set; we overwrite the three below
+	setDoneAt := func(id int64, at time.Time) {
+		if _, err := repo.DB.ExecContext(ctx, "UPDATE items SET done_at=? WHERE id=?", at.UTC(), id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setDoneAt(early.ID, time.Date(2026, 11, 27, 3, 0, 0, 0, time.UTC))
+	setDoneAt(mid.ID, time.Date(2026, 11, 28, 15, 0, 0, 0, time.UTC))
+	setDoneAt(late.ID, time.Date(2026, 11, 30, 3, 0, 0, 0, time.UTC))
+	if _, err := repo.DB.ExecContext(ctx, "UPDATE items SET done_at=NULL WHERE title=?", "zzdone nil-will-clear"); err != nil {
+		t.Fatal(err)
+	}
+	from := time.Date(2026, 11, 28, 15, 0, 0, 0, time.UTC)
+	to := time.Date(2026, 11, 30, 3, 0, 0, 0, time.UTC)
+	nums := func(s ItemSearch) []int64 {
+		items, err := repo.SearchProjectItems(ctx, 1, s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := make([]int64, 0)
+		for _, it := range items {
+			if strings.HasPrefix(it.Title, "zzdone ") {
+				out = append(out, it.Number)
+			}
+		}
+		slices.Sort(out)
+		return out
+	}
+	if got := nums(ItemSearch{DoneFrom: &from}); !slices.Equal(got, []int64{mid.Number, late.Number}) {
+		t.Fatalf("doneFrom: %v", got)
+	}
+	if got := nums(ItemSearch{DoneTo: &to}); !slices.Equal(got, []int64{early.Number, mid.Number}) {
+		t.Fatalf("doneTo: %v", got)
+	}
+	if got := nums(ItemSearch{DoneFrom: &from, DoneTo: &to}); !slices.Equal(got, []int64{mid.Number}) {
+		t.Fatalf("done range: %v", got)
+	}
+	n, err := repo.CountItemSearch(ctx, 1, ItemSearch{DoneFrom: &from, DoneTo: &to, Terms: []string{"zzdone"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Fatalf("count=%d", n)
 	}
 }
 

@@ -119,3 +119,17 @@ func TestBuildProjectChatSystemTellsTheModelToCountWithMatchCount(t *testing.T) 
 		}
 	}
 }
+
+func TestBuildProjectChatSystemDoneWeekPrompt(t *testing.T) {
+	for _, cross := range []bool{false, true} {
+		got := buildProjectChatSystem("p", time.Now(), nil, nil, nil, cross)
+		for _, want := range []string{"doneFrom", "doneTo", "月曜", "今日", "Done/Close", "#番号", "doneAt"} {
+			if !strings.Contains(got, want) {
+				t.Fatalf("cross=%v: prompt must mention %q:\n%s", cross, want, got)
+			}
+		}
+		if cross && !strings.Contains(got, "プロジェクト名") {
+			t.Fatalf("cross prompt must still mention プロジェクト名 via cross block or done rule:\n%s", got)
+		}
+	}
+}
