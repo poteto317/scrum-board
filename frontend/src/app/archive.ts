@@ -39,7 +39,9 @@ export class Archive implements OnInit {
 
   readonly projectSwitching = computed(() => this.projectSession.switching());
   readonly items = signal<ReturnType<typeof normalizeItem>[]>([]);
+  readonly nextBefore = signal(0);
   readonly loading = signal(true);
+  readonly loadingMore = signal(false);
   readonly error = signal('');
   readonly busyId = signal<number | null>(null);
   readonly actionError = signal('');
@@ -71,6 +73,7 @@ export class Archive implements OnInit {
     this.loading.set(true);
     this.error.set('');
     this.actionError.set('');
+    this.nextBefore.set(0);
     this.api
       .listArchivedItems(this.projectSession.activeId() ?? undefined)
       .pipe(
@@ -82,13 +85,37 @@ export class Archive implements OnInit {
         next: (res) => {
           if (generation !== this.loadGeneration) return;
           this.items.set((res.items ?? []).map((item) => normalizeItem(item)));
+          this.nextBefore.set(res.nextBefore ?? 0);
           this.projectSession.endSwitch();
         },
         error: (err) => {
           if (generation !== this.loadGeneration) return;
           this.items.set([]);
+          this.nextBefore.set(0);
           this.error.set(errorMessage(err));
           this.projectSession.endSwitch();
+        },
+      });
+  }
+
+  loadMore() {
+    const before = this.nextBefore();
+    if (!before || this.loading() || this.loadingMore() || this.projectSwitching()) return;
+    const generation = this.loadGeneration;
+    this.loadingMore.set(true);
+    this.api
+      .listArchivedItems(this.projectSession.activeId() ?? undefined, { before })
+      .pipe(finalize(() => this.loadingMore.set(false)))
+      .subscribe({
+        next: (res) => {
+          if (generation !== this.loadGeneration) return;
+          const more = (res.items ?? []).map((item) => normalizeItem(item));
+          this.items.update((rows) => rows.concat(more));
+          this.nextBefore.set(res.nextBefore ?? 0);
+        },
+        error: (err) => {
+          if (generation !== this.loadGeneration) return;
+          this.actionError.set(errorMessage(err));
         },
       });
   }
@@ -100,20 +127,24 @@ export class Archive implements OnInit {
     ++this.actionGeneration;
     this.busyId.set(null);
     this.loading.set(true);
+    this.loadingMore.set(false);
     this.error.set('');
     this.actionError.set('');
+    this.nextBefore.set(0);
     this.projectSwitchSub = this.api
       .listArchivedItems(this.projectSession.activeId() ?? undefined)
       .subscribe({
         next: (res) => {
           if (generation !== this.loadGeneration) return;
           this.items.set((res.items ?? []).map((item) => normalizeItem(item)));
+          this.nextBefore.set(res.nextBefore ?? 0);
           this.loading.set(false);
           this.projectSession.endSwitch();
         },
         error: (err) => {
           if (generation !== this.loadGeneration) return;
           this.items.set([]);
+          this.nextBefore.set(0);
           this.error.set(errorMessage(err));
           this.loading.set(false);
           this.projectSession.endSwitch();
@@ -136,7 +167,14 @@ export class Archive implements OnInit {
       .subscribe({
         next: () => {
           if (generation !== this.actionGeneration) return;
-          this.items.update((rows) => rows.filter((row) => row.id !== item.id));
+          this.items.update((rows) => {
+            const next = rows.filter((row) => row.id !== item.id);
+            // カーソル行を解除したら、残りの末尾 id を before にして続きを読めるようにする
+            if (this.nextBefore() === item.id) {
+              this.nextBefore.set(next.length ? next[next.length - 1].id : 0);
+            }
+            return next;
+          });
         },
         error: (err) => {
           if (generation !== this.actionGeneration) return;
