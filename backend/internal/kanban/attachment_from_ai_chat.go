@@ -2,6 +2,7 @@ package kanban
 
 import (
 	"bytes"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -31,7 +32,7 @@ func (h handler) createAttachmentsFromAIChatImages(w http.ResponseWriter, r *htt
 		return
 	}
 	if len(ids) == 0 {
-		reply(w, http.StatusOK, map[string]any{"attached": 0, "failed": 0})
+		invalid(w, msgProjectChatImageIDsInvalid)
 		return
 	}
 	h.withAttachmentSlot(w, r, attachmentSlotNoWait, func() {
@@ -61,6 +62,10 @@ func (h handler) createAttachmentsFromAIChatImages(w http.ResponseWriter, r *htt
 				name, ct, int64(len(data)), bytes.NewReader(data), &u.ID,
 			)
 			if cerr != nil {
+				if errors.Is(cerr, ErrBlobStorageUnavailable) {
+					failAttachment(w, cerr)
+					return
+				}
 				failed++
 				continue
 			}

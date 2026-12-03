@@ -40,3 +40,17 @@ func TestCreateAttachmentsFromAIChatImages(t *testing.T) {
 		t.Fatalf("list=%v err=%v", list, err)
 	}
 }
+
+func TestCreateAttachmentsFromAIChatImagesEmptyIDs(t *testing.T) {
+	repo := fresh()
+	h := NewHandler(repo, WithBlobStorage(NewMemoryBlobStorage()))
+	pid := int64(1)
+	item, err := repo.CreateItem(t.Context(), ItemInput{ColumnID: 1, ProjectID: &pid, Title: "t"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := request(h, "POST", "/api/items/by-number/"+strconv.FormatInt(item.Number, 10)+"/attachments/from-ai-chat-images?projectId=1", `{"imageIds":[]}`)
+	if w.Code != 400 {
+		t.Fatalf("status %d %s", w.Code, w.Body.String())
+	}
+}
