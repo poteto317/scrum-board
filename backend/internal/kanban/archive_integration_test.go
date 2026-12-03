@@ -68,7 +68,7 @@ func TestMySQLArchiveDoneItemsIsIdempotentAndRestoreResetsDoneTime(t *testing.T)
 	if err != nil || archived != 1 {
 		t.Fatalf("ArchiveDoneItems() = %d, %v; want 1, nil", archived, err)
 	}
-	archivedItems, err := repo.ListArchivedItems(ctx, old.ProjectID)
+	archivedItems, _, err := repo.ListArchivedItems(ctx, old.ProjectID, maxArchiveListLimit, 0)
 	if err != nil || len(archivedItems) != 1 || archivedItems[0].ID != old.ID {
 		t.Fatalf("ListArchivedItems() = %+v, %v; want only item %d", archivedItems, err, old.ID)
 	}
@@ -205,7 +205,7 @@ func TestMySQLArchiveDoneItemsBatchesOver100(t *testing.T) {
 	if err != nil || archived != n {
 		t.Fatalf("ArchiveDoneItems() = %d, %v; want %d", archived, err, n)
 	}
-	listed, err := repo.ListArchivedItems(ctx, 1)
+	listed, _, err := repo.ListArchivedItems(ctx, 1, maxArchiveListLimit, 0)
 	if err != nil || len(listed) != n {
 		t.Fatalf("ListArchivedItems len=%d err=%v; want %d", len(listed), err, n)
 	}

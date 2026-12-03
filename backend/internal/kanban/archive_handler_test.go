@@ -127,7 +127,7 @@ func TestArchiveDoneItemsBatchesOver100(t *testing.T) {
 	if err != nil || archived != n {
 		t.Fatalf("ArchiveDoneItems() = %d, %v; want %d", archived, err, n)
 	}
-	listed, err := m.ListArchivedItems(t.Context(), 1)
+	listed, _, err := m.ListArchivedItems(t.Context(), 1, maxArchiveListLimit, 0)
 	if err != nil || len(listed) != n {
 		t.Fatalf("ListArchivedItems len=%d err=%v; want %d", len(listed), err, n)
 	}
@@ -233,5 +233,47 @@ func TestArchiveListTrimsDescriptionAndDropSolution(t *testing.T) {
 	}
 	if full.Description != long || full.Solution != "sol" {
 		t.Fatalf("detail is trimmed: desc runes=%d solution=%q", len([]rune(full.Description)), full.Solution)
+	}
+}
+
+func TestArchiveListRejectsBadBeforeAndPaginates(t *testing.T) {
+	m := fresh()
+	hash, _ := HashPassword("x")
+	m.users = append(m.users, User{ID: 2, LoginName: "mem", DisplayName: "mem", PasswordHash: hash, Role: RoleMember})
+	now := time.Now().UTC()
+	var ids []int64
+	for i := 0; i < 3; i++ {
+		it, err := m.CreateItem(t.Context(), ItemInput{ColumnID: 3, Title: "a", Description: "d"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		it.ArchivedAt = &now
+		m.cards[it.ID] = it
+		ids = append(ids, it.ID)
+	}
+	sess := Session{ID: "mem-sess", UserID: 2, ExpiresAt: time.Now().UTC().Add(time.Hour)}
+	m.putSession(sess)
+	h := NewHandler(m)
+	bad := requestWithCookie(h, "GET", "/api/archive?projectId=1&before=0", "", sess.ID)
+	if bad.Code != 400 {
+		t.Fatalf("before=0: %d %s", bad.Code, bad.Body)
+	}
+	w := requestWithCookie(h, "GET", "/api/archive?projectId=1&limit=2", "", sess.ID)
+	if w.Code != 200 {
+		t.Fatalf("page1: %d %s", w.Code, w.Body)
+	}
+	var page1 struct {
+		Items      []Item `json:"items"`
+		NextBefore int64  `json:"nextBefore"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &page1); err != nil {
+		t.Fatal(err)
+	}
+	if len(page1.Items) != 2 || page1.NextBefore == 0 {
+		t.Fatalf("%+v", page1)
+	}
+	w2 := requestWithCookie(h, "GET", "/api/archive?projectId=1&limit=2&before="+strconv.FormatInt(page1.NextBefore, 10), "", sess.ID)
+	if w2.Code != 200 {
+		t.Fatalf("page2: %d %s", w2.Code, w2.Body)
 	}
 }

@@ -115,7 +115,7 @@ func TestMySQLArchiveDoneItemsArchivesOldCloseItemsAndRestoresThemToClose(t *tes
 	if err != nil || archived != 1 {
 		t.Fatalf("ArchiveDoneItems() = %d, %v; want 1 (the old Close item)", archived, err)
 	}
-	list, err := r.ListArchivedItems(ctx, old.ProjectID)
+	list, _, err := r.ListArchivedItems(ctx, old.ProjectID, maxArchiveListLimit, 0)
 	if err != nil || len(list) != 1 || list[0].ID != old.ID {
 		t.Fatalf("archived: %+v %v", list, err)
 	}

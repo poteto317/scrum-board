@@ -5,9 +5,12 @@ import (
 	"time"
 )
 
-func (m *memoryRepo) ListArchivedItems(_ context.Context, projectID int64) ([]Item, error) {
+func (m *memoryRepo) ListArchivedItems(_ context.Context, projectID int64, limit int, before int64) ([]Item, int64, error) {
 	if projectID <= 0 || !m.projectExists(projectID) {
-		return nil, ErrProject
+		return nil, 0, ErrProject
+	}
+	if limit < 1 {
+		limit = defaultArchiveListLimit
 	}
 	out := []Item{}
 	for _, c := range m.cards {
@@ -16,7 +19,40 @@ func (m *memoryRepo) ListArchivedItems(_ context.Context, projectID int64) ([]It
 		}
 		out = append(out, listShaped(c))
 	}
-	return out, nil
+	// newest archived first
+	for i := 0; i < len(out); i++ {
+		for j := i + 1; j < len(out); j++ {
+			ai, aj := out[i].ArchivedAt, out[j].ArchivedAt
+			if aj.After(*ai) || (aj.Equal(*ai) && out[j].ID > out[i].ID) {
+				out[i], out[j] = out[j], out[i]
+			}
+		}
+	}
+	if before > 0 {
+		var pivot *Item
+		for i := range out {
+			if out[i].ID == before {
+				pivot = &out[i]
+				break
+			}
+		}
+		if pivot == nil || pivot.ArchivedAt == nil {
+			return nil, 0, errArchiveListBefore
+		}
+		filtered := out[:0]
+		for _, it := range out {
+			if it.ArchivedAt.Before(*pivot.ArchivedAt) || (it.ArchivedAt.Equal(*pivot.ArchivedAt) && it.ID < pivot.ID) {
+				filtered = append(filtered, it)
+			}
+		}
+		out = filtered
+	}
+	nextBefore := int64(0)
+	if len(out) > limit {
+		out = out[:limit]
+		nextBefore = out[len(out)-1].ID
+	}
+	return out, nextBefore, nil
 }
 
 func (m *memoryRepo) ArchiveDoneItems(_ context.Context) (int, error) {
