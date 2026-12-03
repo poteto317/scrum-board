@@ -25,13 +25,14 @@ func TestCommentCRUDAPI(t *testing.T) {
 		t.Fatalf("empty list: %d %s", empty.Code, empty.Body.String())
 	}
 	var list struct {
-		Comments []Comment `json:"comments"`
+		Comments   []Comment `json:"comments"`
+		NextBefore int64     `json:"nextBefore"`
 	}
 	if err := json.Unmarshal(empty.Body.Bytes(), &list); err != nil {
 		t.Fatal(err)
 	}
-	if len(list.Comments) != 0 {
-		t.Fatalf("want empty, got %d", len(list.Comments))
+	if len(list.Comments) != 0 || list.NextBefore != 0 {
+		t.Fatalf("want empty page, got comments=%d nextBefore=%d", len(list.Comments), list.NextBefore)
 	}
 
 	if w := request(h, "GET", "/api/items/by-number/99999/comments", ""); w.Code != 404 {
@@ -80,8 +81,8 @@ func TestCommentCRUDAPI(t *testing.T) {
 	if err := json.Unmarshal(listed.Body.Bytes(), &list); err != nil {
 		t.Fatal(err)
 	}
-	if len(list.Comments) != 3 {
-		t.Fatalf("list len: %d", len(list.Comments))
+	if len(list.Comments) != 3 || list.NextBefore != 0 {
+		t.Fatalf("list len=%d nextBefore=%d", len(list.Comments), list.NextBefore)
 	}
 	if list.Comments[0].Body != "first" || list.Comments[1].Body != "second" || list.Comments[2].Body != "third" {
 		t.Fatalf("order: %+v", list.Comments)
@@ -292,23 +293,86 @@ func TestListCommentsPageBeforeAndLimit(t *testing.T) {
 	hash, _ := HashPassword("x")
 	m.users = append(m.users, User{ID: 1, LoginName: "a", DisplayName: "A", PasswordHash: hash, Role: RoleAdmin})
 	card, _ := m.CreateItem(t.Context(), ItemInput{ColumnID: 1, Title: "c"})
+	other, _ := m.CreateItem(t.Context(), ItemInput{ColumnID: 1, Title: "other"})
+	baseTime := time.Now().UTC().Add(-time.Hour)
 	var ids []int64
-	for i := 0; i < 3; i++ {
-		c, err := m.CreateComment(t.Context(), card.ID, "A", "b", 1)
+	for i := 0; i < commentListPageSize+2; i++ {
+		c, err := m.CreateComment(t.Context(), card.ID, "A", "b"+strconv.Itoa(i), 1)
 		if err != nil {
 			t.Fatal(err)
 		}
+		c.CreatedAt = baseTime.Add(time.Duration(i) * time.Second)
+		c.UpdatedAt = c.CreatedAt
+		m.comments[c.ID] = c
 		ids = append(ids, c.ID)
+	}
+	otherComment, err := m.CreateComment(t.Context(), other.ID, "A", "x", 1)
+	if err != nil {
+		t.Fatal(err)
 	}
 	sess := Session{ID: "s", UserID: 1, ExpiresAt: time.Now().UTC().Add(time.Hour)}
 	m.putSession(sess)
 	h := NewHandler(m)
-	w := requestWithCookie(h, "GET", "/api/items/by-number/"+strconv.FormatInt(card.Number, 10)+"/comments?projectId=1&before=0", "", sess.ID)
+	base := "/api/items/by-number/" + strconv.FormatInt(card.Number, 10) + "/comments?projectId=1"
+
+	w := requestWithCookie(h, "GET", base+"&before=0", "", sess.ID)
 	if w.Code != 400 {
 		t.Fatalf("before=0: %d", w.Code)
 	}
-	w = requestWithCookie(h, "GET", "/api/items/by-number/"+strconv.FormatInt(card.Number, 10)+"/comments?projectId=1", "", sess.ID)
-	if w.Code != 200 {
-		t.Fatalf("%d %s", w.Code, w.Body)
+	if w := requestWithCookie(h, "GET", base+"&before=1&before=2", "", sess.ID); w.Code != 400 {
+		t.Fatalf("duplicate before: %d", w.Code)
+	}
+	if w := requestWithCookie(h, "GET", base+"&before="+strconv.FormatInt(otherComment.ID, 10), "", sess.ID); w.Code != 400 {
+		t.Fatalf("foreign before: %d", w.Code)
+	}
+	if w := requestWithCookie(h, "GET", base+"&before=999999", "", sess.ID); w.Code != 400 {
+		t.Fatalf("missing before: %d", w.Code)
+	}
+
+	newest := requestWithCookie(h, "GET", base, "", sess.ID)
+	if newest.Code != 200 {
+		t.Fatalf("newest: %d %s", newest.Code, newest.Body)
+	}
+	var page CommentPage
+	if err := json.Unmarshal(newest.Body.Bytes(), &page); err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Comments) != commentListPageSize {
+		t.Fatalf("newest page len: %d", len(page.Comments))
+	}
+	wantOldestOnPage := ids[len(ids)-commentListPageSize]
+	wantNewestOnPage := ids[len(ids)-1]
+	if page.Comments[0].ID != wantOldestOnPage || page.Comments[len(page.Comments)-1].ID != wantNewestOnPage {
+		t.Fatalf("newest page bounds: first=%d last=%d want %d..%d", page.Comments[0].ID, page.Comments[len(page.Comments)-1].ID, wantOldestOnPage, wantNewestOnPage)
+	}
+	if page.NextBefore != wantOldestOnPage {
+		t.Fatalf("nextBefore=%d want %d", page.NextBefore, wantOldestOnPage)
+	}
+
+	older := requestWithCookie(h, "GET", base+"&before="+strconv.FormatInt(page.NextBefore, 10), "", sess.ID)
+	if older.Code != 200 {
+		t.Fatalf("older: %d %s", older.Code, older.Body)
+	}
+	var page2 CommentPage
+	if err := json.Unmarshal(older.Body.Bytes(), &page2); err != nil {
+		t.Fatal(err)
+	}
+	if len(page2.Comments) != 2 || page2.NextBefore != 0 {
+		t.Fatalf("older page: len=%d nextBefore=%d", len(page2.Comments), page2.NextBefore)
+	}
+	if page2.Comments[0].ID != ids[0] || page2.Comments[1].ID != ids[1] {
+		t.Fatalf("older ids: %+v want %d,%d", page2.Comments, ids[0], ids[1])
+	}
+
+	// ListComments (AI / internal) returns the same newest page, ASC, no overflow past page size.
+	listed, err := m.ListComments(t.Context(), card.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(listed) != commentListPageSize {
+		t.Fatalf("ListComments len: %d", len(listed))
+	}
+	if listed[0].ID != wantOldestOnPage || listed[len(listed)-1].ID != wantNewestOnPage {
+		t.Fatalf("ListComments bounds: %+v", []int64{listed[0].ID, listed[len(listed)-1].ID})
 	}
 }
