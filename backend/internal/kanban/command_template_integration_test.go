@@ -112,3 +112,55 @@ func TestMySQLCommandTemplatesCRUDAndLimit(t *testing.T) {
 		}
 	}
 }
+
+func TestMySQLApplyCommandTemplatesToAllItemsBulk(t *testing.T) {
+	db := mysqlTestDB(t, "")
+	r := MySQLRepository{DB: db}
+	ctx := context.Background()
+	if err := r.InitializeCommandTemplates(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.InitializeItemCommandTemplates(ctx); err != nil {
+		t.Fatal(err)
+	}
+	tmpl, err := r.CreateCommandTemplate(ctx, CommandTemplateInput{Name: "bulk", Template: "echo {{url}}"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := r.CreateItem(ctx, ItemInput{ColumnID: 1, Title: "A"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := r.CreateItem(ctx, ItemInput{ColumnID: 1, Title: "B"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = r.ApplyCommandTemplatesToAllItems(ctx, []int64{tmpl.ID}); err != nil {
+		t.Fatal(err)
+	}
+	for _, card := range []Item{a, b} {
+		list, err := r.ListItemCommandTemplates(ctx, card.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(list) != 1 || list[0].ID != tmpl.ID {
+			t.Fatalf("card %d: %+v", card.ID, list)
+		}
+	}
+	var n int
+	if err = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM item_command_templates`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 2 {
+		t.Fatalf("link rows=%d want 2", n)
+	}
+	if err = r.ApplyCommandTemplatesToAllItems(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM item_command_templates`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 0 {
+		t.Fatalf("after clear rows=%d", n)
+	}
+}
