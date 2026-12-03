@@ -150,6 +150,14 @@ func TestDecodeTemplateIDsRequiresField(t *testing.T) {
 	if w.Code != 400 {
 		t.Fatalf("null templateIds: %d %s", w.Code, w.Body.String())
 	}
+	w = request(h, "POST", "/api/command-templates/apply-to-all-items", `{}`)
+	if w.Code != 400 {
+		t.Fatalf("apply omit templateIds: %d %s", w.Code, w.Body.String())
+	}
+	w = request(h, "POST", "/api/command-templates/apply-to-all-items", `{"templateIds":null}`)
+	if w.Code != 400 {
+		t.Fatalf("apply null templateIds: %d %s", w.Code, w.Body.String())
+	}
 }
 
 func TestApplyEmptyClearsAllCardsAndDeleteRemovesLinks(t *testing.T) {
