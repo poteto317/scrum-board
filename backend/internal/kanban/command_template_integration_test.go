@@ -127,6 +127,10 @@ func TestMySQLApplyCommandTemplatesToAllItems(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	tmpl2, err := r.CreateCommandTemplate(ctx, CommandTemplateInput{Name: "bulk2", Template: "open {{url}}"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	a, err := r.CreateItem(ctx, ItemInput{ColumnID: 1, Title: "A"})
 	if err != nil {
 		t.Fatal(err)
@@ -135,7 +139,14 @@ func TestMySQLApplyCommandTemplatesToAllItems(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = r.ApplyCommandTemplatesToAllItems(ctx, []int64{tmpl.ID}); err != nil {
+	archived, err := r.CreateItem(ctx, ItemInput{ColumnID: 1, Title: "Arch"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.ExecContext(ctx, `UPDATE items SET archived_at=UTC_TIMESTAMP(6) WHERE id=?`, archived.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err = r.ApplyCommandTemplatesToAllItems(ctx, []int64{tmpl.ID, tmpl2.ID}); err != nil {
 		t.Fatal(err)
 	}
 	for _, card := range []Item{a, b} {
@@ -143,16 +154,23 @@ func TestMySQLApplyCommandTemplatesToAllItems(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(list) != 1 || list[0].ID != tmpl.ID {
+		if len(list) != 2 || list[0].ID != tmpl.ID || list[1].ID != tmpl2.ID {
 			t.Fatalf("card %d: %+v", card.ID, list)
 		}
+	}
+	archLinks, err := r.ListItemCommandTemplates(ctx, archived.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(archLinks) != 0 {
+		t.Fatalf("archived should stay unlinked: %+v", archLinks)
 	}
 	var n int
 	if err = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM item_command_templates`).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
-	if n != 2 {
-		t.Fatalf("link rows=%d want 2", n)
+	if n != 4 {
+		t.Fatalf("link rows=%d want 4", n)
 	}
 	if err = r.ApplyCommandTemplatesToAllItems(ctx, nil); err != nil {
 		t.Fatal(err)
