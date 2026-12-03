@@ -62,8 +62,10 @@
             <div class="recurring-main">
               <strong>{{ rule.name }}</strong>
               <span class="recurring-title">{{ rule.title }}</span>
+              @let cronText = cronLabel(rule.cron);
               <span class="recurring-meta"
-                >{{ rule.cron }} · {{ rule.timezone }} · {{ columnName(rule.columnId) }}</span
+                ><span [attr.title]="cronText ? rule.cron : null">{{ cronText ?? rule.cron }}</span>
+                · {{ rule.timezone }} · {{ columnName(rule.columnId) }}</span
               >
               @if (!rule.enabled) {
                 <span class="recurring-badge">無効</span>

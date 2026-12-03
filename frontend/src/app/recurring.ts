@@ -13,6 +13,7 @@ import { RouterLink } from '@angular/router';
 import { Subscription, finalize } from 'rxjs';
 import { Api, RecurringRule } from './api';
 import { errorMessage } from './api-error';
+import { describeCron } from './cron-label';
 import { fetchBoardMeta } from './conditional-get';
 import { textLimit } from './form-validation';
 import { Modal } from './modal';
@@ -34,6 +35,8 @@ export class RecurringPage implements OnInit {
   private readonly projectSession = inject(ProjectSession);
   private readonly destroyRef = inject(DestroyRef);
 
+  /** テンプレートから `describeCron` を呼ぶための参照（日本語にできなければ null。そのとき一覧は元の式を出す）。 */
+  readonly cronLabel = describeCron;
   readonly projectSwitching = computed(() => this.projectSession.switching());
   readonly columns = signal<Column[]>([]);
   readonly actionError = signal('');

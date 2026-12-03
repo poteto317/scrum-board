@@ -213,6 +213,73 @@ describe('Recurring page', () => {
     f.destroy();
   });
 
+  describe('cron label (#260)', () => {
+    const metas = (f: { nativeElement: HTMLElement }) =>
+      [...f.nativeElement.querySelectorAll('.recurring-row .recurring-meta')] as HTMLElement[];
+    const text = (el: Element) => (el.textContent ?? '').replace(/\s+/g, ' ').trim();
+
+    it('shows a Japanese label with the timezone and column, and keeps the raw cron in the tooltip', () => {
+      const { f } = setup({
+        listRecurringRules: vi.fn(() =>
+          of({ rules: [rule({ id: 1, name: '週次', cron: '0 9 * * 1' })] }),
+        ),
+      });
+      const [meta] = metas(f);
+      expect(text(meta)).toBe('毎週月曜 9:00 · Asia/Tokyo · Todo');
+      expect(meta.textContent).not.toContain('0 9 * * 1');
+      expect(meta.querySelector('[title]')?.getAttribute('title')).toBe('0 9 * * 1');
+      f.destroy();
+    });
+
+    it('shows the raw cron without a tooltip when it cannot be converted', () => {
+      const { f } = setup({
+        listRecurringRules: vi.fn(() =>
+          of({ rules: [rule({ id: 2, name: '五分', cron: '*/5 * * * *' })] }),
+        ),
+      });
+      const [meta] = metas(f);
+      expect(text(meta)).toBe('*/5 * * * * · Asia/Tokyo · Todo');
+      expect(meta.querySelector('[title]')).toBeNull();
+      f.destroy();
+    });
+
+    it('converts each row on its own', () => {
+      const { f } = setup({
+        listRecurringRules: vi.fn(() =>
+          of({
+            rules: [
+              rule({ id: 1, name: '週次', cron: '0 9 * * 1' }),
+              rule({ id: 2, name: '五分', cron: '*/5 * * * *' }),
+              rule({ id: 3, name: '月次', cron: '30 18 1 * *', timezone: 'UTC', columnId: 2 }),
+            ],
+          }),
+        ),
+      });
+      expect(metas(f).map(text)).toEqual([
+        '毎週月曜 9:00 · Asia/Tokyo · Todo',
+        '*/5 * * * * · Asia/Tokyo · Todo',
+        '毎月1日 18:30 · UTC · Doing',
+      ]);
+      f.destroy();
+    });
+  });
+
+  it('keeps the raw cron in the edit dialog input even when the list shows a Japanese label (#260)', () => {
+    const { f } = setup({
+      listRecurringRules: vi.fn(() =>
+        of({ rules: [rule({ id: 1, name: '週次', cron: '0 9 * * 1' })] }),
+      ),
+    });
+    const edit = [...f.nativeElement.querySelectorAll('button')].find(
+      (b: HTMLButtonElement) => b.textContent?.trim() === '編集',
+    ) as HTMLButtonElement;
+    edit.click();
+    f.detectChanges();
+    const input = f.nativeElement.querySelector('#recurring-cron') as HTMLInputElement;
+    expect(input.value).toBe('0 9 * * 1');
+    f.destroy();
+  });
+
   it('shows empty only on successful zero-rule GET', () => {
     const { f } = setup({ listRecurringRules: vi.fn(() => of({ rules: [] })) });
     expect(f.nativeElement.textContent).toContain('繰り返しルールはまだありません');
