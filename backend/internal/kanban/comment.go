@@ -3,6 +3,7 @@ package kanban
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -11,8 +12,10 @@ import (
 )
 
 const (
-	maxCommentAuthorLen = 60
-	maxCommentBodyLen   = 4000
+	maxCommentAuthorLen   = 60
+	maxCommentBodyLen     = 4000
+	commentListPageSize   = 50
+	commentListFetchLimit = commentListPageSize + 1
 )
 
 // Comment is one flat note on an item (Notion-like page comment).
@@ -24,6 +27,12 @@ type Comment struct {
 	CreatedByUserID *int64    `json:"createdByUserId,omitempty"`
 	CreatedAt       time.Time `json:"createdAt"`
 	UpdatedAt       time.Time `json:"updatedAt"`
+}
+
+// CommentPage is one page of comments (history-style nextBefore).
+type CommentPage struct {
+	Comments   []Comment `json:"comments"`
+	NextBefore int64     `json:"nextBefore"`
 }
 
 // commentAuthorFromUser is the display snapshot stored in author at create time.
@@ -78,23 +87,64 @@ func NormalizeCommentBody(raw string) (value string, ok bool) {
 	return value, true
 }
 
+// ListComments returns up to the newest commentListPageSize comments in ASC order (AI / internal).
 func (r MySQLRepository) ListComments(ctx context.Context, itemID int64) ([]Comment, error) {
-	rows, err := r.DB.QueryContext(ctx, `SELECT id, item_id, author, body, created_by_user_id, created_at, updated_at
- FROM item_comments WHERE item_id=? ORDER BY created_at ASC, id ASC`, itemID)
+	page, err := r.ListCommentsPage(ctx, itemID, 0)
 	if err != nil {
-		return nil, fmt.Errorf("list comments: %w", err)
+		return nil, err
+	}
+	return page.Comments, nil
+}
+
+// ListCommentsPage returns up to commentListPageSize comments newer-first via before (0 = newest page).
+// Comments in the page are ASC for display; nextBefore points at the oldest id on the page when more exist.
+func (r MySQLRepository) ListCommentsPage(ctx context.Context, itemID int64, before int64) (CommentPage, error) {
+	page := CommentPage{Comments: []Comment{}}
+	query := `SELECT id, item_id, author, body, created_by_user_id, created_at, updated_at
+ FROM item_comments WHERE item_id=?`
+	args := []any{itemID}
+	if before > 0 {
+		var at time.Time
+		var id int64
+		err := r.DB.QueryRowContext(ctx, `SELECT created_at, id FROM item_comments WHERE id=? AND item_id=?`, before, itemID).Scan(&at, &id)
+		if err == sql.ErrNoRows {
+			return page, errCommentListBefore
+		}
+		if err != nil {
+			return page, fmt.Errorf("list comments before: %w", err)
+		}
+		query += " AND (created_at<? OR (created_at=? AND id<?))"
+		args = append(args, at, at, id)
+	}
+	rows, err := r.DB.QueryContext(ctx, query+` ORDER BY created_at DESC, id DESC LIMIT ?`, append(args, commentListFetchLimit)...)
+	if err != nil {
+		return page, fmt.Errorf("list comments: %w", err)
 	}
 	defer rows.Close()
-	out := make([]Comment, 0)
+	desc := make([]Comment, 0, commentListPageSize)
 	for rows.Next() {
 		c, err := scanComment(rows)
 		if err != nil {
-			return nil, err
+			return page, err
 		}
-		out = append(out, c)
+		desc = append(desc, c)
 	}
-	return out, rows.Err()
+	if err = rows.Err(); err != nil {
+		return page, err
+	}
+	if len(desc) > commentListPageSize {
+		desc = desc[:commentListPageSize]
+		page.NextBefore = desc[len(desc)-1].ID
+	}
+	// ASC for callers
+	for i, j := 0, len(desc)-1; i < j; i, j = i+1, j-1 {
+		desc[i], desc[j] = desc[j], desc[i]
+	}
+	page.Comments = desc
+	return page, nil
 }
+
+var errCommentListBefore = errors.New("comment list before invalid")
 
 func (r MySQLRepository) CreateComment(ctx context.Context, itemID int64, author, body string, createdByUserID int64) (Comment, error) {
 	tx, err := r.DB.BeginTx(ctx, nil)

@@ -1661,7 +1661,15 @@ func (m *memoryRepo) PutHeaderMenu(_ context.Context, in WorkspaceHeaderMenu) (W
 	return out, nil
 }
 
-func (m *memoryRepo) ListComments(_ context.Context, itemID int64) ([]Comment, error) {
+func (m *memoryRepo) ListComments(ctx context.Context, itemID int64) ([]Comment, error) {
+	page, err := m.ListCommentsPage(ctx, itemID, 0)
+	if err != nil {
+		return nil, err
+	}
+	return page.Comments, nil
+}
+
+func (m *memoryRepo) ListCommentsPage(_ context.Context, itemID int64, before int64) (CommentPage, error) {
 	out := make([]Comment, 0)
 	for _, c := range m.comments {
 		if c.ItemID == itemID {
@@ -1670,11 +1678,39 @@ func (m *memoryRepo) ListComments(_ context.Context, itemID int64) ([]Comment, e
 	}
 	slices.SortFunc(out, func(a, b Comment) int {
 		if c := a.CreatedAt.Compare(b.CreatedAt); c != 0 {
-			return c
+			return -c // DESC
 		}
-		return cmp.Compare(a.ID, b.ID)
+		return -cmp.Compare(a.ID, b.ID)
 	})
-	return out, nil
+	if before > 0 {
+		var pivot *Comment
+		for i := range out {
+			if out[i].ID == before {
+				pivot = &out[i]
+				break
+			}
+		}
+		if pivot == nil {
+			return CommentPage{}, errCommentListBefore
+		}
+		filtered := out[:0]
+		for _, c := range out {
+			if c.CreatedAt.Before(pivot.CreatedAt) || (c.CreatedAt.Equal(pivot.CreatedAt) && c.ID < pivot.ID) {
+				filtered = append(filtered, c)
+			}
+		}
+		out = filtered
+	}
+	page := CommentPage{Comments: []Comment{}}
+	if len(out) > commentListPageSize {
+		out = out[:commentListPageSize]
+		page.NextBefore = out[len(out)-1].ID
+	}
+	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
+		out[i], out[j] = out[j], out[i]
+	}
+	page.Comments = out
+	return page, nil
 }
 
 func (m *memoryRepo) GetComment(_ context.Context, itemID, commentID int64) (Comment, error) {

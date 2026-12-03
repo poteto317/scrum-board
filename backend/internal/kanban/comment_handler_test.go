@@ -286,3 +286,29 @@ func TestCommentAPIUnknownAndPath(t *testing.T) {
 		t.Fatalf("newline body: %d %s", w.Code, w.Body.String())
 	}
 }
+
+func TestListCommentsPageBeforeAndLimit(t *testing.T) {
+	m := fresh()
+	hash, _ := HashPassword("x")
+	m.users = append(m.users, User{ID: 1, LoginName: "a", DisplayName: "A", PasswordHash: hash, Role: RoleAdmin})
+	card, _ := m.CreateItem(t.Context(), ItemInput{ColumnID: 1, Title: "c"})
+	var ids []int64
+	for i := 0; i < 3; i++ {
+		c, err := m.CreateComment(t.Context(), card.ID, "A", "b", 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, c.ID)
+	}
+	sess := Session{ID: "s", UserID: 1, ExpiresAt: time.Now().UTC().Add(time.Hour)}
+	m.putSession(sess)
+	h := NewHandler(m)
+	w := requestWithCookie(h, "GET", "/api/items/by-number/"+strconv.FormatInt(card.Number, 10)+"/comments?projectId=1&before=0", "", sess.ID)
+	if w.Code != 400 {
+		t.Fatalf("before=0: %d", w.Code)
+	}
+	w = requestWithCookie(h, "GET", "/api/items/by-number/"+strconv.FormatInt(card.Number, 10)+"/comments?projectId=1", "", sess.ID)
+	if w.Code != 200 {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+}
