@@ -4714,9 +4714,27 @@ paths:
         required: false
         schema:
           type: integer
+      - name: limit
+        in: query
+        required: false
+        description: 1ページ件数（省略時50、上限200）
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+      - name: before
+        in: query
+        required: false
+        description: 直前ページ末尾の item id（正の整数。省略で先頭ページ）
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
       responses:
         '200':
-          description: 閲覧可能なアーカイブ済みアイテム。説明は先頭 500 文字（Unicode）、solution は空。全文はアイテム詳細
+          description: >
+            閲覧可能なアーカイブ済みアイテムの1ページ。説明は先頭 500 文字（Unicode）、solution は空。
+            nextBefore は続きがあれば末尾 id、無ければ 0。ACL 後に可視0でも nextBefore≠0 のことがある。
           content:
             application/json:
               schema:
@@ -4726,10 +4744,14 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/Item'
+                  nextBefore:
+                    type: integer
+                    format: int64
                 required:
                 - items
+                - nextBefore
         '400':
-          description: 不正なプロジェクト
+          description: 不正なプロジェクト・limit・before
           content:
             application/json:
               schema:
