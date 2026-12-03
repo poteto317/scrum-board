@@ -27,6 +27,9 @@ const projectChatCrossProjectSystem = `
 # 横断検索
 横断検索がオンです。search_items / get_item は、閲覧できる全プロジェクトのアイテムを対象にする。答えの根拠にはプロジェクト名と #番号を書く。get_item には projectId も渡す。提案（propose_*）は現在のプロジェクトのアイテムだけ。根拠が他プロジェクトなら提案しない。list_recurring_rules と繰り返しの propose_* も、常に URL のプロジェクトだけ。`
 
+const projectChatDoneWeekSearchRule = `
+- 「今週完了した」「期間で Done になった」アイテムは、doneFrom / doneTo（完了日時。Done/Close に入った時刻）で絞り込む。今週は Asia/Tokyo の月曜〜今日（doneFrom に今週月曜、doneTo に今日）。Done 列だけなら status: Done を併用する（付けないと Close もヒットしうる）。答えの根拠には #番号（横断検索オンならプロジェクト名も）と必要なら doneAt を書く。`
+
 // projectChatFocus is the item the user has open while asking (already checked: the user may view it).
 type projectChatFocus struct {
 	Item     Item
@@ -38,6 +41,7 @@ type projectChatFocus struct {
 func buildProjectChatSystem(projectName string, now time.Time, columns []Column, labels []Label, focus *projectChatFocus, crossProject bool) string {
 	var b strings.Builder
 	b.WriteString(projectChatSystemPrefix)
+	b.WriteString(projectChatDoneWeekSearchRule)
 	if crossProject {
 		b.WriteString(projectChatCrossProjectSystem)
 	}
