@@ -100,11 +100,10 @@ function basicHeader(user, pass) {
   return 'Basic ' + Buffer.from(`${user}:${pass}`, 'utf8').toString('base64');
 }
 
-function cookieHeaderFromSetCookie(setCookieHeaders) {
-  const list = Array.isArray(setCookieHeaders)
-    ? setCookieHeaders
-    : setCookieHeaders
-      ? [setCookieHeaders]
+function cookieHeaderFromResponse(res) {
+  const list =
+    typeof res.headers.getSetCookie === 'function'
+      ? res.headers.getSetCookie()
       : [];
   for (const raw of list) {
     const first = String(raw).split(';')[0];
@@ -112,6 +111,14 @@ function cookieHeaderFromSetCookie(setCookieHeaders) {
     if (eq <= 0) continue;
     const name = first.slice(0, eq).trim();
     if (name === SESSION_COOKIE) return first.trim();
+  }
+  // Legacy single-header fallback (may join multiple cookies with comma — prefer getSetCookie).
+  const legacy = res.headers.get('set-cookie');
+  if (!legacy) return '';
+  const parts = String(legacy).split(/,(?=\s*[^;=]+=[^;]*)/);
+  for (const raw of parts) {
+    const first = raw.split(';')[0].trim();
+    if (first.startsWith(SESSION_COOKIE + '=')) return first;
   }
   return '';
 }
@@ -153,7 +160,7 @@ async function main() {
   if (!loginRes.ok) {
     die(`login failed: ${loginRes.status} ${await loginRes.text()}`);
   }
-  const sessionCookie = cookieHeaderFromSetCookie(loginRes.headers.getSetCookie?.() || loginRes.headers.get('set-cookie'));
+  const sessionCookie = cookieHeaderFromResponse(loginRes);
   if (!sessionCookie) die('login ok but sb_session cookie missing');
 
   const body = {
