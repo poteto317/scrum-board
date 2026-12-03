@@ -1,9 +1,11 @@
 package kanban
 
 import (
+	"context"
 	"encoding/json"
 	"strconv"
 	"testing"
+	"time"
 )
 
 func TestCommentCascadeAndHistoryUnchangedMySQL(t *testing.T) {
@@ -88,5 +90,63 @@ func TestCommentCascadeAndHistoryUnchangedMySQL(t *testing.T) {
 	}
 	if n != 0 {
 		t.Fatalf("hard delete cascade want 0, got %d", n)
+	}
+}
+
+func TestMySQLListCommentsPageKeyset(t *testing.T) {
+	db := mysqlTestDB(t, "")
+	repo := MySQLRepository{DB: db}
+	ctx := context.Background()
+	card, err := repo.CreateItem(ctx, ItemInput{ColumnID: 1, Title: "comment-page"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	baseTime := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
+	var ids []int64
+	for i := 0; i < commentListPageSize+2; i++ {
+		c, err := repo.CreateComment(ctx, card.ID, "A", "b"+strconv.Itoa(i), 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		at := baseTime.Add(time.Duration(i) * time.Second)
+		if _, err := db.ExecContext(ctx, `UPDATE item_comments SET created_at=?, updated_at=? WHERE id=?`, at, at, c.ID); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, c.ID)
+	}
+
+	page, err := repo.ListCommentsPage(ctx, card.ID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Comments) != commentListPageSize {
+		t.Fatalf("newest len=%d", len(page.Comments))
+	}
+	wantOldest := ids[len(ids)-commentListPageSize]
+	wantNewest := ids[len(ids)-1]
+	if page.Comments[0].ID != wantOldest || page.Comments[len(page.Comments)-1].ID != wantNewest {
+		t.Fatalf("newest bounds first=%d last=%d want %d..%d", page.Comments[0].ID, page.Comments[len(page.Comments)-1].ID, wantOldest, wantNewest)
+	}
+	if page.NextBefore != wantOldest {
+		t.Fatalf("nextBefore=%d want %d", page.NextBefore, wantOldest)
+	}
+
+	older, err := repo.ListCommentsPage(ctx, card.ID, page.NextBefore)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(older.Comments) != 2 || older.NextBefore != 0 {
+		t.Fatalf("older len=%d nextBefore=%d", len(older.Comments), older.NextBefore)
+	}
+	if older.Comments[0].ID != ids[0] || older.Comments[1].ID != ids[1] {
+		t.Fatalf("older ids=%v,%v want %d,%d", older.Comments[0].ID, older.Comments[1].ID, ids[0], ids[1])
+	}
+
+	listed, err := repo.ListComments(ctx, card.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(listed) != commentListPageSize || listed[0].ID != wantOldest || listed[len(listed)-1].ID != wantNewest {
+		t.Fatalf("ListComments len=%d first=%v last=%v", len(listed), listed[0].ID, listed[len(listed)-1].ID)
 	}
 }
