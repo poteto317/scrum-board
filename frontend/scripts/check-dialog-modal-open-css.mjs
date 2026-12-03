@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Guard: styles.css shared chrome + dialog flex; app.css header project switcher center (#225); list-filter-bar.css label margin reset (#253); styles.css .layout-toggle label margin/nowrap/input width (#254); styles.css .primary background and the shared button nowrap (#256); recurring.css .checkbox-row checkbox flex/width/margin, no-wrap and top margin (#257); recurring.css .recurring-main flex + wrap so the cron label wraps on narrow screens (#260); recurring.css .recurring-date-hint list margin/indent/wrap (#261); settings.css .reopen-mode options layout (#262); settings.css .unlimited-label white-space and .unlimited-label input width/margin (#263). */
+/** Guard: styles.css shared chrome + dialog flex; app.css header project switcher center (#225); list-filter-bar.css label margin reset (#253); styles.css .layout-toggle label margin/nowrap/input width (#254); styles.css .primary background and the shared button nowrap (#256); recurring.css .checkbox-row checkbox flex/width/margin, no-wrap and top margin (#257); recurring.css .recurring-main flex + wrap so the cron label wraps on narrow screens (#260); recurring.css .recurring-date-hint list margin/indent/wrap (#261); settings.css .reopen-mode options layout (#262); settings.css .unlimited-label white-space and .unlimited-label input width/margin (#263); item-templates.css list layout (#264). */
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,6 +13,7 @@ const appCss = readCss('src/app/app.css');
 // Contracts must hold at every width, so rules that only exist inside a media query do not count.
 const recurringCss = withoutAtRuleBlocks(readCss('src/app/recurring.css'));
 const settingsCss = withoutAtRuleBlocks(readCss('src/app/settings.css'));
+const itemTemplatesCss = withoutAtRuleBlocks(readCss('src/app/item-templates.css'));
 
 const styleChecks = [
   [
@@ -158,6 +159,44 @@ for (const [selector, prop, value, card] of [
 ]) {
   if (!ruleDeclares(settingsCss, selector, prop, value)) {
     console.error(`settings.css missing contract: ${selector} { ${prop}: ${value} } (${card})`);
+    failed = true;
+  }
+}
+// Pin the item-templates page's list layout (#264): the add button keeps its content width, the name is cut with an ellipsis
+// instead of widening the row, and the row's buttons share one height and minimum width.
+for (const [selector, prop, value] of [
+  ['.item-template-manage-list', 'grid-template-columns', 'minmax(0, 1fr)'],
+  ['.item-template-add', 'justify-self', 'start'],
+  ['.item-template-name', 'flex', '1 1 8rem'],
+  ['.item-template-name', 'overflow', 'hidden'],
+  ['.item-template-name', 'text-overflow', 'ellipsis'],
+  ['.item-template-name', 'white-space', 'nowrap'],
+  ['.item-template-name', 'text-align', 'left'],
+  ['.item-template-actions', 'display', 'flex'],
+  ['.item-template-actions', 'flex-wrap', 'wrap'],
+  ['.item-template-actions button', 'height', '2.25rem'],
+  ['.item-template-actions button', 'min-width', '2.25rem'],
+  ['.item-template-actions button', 'padding', '0 0.75rem'],
+  ['.drag-handle', 'height', '2.25rem'],
+  ['.drag-handle', 'min-width', '2.25rem'],
+]) {
+  if (!ruleDeclares(itemTemplatesCss, selector, prop, value)) {
+    console.error(`item-templates.css missing contract: ${selector} { ${prop}: ${value} } (#264)`);
+    failed = true;
+  }
+}
+// Colours and borders (#264): a disabled secondary button in the list stays readable and distinct from an enabled one, and the drag handle has no
+// border or background. Kept apart from the layout contract above: they change for different reasons.
+for (const [selector, prop, value] of [
+  ['.drag-handle', 'border', '0'],
+  ['.drag-handle', 'background', 'transparent'],
+  ['.item-template-actions .secondary:disabled', 'opacity', '1'],
+  ['.item-template-actions .secondary:disabled', 'border-color', 'transparent'],
+  ['.item-template-actions .secondary:disabled', 'background', '#f1f3ec'],
+  ['.item-template-actions .secondary:disabled', 'color', '#7d8774'],
+]) {
+  if (!ruleDeclares(itemTemplatesCss, selector, prop, value)) {
+    console.error(`item-templates.css missing contract: ${selector} { ${prop}: ${value} } (#264)`);
     failed = true;
   }
 }
