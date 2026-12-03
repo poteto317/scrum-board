@@ -87,7 +87,7 @@ func projectChatTools(crossProject bool) []ChatTool {
 		},
 		{
 			Name: toolProposeStatusChange,
-			Description: "アイテム 1 件のステータス（列）の変更を提案する。ツール実行時点ではアイテムは変わらない。画面が応答後に即時適用する（利用者は Undo できる）。" +
+			Description: "アイテム 1 件のステータス（列）の変更を提案する。ツール実行時点ではアイテムは変わらない。利用者が画面で適用するまで反映されない。" +
 				"利用者が頼んだときだけ使う。結果は {proposed, kind}。" + proposeScope,
 			InputSchema: map[string]any{
 				"type":                 "object",
@@ -101,7 +101,7 @@ func projectChatTools(crossProject bool) []ChatTool {
 		},
 		{
 			Name: toolProposeDescriptionEdit,
-			Description: "アイテム 1 件の説明の書き換えを提案する。ツール実行時点ではアイテムは変わらない。画面が応答後に即時適用する（利用者は Undo できる）。" +
+			Description: "アイテム 1 件の説明の書き換えを提案する。ツール実行時点ではアイテムは変わらない。利用者が画面で適用するまで反映されない。" +
 				"利用者が頼んだときだけ使う。先に get_item で今の説明を読む。結果は {proposed, kind}。" + proposeScope,
 			InputSchema: map[string]any{
 				"type":                 "object",
@@ -115,7 +115,7 @@ func projectChatTools(crossProject bool) []ChatTool {
 		},
 		{
 			Name: toolProposeItemCreate,
-			Description: "アイテムの新規作成を提案する。作られるのは Todo の列（列は選べない）。ツール実行時点では作られない。画面が応答後に即時適用する（利用者は Undo できる）。" +
+			Description: "アイテムの新規作成を提案する。作られるのは Todo の列（列は選べない）。ツール実行時点では作られない。利用者が画面で適用するまで反映されない。" +
 				"利用者が頼んだときだけ使う。結果は {proposed, kind}。",
 			InputSchema: map[string]any{
 				"type":                 "object",
@@ -138,7 +138,7 @@ func projectChatTools(crossProject bool) []ChatTool {
 		},
 		{
 			Name: toolProposeRecurringCreate,
-			Description: "繰り返しルールの新規作成を提案する。ツール実行時点では作られない。画面が応答後に即時適用する（利用者は Undo できる）。" +
+			Description: "繰り返しルールの新規作成を提案する。ツール実行時点では作られない。利用者が画面で適用するまで反映されない。" +
 				"利用者が頼んだときだけ使う。結果は {proposed, kind}。列は columnName（既定 Todo）。タイムゾーン省略時は Asia/Tokyo。" + recurringToolsDescription(),
 			InputSchema: map[string]any{
 				"type":                 "object",
@@ -156,7 +156,7 @@ func projectChatTools(crossProject bool) []ChatTool {
 		},
 		{
 			Name: toolProposeRecurringSetEn,
-			Description: "繰り返しルールの有効／無効の切り替えを提案する。先に list_recurring_rules で対象を確認する。画面が応答後に即時適用する（利用者は Undo できる）。" +
+			Description: "繰り返しルールの有効／無効の切り替えを提案する。先に list_recurring_rules で対象を確認する。利用者が画面で適用するまで反映されない。" +
 				"利用者が頼んだときだけ使う。結果は {proposed, kind}。" + recurringToolsDescription(),
 			InputSchema: map[string]any{
 				"type":                 "object",
@@ -170,7 +170,7 @@ func projectChatTools(crossProject bool) []ChatTool {
 		},
 		{
 			Name: toolProposeRecurringDelete,
-			Description: "繰り返しルールの削除を提案する。先に list_recurring_rules で対象を確認する。削除提案は画面で手動適用のみ（自動適用されない）。" +
+			Description: "繰り返しルールの削除を提案する。先に list_recurring_rules で対象を確認する。利用者が画面で適用するまで反映されない。" +
 				"利用者が頼んだときだけ使う。結果は {proposed, kind}。" + recurringToolsDescription(),
 			InputSchema: map[string]any{
 				"type":                 "object",
