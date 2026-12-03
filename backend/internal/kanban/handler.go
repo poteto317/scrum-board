@@ -246,6 +246,7 @@ func NewHandler(repo Repository, opts ...Option) http.Handler {
 	mux.HandleFunc("DELETE /api/trash/{id}", h.hardDeleteTrash)
 	mux.HandleFunc("POST /api/trash/purge", h.purgeTrash)
 	mux.HandleFunc("POST /api/sessions/purge", h.purgeSessions)
+	mux.HandleFunc("POST /api/ai-chat-images/purge", h.purgeExpiredPendingAIChatImages)
 	mux.HandleFunc("GET /api/recurring-rules", h.listRecurringRules)
 	mux.HandleFunc("POST /api/recurring-rules", h.createRecurringRule)
 	mux.HandleFunc("PATCH /api/recurring-rules/{id}", h.updateRecurringRule)

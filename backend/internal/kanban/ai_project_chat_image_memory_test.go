@@ -140,3 +140,19 @@ func (m *memoryRepo) attachProjectAIChatImages(projectID, userID int64, messages
 		}
 	}
 }
+
+func (m *memoryRepo) PurgeExpiredPendingProjectAIChatImages(_ context.Context, cutoff time.Time) (int64, error) {
+	m.ensureProjectAIChatImages()
+	cutoff = cutoff.UTC()
+	var n int64
+	for id, row := range m.projectAIChatImages {
+		if row.meta.MessageID != nil {
+			continue
+		}
+		if !row.meta.CreatedAt.After(cutoff) {
+			delete(m.projectAIChatImages, id)
+			n++
+		}
+	}
+	return n, nil
+}

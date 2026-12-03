@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const (
@@ -117,4 +118,17 @@ func (h handler) getProjectAIChatImageContent(w http.ResponseWriter, r *http.Req
 
 func projectAIChatImageETag(img ProjectAIChatImage) string {
 	return `"` + strconv.FormatInt(img.ID, 10) + "-" + strconv.FormatInt(img.ByteSize, 10) + `"`
+}
+
+func (h handler) purgeExpiredPendingAIChatImages(w http.ResponseWriter, r *http.Request) {
+	if !h.requireJobRunnerAuth(w, r) {
+		return
+	}
+	cutoff := time.Now().UTC().Add(-projectAIChatImagePendingTTL)
+	n, err := h.repo.PurgeExpiredPendingProjectAIChatImages(r.Context(), cutoff)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	reply(w, 200, map[string]int64{"purged": n})
 }

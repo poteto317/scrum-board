@@ -32,6 +32,8 @@ const (
 	projectAIChatImagePendingMax = 20
 	// Same byte cap as item attachments.
 	projectAIChatImageMaxBytes = attachmentMaxBytes
+	// Unlinked compose images older than this are removed by POST /api/ai-chat-images/purge.
+	projectAIChatImagePendingTTL = 24 * time.Hour
 )
 
 func projectAIChatImageContentPath(projectID, imageID int64) string {

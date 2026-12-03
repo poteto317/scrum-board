@@ -366,6 +366,8 @@ type Repository interface {
 	CreateProjectAIChatImage(ctx context.Context, projectID, userID int64, contentType string, data []byte) (ProjectAIChatImage, error)
 	// CountPendingProjectAIChatImages counts unlinked images for project×user.
 	CountPendingProjectAIChatImages(ctx context.Context, projectID, userID int64) (int, error)
+	// PurgeExpiredPendingProjectAIChatImages deletes pending images with created_at <= cutoff.
+	PurgeExpiredPendingProjectAIChatImages(ctx context.Context, cutoff time.Time) (int64, error)
 	// GetProjectAIChatImage returns the row when it belongs to projectID×userID; else ErrNotFound.
 	GetProjectAIChatImage(ctx context.Context, projectID, userID, imageID int64) (ProjectAIChatImage, []byte, error)
 	// AssertProjectAIChatImagesPending ensures ids are pending (message_id NULL) for the owner.
