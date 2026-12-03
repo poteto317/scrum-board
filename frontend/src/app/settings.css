@@ -129,6 +129,16 @@
   align-items: center;
   gap: 0.5rem;
 }
+.unlimited-label {
+  /* 文言を折り返さず 1 行に保つ（列が狭くなったときの保証。#263） */
+  white-space: nowrap;
+}
+.unlimited-label input {
+  /* グローバルの input { width: 100% } でチェックボックスが広がり、文言が押し出されるのを防ぐ（#263） */
+  width: auto;
+  /* ブラウザ既定の余白（左 4px など）を消し、左端を行に揃える（#263） */
+  margin: 0;
+}
 .limit-label {
   flex-wrap: wrap;
 }

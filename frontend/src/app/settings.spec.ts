@@ -305,6 +305,45 @@ describe('SettingsPage', () => {
     expect(input.hasAttribute('disabled')).toBe(true);
   });
 
+  describe('unlimited checkbox label', () => {
+    const unlimitedCheckbox = (f: ReturnType<typeof setup>['f']) =>
+      f.nativeElement.querySelector('.unlimited-label input[type="checkbox"]') as HTMLInputElement;
+
+    const setupAdmin = () =>
+      setup({
+        isAdmin: true,
+        getAICredits: vi.fn(() => of(credits({ limitTokens: 1000, remainingTokens: 900 }))),
+      });
+
+    it('the unlimited checkbox starts unchecked and has exactly one label with its text', () => {
+      const { f } = setupAdmin();
+      const checkbox = unlimitedCheckbox(f);
+      // The CSS fix is bound to the .unlimited-label class, so the checkbox must be found through it.
+      expect(checkbox).toBeTruthy();
+      expect(checkbox.checked).toBe(false);
+      expect(checkbox.labels?.length).toBe(1);
+      expect(checkbox.labels![0].textContent?.trim()).toBe('上限なし');
+    });
+
+    it('clicking the text checks the box and sets the unlimited draft', () => {
+      const { f } = setupAdmin();
+      unlimitedCheckbox(f).labels![0].click();
+      f.detectChanges();
+      expect(unlimitedCheckbox(f).checked).toBe(true);
+      expect(f.componentInstance.draftUnlimited()).toBe(true);
+    });
+
+    it('clicking the text again unchecks the box and clears the unlimited draft', () => {
+      const { f } = setupAdmin();
+      unlimitedCheckbox(f).labels![0].click();
+      f.detectChanges();
+      unlimitedCheckbox(f).labels![0].click();
+      f.detectChanges();
+      expect(unlimitedCheckbox(f).checked).toBe(false);
+      expect(f.componentInstance.draftUnlimited()).toBe(false);
+    });
+  });
+
   it('saves unlimited with limitTokens null', () => {
     const putAICredits = vi.fn(() =>
       of(credits({ unlimited: true, limitTokens: null, remainingTokens: null })),
