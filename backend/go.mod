@@ -7,7 +7,7 @@ toolchain go1.26.11
 
 require (
 	cloud.google.com/go/storage v1.71.1
-	github.com/anthropics/anthropic-sdk-go/v2 v2.15.0
+	github.com/anthropics/anthropic-sdk-go/v2 v2.17.0
 	github.com/go-sql-driver/mysql v1.10.2
 	github.com/robfig/cron/v3 v3.0.1
 	golang.org/x/crypto v0.59.0
