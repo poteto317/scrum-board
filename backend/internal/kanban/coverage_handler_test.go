@@ -229,3 +229,33 @@ func TestCoverageRecordsPackageLimit(t *testing.T) {
 		t.Fatalf("501 packages: %d %s", w.Code, w.Body.String())
 	}
 }
+
+func TestCoverageRecordsAcceptMaxSizedBreakdown(t *testing.T) {
+	h := NewHandler(fresh())
+	for _, base := range []string{"a", "あ", "😀"} {
+		var b strings.Builder
+		b.WriteString(`{"percent":50,"branch":"main","note":"` + strings.Repeat("め", maxCoverageNote) + `","packages":[`)
+		for i := 0; i < maxCoveragePackageCount; i++ {
+			if i > 0 {
+				b.WriteByte(',')
+			}
+			prefix := fmt.Sprintf("%03d", i)
+			name := prefix + strings.Repeat(base, maxCoveragePackageName-len(prefix))
+			fmt.Fprintf(&b, `{"name":%q,"percent":1,"kind":"file"}`, name)
+		}
+		b.WriteString(`]}`)
+		w := request(h, "POST", "/api/coverage-records?projectId=1", b.String())
+		if w.Code != 201 {
+			t.Fatalf("base %q (%d bytes): %d %s", base, b.Len(), w.Code, w.Body.String())
+		}
+	}
+}
+
+func TestCoverageRecordsRejectBodyOverLimit(t *testing.T) {
+	h := NewHandler(fresh())
+	body := `{"percent":50,"branch":"main","note":"` + strings.Repeat("a", coverageCreateMaxBodyBytes) + `"}`
+	w := request(h, "POST", "/api/coverage-records?projectId=1", body)
+	if w.Code != 400 {
+		t.Fatalf("oversized body: %d", w.Code)
+	}
+}
