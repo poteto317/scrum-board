@@ -64,9 +64,13 @@ export type ItemAttachment = {
   createdAt: string;
 };
 
+export type CoveragePackageKind = 'directory' | 'file' | 'component';
+
+/** One breakdown line of a coverage record. `kind` is always set in responses. */
 export type CoveragePackage = {
   name: string;
   percent: number;
+  kind: CoveragePackageKind;
 };
 
 export type CoverageRecord = {
