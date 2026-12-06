@@ -26,10 +26,7 @@ func decodeCoveragePackagesJSON(raw sql.NullString) ([]CoveragePackage, error) {
 	if err := json.Unmarshal([]byte(raw.String), &packages); err != nil {
 		return nil, err
 	}
-	if packages == nil {
-		packages = []CoveragePackage{}
-	}
-	return packages, nil
+	return withLegacyKinds(packages), nil
 }
 
 func (r MySQLRepository) ListCoverageRecords(ctx context.Context, projectID int64) ([]CoverageRecord, error) {

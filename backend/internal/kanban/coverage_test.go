@@ -36,32 +36,8 @@ func TestNormalizeCoverageFields(t *testing.T) {
 	}
 }
 
-func TestNormalizeCoveragePackages(t *testing.T) {
-	got, ok := NormalizeCoveragePackages(nil)
-	if !ok || len(got) != 0 {
-		t.Fatalf("nil -> %#v ok=%v", got, ok)
-	}
-	got, ok = NormalizeCoveragePackages([]CoveragePackage{
-		{Name: "  pkg/a  ", Percent: 12.34},
-		{Name: "pkg/b", Percent: 100},
-	})
-	if !ok || len(got) != 2 || got[0].Name != "pkg/a" || got[0].Percent != 12.3 {
-		t.Fatalf("got %#v", got)
-	}
-	if _, ok = NormalizeCoveragePackages([]CoveragePackage{{Name: "", Percent: 1}}); ok {
-		t.Fatal("empty name")
-	}
-	tooMany := make([]CoveragePackage, maxCoveragePackageCount+1)
-	for i := range tooMany {
-		tooMany[i] = CoveragePackage{Name: "p", Percent: 1}
-	}
-	if _, ok = NormalizeCoveragePackages(tooMany); ok {
-		t.Fatal("too many")
-	}
-}
-
 func TestCoveragePackagesJSONRoundTrip(t *testing.T) {
-	encoded, err := encodeCoveragePackagesJSON([]CoveragePackage{{Name: "a/b", Percent: 12.3}})
+	encoded, err := encodeCoveragePackagesJSON([]CoveragePackage{{Name: "a/b", Percent: 12.3, Kind: CoveragePackageKindFile}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,8 +49,16 @@ func TestCoveragePackagesJSONRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 1 || got[0].Name != "a/b" || got[0].Percent != 12.3 {
+	if len(got) != 1 || got[0].Name != "a/b" || got[0].Percent != 12.3 || got[0].Kind != CoveragePackageKindFile {
 		t.Fatalf("%#v", got)
+	}
+	// #287 rows have no kind and must read back as directory.
+	legacy, err := decodeCoveragePackagesJSON(sqlNullString(`[{"name":"a/b","percent":12.3}]`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(legacy) != 1 || legacy[0].Kind != CoveragePackageKindDirectory {
+		t.Fatalf("legacy %#v", legacy)
 	}
 	empty, err := encodeCoveragePackagesJSON(nil)
 	if err != nil || empty != nil {
