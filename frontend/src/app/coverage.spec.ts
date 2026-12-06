@@ -1,12 +1,24 @@
+import { DatePipe } from '@angular/common';
 import { provideRouter } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
 import { of, Subject, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Api, CoverageRecord } from './api';
+import { Api, CoveragePackage, CoverageRecord } from './api';
 import { ProjectSession } from './project-session';
 import { CoveragePage } from './coverage';
+import { COVERAGE_TIME_FORMAT } from './coverage-time';
 
-function coverageRecord(partial: Partial<CoverageRecord> & Pick<CoverageRecord, 'id' | 'branch'>): CoverageRecord {
+const at = (iso: string) => new DatePipe('en-US').transform(iso, COVERAGE_TIME_FORMAT) ?? '';
+const dir = (name: string, percent: number): CoveragePackage => ({
+  name,
+  percent,
+  kind: 'directory',
+});
+const file = (name: string, percent: number): CoveragePackage => ({ name, percent, kind: 'file' });
+
+function coverageRecord(
+  partial: Partial<CoverageRecord> & Pick<CoverageRecord, 'id' | 'branch'>,
+): CoverageRecord {
   return {
     projectId: 1,
     percent: 80,
@@ -25,9 +37,6 @@ describe('Coverage page', () => {
     const api = {
       listCoverageRecords: vi.fn(() =>
         of({ items: [coverageRecord({ id: 3, branch: 'main', percent: 88.5 })] }),
-      ),
-      createCoverageRecord: vi.fn(() =>
-        of(coverageRecord({ id: 4, branch: 'develop', percent: 55 })),
       ),
       deleteCoverageRecord: vi.fn(() => of(undefined)),
       ...apiOverrides,
@@ -48,7 +57,6 @@ describe('Coverage page', () => {
       f,
       session,
       listCoverageRecords: api.listCoverageRecords as ReturnType<typeof vi.fn>,
-      createCoverageRecord: api.createCoverageRecord as ReturnType<typeof vi.fn>,
       deleteCoverageRecord: api.deleteCoverageRecord as ReturnType<typeof vi.fn>,
     };
   }
@@ -58,24 +66,17 @@ describe('Coverage page', () => {
     vi.restoreAllMocks();
   });
 
-  it('loads records and submits the add form with the active project', () => {
-    const { f, createCoverageRecord } = setup();
-    expect(f.nativeElement.textContent).toContain('88.5');
-    expect(f.nativeElement.textContent).toContain('main');
-
-    f.componentInstance.form.setValue({
-      percent: 55,
-      branch: 'develop',
-      commitSha: 'abc',
-      note: 'note',
-    });
-    f.componentInstance.add();
-    expect(createCoverageRecord).toHaveBeenCalledWith(1, {
-      percent: 55,
-      branch: 'develop',
-      commitSha: 'abc',
-      note: 'note',
-    });
+  it('lists records without a manual input form or a branch column', () => {
+    const { f } = setup();
+    const el = f.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('88.5');
+    expect(el.querySelector('form')).toBeNull();
+    expect(el.querySelector('input, textarea')).toBeNull();
+    const headers = [...el.querySelectorAll('.coverage-table th')].map((th) =>
+      th.textContent?.trim(),
+    );
+    expect(headers).not.toContain('ブランチ');
+    expect(el.querySelector('.coverage-table')?.textContent).not.toContain('main');
     f.destroy();
   });
 
@@ -86,29 +87,129 @@ describe('Coverage page', () => {
     f.destroy();
   });
 
-  it('shows package breakdown rows when packages are present', () => {
-    const { f } = setup({
-      listCoverageRecords: vi.fn(() =>
-        of({
-          items: [
-            coverageRecord({
-              id: 3,
-              branch: 'main',
-              percent: 88.5,
-              packages: [
-                { name: 'pkg/a', percent: 90, kind: 'directory' },
-                { name: 'pkg/b', percent: 70, kind: 'directory' },
-              ],
-            }),
-          ],
-        }),
-      ),
-    });
-    const pkgTable = f.nativeElement.querySelector('.coverage-packages') as HTMLElement;
-    expect(pkgTable).toBeTruthy();
-    expect(pkgTable.textContent).toContain('pkg/a');
-    expect(pkgTable.textContent).toContain('90');
+  function breakdownItems() {
+    return [
+      coverageRecord({ id: 5, branch: 'main', percent: 70, createdAt: '2026-12-03T09:00:00.000Z' }),
+      coverageRecord({
+        id: 4,
+        branch: 'main',
+        percent: 80,
+        createdAt: '2026-12-02T09:00:00.000Z',
+        packages: [
+          file('pkg/b/z.go', 40),
+          dir('pkg/b', 60),
+          file('pkg/a/y.go', 90),
+          dir('pkg/a', 85),
+        ],
+      }),
+      coverageRecord({
+        id: 3,
+        branch: 'main',
+        percent: 60,
+        createdAt: '2026-12-01T09:00:00.000Z',
+        packages: [dir('old/pkg', 55)],
+      }),
+    ];
+  }
+
+  function rowTexts(el: HTMLElement) {
+    return [...el.querySelectorAll('.coverage-breakdown-table tbody tr')].map((tr) =>
+      [...tr.querySelectorAll('td')].map((td) => td.textContent?.trim()).join(' '),
+    );
+  }
+
+  function kindButtons(el: HTMLElement) {
+    return [...el.querySelectorAll<HTMLButtonElement>('.coverage-breakdown-kinds button')];
+  }
+
+  it('shows the newest breakdown and switches kinds and records', () => {
+    const { f } = setup({ listCoverageRecords: vi.fn(() => of({ items: breakdownItems() })) });
+    const el = f.nativeElement as HTMLElement;
+    const section = el.querySelector('.coverage-breakdown') as HTMLElement;
+    expect(section.textContent).toContain(at('2026-12-02T09:00:00.000Z'));
+    expect(kindButtons(el).map((b) => b.textContent?.trim())).toEqual(['ディレクトリ', 'ファイル']);
+    expect(kindButtons(el).map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
+    expect(rowTexts(el)).toEqual(['pkg/a 85%', 'pkg/b 60%']);
+    expect(el.querySelector('.coverage-breakdown-table')?.getAttribute('aria-label')).toBe(
+      `${at('2026-12-02T09:00:00.000Z')} のディレクトリ別カバレッジ`,
+    );
+
+    kindButtons(el)[1].click();
+    f.detectChanges();
+    expect(rowTexts(el)).toEqual(['pkg/a/y.go 90%', 'pkg/b/z.go 40%']);
+    expect(kindButtons(el).map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
+
+    const show = el.querySelector(
+      `button[aria-label="${at('2026-12-01T09:00:00.000Z')} の内訳を表示"]`,
+    ) as HTMLButtonElement;
+    expect(show.getAttribute('aria-pressed')).toBe('false');
+    show.click();
+    f.detectChanges();
+    expect(show.getAttribute('aria-pressed')).toBe('true');
+    expect(kindButtons(el).map((b) => b.textContent?.trim())).toEqual(['ディレクトリ']);
+    expect(rowTexts(el)).toEqual(['old/pkg 55%']);
     f.destroy();
+  });
+
+  it('offers breakdown and delete buttons labelled by record time', () => {
+    const { f } = setup({ listCoverageRecords: vi.fn(() => of({ items: breakdownItems() })) });
+    const el = f.nativeElement as HTMLElement;
+    const newest = at('2026-12-03T09:00:00.000Z');
+    const middle = at('2026-12-02T09:00:00.000Z');
+    expect(el.querySelector(`button[aria-label="${newest} の内訳を表示"]`)).toBeNull();
+    expect(el.querySelector(`button[aria-label="${newest} の記録を削除"]`)).toBeTruthy();
+    expect(
+      el.querySelector(`button[aria-label="${middle} の内訳を表示"]`)?.getAttribute('aria-pressed'),
+    ).toBe('true');
+    f.destroy();
+  });
+
+  it('re-picks the breakdown when the selected record is deleted', () => {
+    const { f } = setup({ listCoverageRecords: vi.fn(() => of({ items: breakdownItems() })) });
+    const el = f.nativeElement as HTMLElement;
+    f.componentInstance.remove(breakdownItems()[1]);
+    f.detectChanges();
+    expect(el.querySelector('.coverage-breakdown')?.textContent).toContain(
+      at('2026-12-01T09:00:00.000Z'),
+    );
+    expect(rowTexts(el)).toEqual(['old/pkg 55%']);
+    f.destroy();
+  });
+
+  it('keeps the list and breakdown and shows an alert when delete fails', () => {
+    const { f } = setup({
+      listCoverageRecords: vi.fn(() => of({ items: breakdownItems() })),
+      deleteCoverageRecord: vi.fn(() => throwError(() => new Error('削除に失敗しました'))),
+    });
+    const el = f.nativeElement as HTMLElement;
+    f.componentInstance.remove(breakdownItems()[1]);
+    f.detectChanges();
+    expect(el.querySelector('[role="alert"]')).toBeTruthy();
+    expect(f.componentInstance.actionError()).not.toBe('');
+    expect(el.querySelector('.coverage-breakdown')).toBeTruthy();
+    expect(el.querySelectorAll('.coverage-table tbody tr').length).toBe(3);
+    f.destroy();
+  });
+
+  it('hides the breakdown when no record has one, while loading, and on list errors', () => {
+    const none = setup();
+    expect(none.f.nativeElement.querySelector('.coverage-breakdown')).toBeNull();
+    none.f.destroy();
+    TestBed.resetTestingModule();
+
+    const pending = new Subject<{ items: CoverageRecord[] }>();
+    const loading = setup({ listCoverageRecords: vi.fn(() => pending.asObservable()) });
+    expect(loading.f.nativeElement.querySelector('.coverage-breakdown')).toBeNull();
+    loading.f.destroy();
+    TestBed.resetTestingModule();
+
+    const failed = setup({
+      listCoverageRecords: vi.fn(() => throwError(() => new Error('読み込みに失敗しました'))),
+    });
+    const el = failed.f.nativeElement as HTMLElement;
+    expect(el.querySelector('.coverage-breakdown')).toBeNull();
+    expect(el.querySelector('[role="alert"] button')?.textContent).toContain('再読み込み');
+    failed.f.destroy();
   });
 
   it('renders a coverage chart with aria-label when records exist', () => {
@@ -128,7 +229,9 @@ describe('Coverage page', () => {
     expect(deleteCoverageRecord).toHaveBeenCalledWith(3, 1);
 
     listCoverageRecords.mockReturnValueOnce(
-      of({ items: [coverageRecord({ id: 9, branch: 'other', percent: 10 })] }),
+      of({
+        items: [coverageRecord({ id: 9, branch: 'other', percent: 10, note: 'other-project' })],
+      }),
     );
     session.switching.set(true);
     f.componentInstance.reloadForProjectSwitch();
@@ -136,8 +239,8 @@ describe('Coverage page', () => {
     pending.next();
     pending.complete();
     f.detectChanges();
-    expect(f.nativeElement.textContent).toContain('other');
-    expect(f.nativeElement.textContent).not.toContain('main');
+    expect(f.nativeElement.textContent).toContain('other-project');
+    expect(f.nativeElement.textContent).not.toContain('88.5');
     f.destroy();
   });
 });

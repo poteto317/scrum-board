@@ -86,14 +86,6 @@ export type CoverageRecord = {
   createdAt: string;
 };
 
-export type CoverageRecordInput = {
-  percent: number;
-  branch: string;
-  commitSha?: string;
-  note?: string;
-  packages?: CoveragePackage[];
-};
-
 export type RecurringRule = {
   id: number;
   projectId: number;
@@ -747,11 +739,6 @@ export class Api {
   }
   listCoverageRecords(projectId: number) {
     return this.http.get<{ items: CoverageRecord[] }>('/api/coverage-records', {
-      params: { projectId: String(projectId) },
-    });
-  }
-  createCoverageRecord(projectId: number, body: CoverageRecordInput) {
-    return this.http.post<CoverageRecord>('/api/coverage-records', body, {
       params: { projectId: String(projectId) },
     });
   }

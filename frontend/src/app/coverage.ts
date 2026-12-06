@@ -9,19 +9,20 @@ import {
   signal,
   ChangeDetectionStrategy,
 } from '@angular/core';
-import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Subscription, finalize } from 'rxjs';
 import { Api, CoverageRecord } from './api';
 import { errorMessage } from './api-error';
-import { textLimit } from './form-validation';
 import { ProjectSession } from './project-session';
 import { bindProjectSwitchReload } from './project-switch-reload';
 import { buildCoverageChartModel } from './coverage-chart';
+import { hasBreakdown, pickBreakdownRecord } from './coverage-breakdown';
+import { CoverageBreakdownPanel } from './coverage-breakdown-panel';
+import { COVERAGE_TIME_FORMAT } from './coverage-time';
 
 @Component({
   selector: 'app-coverage',
-  imports: [RouterLink, ReactiveFormsModule, DatePipe, DecimalPipe, ActiveProjectContext],
+  imports: [RouterLink, DatePipe, DecimalPipe, ActiveProjectContext, CoverageBreakdownPanel],
   templateUrl: './coverage.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './coverage.css',
@@ -36,29 +37,25 @@ export class CoveragePage implements OnInit {
   readonly loading = signal(true);
   readonly error = signal('');
   readonly actionError = signal('');
-  readonly saving = signal(false);
   readonly busyId = signal<number | null>(null);
-  readonly pageBusy = computed(
-    () => this.saving() || this.busyId() !== null || this.projectSwitching(),
-  );
+  readonly pageBusy = computed(() => this.busyId() !== null || this.projectSwitching());
   readonly chart = computed(() => {
     if (this.loading() || this.error() || this.projectSession.activeId() == null) return null;
     return buildCoverageChartModel(this.items());
   });
 
+  readonly timeFormat = COVERAGE_TIME_FORMAT;
+  readonly hasBreakdown = hasBreakdown;
+  /** Requested selection only; the shown record is derived so every items() change re-picks it. */
+  private readonly selectedRecordId = signal<number | null>(null);
+  readonly breakdownRecord = computed(() =>
+    pickBreakdownRecord(this.items(), this.selectedRecordId()),
+  );
+
   private loadGeneration = 0;
   private actionGeneration = 0;
   private projectSwitchSub?: Subscription;
   private actionLocked = false;
-
-  readonly form = new FormGroup({
-    percent: new FormControl<number | null>(null, {
-      validators: [Validators.required, Validators.min(0), Validators.max(100)],
-    }),
-    branch: new FormControl('', { nonNullable: true, validators: [textLimit(200, true)] }),
-    commitSha: new FormControl('', { nonNullable: true, validators: [textLimit(64)] }),
-    note: new FormControl('', { nonNullable: true, validators: [textLimit(500)] }),
-  });
 
   ngOnInit() {
     this.load();
@@ -112,7 +109,6 @@ export class CoveragePage implements OnInit {
     const generation = ++this.loadGeneration;
     ++this.actionGeneration;
     this.busyId.set(null);
-    this.saving.set(false);
     this.actionLocked = false;
     this.loading.set(true);
     this.error.set('');
@@ -141,51 +137,8 @@ export class CoveragePage implements OnInit {
     });
   }
 
-  add() {
-    if (this.actionLocked || this.pageBusy()) return;
-    if (this.form.invalid) {
-      this.form.markAllAsTouched();
-      return;
-    }
-    const projectId = this.projectSession.activeId();
-    if (projectId == null) return;
-    const generation = ++this.actionGeneration;
-    this.actionLocked = true;
-    this.saving.set(true);
-    this.actionError.set('');
-    const v = this.form.getRawValue();
-    const percent = v.percent;
-    if (percent == null) {
-      this.actionLocked = false;
-      this.saving.set(false);
-      return;
-    }
-    this.api
-      .createCoverageRecord(projectId, {
-        percent,
-        branch: v.branch.trim(),
-        commitSha: v.commitSha.trim(),
-        note: v.note,
-      })
-      .pipe(
-        finalize(() => {
-          if (generation === this.actionGeneration) {
-            this.actionLocked = false;
-            this.saving.set(false);
-          }
-        }),
-      )
-      .subscribe({
-        next: (created) => {
-          if (generation !== this.actionGeneration) return;
-          this.items.update((rows) => [created, ...rows].slice(0, 200));
-          this.form.reset({ percent: null, branch: '', commitSha: '', note: '' });
-        },
-        error: (err) => {
-          if (generation !== this.actionGeneration) return;
-          this.actionError.set(errorMessage(err));
-        },
-      });
+  selectRecord(id: number) {
+    this.selectedRecordId.set(id);
   }
 
   remove(record: CoverageRecord) {
