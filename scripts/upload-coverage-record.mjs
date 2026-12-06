@@ -12,7 +12,8 @@
 import { spawnSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import { parseGoCoverTotal } from './parse-go-cover-total.mjs';
-import { parseGoCoverPackages } from './parse-go-cover-packages.mjs';
+import { parseGoCoverBreakdown } from './parse-go-cover-packages.mjs';
+import { breakdownReport } from './coverage-breakdown-report.mjs';
 
 const SESSION_COOKIE = 'sb_session';
 
@@ -79,14 +80,14 @@ function resolvePercentAndPackages(values) {
     if (!Number.isFinite(percent) || percent < 0 || percent > 100) {
       die(`invalid --percent: ${values.percent}`);
     }
-    return { percent: Math.round(percent * 10) / 10, packages: [] };
+    return { percent: Math.round(percent * 10) / 10, packages: [], excluded: 0, truncated: 0 };
   }
   const profile = values['from-go-cover'];
   if (!profile) die('need --percent or --from-go-cover');
   const stdout = runGoCoverFunc(profile);
   return {
     percent: parseGoCoverTotal(stdout),
-    packages: parseGoCoverPackages(stdout),
+    ...parseGoCoverBreakdown(stdout),
   };
 }
 
@@ -156,7 +157,10 @@ async function main() {
   }
   assertSafeBasicTransport(baseUrl, hasBasic);
 
-  const { percent, packages } = resolvePercentAndPackages(values);
+  const breakdown = resolvePercentAndPackages(values);
+  const { percent, packages } = breakdown;
+  const report = breakdownReport(breakdown);
+  for (const warning of report.warnings) console.error(warning);
   const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
   if (hasBasic) headers.Authorization = basicHeader(basicUser, basicPass);
 
@@ -189,7 +193,15 @@ async function main() {
     die(`create coverage failed: ${postRes.status} ${await postRes.text()}`);
   }
   const created = await postRes.json();
-  console.log(JSON.stringify({ ok: true, id: created.id, percent: created.percent, branch: created.branch }));
+  console.log(
+    JSON.stringify({
+      ok: true,
+      id: created.id,
+      percent: created.percent,
+      branch: created.branch,
+      ...report.fields,
+    }),
+  );
 }
 
 main().catch((err) => die(err?.stack || String(err)));
