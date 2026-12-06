@@ -251,6 +251,39 @@ func TestCoverageRecordsAcceptMaxSizedBreakdown(t *testing.T) {
 	}
 }
 
+// The worst case behind coverageCreateMaxBodyBytes: every name rune is a \u-escaped surrogate pair.
+func TestCoverageRecordsAcceptFullyEscapedBreakdown(t *testing.T) {
+	h := NewHandler(fresh())
+	const escapedEmoji = `\ud83d\ude00`
+	const escapedMe = `\u3081`
+	var b strings.Builder
+	b.WriteString(`{"percent":50,"branch":"main","note":"` + strings.Repeat(escapedMe, maxCoverageNote) + `","packages":[`)
+	for i := 0; i < maxCoveragePackageCount; i++ {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		prefix := fmt.Sprintf("%03d", i)
+		name := prefix + strings.Repeat(escapedEmoji, maxCoveragePackageName-len(prefix))
+		b.WriteString(`{"name":"` + name + `","percent":1,"kind":"file"}`)
+	}
+	b.WriteString(`]}`)
+	if b.Len() <= 1<<20 {
+		t.Fatalf("worst-case body should exceed 1 MiB, got %d bytes", b.Len())
+	}
+	w := request(h, "POST", "/api/coverage-records?projectId=1", b.String())
+	if w.Code != 201 {
+		t.Fatalf("fully escaped body (%d bytes): %d %s", b.Len(), w.Code, w.Body.String())
+	}
+	var created CoverageRecord
+	if err := json.Unmarshal(w.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	if len(created.Packages) != maxCoveragePackageCount ||
+		created.Packages[0].Name != "000"+strings.Repeat("😀", maxCoveragePackageName-3) {
+		t.Fatalf("decoded names: %d %q", len(created.Packages), created.Packages[0].Name)
+	}
+}
+
 func TestCoverageRecordsBodyLimitBoundary(t *testing.T) {
 	h := NewHandler(fresh())
 	// Leading whitespace is valid JSON, so only the body size decides the outcome.
