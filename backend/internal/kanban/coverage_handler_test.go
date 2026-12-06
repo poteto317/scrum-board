@@ -251,11 +251,18 @@ func TestCoverageRecordsAcceptMaxSizedBreakdown(t *testing.T) {
 	}
 }
 
-func TestCoverageRecordsRejectBodyOverLimit(t *testing.T) {
+func TestCoverageRecordsBodyLimitBoundary(t *testing.T) {
 	h := NewHandler(fresh())
-	body := `{"percent":50,"branch":"main","note":"` + strings.Repeat("a", coverageCreateMaxBodyBytes) + `"}`
-	w := request(h, "POST", "/api/coverage-records?projectId=1", body)
-	if w.Code != 400 {
-		t.Fatalf("oversized body: %d", w.Code)
+	// Leading whitespace is valid JSON, so only the body size decides the outcome.
+	payload := `{"percent":50,"branch":"main"}`
+	inside := strings.Repeat(" ", coverageCreateMaxBodyBytes-len(payload)-100) + payload
+	w := request(h, "POST", "/api/coverage-records?projectId=1", inside)
+	if w.Code != 201 {
+		t.Fatalf("body just under the limit: %d %s", w.Code, w.Body.String())
+	}
+	over := strings.Repeat(" ", coverageCreateMaxBodyBytes) + payload
+	w = request(h, "POST", "/api/coverage-records?projectId=1", over)
+	if w.Code != 400 || !strings.Contains(w.Body.String(), "有効なJSONが必要です") {
+		t.Fatalf("body over the limit: %d %s", w.Code, w.Body.String())
 	}
 }
