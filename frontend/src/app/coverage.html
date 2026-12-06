@@ -7,29 +7,12 @@
     <div>
       <p class="eyebrow">COVERAGE</p>
       <h1>カバレッジ<span class="heading-dot">.</span></h1>
-      <p>アクティブプロジェクトのテストカバレッジを手入力で記録します。推移グラフと、記録に含まれるパッケージ別内訳を表示します。</p>
+      <p>
+        API
+        から登録された自動計算のテストカバレッジを表示します。推移グラフと、選んだ記録のディレクトリ・ファイル・コンポーネント別の内訳を一覧できます。
+      </p>
     </div>
   </div>
-
-  <form class="coverage-form" [formGroup]="form" (ngSubmit)="add()" aria-label="カバレッジ記録を追加">
-    <label>
-      カバー率（％）
-      <input type="number" formControlName="percent" min="0" max="100" step="0.1" required />
-    </label>
-    <label>
-      ブランチ
-      <input type="text" formControlName="branch" required autocomplete="off" />
-    </label>
-    <label>
-      コミット（任意）
-      <input type="text" formControlName="commitSha" autocomplete="off" />
-    </label>
-    <label class="coverage-note">
-      メモ（任意）
-      <textarea formControlName="note" rows="2"></textarea>
-    </label>
-    <button class="primary" type="submit" [disabled]="pageBusy()">追加</button>
-  </form>
 
   @if (actionError()) {
     <div class="state-panel" role="alert">{{ actionError() }}</div>
@@ -56,11 +39,7 @@
           [attr.aria-label]="chartModel.ariaLabel"
         >
           @if (chartModel.points.length >= 2) {
-            <polyline
-              class="coverage-chart-line"
-              fill="none"
-              [attr.points]="chartModel.polyline"
-            />
+            <polyline class="coverage-chart-line" fill="none" [attr.points]="chartModel.polyline" />
           }
           @for (p of chartModel.points; track p.id) {
             <circle class="coverage-chart-point" [attr.cx]="p.x" [attr.cy]="p.y" r="4" />
@@ -68,13 +47,15 @@
         </svg>
       </section>
     }
+    @if (breakdownRecord(); as target) {
+      <app-coverage-breakdown-panel [record]="target" />
+    }
     <div class="coverage-table-wrap">
       <table class="coverage-table" aria-label="カバレッジ記録一覧">
         <thead>
           <tr>
             <th scope="col">記録日時</th>
             <th scope="col">％</th>
-            <th scope="col">ブランチ</th>
             <th scope="col">コミット</th>
             <th scope="col">メモ</th>
             <th scope="col">記録者</th>
@@ -84,46 +65,36 @@
         <tbody>
           @for (row of items(); track row.id) {
             <tr>
-              <td>{{ row.createdAt | date: 'yyyy/MM/dd HH:mm' }}</td>
+              <td>{{ row.createdAt | date: timeFormat }}</td>
               <td>{{ row.percent | number: '1.0-1' }}%</td>
-              <td>{{ row.branch }}</td>
               <td>{{ row.commitSha || '—' }}</td>
               <td class="coverage-note-cell">{{ row.note || '—' }}</td>
               <td>{{ row.createdByName }}</td>
               <td>
-                <button
-                  type="button"
-                  class="secondary"
-                  [disabled]="pageBusy()"
-                  [attr.aria-label]="row.branch + ' の記録を削除'"
-                  (click)="remove(row)"
-                >
-                  {{ busyId() === row.id ? '削除中…' : '削除' }}
-                </button>
+                <div class="coverage-actions">
+                  @if (hasBreakdown(row)) {
+                    <button
+                      type="button"
+                      class="secondary"
+                      [attr.aria-pressed]="breakdownRecord()?.id === row.id"
+                      [attr.aria-label]="(row.createdAt | date: timeFormat) + ' の内訳を表示'"
+                      (click)="selectRecord(row.id)"
+                    >
+                      内訳
+                    </button>
+                  }
+                  <button
+                    type="button"
+                    class="secondary"
+                    [disabled]="pageBusy()"
+                    [attr.aria-label]="(row.createdAt | date: timeFormat) + ' の記録を削除'"
+                    (click)="remove(row)"
+                  >
+                    {{ busyId() === row.id ? '削除中…' : '削除' }}
+                  </button>
+                </div>
               </td>
             </tr>
-            @if (row.packages?.length) {
-              <tr class="coverage-packages-row">
-                <td [attr.colspan]="7">
-                  <table class="coverage-packages" [attr.aria-label]="row.branch + ' のパッケージ別内訳'">
-                    <thead>
-                      <tr>
-                        <th scope="col">パッケージ</th>
-                        <th scope="col">％</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      @for (pkg of row.packages; track pkg.name) {
-                        <tr>
-                          <td>{{ pkg.name }}</td>
-                          <td>{{ pkg.percent | number: '1.0-1' }}%</td>
-                        </tr>
-                      }
-                    </tbody>
-                  </table>
-                </td>
-              </tr>
-            }
           }
         </tbody>
       </table>
