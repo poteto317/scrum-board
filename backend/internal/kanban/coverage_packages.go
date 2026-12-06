@@ -6,6 +6,36 @@ import (
 	"unicode/utf8"
 )
 
+// Limits of a coverage breakdown (all kinds together).
+const (
+	maxCoveragePackageName  = 200
+	maxCoveragePackageCount = 500
+)
+
+// Breakdown units of a coverage snapshot.
+const (
+	CoveragePackageKindDirectory = "directory"
+	CoveragePackageKindFile      = "file"
+	CoveragePackageKindComponent = "component"
+)
+
+// CoveragePackage is one breakdown line (directory, file or component) in a coverage snapshot.
+// Kind is always one of the CoveragePackageKind* values in responses; JSON stored before kinds
+// existed (#287) lacks it, and withLegacyKinds fills it on read.
+type CoveragePackage struct {
+	Name    string  `json:"name"`
+	Percent float64 `json:"percent"`
+	Kind    string  `json:"kind"`
+}
+
+// CoveragePackageInput is one breakdown line as sent by clients.
+// Kind nil (omitted or JSON null) means directory; an empty string is invalid.
+type CoveragePackageInput struct {
+	Name    string  `json:"name"`
+	Percent float64 `json:"percent"`
+	Kind    *string `json:"kind"`
+}
+
 // NormalizeCoveragePackageKind maps nil to directory and accepts only the exact kind names after trimming.
 func NormalizeCoveragePackageKind(raw *string) (string, bool) {
 	if raw == nil {
