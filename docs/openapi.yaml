@@ -5586,6 +5586,31 @@ components:
       additionalProperties: false
     CoveragePackage:
       type: object
+      description: One breakdown line of a coverage record (a directory, file or component).
+      required:
+      - name
+      - percent
+      - kind
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        percent:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 100
+        kind:
+          type: string
+          enum:
+          - directory
+          - file
+          - component
+          description: Breakdown unit. Always present in responses; records saved without a kind read back as directory.
+      additionalProperties: false
+    CoveragePackageInput:
+      type: object
       required:
       - name
       - percent
@@ -5599,6 +5624,17 @@ components:
           format: double
           minimum: 0
           maximum: 100
+        kind:
+          type:
+          - string
+          - 'null'
+          enum:
+          - directory
+          - file
+          - component
+          - null
+          default: directory
+          description: Breakdown unit. Omitted or null means directory. Surrounding spaces are trimmed; an empty string or any other value is rejected with 400.
       additionalProperties: false
     CoverageRecord:
       type: object
@@ -5633,7 +5669,8 @@ components:
           type: string
         packages:
           type: array
-          maxItems: 80
+          maxItems: 500
+          description: Breakdown by directory, file or component. Empty when the record has none.
           items:
             $ref: '#/components/schemas/CoveragePackage'
         createdByUserId:
@@ -5674,9 +5711,10 @@ components:
           type: string
         packages:
           type: array
-          maxItems: 80
+          maxItems: 500
+          description: Breakdown by directory, file or component (at most 500 lines in total).
           items:
-            $ref: '#/components/schemas/CoveragePackage'
+            $ref: '#/components/schemas/CoveragePackageInput'
       additionalProperties: false
     RecurringRuleList:
       type: object
