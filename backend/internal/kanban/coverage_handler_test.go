@@ -2,6 +2,7 @@ package kanban
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -66,6 +67,27 @@ func TestCoverageRecordsCRUDAndScope(t *testing.T) {
 	}
 	if len(withPkgs.Packages) != 1 || withPkgs.Packages[0].Name != "pkg/a" || withPkgs.Packages[0].Percent != 80.5 {
 		t.Fatalf("packages %+v", withPkgs.Packages)
+	}
+
+	w = request(h, "POST", "/api/coverage-records?projectId=1",
+		`{"percent":60,"branch":"main","packages":[{"name":"pkg/a/x.go","percent":50,"kind":"file"},{"name":"pkg/a","percent":40,"kind":null},{"name":"ui/board","percent":30,"kind":"component"}]}`)
+	if w.Code != 201 {
+		t.Fatalf("create with kinds: %d %s", w.Code, w.Body.String())
+	}
+	var withKinds CoverageRecord
+	if err := json.Unmarshal(w.Body.Bytes(), &withKinds); err != nil {
+		t.Fatal(err)
+	}
+	if len(withKinds.Packages) != 3 || withKinds.Packages[0].Kind != "file" ||
+		withKinds.Packages[1].Kind != "directory" || withKinds.Packages[2].Kind != "component" {
+		t.Fatalf("kinds %+v", withKinds.Packages)
+	}
+	if withPkgs.Packages[0].Kind != "directory" {
+		t.Fatalf("omitted kind %+v", withPkgs.Packages)
+	}
+	w = request(h, "DELETE", "/api/coverage-records/"+itoa(withKinds.ID)+"?projectId=1", "")
+	if w.Code != 204 {
+		t.Fatalf("delete kinds record: %d", w.Code)
 	}
 
 	w = request(h, "POST", "/api/coverage-records?projectId=1", `{"branch":"main"}`)
@@ -162,5 +184,48 @@ func TestCoverageRecordValidationBoundaries(t *testing.T) {
 		`{"percent":100,"branch":"max"}`)
 	if w.Code != 201 {
 		t.Fatalf("max percent: %d", w.Code)
+	}
+	for _, bad := range []string{`""`, `"  "`, `"File"`, `"dir"`} {
+		w = request(h, "POST", "/api/coverage-records?projectId=1",
+			`{"percent":1,"branch":"main","packages":[{"name":"a","percent":1,"kind":`+bad+`}]}`)
+		if w.Code != 400 {
+			t.Fatalf("kind %s: %d %s", bad, w.Code, w.Body.String())
+		}
+	}
+	w = request(h, "POST", "/api/coverage-records?projectId=1",
+		`{"percent":1,"branch":"main","packages":[{"name":"a","percent":1,"kind":" component "}]}`)
+	if w.Code != 201 || !strings.Contains(w.Body.String(), `"kind":"component"`) {
+		t.Fatalf("trimmed kind: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestCoverageRecordsPackageLimit(t *testing.T) {
+	h := NewHandler(fresh())
+	packagesJSON := func(n int) string {
+		var b strings.Builder
+		b.WriteString(`{"percent":50,"branch":"main","packages":[`)
+		for i := 0; i < n; i++ {
+			if i > 0 {
+				b.WriteByte(',')
+			}
+			fmt.Fprintf(&b, `{"name":"pkg/%d.go","percent":1,"kind":"file"}`, i)
+		}
+		b.WriteString(`]}`)
+		return b.String()
+	}
+	w := request(h, "POST", "/api/coverage-records?projectId=1", packagesJSON(500))
+	if w.Code != 201 {
+		t.Fatalf("500 packages: %d %s", w.Code, w.Body.String())
+	}
+	w = request(h, "GET", "/api/coverage-records?projectId=1", "")
+	var listed struct {
+		Items []CoverageRecord `json:"items"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &listed); err != nil || len(listed.Items) != 1 || len(listed.Items[0].Packages) != 500 {
+		t.Fatalf("list 500 packages: %v %d", err, len(listed.Items))
+	}
+	w = request(h, "POST", "/api/coverage-records?projectId=1", packagesJSON(501))
+	if w.Code != 400 {
+		t.Fatalf("501 packages: %d %s", w.Code, w.Body.String())
 	}
 }
