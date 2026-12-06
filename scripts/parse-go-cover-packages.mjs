@@ -1,10 +1,39 @@
 /**
- * Parse `go tool cover -func` output into package (directory) averages.
+ * Parse `go tool cover -func` output into coverage breakdown lines.
  * Lines look like: path/to/file.go:12:	Func	88.9%
- * Package key = dirname of the file path. Skips the total line.
+ * Each function percent is averaged per directory (dirname of the file path)
+ * and per file (the path as printed). Skips the total line.
  */
-export function parseGoCoverPackages(text, { maxPackages = 80 } = {}) {
-  const sums = new Map();
+
+import { MAX_BREAKDOWN_ENTRIES, MAX_NAME_RUNES } from './coverage-limits.mjs';
+
+function addSample(map, name, percent) {
+  const cur = map.get(name) || { sum: 0, n: 0 };
+  cur.sum += percent;
+  cur.n += 1;
+  map.set(name, cur);
+}
+
+function toSortedLines(map, kind) {
+  return [...map.entries()]
+    .map(([name, { sum, n }]) => ({
+      name,
+      percent: Math.round((sum / n) * 10) / 10,
+      kind,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * @returns {{ packages: {name: string, percent: number, kind: 'directory'|'file'}[], excluded: number, truncated: number }}
+ *   excluded = distinct directory/file names dropped for exceeding 200 characters;
+ *   truncated = lines cut to stay within maxEntries (directories are kept first).
+ */
+export function parseGoCoverBreakdown(text, { maxEntries = MAX_BREAKDOWN_ENTRIES } = {}) {
+  const dirs = new Map();
+  const files = new Map();
+  const excludedDirs = new Set();
+  const excludedFiles = new Set();
   for (const raw of String(text).split(/\r?\n/)) {
     const line = raw.trim();
     if (!line || /^total:/i.test(line)) continue;
@@ -14,22 +43,17 @@ export function parseGoCoverPackages(text, { maxPackages = 80 } = {}) {
     const percent = Number(m[2]);
     if (!Number.isFinite(percent) || percent < 0 || percent > 100) continue;
     const slash = Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\'));
-    const name = slash >= 0 ? filePath.slice(0, slash) : filePath;
-    // Match BE maxCoveragePackageName (200 runes ≈ 200 UTF-16 code units for ASCII paths).
-    if (!name || [...name].length > 200) continue;
-    const cur = sums.get(name) || { sum: 0, n: 0 };
-    cur.sum += percent;
-    cur.n += 1;
-    sums.set(name, cur);
+    const dir = slash >= 0 ? filePath.slice(0, slash) : filePath;
+    if (dir && [...dir].length <= MAX_NAME_RUNES) addSample(dirs, dir, percent);
+    else if (dir) excludedDirs.add(dir);
+    if ([...filePath].length <= MAX_NAME_RUNES) addSample(files, filePath, percent);
+    else excludedFiles.add(filePath);
   }
-  const packages = [...sums.entries()]
-    .map(([name, { sum, n }]) => ({
-      name,
-      percent: Math.round((sum / n) * 10) / 10,
-    }))
-    .sort((a, b) => a.name.localeCompare(b.name));
-  if (packages.length > maxPackages) {
-    return packages.slice(0, maxPackages);
-  }
-  return packages;
+  const all = [...toSortedLines(dirs, 'directory'), ...toSortedLines(files, 'file')];
+  const truncated = Math.max(0, all.length - maxEntries);
+  return {
+    packages: truncated > 0 ? all.slice(0, maxEntries) : all,
+    excluded: excludedDirs.size + excludedFiles.size,
+    truncated,
+  };
 }
