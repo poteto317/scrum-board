@@ -81,7 +81,7 @@ func (h handler) createCoverageRecord(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body CoverageRecordInput
-	if !decode(w, r, &body) {
+	if !decodeWithLimit(w, r, &body, coverageCreateMaxBodyBytes) {
 		return
 	}
 	prepared, problem := prepareCoverageRecordInput(body)

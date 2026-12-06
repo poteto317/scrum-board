@@ -84,12 +84,21 @@ func fail(w http.ResponseWriter, err error) {
 func invalid(w http.ResponseWriter, message string) {
 	reply(w, 400, map[string]string{"message": message})
 }
+
+// defaultJSONBodyMaxBytes caps ordinary JSON request bodies.
+const defaultJSONBodyMaxBytes = 128 * 1024
+
 func decode(w http.ResponseWriter, r *http.Request, v any) bool {
+	return decodeWithLimit(w, r, v, defaultJSONBodyMaxBytes)
+}
+
+// decodeWithLimit is decode with a body cap for endpoints whose valid payloads exceed the default.
+func decodeWithLimit(w http.ResponseWriter, r *http.Request, v any, maxBytes int64) bool {
 	// JSON bodies only: text/plain etc. are CORS "simple requests" a browser can send cross-site (#172).
 	if !requireJSONContentType(w, r) {
 		return false
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 128*1024)
+	r.Body = http.MaxBytesReader(w, r.Body, maxBytes)
 	d := json.NewDecoder(r.Body)
 	d.DisallowUnknownFields()
 	if err := d.Decode(v); err != nil {
