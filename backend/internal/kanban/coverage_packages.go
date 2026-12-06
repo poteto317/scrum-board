@@ -67,8 +67,3 @@ func withLegacyKinds(packages []CoveragePackage) []CoveragePackage {
 	}
 	return packages
 }
-
-// coverageCreateMaxBodyBytes fits the largest valid create body: 500 lines whose 200-rune names are
-// fully \u-escaped surrogate pairs (12 bytes a rune, about 1.2 MB) plus the other fields.
-// The proxies allow 6 MB (frontend/nginx.conf, deploy/nginx.conf).
-const coverageCreateMaxBodyBytes = 2 << 20
