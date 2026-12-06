@@ -1,0 +1,43 @@
+<section class="coverage-breakdown" aria-labelledby="coverage-breakdown-heading">
+  <h2 id="coverage-breakdown-heading" class="coverage-breakdown-title">
+    内訳
+    <span class="coverage-breakdown-meta">
+      {{ record().createdAt | date: timeFormat }} ・ 全体 {{ record().percent | number: '1.0-1' }}%
+    </span>
+  </h2>
+  <div class="coverage-breakdown-kinds" role="group" aria-label="内訳の単位">
+    @for (option of kinds(); track option) {
+      <button
+        type="button"
+        class="secondary"
+        [attr.aria-pressed]="kind() === option"
+        (click)="selectKind(option)"
+      >
+        {{ kindLabel[option] }}
+      </button>
+    }
+  </div>
+  @if (kind(); as shown) {
+    <table
+      class="coverage-breakdown-table"
+      [attr.aria-label]="
+        (record().createdAt | date: timeFormat) + ' の' + kindLabel[shown] + '別カバレッジ'
+      "
+    >
+      <thead>
+        <tr>
+          <th scope="col">名前</th>
+          <th scope="col">％</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (pkg of rows(); track $index) {
+          <tr>
+            <td>{{ pkg.name }}</td>
+            <td>{{ pkg.percent | number: '1.0-1' }}%</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  }
+</section>

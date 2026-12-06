@@ -96,8 +96,8 @@ describe('Coverage page', () => {
               branch: 'main',
               percent: 88.5,
               packages: [
-                { name: 'pkg/a', percent: 90 },
-                { name: 'pkg/b', percent: 70 },
+                { name: 'pkg/a', percent: 90, kind: 'directory' },
+                { name: 'pkg/b', percent: 70, kind: 'directory' },
               ],
             }),
           ],

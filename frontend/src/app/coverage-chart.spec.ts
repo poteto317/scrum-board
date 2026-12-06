@@ -8,6 +8,7 @@ function rec(partial: Partial<CoverageRecord> & Pick<CoverageRecord, 'id' | 'per
     branch: 'main',
     commitSha: '',
     note: '',
+    packages: [],
     createdByUserId: 1,
     createdByName: 'A',
     ...partial,
