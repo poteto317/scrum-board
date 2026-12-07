@@ -50,15 +50,17 @@
         }
       </div>
     }
-    <button
-      #entryBtn
-      type="button"
-      class="ai-chat-fab-entry"
-      (click)="toggle()"
-      [attr.aria-expanded]="open() ? 'true' : 'false'"
-      aria-controls="ai-chat-fab-panel"
-    >
-      AIに聞く
-    </button>
+    @if (!open()) {
+      <button
+        #entryBtn
+        type="button"
+        class="ai-chat-fab-entry"
+        (click)="openPanel()"
+        aria-expanded="false"
+        aria-controls="ai-chat-fab-panel"
+      >
+        AIに聞く
+      </button>
+    }
   </div>
 }
