@@ -85,6 +85,10 @@ export class AiChatFab implements OnInit {
 
   readonly focusItem = computed(() => toFocusItem(this.ctx.pageKind(), this.ctx.focusItem()));
 
+  /**
+   * FAB シェル（ルート・認証・project）を出すか。ドック開閉とは独立。
+   * true でも `open()` 中は入口ボタン自体はテンプレートで出さない。
+   */
   readonly showEntry = computed(() => {
     if (!isAiChatRoute(this.routeUrl())) return false;
     if (this.auth.status() !== 'authenticated' || !this.auth.user() || this.auth.user()?.disabled) {
@@ -102,7 +106,7 @@ export class AiChatFab implements OnInit {
       this.closePanel({ restoreFocus: false });
     });
 
-    // チャットの部品は、入口が出ていてプロジェクトがある間だけある。無くなったとき（パネルは
+    // チャットの部品は、showEntry かつ project がある間だけある。showEntry が落ちたとき（パネルは
     // 開いたままでも）と、プロジェクトが変わって読み直すときは、前のチャットの状態を捨てる。
     // 破棄された部品は sendingChange(false) を出さず、作り直された部品は最初から false なので
     // 出さない。この effect は、この部品のテンプレート（チャットの生成と入力の更新）より前に
@@ -239,7 +243,7 @@ export class AiChatFab implements OnInit {
     this.chatConversation.set(conversation);
   }
 
-  /** チャットは、閉じるか入口が消えると破棄される。開くたび・破棄のたびに、前のチャットの状態を捨てる */
+  /** チャットは、閉じるか showEntry が落ちると破棄される。開くたび・破棄のたびに、前のチャットの状態を捨てる */
   private resetChatState() {
     this.chatSending.set(false);
     this.chatConversation.set(null);
