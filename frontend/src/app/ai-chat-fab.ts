@@ -137,11 +137,6 @@ export class AiChatFab implements OnInit {
     if (!isAiChatRoute(this.routeUrl())) this.closePanel({ restoreFocus: false });
   }
 
-  toggle() {
-    if (this.open()) this.closePanel({ restoreFocus: true });
-    else this.openPanel();
-  }
-
   openPanel() {
     if (!this.showEntry()) return;
     this.resetChatState();

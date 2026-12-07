@@ -451,7 +451,9 @@ describe('AiChatFab', () => {
       // 実物の遷移順: 次のアイテムを読み込む間は開いているアイテムだけ外れ、読み込めたら setDetail
       ctx.releaseDetailItem();
       f.detectChanges();
-      expect(entry(f)).toBeTruthy();
+      // 入口は open 中は非表示だが、ドックと送信中のチャットは残る
+      expect(f.componentInstance.open()).toBe(true);
+      expect(entry(f)).toBeNull();
       expect(chat(f)).toBe(firstEl);
       expect(applyButtons(f)).toEqual([]);
       ctx.setDetail(detailTarget({ number: 4, itemId: 40, title: '別' }), handlers);
@@ -636,14 +638,28 @@ describe('AiChatFab', () => {
       dialog.remove();
     });
 
+    it('hides the entry button while the panel is open and shows it again after close', () => {
+      const { f, ctx } = setup();
+      ctx.setBoard();
+      f.detectChanges();
+      expect(entry(f)).toBeTruthy();
+      openPanel(f);
+      expect(f.componentInstance.open()).toBe(true);
+      expect(entry(f)).toBeNull();
+      f.componentInstance.closePanel({ restoreFocus: false });
+      f.detectChanges();
+      expect(f.componentInstance.open()).toBe(false);
+      expect(entry(f)).toBeTruthy();
+    });
+
     it('closes on Esc after open guard and restores focus to entry', () => {
       const { f, ctx } = setup();
       ctx.setBoard();
       f.detectChanges();
-      const btn = entry(f)!;
       openPanel(f);
       flushRender();
       expect(f.componentInstance.open()).toBe(true);
+      expect(entry(f)).toBeNull();
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       f.detectChanges();
       expect(f.componentInstance.open()).toBe(true);
@@ -652,6 +668,7 @@ describe('AiChatFab', () => {
       f.detectChanges();
       flushRender();
       expect(f.componentInstance.open()).toBe(false);
+      const btn = entry(f)!;
       expect(document.activeElement).toBe(btn);
     });
 
@@ -690,7 +707,6 @@ describe('AiChatFab', () => {
       const { f, ctx } = setup();
       ctx.setBoard();
       f.detectChanges();
-      const btn = entry(f)!;
       openPanel(f);
       flushRender();
       vi.advanceTimersByTime(300);
@@ -700,6 +716,7 @@ describe('AiChatFab', () => {
       f.componentInstance.closePanel({ restoreFocus: true });
       f.detectChanges();
       flushRender();
+      const btn = entry(f)!;
       expect(document.activeElement).not.toBe(btn);
       dialog.remove();
     });
