@@ -207,6 +207,9 @@
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
+  /* #290: keep the label on one line; shrink would wrap mid-text while the row still has space */
+  flex-shrink: 0;
+  white-space: nowrap;
   font-size: 0.85rem;
   color: var(--muted, #666);
   cursor: pointer;
