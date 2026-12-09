@@ -45,6 +45,29 @@ export type BoardSettingsPatchResponse = {
   items?: Item[];
 };
 
+export type FirebasePublicConfig = {
+  apiKey: string;
+  authDomain: string;
+  projectId: string;
+};
+
+export type PublicConfig = {
+  publicOrigin: string;
+  firebase?: FirebasePublicConfig;
+};
+
+export type APIKeyPublic = {
+  id: number;
+  name: string;
+  keyPrefix: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+};
+
+export type APIKeyCreated = APIKeyPublic & {
+  apiKey: string;
+};
+
 export type TrashItem = {
   id: number;
   number: number;
@@ -259,13 +282,25 @@ export type AICredits = {
 export class Api {
   private readonly http = inject(HttpClient);
   publicConfig() {
-    return this.http.get<{ publicOrigin: string }>('/api/public-config');
+    return this.http.get<PublicConfig>('/api/public-config');
   }
   me() {
     return this.http.get<UserPublic>('/api/auth/me');
   }
   login(loginName: string, password: string) {
     return this.http.post<UserPublic>('/api/auth/login', { loginName, password });
+  }
+  firebaseLogin(idToken: string) {
+    return this.http.post<UserPublic>('/api/auth/firebase', { idToken });
+  }
+  listAPIKeys() {
+    return this.http.get<APIKeyPublic[]>('/api/users/me/api-keys');
+  }
+  createAPIKey(name: string) {
+    return this.http.post<APIKeyCreated>('/api/users/me/api-keys', { name });
+  }
+  revokeAPIKey(id: number) {
+    return this.http.delete(`/api/users/me/api-keys/${id}`, { responseType: 'text' });
   }
   logout() {
     return this.http.post('/api/auth/logout', {}, { responseType: 'text' });

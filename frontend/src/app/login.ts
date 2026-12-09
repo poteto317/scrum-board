@@ -1,11 +1,14 @@
-import { Component, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, inject, signal, ChangeDetectionStrategy, OnInit } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AuthSession } from './auth-session';
 import { safeReturnUrl } from './auth';
 import { errorMessage } from './api-error';
+import { Api, FirebasePublicConfig } from './api';
 import { ProjectSession } from './project-session';
 import { HeaderMenuSession } from './header-menu-session';
+import { signInWithEmailPassword } from './firebase-sign-in';
+import { from, switchMap } from 'rxjs';
 
 @Component({
   selector: 'app-login',
@@ -14,8 +17,9 @@ import { HeaderMenuSession } from './header-menu-session';
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './login.css',
 })
-export class Login {
+export class Login implements OnInit {
   private readonly auth = inject(AuthSession);
+  private readonly api = inject(Api);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly projects = inject(ProjectSession);
@@ -23,26 +27,48 @@ export class Login {
 
   readonly submitting = signal(false);
   readonly error = signal('');
+  readonly firebase = signal<FirebasePublicConfig | null>(null);
+  readonly configLoaded = signal(false);
 
   readonly form = new FormGroup({
     loginName: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
     password: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
   });
 
+  ngOnInit() {
+    this.api.publicConfig().subscribe({
+      next: (cfg) => {
+        this.firebase.set(cfg.firebase ?? null);
+        this.configLoaded.set(true);
+      },
+      error: () => {
+        this.firebase.set(null);
+        this.configLoaded.set(true);
+      },
+    });
+  }
+
+  get useFirebase(): boolean {
+    return this.firebase() != null;
+  }
+
   submit() {
     if (this.submitting()) return;
-    // iOS Safari autofill often fills the DOM without Angular input events,
-    // leaving FormControls empty → invalid submit returns with no network call.
     this.syncAutofillFromDom();
     if (this.form.invalid) {
       this.form.markAllAsTouched();
-      this.error.set('ログイン名とパスワードを入力してください。');
+      this.error.set(
+        this.useFirebase
+          ? 'メールアドレスとパスワードを入力してください。'
+          : 'ログイン名とパスワードを入力してください。',
+      );
       return;
     }
     this.submitting.set(true);
     this.error.set('');
     const { loginName, password } = this.form.getRawValue();
-    this.auth.login(loginName.trim(), password).subscribe({
+    const cfg = this.firebase();
+    const afterAuth = {
       next: () => {
         this.projects.load();
         this.headerMenu.load({ force: true });
@@ -50,11 +76,18 @@ export class Login {
         void this.router.navigateByUrl(dest);
         this.submitting.set(false);
       },
-      error: (err) => {
+      error: (err: unknown) => {
         this.error.set(errorMessage(err));
         this.submitting.set(false);
       },
-    });
+    };
+    if (cfg) {
+      from(signInWithEmailPassword(cfg, loginName.trim(), password))
+        .pipe(switchMap((idToken) => this.auth.loginWithFirebase(idToken)))
+        .subscribe(afterAuth);
+      return;
+    }
+    this.auth.login(loginName.trim(), password).subscribe(afterAuth);
   }
 
   /** Pull native input values when password managers skip control updates. */
