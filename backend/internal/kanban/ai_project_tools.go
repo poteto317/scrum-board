@@ -115,7 +115,7 @@ func projectChatTools(crossProject bool) []ChatTool {
 		},
 		{
 			Name: toolProposeItemCreate,
-			Description: "アイテムの新規作成を提案する。作られるのは Todo の列（列は選べない）。ツール実行時点では作られない。利用者が画面で適用するまで反映されない。" +
+			Description: "アイテムの新規作成を提案する。作られるのは Todo の列（列は選べない）。ツール実行時点では作られない。画面の応答直後に起票され、利用者は Undo できる。" +
 				"利用者が頼んだときだけ使う。結果は {proposed, kind}。",
 			InputSchema: map[string]any{
 				"type":                 "object",
