@@ -11,7 +11,7 @@
     <div>
       <p class="eyebrow">SETTINGS</p>
       <h1>設定<span class="heading-dot">.</span></h1>
-      <p>パスワードの変更と、AI の利用状況・クレジット残量を確認できます。クレジット上限は管理者のみ変更できます。</p>
+      <p>API キーの管理、パスワードの変更、AI の利用状況・クレジット残量を確認できます。クレジット上限は管理者のみ変更できます。</p>
     </div>
   </div>
 
@@ -20,6 +20,85 @@
       <p><strong>パスワードの有効期限が切れています。</strong>下のフォームで新しいパスワードに変更してください。</p>
     </div>
   }
+
+  <section class="settings-section" aria-labelledby="api-keys-heading">
+    <h2 id="api-keys-heading">API キー</h2>
+    <p>
+      機械アクセス用のキーです。平文は発行時に一度だけ表示されます。失効すると Cookie 無しの API
+      呼び出しに使えなくなります。
+    </p>
+    @if (apiKeysLoading()) {
+      <div class="state-panel" role="status">読み込み中…</div>
+    } @else if (apiKeysError()) {
+      <div class="state-panel" role="alert">
+        <p>{{ apiKeysError() }}</p>
+        <button class="secondary" type="button" (click)="reloadAPIKeys()">再読み込み</button>
+      </div>
+    } @else {
+      @if (apiKeys().length === 0) {
+        <p class="muted-note">まだキーはありません。</p>
+      } @else {
+        <table class="audit-table">
+          <thead>
+            <tr>
+              <th scope="col">名前</th>
+              <th scope="col">プレフィックス</th>
+              <th scope="col">作成</th>
+              <th scope="col">最終利用</th>
+              <th scope="col"></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (k of apiKeys(); track k.id) {
+              <tr>
+                <td>{{ k.name }}</td>
+                <td><code>{{ k.keyPrefix }}</code></td>
+                <td>{{ k.createdAt }}</td>
+                <td>{{ k.lastUsedAt || '—' }}</td>
+                <td>
+                  <button
+                    class="secondary"
+                    type="button"
+                    [disabled]="apiKeyRevokingId() === k.id"
+                    (click)="revokeAPIKey(k.id)"
+                  >
+                    失効
+                  </button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+    }
+    @if (mintedKey(); as minted) {
+      <div class="state-panel" role="status">
+        <p>
+          新しいキー（この画面を離れると再表示できません）:
+          <code>{{ minted.apiKey }}</code>
+        </p>
+        <button class="secondary" type="button" (click)="dismissMintedKey()">閉じる</button>
+      </div>
+    }
+    <form class="password-form" (submit)="$event.preventDefault(); createAPIKey()">
+      <label>
+        名前
+        <input
+          type="text"
+          name="apiKeyName"
+          maxlength="80"
+          [value]="apiKeyName()"
+          (input)="apiKeyName.set($any($event.target).value)"
+        />
+      </label>
+      @if (apiKeyCreateError()) {
+        <p class="state-panel" role="alert">{{ apiKeyCreateError() }}</p>
+      }
+      <button class="primary" type="submit" [disabled]="apiKeyCreating()">
+        {{ apiKeyCreating() ? '発行中…' : 'API キーを発行' }}
+      </button>
+    </form>
+  </section>
 
   <section class="settings-section" aria-labelledby="password-heading">
     <h2 id="password-heading">パスワード</h2>
