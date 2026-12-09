@@ -197,6 +197,28 @@ export class ProjectSession {
     });
   }
 
+  /** Persist repository URL (empty string clears). Caller validates before calling. */
+  setRepositoryUrl(id: number, repositoryUrl: string): Observable<Project> {
+    return defer(() => {
+      if (this.switching() || this.mutating()) return EMPTY;
+      this.mutating.set(true);
+      this.error.set('');
+      return this.api.patchProject(id, { repositoryUrl }).pipe(
+        tap((project) => {
+          this.projects.update((list) =>
+            sortProjects(list.map((p) => (p.id === project.id ? project : p))),
+          );
+          this.mutating.set(false);
+        }),
+        catchError((e) => {
+          this.error.set(errorMessage(e));
+          this.mutating.set(false);
+          return throwError(() => e);
+        }),
+      );
+    });
+  }
+
   /**
    * Delete is allowed in the UI when at least two projects remain.
    * The server still rejects a project that has items (409). This method does
