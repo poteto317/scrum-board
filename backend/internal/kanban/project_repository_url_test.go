@@ -19,6 +19,7 @@ func TestValidateRepositoryURL(t *testing.T) {
 	}
 	for _, bad := range []string{
 		"http://github.com/o/r",
+		"HTTPS://github.com/o/r",
 		"https://user:pass@github.com/o/r",
 		"https://@github.com/o/r",
 		"https:///evil.com",
