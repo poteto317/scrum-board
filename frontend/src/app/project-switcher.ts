@@ -24,6 +24,7 @@ import {
   moveProjectHighlight,
   resolveHighlightedProjectId,
 } from './project-select-menu';
+import { isAllowedRepositoryUrl } from './project-repository-url';
 import { ProjectSession } from './project-session';
 import { projectStatusAriaLabel, projectStatusDots, StatusKind } from './project-status-dots';
 
@@ -70,6 +71,15 @@ export class ProjectSwitcher {
   readonly triggerLabel = computed(() => {
     const id = this.projectSession.activeId();
     return this.projectSession.projects().find((p) => p.id === id)?.name ?? '…';
+  });
+
+  /** Active project's repository URL when valid https; otherwise null (hide link). */
+  readonly repositoryUrl = computed(() => {
+    const id = this.projectSession.activeId();
+    const url = this.projectSession.projects().find((p) => p.id === id)?.repositoryUrl;
+    if (typeof url !== 'string') return null;
+    const trimmed = url.trim();
+    return isAllowedRepositoryUrl(trimmed) ? trimmed : null;
   });
 
   constructor() {
