@@ -25,6 +25,8 @@ export interface Project {
   position: number;
   roadmapView?: RoadmapView;
   roadmapEdit?: RoadmapEdit;
+  /** API は常にキーあり・未設定は null。クライアントの部分オブジェクトでは省略可 */
+  repositoryUrl?: string | null;
   createdAt?: string;
   updatedAt?: string;
 }

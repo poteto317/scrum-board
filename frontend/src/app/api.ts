@@ -350,6 +350,7 @@ export class Api {
       roadmapView?: RoadmapView;
       roadmapEdit?: RoadmapEdit;
       drawMyMapEmbedUrl?: string | null;
+      repositoryUrl?: string | null;
     },
   ) {
     return this.http.patch<Project>(`/api/projects/${id}`, body);
