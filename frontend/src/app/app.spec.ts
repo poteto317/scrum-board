@@ -177,6 +177,7 @@ describe('App header and sidebar', () => {
       { href: '/roadmap', text: 'ロードマップ' },
       { href: '/archive', text: 'アーカイブ' },
       { href: '/coverage', text: 'カバレッジ' },
+      { href: '/perf', text: '計測' },
       { href: '/recurring', text: '繰り返し' },
     ]);
     expect(f.nativeElement.querySelector('header .app-nav')).toBeNull();
@@ -212,6 +213,7 @@ describe('App header and sidebar', () => {
       { path: '', component: SpecStubPage },
       { path: 'archive', component: SpecStubPage },
       { path: 'coverage', component: SpecStubPage },
+      { path: 'perf', component: SpecStubPage },
       { path: 'recurring', component: SpecStubPage },
     ]);
     const router = TestBed.inject(Router);
@@ -219,7 +221,7 @@ describe('App header and sidebar', () => {
       [...f.nativeElement.querySelectorAll('.app-nav a[aria-current="page"]')].map((a) =>
         a.getAttribute('href'),
       );
-    for (const path of ['/archive', '/coverage', '/recurring']) {
+    for (const path of ['/archive', '/coverage', '/perf', '/recurring']) {
       await router.navigateByUrl('/');
       f.detectChanges();
       expect(current()).toEqual(['/']);
@@ -497,6 +499,7 @@ describe('App sidebar collapse', () => {
       'ロードマップ',
       'アーカイブ',
       'カバレッジ',
+      '計測',
       '繰り返し',
     ]);
     expect(navLinks.every((a) => a.querySelector('.nav-label') == null)).toBe(true);

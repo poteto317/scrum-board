@@ -65,6 +65,7 @@ export function resolvePageKind(url: string): PageKind | null {
     normalized === '/projects' ||
     normalized === '/recurring' ||
     normalized === '/coverage' ||
+    normalized === '/perf' ||
     normalized === '/weekly-report' ||
     normalized === '/roadmap' ||
     normalized === '/settings' ||
