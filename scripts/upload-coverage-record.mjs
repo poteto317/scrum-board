@@ -14,8 +14,11 @@ import { parseArgs } from 'node:util';
 import { parseGoCoverTotal } from './parse-go-cover-total.mjs';
 import { parseGoCoverBreakdown } from './parse-go-cover-packages.mjs';
 import { breakdownReport } from './coverage-breakdown-report.mjs';
-
-const SESSION_COOKIE = 'sb_session';
+import {
+  assertSafeBasicTransport,
+  basicHeader,
+  loginSession,
+} from './scrum-board-upload-auth.mjs';
 
 function printHelp() {
   console.log(`Upload a coverage record to scrum-board.
@@ -91,48 +94,6 @@ function resolvePercentAndPackages(values) {
   };
 }
 
-function assertSafeBasicTransport(baseUrl, hasBasic) {
-  if (!hasBasic) return;
-  let u;
-  try {
-    u = new URL(baseUrl);
-  } catch {
-    die(`invalid --base-url: ${baseUrl}`);
-  }
-  const host = u.hostname;
-  const loopback = host === 'localhost' || host === '127.0.0.1' || host === '::1';
-  if (u.protocol === 'https:') return;
-  if (u.protocol === 'http:' && loopback) return;
-  die('SCRUM_BOARD_AUTH_* / --basic-* require https or loopback http base URL');
-}
-
-function basicHeader(user, pass) {
-  return 'Basic ' + Buffer.from(`${user}:${pass}`, 'utf8').toString('base64');
-}
-
-function cookieHeaderFromResponse(res) {
-  const list =
-    typeof res.headers.getSetCookie === 'function'
-      ? res.headers.getSetCookie()
-      : [];
-  for (const raw of list) {
-    const first = String(raw).split(';')[0];
-    const eq = first.indexOf('=');
-    if (eq <= 0) continue;
-    const name = first.slice(0, eq).trim();
-    if (name === SESSION_COOKIE) return first.trim();
-  }
-  // Legacy single-header fallback (may join multiple cookies with comma — prefer getSetCookie).
-  const legacy = res.headers.get('set-cookie');
-  if (!legacy) return '';
-  const parts = String(legacy).split(/,(?=\s*[^;=]+=[^;]*)/);
-  for (const raw of parts) {
-    const first = raw.split(';')[0].trim();
-    if (first.startsWith(SESSION_COOKIE + '=')) return first;
-  }
-  return '';
-}
-
 async function main() {
   const values = parseCli();
   if (values.help) {
@@ -155,7 +116,7 @@ async function main() {
   if ((basicUser && !basicPass) || (!basicUser && basicPass)) {
     die('basic auth needs both user and password');
   }
-  assertSafeBasicTransport(baseUrl, hasBasic);
+  assertSafeBasicTransport(baseUrl, hasBasic, die);
 
   const breakdown = resolvePercentAndPackages(values);
   const { percent, packages } = breakdown;
@@ -164,17 +125,7 @@ async function main() {
   const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
   if (hasBasic) headers.Authorization = basicHeader(basicUser, basicPass);
 
-  const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({ loginName, password }),
-    redirect: 'manual',
-  });
-  if (!loginRes.ok) {
-    die(`login failed: ${loginRes.status} ${await loginRes.text()}`);
-  }
-  const sessionCookie = cookieHeaderFromResponse(loginRes);
-  if (!sessionCookie) die('login ok but sb_session cookie missing');
+  const sessionCookie = await loginSession({ baseUrl, loginName, password, headers, die });
 
   const body = {
     percent,
@@ -183,14 +134,13 @@ async function main() {
     note: values.note || undefined,
     packages: packages.length ? packages : undefined,
   };
-  const postHeaders = { ...headers, Cookie: sessionCookie };
   const postRes = await fetch(`${baseUrl}/api/coverage-records?projectId=${encodeURIComponent(projectId)}`, {
     method: 'POST',
-    headers: postHeaders,
+    headers: { ...headers, Cookie: sessionCookie },
     body: JSON.stringify(body),
   });
   if (!postRes.ok) {
-    die(`create coverage failed: ${postRes.status} ${await postRes.text()}`);
+    die(`create coverage failed: ${postRes.status}`);
   }
   const created = await postRes.json();
   console.log(
