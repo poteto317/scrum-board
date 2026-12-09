@@ -1,0 +1,111 @@
+<main class="perf-page">
+  <nav class="breadcrumb" aria-label="パンくず">
+    <a routerLink="/">ボード</a><span>/</span><strong>計測</strong>
+  </nav>
+  <app-active-project-context />
+  <div class="page-heading">
+    <div>
+      <p class="eyebrow">PERFORMANCE</p>
+      <h1>計測<span class="heading-dot">.</span></h1>
+      <p>計測ツールから自動登録されたパフォーマンス結果を表示します。手動の入力欄はありません。</p>
+    </div>
+  </div>
+
+  @if (actionError()) {
+    <div class="state-panel" role="alert">{{ actionError() }}</div>
+  }
+  @if (loading()) {
+    <div class="state-panel" role="status">読み込み中…</div>
+  } @else if (error()) {
+    <div class="state-panel" role="alert">
+      <p>{{ error() }}</p>
+      <button class="secondary" type="button" (click)="load()" [disabled]="projectSwitching()">
+        再読み込み
+      </button>
+    </div>
+  } @else if (items().length === 0) {
+    <div class="state-panel" role="status">計測記録はまだありません。</div>
+  } @else {
+    <div class="perf-table-wrap">
+      <table class="perf-table" aria-label="計測記録一覧">
+        <thead>
+          <tr>
+            <th scope="col">記録日時</th>
+            <th scope="col">ラベル</th>
+            <th scope="col">件数</th>
+            <th scope="col">source</th>
+            <th scope="col">メモ</th>
+            <th scope="col">記録者</th>
+            <th scope="col"><span class="visually-hidden">操作</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of items(); track row.id) {
+            <tr>
+              <td>{{ row.createdAt | date: timeFormat }}</td>
+              <td>{{ row.label }}</td>
+              <td>{{ row.samples.length }}</td>
+              <td>{{ row.source || '—' }}</td>
+              <td class="perf-note-cell">{{ row.note || '—' }}</td>
+              <td>{{ row.createdByName }}</td>
+              <td>
+                <div class="perf-actions">
+                  <button
+                    type="button"
+                    class="secondary"
+                    [attr.aria-expanded]="expandedId() === row.id"
+                    [attr.aria-label]="(row.createdAt | date: timeFormat) + ' の samples を展開'"
+                    (click)="toggleExpand(row.id)"
+                  >
+                    {{ expandedId() === row.id ? '閉じる' : '展開' }}
+                  </button>
+                  <button
+                    type="button"
+                    class="danger"
+                    [disabled]="pageBusy()"
+                    [attr.aria-label]="(row.createdAt | date: timeFormat) + ' を削除'"
+                    (click)="remove(row)"
+                  >
+                    削除
+                  </button>
+                </div>
+              </td>
+            </tr>
+            @if (expandedId() === row.id) {
+              <tr class="perf-expand-row">
+                <td colspan="7">
+                  <table class="perf-samples" [attr.aria-label]="row.label + ' の samples'">
+                    <thead>
+                      <tr>
+                        <th scope="col">path</th>
+                        <th scope="col">method</th>
+                        <th scope="col">medianMs</th>
+                        <th scope="col">p95Ms</th>
+                        <th scope="col">ttfbMs</th>
+                        <th scope="col">bytes</th>
+                        <th scope="col">gzipBytes</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (s of row.samples; track $index) {
+                        <tr>
+                          <td>{{ s.path }}</td>
+                          <td>{{ s.method || '—' }}</td>
+                          <td>{{ s.medianMs }}</td>
+                          <td>{{ s.p95Ms ?? '—' }}</td>
+                          <td>{{ s.ttfbMs ?? '—' }}</td>
+                          <td>{{ s.bytes ?? '—' }}</td>
+                          <td>{{ s.gzipBytes ?? '—' }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</main>

@@ -109,6 +109,28 @@ export type CoverageRecord = {
   createdAt: string;
 };
 
+export type PerfSample = {
+  path: string;
+  method?: string;
+  medianMs: number;
+  p95Ms?: number | null;
+  ttfbMs?: number | null;
+  bytes?: number | null;
+  gzipBytes?: number | null;
+};
+
+export type PerfRecord = {
+  id: number;
+  projectId: number;
+  label: string;
+  note: string | null;
+  source: string | null;
+  samples: PerfSample[];
+  createdByUserId: number;
+  createdByName: string;
+  createdAt: string;
+};
+
 export type RecurringRule = {
   id: number;
   projectId: number;
@@ -780,6 +802,16 @@ export class Api {
   }
   deleteCoverageRecord(id: number, projectId: number) {
     return this.http.delete<void>(`/api/coverage-records/${id}`, {
+      params: { projectId: String(projectId) },
+    });
+  }
+  listPerfRecords(projectId: number) {
+    return this.http.get<{ items: PerfRecord[] }>('/api/perf-records', {
+      params: { projectId: String(projectId) },
+    });
+  }
+  deletePerfRecord(id: number, projectId: number) {
+    return this.http.delete<void>(`/api/perf-records/${id}`, {
       params: { projectId: String(projectId) },
     });
   }
