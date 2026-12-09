@@ -16,6 +16,8 @@ type handler struct {
 	projectChats        *userInFlight
 	slots               chan struct{}
 	publicOrigin        string
+	firebasePublic      *FirebasePublicConfig
+	firebaseVerifier    FirebaseTokenVerifier
 	prTitleResolver     *PRTitleResolver
 	linkPreviewResolver *LinkPreviewResolver
 	blobs               BlobStorage
@@ -24,6 +26,10 @@ type handler struct {
 	// basicAttempts limits Authorization: Basic failures (same thresholds as login, separate counters
 	// so edge Basic resent by browsers cannot lock the login form — L-1001).
 	basicAttempts LoginAttemptLimiter
+	// apiKeyAttempts limits API-key failures (same thresholds, separate counters).
+	apiKeyAttempts LoginAttemptLimiter
+	// firebaseAttempts limits Firebase exchange failures (same thresholds, separate counters).
+	firebaseAttempts LoginAttemptLimiter
 	// checkPassword compares a bcrypt hash; injectable so tests can pin "always compare once" (L-085).
 	checkPassword func(hash, password string) bool
 	// credSuccessCache skips bcrypt after a recent success when the DB hash is unchanged.
@@ -120,6 +126,43 @@ func WithBasicAuthAttemptLimiter(l LoginAttemptLimiter) Option {
 	}
 }
 
+// WithAPIKeyAttemptLimiter injects a custom API-key failure limiter (tests). Nil keeps the current limiter.
+func WithAPIKeyAttemptLimiter(l LoginAttemptLimiter) Option {
+	return func(h *handler) {
+		if l != nil {
+			h.apiKeyAttempts = l
+		}
+	}
+}
+
+// WithFirebaseAttemptLimiter injects a custom Firebase-exchange failure limiter (tests).
+func WithFirebaseAttemptLimiter(l LoginAttemptLimiter) Option {
+	return func(h *handler) {
+		if l != nil {
+			h.firebaseAttempts = l
+		}
+	}
+}
+
+// WithFirebasePublicConfig sets the optional firebase block on GET /api/public-config.
+// Pass nil (or incomplete) to omit the key.
+func WithFirebasePublicConfig(cfg *FirebasePublicConfig) Option {
+	return func(h *handler) {
+		if cfg == nil || cfg.APIKey == "" || cfg.AuthDomain == "" || cfg.ProjectID == "" {
+			h.firebasePublic = nil
+			return
+		}
+		cp := *cfg
+		h.firebasePublic = &cp
+	}
+}
+
+// WithFirebaseTokenVerifier injects ID-token verification for POST /api/auth/firebase.
+// Nil means the exchange endpoint answers 503.
+func WithFirebaseTokenVerifier(v FirebaseTokenVerifier) Option {
+	return func(h *handler) { h.firebaseVerifier = v }
+}
+
 // withPasswordChecker replaces the bcrypt comparison (package tests only). Nil keeps the current checker.
 func withPasswordChecker(f func(hash, password string) bool) Option {
 	return func(h *handler) {
@@ -153,6 +196,8 @@ func NewHandler(repo Repository, opts ...Option) http.Handler {
 		rateLimiter:       NewNoopAIRateLimiter(),
 		loginAttempts:     NewMemoryLoginAttemptLimiter(),
 		basicAttempts:     NewMemoryLoginAttemptLimiter(),
+		apiKeyAttempts:    NewMemoryLoginAttemptLimiter(),
+		firebaseAttempts:  NewMemoryLoginAttemptLimiter(),
 		checkPassword:     CheckPassword,
 		credSuccessCache:  newCredentialSuccessCache(),
 		messageMax:        maxAIChatMessageLen,
@@ -169,10 +214,14 @@ func NewHandler(repo Repository, opts ...Option) http.Handler {
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) { reply(w, 200, map[string]string{"status": "ok"}) })
 	mux.HandleFunc("GET /api/public-config", h.publicConfig)
 	mux.HandleFunc("POST /api/auth/login", h.login)
+	mux.HandleFunc("POST /api/auth/firebase", h.firebaseLogin)
 	mux.HandleFunc("POST /api/auth/logout", h.logout)
 	mux.HandleFunc("POST /api/auth/logout-all", h.logoutAll)
 	mux.HandleFunc("POST /api/auth/change-password", h.changePassword)
 	mux.HandleFunc("GET /api/auth/me", h.me)
+	mux.HandleFunc("GET /api/users/me/api-keys", h.listMyAPIKeys)
+	mux.HandleFunc("POST /api/users/me/api-keys", h.createMyAPIKey)
+	mux.HandleFunc("DELETE /api/users/me/api-keys/{id}", h.revokeMyAPIKey)
 	mux.HandleFunc("GET /api/users", h.listUsers)
 	mux.HandleFunc("POST /api/users", h.createUser)
 	mux.HandleFunc("PATCH /api/users/{id}", h.patchUser)

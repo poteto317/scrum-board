@@ -1,6 +1,7 @@
 package kanban
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -82,16 +83,22 @@ func (h handler) patchUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		DisplayName     *string `json:"displayName"`
-		Role            *string `json:"role"`
-		Disabled        *bool   `json:"disabled"`
-		Password        *string `json:"password"`
-		CurrentPassword *string `json:"currentPassword"`
+		DisplayName     *string         `json:"displayName"`
+		Role            *string         `json:"role"`
+		Disabled        *bool           `json:"disabled"`
+		Password        *string         `json:"password"`
+		CurrentPassword *string         `json:"currentPassword"`
+		FirebaseUID     json.RawMessage `json:"firebaseUid"`
 	}
 	if !decode(w, r, &in) {
 		return
 	}
-	if in.DisplayName == nil && in.Role == nil && in.Disabled == nil && in.Password == nil {
+	firebasePresent, firebaseUID, firebaseOK := parseOptionalFirebaseUID(in.FirebaseUID)
+	if !firebaseOK {
+		invalid(w, msgUserInvalid)
+		return
+	}
+	if in.DisplayName == nil && in.Role == nil && in.Disabled == nil && in.Password == nil && !firebasePresent {
 		invalid(w, msgUserInvalid)
 		return
 	}
@@ -103,7 +110,7 @@ func (h handler) patchUser(w http.ResponseWriter, r *http.Request) {
 	// Password-only on this path — mixing other fields would be a second non-atomic UpdateUser.
 	// Audit for password is emitted inside changeOwnPasswordAndReissue only (no double user.update).
 	if in.Password != nil && id == actor.ID {
-		if in.DisplayName != nil || in.Role != nil || in.Disabled != nil {
+		if in.DisplayName != nil || in.Role != nil || in.Disabled != nil || firebasePresent {
 			invalid(w, msgUserInvalid)
 			return
 		}
@@ -123,7 +130,7 @@ func (h handler) patchUser(w http.ResponseWriter, r *http.Request) {
 		reply(w, 200, pub)
 		return
 	}
-	needPrivAudit := in.Role != nil || in.Disabled != nil || in.Password != nil
+	needPrivAudit := in.Role != nil || in.Disabled != nil || in.Password != nil || firebasePresent
 	var before User
 	if needPrivAudit {
 		var err error
@@ -134,17 +141,19 @@ func (h handler) patchUser(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	updated, err := h.repo.UpdateUser(r.Context(), id, UserPatch{
-		DisplayName: in.DisplayName,
-		Role:        in.Role,
-		Disabled:    in.Disabled,
-		Password:    in.Password,
+		DisplayName:        in.DisplayName,
+		Role:               in.Role,
+		Disabled:           in.Disabled,
+		Password:           in.Password,
+		FirebaseUIDPresent: firebasePresent,
+		FirebaseUID:        firebaseUID,
 	}, actor.ID)
 	if err != nil {
 		failUserWrite(w, err)
 		return
 	}
 	if needPrivAudit {
-		auditUserUpdateIfNeeded(actor.ID, clientIP(r), before, updated, in.Role != nil, in.Disabled != nil, in.Password != nil)
+		auditUserUpdateIfNeeded(actor.ID, clientIP(r), before, updated, in.Role != nil, in.Disabled != nil, in.Password != nil, firebasePresent)
 	}
 	if in.Password != nil {
 		persistPasswordChangeAudit(r.Context(), h.repo, actor.ID, updated.ID, clientIP(r))
@@ -176,4 +185,19 @@ func failUserWrite(w http.ResponseWriter, err error) {
 	default:
 		fail(w, err)
 	}
+}
+
+// parseOptionalFirebaseUID: omit → (false,nil,true); null → (true,nil,true); string → (true,&s,true); bad → (_,_,false).
+func parseOptionalFirebaseUID(raw json.RawMessage) (present bool, value *string, ok bool) {
+	if len(raw) == 0 {
+		return false, nil, true
+	}
+	if string(raw) == "null" {
+		return true, nil, true
+	}
+	var s string
+	if err := json.Unmarshal(raw, &s); err != nil {
+		return false, nil, false
+	}
+	return true, &s, true
 }

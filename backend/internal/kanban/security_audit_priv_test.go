@@ -104,6 +104,25 @@ func TestSecurityAuditUserUpdateDiff(t *testing.T) {
 	if countAuditEvent(buf.String(), "user.update", "success") != 0 {
 		t.Fatalf("same disabled must not audit: %s", buf.String())
 	}
+
+	buf = withAuditLog(t)
+	w = request(h, "PATCH", path, `{"firebaseUid":"uid-audit-1"}`)
+	if w.Code != 200 {
+		t.Fatalf("firebaseUid=%d %s", w.Code, w.Body)
+	}
+	out = buf.String()
+	if countAuditEvent(out, "user.update", "success") != 1 || !strings.Contains(out, `"firebase_uid_changed":true`) {
+		t.Fatalf("firebaseUid change: %s", out)
+	}
+
+	buf = withAuditLog(t)
+	w = request(h, "PATCH", path, `{"firebaseUid":"uid-audit-1"}`)
+	if w.Code != 200 {
+		t.Fatalf("same firebaseUid=%d %s", w.Code, w.Body)
+	}
+	if countAuditEvent(buf.String(), "user.update", "success") != 0 {
+		t.Fatalf("same firebaseUid must not audit: %s", buf.String())
+	}
 }
 
 func TestSecurityAuditUserUpdateFailureNoEvent(t *testing.T) {
