@@ -79,9 +79,11 @@ CREATE TABLE IF NOT EXISTS users (
  role VARCHAR(16) NOT NULL,
  disabled TINYINT(1) NOT NULL DEFAULT 0,
  password_changed_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+ firebase_uid VARCHAR(128) NULL,
  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
  UNIQUE KEY uq_users_login_name (login_name),
+ UNIQUE KEY uq_users_firebase_uid (firebase_uid),
  CONSTRAINT chk_users_role CHECK (role IN ('admin', 'member'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 -- sessions.id stores SHA-256 hex of the cookie session ID (not the raw value).
@@ -94,6 +96,20 @@ CREATE TABLE IF NOT EXISTS sessions (
  CONSTRAINT fk_sessions_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
  INDEX sessions_user_id (user_id),
  INDEX sessions_expires_at (expires_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+-- Keep in sync with backend/internal/kanban/users_migrate.go (userAPIKeysDDL).
+CREATE TABLE IF NOT EXISTS user_api_keys (
+ id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ user_id BIGINT NOT NULL,
+ name VARCHAR(80) NOT NULL,
+ key_prefix VARCHAR(16) NOT NULL,
+ key_hash CHAR(64) NOT NULL,
+ created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+ last_used_at DATETIME(3) NULL,
+ revoked_at DATETIME(3) NULL,
+ CONSTRAINT fk_user_api_keys_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+ UNIQUE KEY uq_user_api_keys_hash (key_hash),
+ INDEX user_api_keys_user_id (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 -- One-time wipe marker when switching to hashed session IDs (EnsureSessionIDsHashed).
 CREATE TABLE IF NOT EXISTS session_id_hash_v1 (
