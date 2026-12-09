@@ -453,4 +453,7 @@ type Repository interface {
 	ListCoverageRecords(context.Context, int64) ([]CoverageRecord, error)
 	CreateCoverageRecord(context.Context, int64, int64, PreparedCoverageInput) (CoverageRecord, error)
 	DeleteCoverageRecord(context.Context, int64, int64) error
+	ListPerfRecords(context.Context, int64) ([]PerfRecord, error)
+	CreatePerfRecord(context.Context, int64, int64, PreparedPerfInput) (PerfRecord, error)
+	DeletePerfRecord(context.Context, int64, int64) error
 }
