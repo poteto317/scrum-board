@@ -99,8 +99,8 @@ describe('project-ai-proposal-rules', () => {
     expect(resolveItemCreateFields(p, null, [], { title: '', description: '' })).toEqual(p);
   });
 
-  it('does not auto-apply any proposal kind (manual apply only)', () => {
-    expect(shouldAutoApplyProposal('item_create')).toBe(false);
+  it('auto-applies only item_create (Todo); other kinds stay manual (#291 / #272)', () => {
+    expect(shouldAutoApplyProposal('item_create')).toBe(true);
     expect(shouldAutoApplyProposal('status_change')).toBe(false);
     expect(shouldAutoApplyProposal('description_edit')).toBe(false);
     expect(shouldAutoApplyProposal('recurring_create')).toBe(false);

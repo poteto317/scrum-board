@@ -263,7 +263,7 @@ async function flushSend(f: ComponentFixture<ProjectAiChat>): Promise<void> {
   f.detectChanges();
 }
 
-/** Invoke card.applyFromAuto for undo-capable apply in tests (#272 disables onDone auto-apply). */
+/** Invoke card.applyFromAuto for kinds that do not onDone-auto-apply (#291: item_create does). */
 async function applyVisibleProposals(f: ComponentFixture<ProjectAiChat>): Promise<void> {
   f.detectChanges();
   const host = f.componentInstance;
@@ -2758,7 +2758,7 @@ describe('ProjectAiChat', () => {
       expect(changedItems).toBe(0);
     });
 
-    it('does not auto-apply; applyFromAuto still exposes undo', async () => {
+    it('auto-applies item_create after send and exposes undo (#291)', async () => {
       const proposal: ProjectAIProposal = {
         id: 41,
         messageId: 2,
@@ -2777,6 +2777,7 @@ describe('ProjectAiChat', () => {
         of({ ...proposal, state: body.state, createdItemNumber: body.createdItemNumber }),
       );
       const deleteItem = vi.fn(() => of(undefined));
+      const confirm = vi.spyOn(window, 'confirm');
       const { f, c, api } = setup({
         postProjectAIChat: vi.fn(() =>
           of({ conversation: c5, assistant: assistantWithProposal, messages: [m1, assistantWithProposal] }),
@@ -2788,8 +2789,7 @@ describe('ProjectAiChat', () => {
       c.draft.set('作って');
       c.send();
       await flushSend(f);
-      expect(createItem).not.toHaveBeenCalled();
-      await applyVisibleProposals(f);
+      expect(confirm).not.toHaveBeenCalled();
       expect(createItem).toHaveBeenCalledWith({
         title: '即時',
         description: 'd',
@@ -2803,7 +2803,7 @@ describe('ProjectAiChat', () => {
       expect(api.postProjectAIChat).toHaveBeenCalled();
     });
 
-    it('applyFromAuto applies multiple pendings in order and keeps only the latest undo slot', async () => {
+    it('auto-applies multiple item_create pendings in order and keeps only the latest undo slot', async () => {
       const p1: ProjectAIProposal = {
         id: 61,
         messageId: 2,
@@ -2855,8 +2855,6 @@ describe('ProjectAiChat', () => {
       c.draft.set('二つ作って');
       c.send();
       await flushSend(f);
-      expect(createItem).not.toHaveBeenCalled();
-      await applyVisibleProposals(f);
       expect(createOrder).toEqual(['一件目', '二件目']);
       expect(c.undoAvailable()).toBe(true);
       await c.undoLastProposalApply();
@@ -2929,14 +2927,13 @@ describe('ProjectAiChat', () => {
       c.draft.set('作って');
       c.send();
       await flushSend(f);
-      await applyVisibleProposals(f);
       expect(c.undoAvailable()).toBe(true);
       await c.undoLastProposalApply();
       expect(c.undoAvailable()).toBe(true);
       expect(c.error()).toMatch(/削除失敗|Undo/);
     });
 
-    it('does not auto-apply item_create or recurring_delete after send', async () => {
+    it('auto-applies item_create but not recurring_delete after send (#291)', async () => {
       const itemProposal: ProjectAIProposal = {
         id: 81,
         messageId: 2,
@@ -2980,7 +2977,12 @@ describe('ProjectAiChat', () => {
       c.draft.set('混在');
       c.send();
       await flushSend(f);
-      expect(createItem).not.toHaveBeenCalled();
+      expect(createItem).toHaveBeenCalledWith({
+        title: '即時',
+        description: '',
+        columnId: 1,
+        projectId: 1,
+      });
       expect(deleteRecurringRule).not.toHaveBeenCalled();
     });
 

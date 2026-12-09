@@ -115,9 +115,12 @@ export function proposalAppliesRecurring(p: ProjectAIProposal): boolean {
   return isRecurringProposalKind(p.kind);
 }
 
-/** 応答直後に auto-apply するか。#272 以降は常に false（手動適用のみ。kind は互換のため残す）。 */
-export function shouldAutoApplyProposal(_kind: ProjectAIProposal['kind']): boolean {
-  return false;
+/**
+ * 応答直後に auto-apply するか（許可リスト。L-1598）。
+ * #291: item_create（Todo 起票）のみ true。他 kind は #272 どおり手動適用。
+ */
+export function shouldAutoApplyProposal(kind: ProjectAIProposal['kind']): boolean {
+  return kind === 'item_create';
 }
 
 /** URL チャットの projectId と選択中 active が一致しないときの理由 */
