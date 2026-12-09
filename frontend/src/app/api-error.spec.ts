@@ -18,6 +18,10 @@ describe('API error presentation', () => {
     );
   });
 
+  it('surfaces plain Error.message (Firebase sign-in) for the login UI', () => {
+    expect(errorMessage(new Error('ログインに失敗しました。'))).toBe('ログインに失敗しました。');
+  });
+
   it('tells a 404 response from every other failure', () => {
     expect(isNotFound({ status: 404 })).toBe(true);
     expect(isNotFound({ status: 404, error: { message: '会話が見つかりません。' } })).toBe(true);
