@@ -29,6 +29,7 @@ import {
   readAiChatReopenMode,
   writeAiChatReopenMode,
 } from './project-ai-chat-reopen-prefs';
+import { createApiKeysSettings } from './api-keys-settings';
 
 @Component({
   selector: 'app-settings',
@@ -97,12 +98,23 @@ export class SettingsPage implements OnInit {
   readonly securityAuditEvents = signal<SecurityAuditEvent[]>([]);
   private securityAuditGeneration = 0;
 
+  private readonly apiKeysState = createApiKeysSettings(this.api, this.destroyRef);
+  readonly apiKeysLoading = this.apiKeysState.apiKeysLoading;
+  readonly apiKeysError = this.apiKeysState.apiKeysError;
+  readonly apiKeys = this.apiKeysState.apiKeys;
+  readonly apiKeyName = this.apiKeysState.apiKeyName;
+  readonly apiKeyCreating = this.apiKeysState.apiKeyCreating;
+  readonly apiKeyCreateError = this.apiKeysState.apiKeyCreateError;
+  readonly mintedKey = this.apiKeysState.mintedKey;
+  readonly apiKeyRevokingId = this.apiKeysState.apiKeyRevokingId;
+
   get isAdmin() {
     return this.auth.isAdmin();
   }
 
   ngOnInit() {
     this.reload();
+    this.reloadAPIKeys();
     if (this.isAdmin) {
       this.reloadPasswordMaxAge();
       this.reloadSecurityAudit();
@@ -361,5 +373,21 @@ export class SettingsPage implements OnInit {
           this.logoutAllError.set(errorMessage(err));
         },
       });
+  }
+
+  reloadAPIKeys() {
+    this.apiKeysState.reloadAPIKeys();
+  }
+
+  createAPIKey() {
+    this.apiKeysState.createAPIKey();
+  }
+
+  revokeAPIKey(id: number) {
+    this.apiKeysState.revokeAPIKey(id);
+  }
+
+  dismissMintedKey() {
+    this.apiKeysState.dismissMintedKey();
   }
 }

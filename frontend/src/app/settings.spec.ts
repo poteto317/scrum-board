@@ -69,6 +69,18 @@ function setup(opts: {
       }),
     );
   const getSecurityAudit = opts.getSecurityAudit ?? vi.fn(() => of({ events: [] }));
+  const listAPIKeys = vi.fn(() => of([]));
+  const createAPIKey = vi.fn(() =>
+    of({
+      id: 1,
+      name: 'cli',
+      keyPrefix: 'sbk_abcd1234',
+      apiKey: 'sbk_' + 'ab'.repeat(32),
+      createdAt: '2026-01-01T00:00:00Z',
+      lastUsedAt: null,
+    }),
+  );
+  const revokeAPIKey = vi.fn(() => of(''));
   const user = signal({
     id: 1,
     loginName: 'u',
@@ -91,6 +103,9 @@ function setup(opts: {
           boardMeta,
           patchBoardSettings,
           getSecurityAudit,
+          listAPIKeys,
+          createAPIKey,
+          revokeAPIKey,
         },
       },
       {
