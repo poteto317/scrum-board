@@ -183,11 +183,12 @@ func TestValidateFirebaseIDTokenClaims(t *testing.T) {
 	const projectID = "my-project"
 	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
 	valid := firebaseIDTokenPayload{
-		Aud: projectID,
-		Iss: firebaseIssuerPrefix + projectID,
-		Sub: "uid-1",
-		Iat: now.Add(-time.Minute).Unix(),
-		Exp: now.Add(time.Hour).Unix(),
+		Aud:      projectID,
+		Iss:      firebaseIssuerPrefix + projectID,
+		Sub:      "uid-1",
+		Iat:      now.Add(-time.Minute).Unix(),
+		Exp:      now.Add(time.Hour).Unix(),
+		AuthTime: now.Add(-2 * time.Minute).Unix(),
 	}
 
 	tests := []struct {
@@ -200,42 +201,50 @@ func TestValidateFirebaseIDTokenClaims(t *testing.T) {
 			name: "iat within skew",
 			payload: firebaseIDTokenPayload{
 				Aud: valid.Aud, Iss: valid.Iss, Sub: valid.Sub,
-				Iat: now.Add(2 * time.Minute).Unix(), Exp: valid.Exp,
+				Iat: now.Add(2 * time.Minute).Unix(), Exp: valid.Exp, AuthTime: valid.AuthTime,
+			},
+			wantErr: false,
+		},
+		{
+			name: "auth_time within skew",
+			payload: firebaseIDTokenPayload{
+				Aud: valid.Aud, Iss: valid.Iss, Sub: valid.Sub,
+				Iat: valid.Iat, Exp: valid.Exp, AuthTime: now.Add(2 * time.Minute).Unix(),
 			},
 			wantErr: false,
 		},
 		{
 			name: "wrong aud",
 			payload: firebaseIDTokenPayload{
-				Aud: "other", Iss: valid.Iss, Sub: valid.Sub, Iat: valid.Iat, Exp: valid.Exp,
+				Aud: "other", Iss: valid.Iss, Sub: valid.Sub, Iat: valid.Iat, Exp: valid.Exp, AuthTime: valid.AuthTime,
 			},
 			wantErr: true,
 		},
 		{
 			name: "wrong iss",
 			payload: firebaseIDTokenPayload{
-				Aud: valid.Aud, Iss: firebaseIssuerPrefix + "other", Sub: valid.Sub, Iat: valid.Iat, Exp: valid.Exp,
+				Aud: valid.Aud, Iss: firebaseIssuerPrefix + "other", Sub: valid.Sub, Iat: valid.Iat, Exp: valid.Exp, AuthTime: valid.AuthTime,
 			},
 			wantErr: true,
 		},
 		{
 			name: "expired exp",
 			payload: firebaseIDTokenPayload{
-				Aud: valid.Aud, Iss: valid.Iss, Sub: valid.Sub, Iat: valid.Iat, Exp: now.Unix(),
+				Aud: valid.Aud, Iss: valid.Iss, Sub: valid.Sub, Iat: valid.Iat, Exp: now.Unix(), AuthTime: valid.AuthTime,
 			},
 			wantErr: true,
 		},
 		{
 			name: "empty sub",
 			payload: firebaseIDTokenPayload{
-				Aud: valid.Aud, Iss: valid.Iss, Sub: "", Iat: valid.Iat, Exp: valid.Exp,
+				Aud: valid.Aud, Iss: valid.Iss, Sub: "", Iat: valid.Iat, Exp: valid.Exp, AuthTime: valid.AuthTime,
 			},
 			wantErr: true,
 		},
 		{
 			name: "missing iat",
 			payload: firebaseIDTokenPayload{
-				Aud: valid.Aud, Iss: valid.Iss, Sub: valid.Sub, Iat: 0, Exp: valid.Exp,
+				Aud: valid.Aud, Iss: valid.Iss, Sub: valid.Sub, Iat: 0, Exp: valid.Exp, AuthTime: valid.AuthTime,
 			},
 			wantErr: true,
 		},
@@ -243,7 +252,22 @@ func TestValidateFirebaseIDTokenClaims(t *testing.T) {
 			name: "future iat beyond skew",
 			payload: firebaseIDTokenPayload{
 				Aud: valid.Aud, Iss: valid.Iss, Sub: valid.Sub,
-				Iat: now.Add(firebaseTokenClockSkew + time.Minute).Unix(), Exp: valid.Exp,
+				Iat: now.Add(firebaseTokenClockSkew + time.Minute).Unix(), Exp: valid.Exp, AuthTime: valid.AuthTime,
+			},
+			wantErr: true,
+		},
+		{
+			name: "missing auth_time",
+			payload: firebaseIDTokenPayload{
+				Aud: valid.Aud, Iss: valid.Iss, Sub: valid.Sub, Iat: valid.Iat, Exp: valid.Exp, AuthTime: 0,
+			},
+			wantErr: true,
+		},
+		{
+			name: "future auth_time beyond skew",
+			payload: firebaseIDTokenPayload{
+				Aud: valid.Aud, Iss: valid.Iss, Sub: valid.Sub, Iat: valid.Iat, Exp: valid.Exp,
+				AuthTime: now.Add(firebaseTokenClockSkew + time.Minute).Unix(),
 			},
 			wantErr: true,
 		},

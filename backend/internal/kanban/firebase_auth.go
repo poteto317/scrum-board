@@ -91,18 +91,19 @@ func (v *googleFirebaseVerifier) VerifyIDToken(ctx context.Context, idToken stri
 
 // firebaseIDTokenPayload is the JWT claim set needed for Firebase ID-token checks.
 type firebaseIDTokenPayload struct {
-	Aud   string `json:"aud"`
-	Iss   string `json:"iss"`
-	Sub   string `json:"sub"`
-	Iat   int64  `json:"iat"`
-	Exp   int64  `json:"exp"`
-	Email string `json:"email"`
+	Aud      string `json:"aud"`
+	Iss      string `json:"iss"`
+	Sub      string `json:"sub"`
+	Iat      int64  `json:"iat"`
+	Exp      int64  `json:"exp"`
+	AuthTime int64  `json:"auth_time"`
+	Email    string `json:"email"`
 }
 
-// firebaseTokenClockSkew tolerates small clock drift for iat (future) checks.
+// firebaseTokenClockSkew tolerates small clock drift for iat / auth_time (future) checks.
 const firebaseTokenClockSkew = 5 * time.Minute
 
-// validateFirebaseIDTokenClaims checks aud, iss, iat, exp, and sub on a verified JWT payload.
+// validateFirebaseIDTokenClaims checks aud, iss, sub, iat, exp, and auth_time on a verified JWT payload.
 func validateFirebaseIDTokenClaims(payload firebaseIDTokenPayload, projectID string, now time.Time) error {
 	if payload.Aud != projectID || payload.Iss != firebaseIssuerPrefix+projectID {
 		return errFirebaseTokenInvalid
@@ -111,10 +112,15 @@ func validateFirebaseIDTokenClaims(payload firebaseIDTokenPayload, projectID str
 		return errFirebaseTokenInvalid
 	}
 	nowUnix := now.UTC().Unix()
-	if payload.Iat == 0 || payload.Iat > nowUnix+int64(firebaseTokenClockSkew/time.Second) {
+	skewSec := int64(firebaseTokenClockSkew / time.Second)
+	if payload.Iat == 0 || payload.Iat > nowUnix+skewSec {
 		return errFirebaseTokenInvalid
 	}
 	if payload.Exp <= nowUnix {
+		return errFirebaseTokenInvalid
+	}
+	// Firebase requires auth_time present and not in the future (beyond clock skew).
+	if payload.AuthTime == 0 || payload.AuthTime > nowUnix+skewSec {
 		return errFirebaseTokenInvalid
 	}
 	return nil
