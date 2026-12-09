@@ -222,6 +222,16 @@ node scripts/upload-coverage-record.mjs \
 
 環境変数: `SCRUM_BOARD_BASE_URL`、`SCRUM_BOARD_LOGIN_NAME`、`SCRUM_BOARD_LOGIN_PASSWORD`、`COVERAGE_PROJECT_ID`。ゲートウェイ Basic がある場合は任意で `SCRUM_BOARD_AUTH_USER` / `SCRUM_BOARD_AUTH_PASSWORD`（**https** またはループバック http のみ）。GitHub Actions は `.github/workflows/coverage-upload.yml`（ステップ内で env が揃っているときだけ upload。未設定は skip）。詳細は `node scripts/upload-coverage-record.mjs --help`。
 
+## パフォーマンス計測記録のアップロード
+
+計測ツールから `POST /api/perf-records?projectId=` へ投稿できます（画面 `/perf` は表示専用）。
+
+```sh
+node scripts/upload-perf-record.mjs --file record.json --project-id 1
+```
+
+`--file` の JSON は `{ "label", "samples": [{ "path", "medianMs", ... }], "note?", "source?" }`。プロジェクト ID は `--project-id` または `PERF_PROJECT_ID` / `COVERAGE_PROJECT_ID`。認証 env はカバレッジアップロードと同型。詳細は `node scripts/upload-perf-record.mjs --help`。
+
 ## 検証
 
 ```sh
