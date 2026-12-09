@@ -2,12 +2,17 @@ package kanban
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/rsa"
 	"encoding/json"
+	"errors"
 	"net/http/httptest"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/go-jose/go-jose/v4"
 )
 
 type mockFirebaseVerifier struct {
@@ -285,6 +290,105 @@ func TestValidateFirebaseIDTokenClaims(t *testing.T) {
 				t.Fatalf("unexpected error: %v", err)
 			}
 		})
+	}
+}
+
+func TestGoogleFirebaseVerifierRejectsBadSignature(t *testing.T) {
+	const projectID = "my-project"
+	const kid = "test-kid"
+	trusted, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	forger, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	payload, err := json.Marshal(firebaseIDTokenPayload{
+		Aud:      projectID,
+		Iss:      firebaseIssuerPrefix + projectID,
+		Sub:      "uid-forged",
+		Iat:      now.Add(-time.Minute).Unix(),
+		Exp:      now.Add(time.Hour).Unix(),
+		AuthTime: now.Add(-2 * time.Minute).Unix(),
+		Email:    "forged@example.com",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: forger}, &jose.SignerOptions{
+		ExtraHeaders: map[jose.HeaderKey]interface{}{"kid": kid},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	jws, err := signer.Sign(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	compact, err := jws.CompactSerialize()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	v := &googleFirebaseVerifier{
+		projectID: projectID,
+		keys:      map[string]*rsa.PublicKey{kid: &trusted.PublicKey},
+		fetchedAt: time.Now().UTC(),
+	}
+	_, err = v.VerifyIDToken(context.Background(), compact)
+	if !errors.Is(err, errFirebaseTokenInvalid) {
+		t.Fatalf("want errFirebaseTokenInvalid, got %v", err)
+	}
+}
+
+func TestGoogleFirebaseVerifierAcceptsValidSignature(t *testing.T) {
+	const projectID = "my-project"
+	const kid = "good-kid"
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	payload, err := json.Marshal(firebaseIDTokenPayload{
+		Aud:      projectID,
+		Iss:      firebaseIssuerPrefix + projectID,
+		Sub:      "uid-ok",
+		Iat:      now.Add(-time.Minute).Unix(),
+		Exp:      now.Add(time.Hour).Unix(),
+		AuthTime: now.Add(-2 * time.Minute).Unix(),
+		Email:    "ok@example.com",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: key}, &jose.SignerOptions{
+		ExtraHeaders: map[jose.HeaderKey]interface{}{"kid": kid},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	jws, err := signer.Sign(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	compact, err := jws.CompactSerialize()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	v := &googleFirebaseVerifier{
+		projectID: projectID,
+		keys:      map[string]*rsa.PublicKey{kid: &key.PublicKey},
+		fetchedAt: time.Now().UTC(),
+	}
+	claims, err := v.VerifyIDToken(context.Background(), compact)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if claims.UID != "uid-ok" || claims.Email != "ok@example.com" {
+		t.Fatalf("got %+v", claims)
 	}
 }
 
