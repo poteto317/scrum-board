@@ -37,6 +37,19 @@ func (m *memoryRepo) GetUserByLoginName(_ context.Context, loginName string) (Us
 	return User{}, ErrNotFound
 }
 
+func (m *memoryRepo) UserByFirebaseUID(_ context.Context, firebaseUID string) (User, error) {
+	firebaseUID = strings.TrimSpace(firebaseUID)
+	if firebaseUID == "" {
+		return User{}, ErrNotFound
+	}
+	for _, u := range m.users {
+		if u.FirebaseUID != nil && *u.FirebaseUID == firebaseUID {
+			return u, nil
+		}
+	}
+	return User{}, ErrNotFound
+}
+
 func (m *memoryRepo) CreateUser(_ context.Context, in UserCreateInput) (User, error) {
 	in.LoginName = strings.TrimSpace(in.LoginName)
 	in.DisplayName = strings.TrimSpace(in.DisplayName)
@@ -144,6 +157,22 @@ func (m *memoryRepo) UpdateUser(ctx context.Context, id int64, patch UserPatch, 
 		next.PasswordHash = hash
 		next.PasswordChangedAt = time.Now().UTC()
 	}
+	if patch.FirebaseUIDPresent {
+		if patch.FirebaseUID != nil {
+			uid := strings.TrimSpace(*patch.FirebaseUID)
+			if uid == "" || len(uid) > 128 {
+				return User{}, ErrInvalidUserInput
+			}
+			for _, u := range m.users {
+				if u.ID != id && u.FirebaseUID != nil && *u.FirebaseUID == uid {
+					return User{}, ErrInvalidUserInput
+				}
+			}
+			next.FirebaseUID = &uid
+		} else {
+			next.FirebaseUID = nil
+		}
+	}
 	if err := validateUserMutation(ctx, m, cur, next, actorID); err != nil {
 		return User{}, err
 	}
@@ -221,6 +250,97 @@ func (m *memoryRepo) UserBySessionID(_ context.Context, sessionID string, now ti
 		}
 	}
 	return User{}, ErrUnauthorized
+}
+
+func (m *memoryRepo) CreateAPIKey(_ context.Context, userID int64, name string) (APIKeyCreated, error) {
+	name = strings.TrimSpace(name)
+	if err := validateAPIKeyName(name); err != nil {
+		return APIKeyCreated{}, err
+	}
+	found := false
+	for _, u := range m.users {
+		if u.ID == userID {
+			found = true
+			break
+		}
+	}
+	if !found {
+		return APIKeyCreated{}, ErrNotFound
+	}
+	plaintext, prefix, err := generateAPIKeyPlaintext()
+	if err != nil {
+		return APIKeyCreated{}, err
+	}
+	if m.apiKeys == nil {
+		m.apiKeys = map[int64]APIKey{}
+	}
+	if m.nextAPIKeyID == 0 {
+		m.nextAPIKeyID = 1
+	}
+	id := m.nextAPIKeyID
+	m.nextAPIKeyID++
+	now := time.Now().UTC()
+	m.apiKeys[id] = APIKey{
+		ID: id, UserID: userID, Name: name, KeyPrefix: prefix,
+		KeyHash: hashAPIKeyPlaintext(plaintext), CreatedAt: now,
+	}
+	return APIKeyCreated{ID: id, Name: name, KeyPrefix: prefix, APIKey: plaintext, CreatedAt: now}, nil
+}
+
+func (m *memoryRepo) ListAPIKeys(_ context.Context, userID int64) ([]APIKey, error) {
+	var out []APIKey
+	for _, k := range m.apiKeys {
+		if k.UserID == userID && k.RevokedAt == nil {
+			out = append(out, k)
+		}
+	}
+	slices.SortFunc(out, func(a, b APIKey) int {
+		if a.ID > b.ID {
+			return -1
+		}
+		if a.ID < b.ID {
+			return 1
+		}
+		return 0
+	})
+	return out, nil
+}
+
+func (m *memoryRepo) RevokeAPIKey(_ context.Context, userID, keyID int64) error {
+	k, ok := m.apiKeys[keyID]
+	if !ok || k.UserID != userID || k.RevokedAt != nil {
+		return ErrNotFound
+	}
+	now := time.Now().UTC()
+	k.RevokedAt = &now
+	m.apiKeys[keyID] = k
+	return nil
+}
+
+func (m *memoryRepo) UserByAPIKeyHash(_ context.Context, keyHash string) (User, APIKey, error) {
+	for _, k := range m.apiKeys {
+		if k.KeyHash != keyHash || k.RevokedAt != nil {
+			continue
+		}
+		for _, u := range m.users {
+			if u.ID == k.UserID {
+				return u, k, nil
+			}
+		}
+		return User{}, APIKey{}, ErrUnauthorized
+	}
+	return User{}, APIKey{}, ErrUnauthorized
+}
+
+func (m *memoryRepo) TouchAPIKeyLastUsed(_ context.Context, keyID int64, now time.Time) error {
+	k, ok := m.apiKeys[keyID]
+	if !ok || k.RevokedAt != nil {
+		return nil
+	}
+	t := now.UTC()
+	k.LastUsedAt = &t
+	m.apiKeys[keyID] = k
+	return nil
 }
 
 func (m *memoryRepo) ListRelatedPeersForView(_ context.Context, keys []RelatedPeerKey) (map[RelatedPeerKey]Item, error) {

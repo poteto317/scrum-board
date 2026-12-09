@@ -405,6 +405,7 @@ type Repository interface {
 	ListUsers(context.Context) ([]User, error)
 	GetUser(context.Context, int64) (User, error)
 	GetUserByLoginName(context.Context, string) (User, error)
+	UserByFirebaseUID(context.Context, string) (User, error)
 	CreateUser(context.Context, UserCreateInput) (User, error)
 	UpdateUser(context.Context, int64, UserPatch, int64) (User, error)
 	InsertSecurityAuditEvent(context.Context, SecurityAuditEvent) error
@@ -418,6 +419,11 @@ type Repository interface {
 	DeleteSessionsForUser(context.Context, int64) error
 	PurgeExpiredSessions(context.Context, time.Time) (int64, error)
 	UserBySessionID(context.Context, string, time.Time) (User, error)
+	CreateAPIKey(ctx context.Context, userID int64, name string) (APIKeyCreated, error)
+	ListAPIKeys(ctx context.Context, userID int64) ([]APIKey, error)
+	RevokeAPIKey(ctx context.Context, userID, keyID int64) error
+	UserByAPIKeyHash(ctx context.Context, keyHash string) (User, APIKey, error)
+	TouchAPIKeyLastUsed(ctx context.Context, keyID int64, now time.Time) error
 	ListACLEntriesForItems(context.Context, []int64) (map[int64]ItemACL, error)
 	// ListRelatedPeersForView loads the columns needed for CanView, keyed by (project, number).
 	// Missing and deleted peers are absent. Chunked; does not load description or nested relations.

@@ -1,0 +1,254 @@
+package kanban
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+const (
+	apiKeyPrefix       = "sbk_"
+	apiKeyRandBytes    = 32
+	apiKeyPrefixLen    = 12 // "sbk_" + 8 hex
+	apiKeyNameMaxRunes = 80
+)
+
+// Keep in sync with database/init/001_schema.sql (user_api_keys).
+const userAPIKeysDDL = `CREATE TABLE IF NOT EXISTS user_api_keys (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  user_id BIGINT NOT NULL,
+  name VARCHAR(80) NOT NULL,
+  key_prefix VARCHAR(16) NOT NULL,
+  key_hash CHAR(64) NOT NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  last_used_at DATETIME(3) NULL,
+  revoked_at DATETIME(3) NULL,
+  CONSTRAINT fk_user_api_keys_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  UNIQUE KEY uq_user_api_keys_hash (key_hash),
+  INDEX user_api_keys_user_id (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`
+
+// APIKey is a stored user API key row (never includes plaintext).
+type APIKey struct {
+	ID         int64
+	UserID     int64
+	Name       string
+	KeyPrefix  string
+	KeyHash    string
+	CreatedAt  time.Time
+	LastUsedAt *time.Time
+	RevokedAt  *time.Time
+}
+
+// APIKeyPublic is the list JSON shape (no hash, no plaintext).
+type APIKeyPublic struct {
+	ID         int64      `json:"id"`
+	Name       string     `json:"name"`
+	KeyPrefix  string     `json:"keyPrefix"`
+	CreatedAt  time.Time  `json:"createdAt"`
+	LastUsedAt *time.Time `json:"lastUsedAt"`
+}
+
+// APIKeyCreated is returned once on mint (includes plaintext apiKey).
+type APIKeyCreated struct {
+	ID        int64     `json:"id"`
+	Name      string    `json:"name"`
+	KeyPrefix string    `json:"keyPrefix"`
+	APIKey    string    `json:"apiKey"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+func (k APIKey) Public() APIKeyPublic {
+	return APIKeyPublic{
+		ID:         k.ID,
+		Name:       k.Name,
+		KeyPrefix:  k.KeyPrefix,
+		CreatedAt:  k.CreatedAt,
+		LastUsedAt: k.LastUsedAt,
+	}
+}
+
+func hashAPIKeyPlaintext(plaintext string) string {
+	sum := sha256.Sum256([]byte(plaintext))
+	return hex.EncodeToString(sum[:])
+}
+
+func generateAPIKeyPlaintext() (plaintext, prefix string, err error) {
+	var b [apiKeyRandBytes]byte
+	if _, err = rand.Read(b[:]); err != nil {
+		return "", "", err
+	}
+	plaintext = apiKeyPrefix + hex.EncodeToString(b[:])
+	prefix = plaintext[:apiKeyPrefixLen]
+	return plaintext, prefix, nil
+}
+
+func validateAPIKeyName(name string) error {
+	name = strings.TrimSpace(name)
+	if name == "" || utf8.RuneCountInString(name) > apiKeyNameMaxRunes {
+		return ErrInvalidUserInput
+	}
+	return nil
+}
+
+// CreateAPIKey mints a new key for userID. Plaintext is returned once; only the hash is stored.
+func (r MySQLRepository) CreateAPIKey(ctx context.Context, userID int64, name string) (APIKeyCreated, error) {
+	name = strings.TrimSpace(name)
+	if err := validateAPIKeyName(name); err != nil {
+		return APIKeyCreated{}, err
+	}
+	plaintext, prefix, err := generateAPIKeyPlaintext()
+	if err != nil {
+		return APIKeyCreated{}, err
+	}
+	hash := hashAPIKeyPlaintext(plaintext)
+	res, err := r.DB.ExecContext(ctx, `
+INSERT INTO user_api_keys (user_id, name, key_prefix, key_hash)
+VALUES (?, ?, ?, ?)`, userID, name, prefix, hash)
+	if err != nil {
+		return APIKeyCreated{}, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return APIKeyCreated{}, err
+	}
+	row := r.DB.QueryRowContext(ctx, `
+SELECT created_at FROM user_api_keys WHERE id = ?`, id)
+	var createdAt time.Time
+	if err := row.Scan(&createdAt); err != nil {
+		return APIKeyCreated{}, err
+	}
+	return APIKeyCreated{
+		ID:        id,
+		Name:      name,
+		KeyPrefix: prefix,
+		APIKey:    plaintext,
+		CreatedAt: createdAt,
+	}, nil
+}
+
+// ListAPIKeys returns non-revoked keys for userID (newest first).
+func (r MySQLRepository) ListAPIKeys(ctx context.Context, userID int64) ([]APIKey, error) {
+	rows, err := r.DB.QueryContext(ctx, `
+SELECT id, user_id, name, key_prefix, key_hash, created_at, last_used_at, revoked_at
+  FROM user_api_keys
+ WHERE user_id = ? AND revoked_at IS NULL
+ ORDER BY id DESC`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []APIKey
+	for rows.Next() {
+		k, err := scanAPIKey(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, k)
+	}
+	return out, rows.Err()
+}
+
+// RevokeAPIKey soft-deletes a key owned by userID. Unknown/other-user → ErrNotFound.
+func (r MySQLRepository) RevokeAPIKey(ctx context.Context, userID, keyID int64) error {
+	res, err := r.DB.ExecContext(ctx, `
+UPDATE user_api_keys SET revoked_at = UTC_TIMESTAMP(3)
+ WHERE id = ? AND user_id = ? AND revoked_at IS NULL`, keyID, userID)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// UserByAPIKeyHash looks up a non-revoked key by SHA-256 hex of the plaintext.
+// Returns ErrUnauthorized when missing/revoked; caller still checks user.Disabled.
+func (r MySQLRepository) UserByAPIKeyHash(ctx context.Context, keyHash string) (User, APIKey, error) {
+	row := r.DB.QueryRowContext(ctx, `
+SELECT `+userSelectColsAliased("u")+`,
+       k.id, k.user_id, k.name, k.key_prefix, k.key_hash, k.created_at, k.last_used_at, k.revoked_at
+  FROM user_api_keys k
+  JOIN users u ON u.id = k.user_id
+ WHERE k.key_hash = ? AND k.revoked_at IS NULL`, keyHash)
+	u, k, err := scanUserAndAPIKey(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return User{}, APIKey{}, ErrUnauthorized
+	}
+	if err != nil {
+		return User{}, APIKey{}, err
+	}
+	return u, k, nil
+}
+
+// TouchAPIKeyLastUsed updates last_used_at (best-effort from middleware).
+func (r MySQLRepository) TouchAPIKeyLastUsed(ctx context.Context, keyID int64, now time.Time) error {
+	_, err := r.DB.ExecContext(ctx, `
+UPDATE user_api_keys SET last_used_at = ? WHERE id = ? AND revoked_at IS NULL`, now.UTC(), keyID)
+	return err
+}
+
+type apiKeyScanner interface {
+	Scan(dest ...any) error
+}
+
+func apiKeyScanDest(k *APIKey, lastUsed, revoked *sql.NullTime) []any {
+	return []any{&k.ID, &k.UserID, &k.Name, &k.KeyPrefix, &k.KeyHash, &k.CreatedAt, lastUsed, revoked}
+}
+
+func applyAPIKeyScan(k *APIKey, lastUsed, revoked sql.NullTime) {
+	if lastUsed.Valid {
+		t := lastUsed.Time
+		k.LastUsedAt = &t
+	}
+	if revoked.Valid {
+		t := revoked.Time
+		k.RevokedAt = &t
+	}
+}
+
+func scanAPIKey(s apiKeyScanner) (APIKey, error) {
+	var k APIKey
+	var lastUsed, revoked sql.NullTime
+	if err := s.Scan(apiKeyScanDest(&k, &lastUsed, &revoked)...); err != nil {
+		return APIKey{}, err
+	}
+	applyAPIKeyScan(&k, lastUsed, revoked)
+	return k, nil
+}
+
+// scanUserAndAPIKey reads a JOIN row: userSelectCols then API key columns.
+func scanUserAndAPIKey(s userScanner) (User, APIKey, error) {
+	var u User
+	var disabled int
+	var firebase sql.NullString
+	var k APIKey
+	var lastUsed, revoked sql.NullTime
+	dest := append(userScanDest(&u, &disabled, &firebase), apiKeyScanDest(&k, &lastUsed, &revoked)...)
+	if err := s.Scan(dest...); err != nil {
+		return User{}, APIKey{}, err
+	}
+	applyUserScan(&u, disabled, firebase)
+	applyAPIKeyScan(&k, lastUsed, revoked)
+	return u, k, nil
+}
+
+// mintAPIKeyForTests derives prefix/hash for an already-formatted plaintext key.
+func mintAPIKeyForTests(plaintext string) (prefix, hash string) {
+	if !strings.HasPrefix(plaintext, apiKeyPrefix) {
+		panic(fmt.Sprintf("test key must start with %s", apiKeyPrefix))
+	}
+	return plaintext[:apiKeyPrefixLen], hashAPIKeyPlaintext(plaintext)
+}

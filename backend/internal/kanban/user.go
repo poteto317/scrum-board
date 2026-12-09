@@ -52,6 +52,7 @@ type User struct {
 	Role              string    `json:"role"`
 	Disabled          bool      `json:"disabled"`
 	PasswordChangedAt time.Time `json:"-"`
+	FirebaseUID       *string   `json:"-"`
 	CreatedAt         time.Time `json:"-"`
 	UpdatedAt         time.Time `json:"-"`
 }
@@ -98,6 +99,9 @@ type UserPatch struct {
 	Role        *string
 	Disabled    *bool
 	Password    *string
+	// FirebaseUIDPresent distinguishes omit from explicit null (clear).
+	FirebaseUIDPresent bool
+	FirebaseUID        *string // when Present and nil → SQL NULL; when Present and non-nil → set
 }
 
 func HashPassword(password string) (string, error) {
@@ -157,9 +161,20 @@ func (r MySQLRepository) CountUsers(ctx context.Context) (int64, error) {
 	return n, err
 }
 
+const userSelectCols = `id, login_name, display_name, password_hash, role, disabled, password_changed_at, firebase_uid, created_at, updated_at`
+
+// userSelectColsAliased prefixes each userSelectCols column with alias+"." for JOINs.
+func userSelectColsAliased(alias string) string {
+	parts := strings.Split(userSelectCols, ", ")
+	for i, p := range parts {
+		parts[i] = alias + "." + p
+	}
+	return strings.Join(parts, ", ")
+}
+
 func (r MySQLRepository) ListUsers(ctx context.Context) ([]User, error) {
 	rows, err := r.DB.QueryContext(ctx, `
-SELECT id, login_name, display_name, password_hash, role, disabled, password_changed_at, created_at, updated_at
+SELECT `+userSelectCols+`
   FROM users ORDER BY id`)
 	if err != nil {
 		return nil, err
@@ -178,7 +193,7 @@ SELECT id, login_name, display_name, password_hash, role, disabled, password_cha
 
 func (r MySQLRepository) GetUser(ctx context.Context, id int64) (User, error) {
 	row := r.DB.QueryRowContext(ctx, `
-SELECT id, login_name, display_name, password_hash, role, disabled, password_changed_at, created_at, updated_at
+SELECT `+userSelectCols+`
   FROM users WHERE id = ?`, id)
 	u, err := scanUser(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -189,8 +204,23 @@ SELECT id, login_name, display_name, password_hash, role, disabled, password_cha
 
 func (r MySQLRepository) GetUserByLoginName(ctx context.Context, loginName string) (User, error) {
 	row := r.DB.QueryRowContext(ctx, `
-SELECT id, login_name, display_name, password_hash, role, disabled, password_changed_at, created_at, updated_at
+SELECT `+userSelectCols+`
   FROM users WHERE login_name = ?`, loginName)
+	u, err := scanUser(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return User{}, ErrNotFound
+	}
+	return u, err
+}
+
+func (r MySQLRepository) UserByFirebaseUID(ctx context.Context, firebaseUID string) (User, error) {
+	firebaseUID = strings.TrimSpace(firebaseUID)
+	if firebaseUID == "" {
+		return User{}, ErrNotFound
+	}
+	row := r.DB.QueryRowContext(ctx, `
+SELECT `+userSelectCols+`
+  FROM users WHERE firebase_uid = ?`, firebaseUID)
 	u, err := scanUser(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, ErrNotFound
@@ -245,7 +275,7 @@ func (r MySQLRepository) ChangeOwnPassword(ctx context.Context, userID int64, cu
 	}
 	defer func() { _ = tx.Rollback() }()
 	row := tx.QueryRowContext(ctx, `
-SELECT id, login_name, display_name, password_hash, role, disabled, password_changed_at, created_at, updated_at
+SELECT `+userSelectCols+`
   FROM users WHERE id=? FOR UPDATE`, userID)
 	cur, err := scanUser(row)
 	if err != nil {
@@ -295,7 +325,7 @@ func (r MySQLRepository) UpdateUser(ctx context.Context, id int64, patch UserPat
 	defer func() { _ = tx.Rollback() }()
 
 	row := tx.QueryRowContext(ctx, `
-SELECT id, login_name, display_name, password_hash, role, disabled, password_changed_at, created_at, updated_at
+SELECT `+userSelectCols+`
   FROM users WHERE id=? FOR UPDATE`, id)
 	cur, err := scanUser(row)
 	if err != nil {
@@ -321,6 +351,17 @@ SELECT id, login_name, display_name, password_hash, role, disabled, password_cha
 	if patch.Disabled != nil {
 		next.Disabled = *patch.Disabled
 	}
+	if patch.FirebaseUIDPresent {
+		if patch.FirebaseUID != nil {
+			uid := strings.TrimSpace(*patch.FirebaseUID)
+			if uid == "" || len(uid) > 128 {
+				return User{}, ErrInvalidUserInput
+			}
+			next.FirebaseUID = &uid
+		} else {
+			next.FirebaseUID = nil
+		}
+	}
 	passChangedAt := cur.PasswordChangedAt
 	if passwordChanged {
 		next.PasswordHash = newHash
@@ -331,9 +372,12 @@ SELECT id, login_name, display_name, password_hash, role, disabled, password_cha
 		return User{}, err
 	}
 	_, err = tx.ExecContext(ctx, `
-UPDATE users SET display_name=?, password_hash=?, role=?, disabled=?, password_changed_at=? WHERE id=?`,
-		next.DisplayName, next.PasswordHash, next.Role, boolToTiny(next.Disabled), passChangedAt.UTC(), id)
+UPDATE users SET display_name=?, password_hash=?, role=?, disabled=?, password_changed_at=?, firebase_uid=? WHERE id=?`,
+		next.DisplayName, next.PasswordHash, next.Role, boolToTiny(next.Disabled), passChangedAt.UTC(), nullableFirebaseUID(next.FirebaseUID), id)
 	if err != nil {
+		if isDuplicateKey(err) {
+			return User{}, ErrInvalidUserInput
+		}
 		return User{}, err
 	}
 	if (next.Disabled && !cur.Disabled) || passwordChanged {
@@ -409,7 +453,7 @@ func (r MySQLRepository) PurgeExpiredSessions(ctx context.Context, now time.Time
 
 func (r MySQLRepository) UserBySessionID(ctx context.Context, sessionID string, now time.Time) (User, error) {
 	row := r.DB.QueryRowContext(ctx, `
-SELECT u.id, u.login_name, u.display_name, u.password_hash, u.role, u.disabled, u.password_changed_at, u.created_at, u.updated_at
+SELECT u.id, u.login_name, u.display_name, u.password_hash, u.role, u.disabled, u.password_changed_at, u.firebase_uid, u.created_at, u.updated_at
   FROM sessions s
   JOIN users u ON u.id = s.user_id
  WHERE s.id = ? AND s.expires_at > ?`, sessionIDHash(sessionID), now)
@@ -430,15 +474,34 @@ type userScanner interface {
 	Scan(dest ...any) error
 }
 
+func userScanDest(u *User, disabled *int, firebase *sql.NullString) []any {
+	return []any{
+		&u.ID, &u.LoginName, &u.DisplayName, &u.PasswordHash, &u.Role, disabled,
+		&u.PasswordChangedAt, firebase, &u.CreatedAt, &u.UpdatedAt,
+	}
+}
+
+func applyUserScan(u *User, disabled int, firebase sql.NullString) {
+	u.Disabled = disabled != 0
+	u.FirebaseUID = nullStringPtr(firebase)
+}
+
 func scanUser(s userScanner) (User, error) {
 	var u User
 	var disabled int
-	err := s.Scan(&u.ID, &u.LoginName, &u.DisplayName, &u.PasswordHash, &u.Role, &disabled, &u.PasswordChangedAt, &u.CreatedAt, &u.UpdatedAt)
-	if err != nil {
+	var firebase sql.NullString
+	if err := s.Scan(userScanDest(&u, &disabled, &firebase)...); err != nil {
 		return User{}, err
 	}
-	u.Disabled = disabled != 0
+	applyUserScan(&u, disabled, firebase)
 	return u, nil
+}
+
+func nullableFirebaseUID(p *string) any {
+	if p == nil {
+		return nil
+	}
+	return *p
 }
 
 func boolToTiny(v bool) int {
