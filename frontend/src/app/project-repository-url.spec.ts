@@ -12,6 +12,7 @@ describe('project-repository-url', () => {
 
   it('rejects http, userinfo, empty host, and WHATWG-normalized https forms', () => {
     expect(isAllowedRepositoryUrl('http://github.com/o/r')).toBe(false);
+    expect(isAllowedRepositoryUrl('HTTPS://github.com/o/r')).toBe(false);
     expect(isAllowedRepositoryUrl('https://u:p@github.com/o/r')).toBe(false);
     expect(isAllowedRepositoryUrl('https://@github.com/o/r')).toBe(false);
     expect(isAllowedRepositoryUrl('https:///evil.com')).toBe(false);
