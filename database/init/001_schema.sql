@@ -211,6 +211,19 @@ CREATE TABLE IF NOT EXISTS coverage_records (
  CONSTRAINT fk_coverage_records_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
  INDEX coverage_records_project_created (project_id, created_at DESC, id DESC)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+-- Keep in sync with backend/internal/kanban/perf_migrate.go (perfRecordsDDL).
+CREATE TABLE IF NOT EXISTS perf_records (
+ id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ project_id BIGINT NOT NULL,
+ label VARCHAR(200) NOT NULL,
+ note VARCHAR(500) NULL,
+ source VARCHAR(100) NULL,
+ samples_json JSON NOT NULL,
+ created_by_user_id BIGINT NOT NULL,
+ created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+ CONSTRAINT fk_perf_records_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+ INDEX perf_records_project_created (project_id, created_at DESC, id DESC)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 -- Keep in sync with backend/internal/kanban/ai_chat_migrate.go (itemAIMessagesDDL / aiUsageDDL).
 CREATE TABLE IF NOT EXISTS item_ai_messages (
  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
