@@ -6,8 +6,9 @@ type ProjectPatch struct {
 	RoadmapView       *string `json:"roadmapView"`
 	RoadmapEdit        *string `json:"roadmapEdit"`
 	DrawMyMapEmbedURL *string `json:"drawMyMapEmbedUrl"`
+	RepositoryURL     *string `json:"repositoryUrl"`
 }
 
 func (p ProjectPatch) Empty() bool {
-	return p.Name == nil && p.RoadmapView == nil && p.RoadmapEdit == nil && p.DrawMyMapEmbedURL == nil
+	return p.Name == nil && p.RoadmapView == nil && p.RoadmapEdit == nil && p.DrawMyMapEmbedURL == nil && p.RepositoryURL == nil
 }
