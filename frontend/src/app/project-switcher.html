@@ -67,9 +67,6 @@
       …
     </button>
   }
-  @if (projectSession.error()) {
-    <span class="project-error" role="alert">{{ projectSession.error() }}</span>
-  }
   @if (repositoryUrl(); as url) {
     <a
       class="project-repo-link"
@@ -79,5 +76,8 @@
       aria-label="リポジトリを開く"
       >リポジトリ</a
     >
+  }
+  @if (projectSession.error()) {
+    <span class="project-error" role="alert">{{ projectSession.error() }}</span>
   }
 </div>
