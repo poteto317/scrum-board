@@ -192,7 +192,7 @@ paths:
                 type: string
                 example: '"cache"'
         '401':
-          description: Cookie 無し／無効、または HTTP Basic のみ（有効な sb_session 必須）
+          description: Cookie 無し／無効（API キー・Basic のみ不可）
           content:
             application/json:
               schema:
@@ -200,7 +200,8 @@ paths:
       security:
       - cookieAuth: []
       description: >-
-        セッション Cookie 必須（HTTP Basic のみでは不可）。呼び出し端末を含む当該ユーザーの全セッションを削除し、
+        セッション Cookie 必須（COOKIE_ONLY）。API キー・Basic のみでは不可。
+        呼び出し端末を含む当該ユーザーの全セッションを削除し、
         Cookie をクリアする。新しいセッションは発行しない（再ログイン必須）。
   /api/auth/change-password:
     post:
@@ -220,7 +221,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '401':
-          description: Cookie 無し／無効、HTTP Basic のみ、または現パスワード誤り（有効な sb_session 必須）
+          description: Cookie 無し／無効（API キー・Basic のみ不可）、または現パスワード誤り
           content:
             application/json:
               schema:
@@ -234,7 +235,8 @@ paths:
       security:
       - cookieAuth: []
       description: >-
-        セッション Cookie 必須（HTTP Basic のみでは不可）。`Content-Type: application/json` 必須。
+        セッション Cookie 必須（COOKIE_ONLY）。API キー・Basic のみでは不可。
+        `Content-Type: application/json` 必須。
         成功時は当該ユーザーの全セッションを削除し、新しい Cookie を発行する。
         現パスワード失敗の試行はログイン用レート制限とキー規則を共有する。
       requestBody:
