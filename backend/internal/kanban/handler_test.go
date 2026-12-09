@@ -72,6 +72,8 @@ type memoryRepo struct {
 	nextRecurringID          int64
 	coverageRecords          map[int64]CoverageRecord
 	nextCoverageID           int64
+	perfRecords              map[int64]PerfRecord
+	nextPerfID               int64
 	attachments              map[int64]memoryAttachment
 	nextAttachmentID         int64
 	aiMessages               map[int64]AIMessage
