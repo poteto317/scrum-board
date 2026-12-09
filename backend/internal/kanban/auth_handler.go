@@ -36,12 +36,81 @@ func (h handler) login(w http.ResponseWriter, r *http.Request) {
 		reply(w, 401, map[string]string{"message": msgLoginFailed})
 		return
 	}
+	h.issueSessionAndReply(w, r, user, "login", now)
+}
+
+// firebaseLogin exchanges a Firebase ID token for sb_session (sessionExempt + Origin guard).
+func (h handler) firebaseLogin(w http.ResponseWriter, r *http.Request) {
+	if h.firebaseVerifier == nil {
+		reply(w, 503, map[string]string{"message": msgFirebaseUnavailable})
+		return
+	}
+	var in struct {
+		IDToken string `json:"idToken"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	now := time.Now().UTC()
+	user, ok := h.verifyFirebaseExchange(w, r, in.IDToken, now)
+	if !ok {
+		return
+	}
+	h.issueSessionAndReply(w, r, user, "firebase", now)
+}
+
+// verifyFirebaseExchange rate-limits and resolves a linked, non-disabled user from an ID token.
+// On failure it writes the HTTP response and returns false.
+func (h handler) verifyFirebaseExchange(w http.ResponseWriter, r *http.Request, idToken string, now time.Time) (User, bool) {
+	ip := clientIP(r)
+	if strings.TrimSpace(idToken) == "" {
+		auditAuthLoginWarn("failure", "firebase", "", ip)
+		reply(w, 401, map[string]string{"message": msgLoginFailed})
+		return User{}, false
+	}
+	// Pre-verify: IP-only rate key (empty loginKey still buckets by IP).
+	if !h.firebaseAttempts.Allow("", ip, now) {
+		auditAuthLoginWarn("locked", "firebase", "", ip)
+		reply(w, 429, map[string]string{"message": msgLoginRateLimited})
+		return User{}, false
+	}
+	claims, err := h.firebaseVerifier.VerifyIDToken(r.Context(), idToken)
+	if err != nil {
+		h.firebaseAttempts.RecordFailure("", ip, now)
+		auditAuthLoginWarn("failure", "firebase", "", ip)
+		reply(w, 401, map[string]string{"message": msgLoginFailed})
+		return User{}, false
+	}
+	rateKey := strings.ToLower(claims.Email)
+	if rateKey == "" {
+		rateKey = strings.ToLower(claims.UID)
+	}
+	if !h.firebaseAttempts.Allow(rateKey, ip, now) {
+		auditAuthLoginWarn("locked", "firebase", rateKey, ip)
+		reply(w, 429, map[string]string{"message": msgLoginRateLimited})
+		return User{}, false
+	}
+	user, err := h.repo.UserByFirebaseUID(r.Context(), claims.UID)
+	if err != nil || user.Disabled {
+		h.firebaseAttempts.RecordFailure(rateKey, ip, now)
+		auditAuthLoginWarn("failure", "firebase", rateKey, ip)
+		reply(w, 401, map[string]string{"message": msgLoginFailed})
+		return User{}, false
+	}
+	h.firebaseAttempts.RecordSuccess(rateKey, ip)
+	return user, true
+}
+
+// issueSessionAndReply creates a session cookie and returns UserPublic JSON.
+// Shared by password login and Firebase exchange after credentials are accepted.
+func (h handler) issueSessionAndReply(w http.ResponseWriter, r *http.Request, user User, authMethod string, now time.Time) {
+	ip := clientIP(r)
 	sess, err := h.repo.CreateSession(r.Context(), user.ID, now)
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	auditAuthLoginSuccess(user.LoginName, ip, user.ID)
+	auditAuthLoginSuccess(authMethod, user.LoginName, ip, user.ID)
 	// Opportunistic expired-session cleanup; failure is best-effort and must not block login.
 	h.purgeExpiredSessionsBestEffort(r.Context(), now)
 	pub, err := h.userPublic(r.Context(), user)
@@ -123,18 +192,10 @@ func (h handler) logout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(204)
 }
 
-// logoutAll requires a valid session Cookie (Basic alone is not enough).
-// withSessionAuth also accepts Basic, so we re-resolve the actor from the Cookie here (COOKIE_ONLY).
+// logoutAll requires a valid session Cookie (Basic / API key alone is not enough).
 func (h handler) logoutAll(w http.ResponseWriter, r *http.Request) {
-	c, err := r.Cookie(SessionCookieName)
-	if err != nil || c.Value == "" {
-		reply(w, 401, map[string]string{"message": msgLoginRequired})
-		return
-	}
-	now := time.Now().UTC()
-	actor, err := h.repo.UserBySessionID(r.Context(), c.Value, now)
-	if err != nil {
-		reply(w, 401, map[string]string{"message": msgLoginRequired})
+	actor, ok := h.requireCookieUser(w, r)
+	if !ok {
 		return
 	}
 	if err := h.repo.DeleteSessionsForUser(r.Context(), actor.ID); err != nil {
@@ -160,18 +221,10 @@ func (h handler) me(w http.ResponseWriter, r *http.Request) {
 	reply(w, 200, pub)
 }
 
-// changePassword requires a valid session Cookie (Basic alone is not enough).
-// withSessionAuth also accepts Basic, so we re-resolve the actor from the Cookie here (COOKIE_ONLY).
+// changePassword requires a valid session Cookie (Basic / API key alone is not enough).
 func (h handler) changePassword(w http.ResponseWriter, r *http.Request) {
-	c, err := r.Cookie(SessionCookieName)
-	if err != nil || c.Value == "" {
-		reply(w, 401, map[string]string{"message": msgLoginRequired})
-		return
-	}
-	now := time.Now().UTC()
-	actor, err := h.repo.UserBySessionID(r.Context(), c.Value, now)
-	if err != nil {
-		reply(w, 401, map[string]string{"message": msgLoginRequired})
+	actor, ok := h.requireCookieUser(w, r)
+	if !ok {
 		return
 	}
 	var in struct {
@@ -185,6 +238,7 @@ func (h handler) changePassword(w http.ResponseWriter, r *http.Request) {
 		invalid(w, msgUserInvalid)
 		return
 	}
+	now := time.Now().UTC()
 	user, ok := h.changeOwnPasswordAndReissue(w, r, actor, in.CurrentPassword, in.NewPassword, now)
 	if !ok {
 		return
@@ -222,7 +276,7 @@ func (h handler) changeOwnPasswordAndReissue(w http.ResponseWriter, r *http.Requ
 	// If CreateSession fails after ChangeOwnPassword, all sessions are already gone (same class of risk as login after credential accept).
 	h.loginAttempts.RecordSuccess(loginKey, ip)
 	// Password change already persisted; audit even if CreateSession fails below.
-	auditUserUpdateSuccess(actor.ID, ip, user, false, false, true)
+	auditUserUpdateSuccess(actor.ID, ip, user, false, false, true, false)
 	persistPasswordChangeAudit(r.Context(), h.repo, actor.ID, user.ID, ip)
 	sess, err := h.repo.CreateSession(r.Context(), user.ID, now)
 	if err != nil {
