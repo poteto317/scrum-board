@@ -226,6 +226,33 @@
           }
         </a>
         <a
+          routerLink="/perf"
+          routerLinkActive="active"
+          ariaCurrentWhenActive="page"
+          [attr.aria-label]="collapsed() ? '計測' : null"
+        >
+          @if (collapsed()) {
+            <svg
+              class="nav-icon nav-icon-perf"
+              aria-hidden="true"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M4 19V5" />
+              <path d="M4 19h16" />
+              <path d="M8 15l3-4 3 2 4-6" />
+            </svg>
+          } @else {
+            <span class="nav-label">計測</span>
+          }
+        </a>
+        <a
           routerLink="/recurring"
           routerLinkActive="active"
           ariaCurrentWhenActive="page"
