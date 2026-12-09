@@ -59,6 +59,8 @@ type memoryRepo struct {
 	attachmentKeyExistsFail  error
 	attachmentKeyExists      map[string]bool
 	sessions                 map[string]Session
+	apiKeys                  map[int64]APIKey
+	nextAPIKeyID             int64
 	aclEntries               map[int64]ItemACL
 	sprints                  map[int64]Sprint
 	sprintItems              map[int64][]int64

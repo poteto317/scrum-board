@@ -176,6 +176,9 @@ func mysqlTestDB(t *testing.T, suffix string) *sql.DB {
 	if err = repo.InitializeSessions(t.Context()); err != nil {
 		t.Fatal(err)
 	}
+	if err = repo.InitializeUserAPIKeys(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 	if err = repo.EnsureSessionIDsHashed(t.Context()); err != nil {
 		t.Fatal(err)
 	}
