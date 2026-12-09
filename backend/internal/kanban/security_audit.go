@@ -24,9 +24,9 @@ func auditAuthLoginWarn(outcome, authMethod, loginName, clientIP string) {
 	securityAudit(slog.LevelWarn, "auth.login", outcome, attrs...)
 }
 
-func auditAuthLoginSuccess(loginName, clientIP string, actorUserID int64) {
+func auditAuthLoginSuccess(authMethod, loginName, clientIP string, actorUserID int64) {
 	securityAudit(slog.LevelInfo, "auth.login", "success",
-		"auth_method", "login",
+		"auth_method", authMethod,
 		"login_name", strings.ToLower(loginName),
 		"client_ip", clientIP,
 		"actor_user_id", actorUserID,
@@ -44,17 +44,18 @@ func auditUserCreate(actorID int64, clientIP string, created User) {
 }
 
 // auditUserUpdateIfNeeded emits user.update when a privilege-related field actually changed.
-func auditUserUpdateIfNeeded(actorID int64, clientIP string, before, after User, roleTouched, disabledTouched, passwordTouched bool) {
+func auditUserUpdateIfNeeded(actorID int64, clientIP string, before, after User, roleTouched, disabledTouched, passwordTouched, firebaseUIDTouched bool) {
 	roleChanged := roleTouched && before.Role != after.Role
 	disabledChanged := disabledTouched && before.Disabled != after.Disabled
 	passwordChanged := passwordTouched
-	if !roleChanged && !disabledChanged && !passwordChanged {
+	firebaseUIDChanged := firebaseUIDTouched && !firebaseUIDPtrsEqual(before.FirebaseUID, after.FirebaseUID)
+	if !roleChanged && !disabledChanged && !passwordChanged && !firebaseUIDChanged {
 		return
 	}
-	auditUserUpdateSuccess(actorID, clientIP, after, roleChanged, disabledChanged, passwordChanged)
+	auditUserUpdateSuccess(actorID, clientIP, after, roleChanged, disabledChanged, passwordChanged, firebaseUIDChanged)
 }
 
-func auditUserUpdateSuccess(actorID int64, clientIP string, after User, roleChanged, disabledChanged, passwordChanged bool) {
+func auditUserUpdateSuccess(actorID int64, clientIP string, after User, roleChanged, disabledChanged, passwordChanged, firebaseUIDChanged bool) {
 	securityAudit(slog.LevelInfo, "user.update", "success",
 		"actor_user_id", actorID,
 		"client_ip", clientIP,
@@ -62,8 +63,33 @@ func auditUserUpdateSuccess(actorID int64, clientIP string, after User, roleChan
 		"role_changed", roleChanged,
 		"disabled_changed", disabledChanged,
 		"password_changed", passwordChanged,
+		"firebase_uid_changed", firebaseUIDChanged,
 		"role", after.Role,
 		"disabled", after.Disabled,
+	)
+}
+
+func firebaseUIDPtrsEqual(a, b *string) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
+}
+
+func auditAPIKeyCreate(actorID, keyID int64, clientIP, keyPrefix string) {
+	securityAudit(slog.LevelInfo, "api_key.create", "success",
+		"actor_user_id", actorID,
+		"client_ip", clientIP,
+		"api_key_id", keyID,
+		"key_prefix", keyPrefix,
+	)
+}
+
+func auditAPIKeyRevoke(actorID, keyID int64, clientIP string) {
+	securityAudit(slog.LevelInfo, "api_key.revoke", "success",
+		"actor_user_id", actorID,
+		"client_ip", clientIP,
+		"api_key_id", keyID,
 	)
 }
 
