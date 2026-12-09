@@ -58,6 +58,12 @@ func buildHandler(repo kanban.Repository, getenv func(string) string, opts ...op
 	handlerOpts = append(handlerOpts, kanban.WithAILimits(limits))
 	handlerOpts = append(handlerOpts, kanban.WithPublicOrigin(getenv("PUBLIC_ORIGIN")))
 	handlerOpts = append(handlerOpts, kanban.WithSchedulerJobToken(strings.TrimSpace(getenv("SCHEDULER_JOB_TOKEN"))))
+	if cfg := firebasePublicFromEnv(getenv); cfg != nil {
+		handlerOpts = append(handlerOpts, kanban.WithFirebasePublicConfig(cfg))
+	}
+	if projectID := strings.TrimSpace(getenv("FIREBASE_PROJECT_ID")); projectID != "" {
+		handlerOpts = append(handlerOpts, kanban.WithFirebaseTokenVerifier(kanban.NewGoogleFirebaseVerifier(projectID)))
+	}
 	handlerOpts = append(
 		handlerOpts,
 		kanban.WithPRTitleResolver(kanban.NewPRTitleResolver(nil, getenv("GITHUB_TOKEN"))),
@@ -65,6 +71,16 @@ func buildHandler(repo kanban.Repository, getenv func(string) string, opts ...op
 	)
 	handlerOpts = append(handlerOpts, kanban.WithBlobStorage(kanban.NewBlobStorageFromEnv(context.Background(), getenv)))
 	return withRouteTimeouts(kanban.NewHandler(repo, handlerOpts...))
+}
+
+func firebasePublicFromEnv(getenv func(string) string) *kanban.FirebasePublicConfig {
+	apiKey := strings.TrimSpace(getenv("FIREBASE_API_KEY"))
+	authDomain := strings.TrimSpace(getenv("FIREBASE_AUTH_DOMAIN"))
+	projectID := strings.TrimSpace(getenv("FIREBASE_PROJECT_ID"))
+	if apiKey == "" || authDomain == "" || projectID == "" {
+		return nil
+	}
+	return &kanban.FirebasePublicConfig{APIKey: apiKey, AuthDomain: authDomain, ProjectID: projectID}
 }
 
 // withRouteTimeouts limits every request by its route. Attachment upload/DELETE and attachment

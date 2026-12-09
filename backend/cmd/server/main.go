@@ -151,6 +151,9 @@ func run() error {
 		err = repo.InitializeSessions(migrationCtx)
 	}
 	if err == nil {
+		err = repo.InitializeUserAPIKeys(migrationCtx)
+	}
+	if err == nil {
 		err = repo.InitializeSecurityAuditEvents(migrationCtx)
 	}
 	if err == nil {
