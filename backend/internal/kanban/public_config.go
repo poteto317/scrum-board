@@ -5,11 +5,22 @@ import (
 	"strings"
 )
 
+// FirebasePublicConfig is the client-safe Firebase block for GET /api/public-config.
+type FirebasePublicConfig struct {
+	APIKey     string `json:"apiKey"`
+	AuthDomain string `json:"authDomain"`
+	ProjectID  string `json:"projectId"`
+}
+
 // NormalizePublicOrigin trims space and any trailing slashes. Empty input stays empty.
 func NormalizePublicOrigin(raw string) string {
 	return strings.TrimRight(strings.TrimSpace(raw), "/")
 }
 
 func (h handler) publicConfig(w http.ResponseWriter, _ *http.Request) {
-	reply(w, 200, map[string]string{"publicOrigin": h.publicOrigin})
+	out := map[string]any{"publicOrigin": h.publicOrigin}
+	if h.firebasePublic != nil {
+		out["firebase"] = h.firebasePublic
+	}
+	reply(w, 200, out)
 }

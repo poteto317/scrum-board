@@ -50,6 +50,30 @@ func (r *smallRepo) UserBySessionID(_ context.Context, sessionID string, _ time.
 	return kanban.User{ID: 1, LoginName: "admin", DisplayName: "admin", Role: kanban.RoleAdmin}, nil
 }
 
+func (r *smallRepo) UserByFirebaseUID(context.Context, string) (kanban.User, error) {
+	return kanban.User{}, kanban.ErrNotFound
+}
+
+func (r *smallRepo) CreateAPIKey(context.Context, int64, string) (kanban.APIKeyCreated, error) {
+	return kanban.APIKeyCreated{}, kanban.ErrNotFound
+}
+
+func (r *smallRepo) ListAPIKeys(context.Context, int64) ([]kanban.APIKey, error) {
+	return nil, nil
+}
+
+func (r *smallRepo) RevokeAPIKey(context.Context, int64, int64) error {
+	return kanban.ErrNotFound
+}
+
+func (r *smallRepo) UserByAPIKeyHash(context.Context, string) (kanban.User, kanban.APIKey, error) {
+	return kanban.User{}, kanban.APIKey{}, kanban.ErrUnauthorized
+}
+
+func (r *smallRepo) TouchAPIKeyLastUsed(context.Context, int64, time.Time) error {
+	return nil
+}
+
 // ListProjects records the request deadline that the project routes see.
 func (r *smallRepo) ListProjects(ctx context.Context) ([]kanban.Project, error) {
 	if d, ok := ctx.Deadline(); ok {
