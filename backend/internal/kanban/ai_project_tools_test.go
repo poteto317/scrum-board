@@ -812,6 +812,15 @@ func TestProjectChatToolDefinitions(t *testing.T) {
 	if props := tools[4].InputSchema["properties"].(map[string]any); len(props) != 2 || props["title"] == nil || props["description"] == nil {
 		t.Fatalf("propose_item_create properties=%v", props)
 	}
+	// #291: item_create auto-applies after the response; other propose_* stay manual.
+	if !strings.Contains(tools[4].Description, "応答直後に起票") || !strings.Contains(tools[4].Description, "Undo") {
+		t.Fatalf("propose_item_create description must mention immediate create and Undo: %q", tools[4].Description)
+	}
+	for _, i := range []int{2, 3, 6, 7, 8} { // status, description, recurring_*
+		if !strings.Contains(tools[i].Description, "利用者が画面で適用するまで反映されない") {
+			t.Fatalf("%s must stay manual-apply: %q", tools[i].Name, tools[i].Description)
+		}
+	}
 	for _, tool := range tools {
 		if tool.InputSchema["type"] != "object" || tool.Description == "" {
 			t.Fatalf("%s: schema=%v", tool.Name, tool.InputSchema)
