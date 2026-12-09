@@ -3,14 +3,19 @@ import { provideRouter } from '@angular/router';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { of } from 'rxjs';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Login } from './login';
 import { AuthSession } from './auth-session';
 import { ProjectSession } from './project-session';
 import { HeaderMenuSession } from './header-menu-session';
 import { Api } from './api';
+import { FIREBASE_LOGIN_FAILED } from './firebase-sign-in';
 
 describe('Login page', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it('has labeled fields and role=alert on error', async () => {
     TestBed.configureTestingModule({
       imports: [Login],
@@ -129,5 +134,52 @@ describe('Login page', () => {
     expect(f.componentInstance.useFirebase).toBe(true);
     const el = f.nativeElement as HTMLElement;
     expect(el.querySelector('label[for="login-name"]')?.textContent).toContain('メール');
+  });
+
+  it('shows mapped Firebase Error.message instead of the generic communication error', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: false,
+        json: async () => ({ error: { message: 'INVALID_PASSWORD' } }),
+      })),
+    );
+    TestBed.configureTestingModule({
+      imports: [Login],
+      providers: [
+        provideRouter([{ path: 'login', component: Login }]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        {
+          provide: AuthSession,
+          useValue: { loginWithFirebase: vi.fn(), login: vi.fn() },
+        },
+        { provide: ProjectSession, useValue: { load: () => undefined } },
+        { provide: HeaderMenuSession, useValue: { load: () => undefined } },
+        {
+          provide: Api,
+          useValue: {
+            publicConfig: () =>
+              of({
+                publicOrigin: '',
+                firebase: {
+                  apiKey: 'test-key',
+                  authDomain: 'x.firebaseapp.com',
+                  projectId: 'proj',
+                },
+              }),
+          },
+        },
+      ],
+    });
+    const f = TestBed.createComponent(Login);
+    f.detectChanges();
+    f.componentInstance.form.setValue({ loginName: 'a@b.c', password: 'bad' });
+    f.componentInstance.submit();
+    await vi.waitFor(() => {
+      expect(f.componentInstance.error()).toBe(FIREBASE_LOGIN_FAILED);
+    });
+    expect(f.componentInstance.error()).not.toContain('通信に失敗');
+    expect(f.componentInstance.error()).not.toContain('INVALID_PASSWORD');
   });
 });
