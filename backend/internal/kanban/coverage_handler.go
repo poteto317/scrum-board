@@ -24,25 +24,7 @@ func coveragePathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 }
 
 func (h handler) requireCoverageProjectID(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	pid, scoped, err := optionalQueryProjectID(r)
-	if err != nil {
-		invalid(w, "projectId は正の整数で指定してください。")
-		return 0, false
-	}
-	if !scoped {
-		invalid(w, "projectId を指定してください。")
-		return 0, false
-	}
-	projects, listErr := h.repo.ListProjects(r.Context())
-	if listErr != nil {
-		fail(w, listErr)
-		return 0, false
-	}
-	if !projectIDExists(projects, pid) {
-		failProject(w, ErrNotFound)
-		return 0, false
-	}
-	return pid, true
+	return h.requireQueryProjectID(w, r)
 }
 
 func (h handler) listCoverageRecords(w http.ResponseWriter, r *http.Request) {

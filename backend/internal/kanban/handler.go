@@ -258,6 +258,9 @@ func NewHandler(repo Repository, opts ...Option) http.Handler {
 	mux.HandleFunc("GET /api/coverage-records", h.listCoverageRecords)
 	mux.HandleFunc("POST /api/coverage-records", h.createCoverageRecord)
 	mux.HandleFunc("DELETE /api/coverage-records/{id}", h.deleteCoverageRecord)
+	mux.HandleFunc("GET /api/perf-records", h.listPerfRecords)
+	mux.HandleFunc("POST /api/perf-records", h.createPerfRecord)
+	mux.HandleFunc("DELETE /api/perf-records/{id}", h.deletePerfRecord)
 	mux.HandleFunc("GET /api/archive", h.listArchivedItems)
 	mux.HandleFunc("POST /api/archive/auto-archive", h.autoArchive)
 	mux.HandleFunc("POST /api/admin/repair-doubled-text", h.repairDoubledText)
@@ -455,6 +458,29 @@ func optionalQueryProjectID(r *http.Request) (projectID int64, ok bool, err erro
 		return 0, false, ErrProject
 	}
 	return pid, true, nil
+}
+
+// requireQueryProjectID requires ?projectId= for project-scoped list APIs (coverage, perf, …).
+func (h handler) requireQueryProjectID(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	pid, scoped, err := optionalQueryProjectID(r)
+	if err != nil {
+		invalid(w, "projectId は正の整数で指定してください。")
+		return 0, false
+	}
+	if !scoped {
+		invalid(w, "projectId を指定してください。")
+		return 0, false
+	}
+	projects, listErr := h.repo.ListProjects(r.Context())
+	if listErr != nil {
+		fail(w, listErr)
+		return 0, false
+	}
+	if !projectIDExists(projects, pid) {
+		failProject(w, ErrNotFound)
+		return 0, false
+	}
+	return pid, true
 }
 
 func (h handler) updateBoardSettings(w http.ResponseWriter, r *http.Request) {
