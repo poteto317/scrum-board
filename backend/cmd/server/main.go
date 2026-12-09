@@ -71,6 +71,9 @@ func run() error {
 		err = repo.InitializeCoverageRecords(migrationCtx)
 	}
 	if err == nil {
+		err = repo.InitializePerfRecords(migrationCtx)
+	}
+	if err == nil {
 		err = repo.InitializeBoardSettings(migrationCtx)
 	}
 	if err == nil {
