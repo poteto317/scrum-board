@@ -74,12 +74,27 @@ SELECT COUNT(*) FROM information_schema.COLUMNS
 	if err != nil {
 		return fmt.Errorf("check users.firebase_uid: %w", err)
 	}
-	if count > 0 {
-		return nil
-	}
-	if _, err = r.DB.ExecContext(ctx, `
+	if count == 0 {
+		if _, err = r.DB.ExecContext(ctx, `
 ALTER TABLE users ADD COLUMN firebase_uid VARCHAR(128) NULL`); err != nil {
-		return fmt.Errorf("add users.firebase_uid: %w", err)
+			return fmt.Errorf("add users.firebase_uid: %w", err)
+		}
+	}
+	return r.ensureUsersFirebaseUIDUnique(ctx)
+}
+
+// ensureUsersFirebaseUIDUnique adds uq_users_firebase_uid when the column exists without the UNIQUE key
+// (e.g. ADD COLUMN succeeded but ADD UNIQUE failed, or the column was added manually).
+func (r MySQLRepository) ensureUsersFirebaseUIDUnique(ctx context.Context) error {
+	var idx int
+	err := r.DB.QueryRowContext(ctx, `
+SELECT COUNT(*) FROM information_schema.STATISTICS
+ WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND INDEX_NAME = 'uq_users_firebase_uid'`).Scan(&idx)
+	if err != nil {
+		return fmt.Errorf("check uq_users_firebase_uid: %w", err)
+	}
+	if idx > 0 {
+		return nil
 	}
 	if _, err = r.DB.ExecContext(ctx, `
 ALTER TABLE users ADD UNIQUE KEY uq_users_firebase_uid (firebase_uid)`); err != nil {
