@@ -50,14 +50,16 @@ Session-exempt and optional routes are documented in [docs/openapi.yaml](docs/op
 
 ### Security audit logging
 
-Privilege-related actions emit structured `slog` events (`msg` = `security audit`) to stdout → Cloud Run → Cloud Logging. There is no DB audit table. Search Cloud Logging with `jsonPayload.event="auth.login"` (also `user.create`, `user.update`, `item.acl.update`, `ai.credits.update`).
+Privilege-related actions emit structured `slog` events (`msg` = `security audit`) to stdout → Cloud Run → Cloud Logging. There is no DB audit table. Search Cloud Logging with `jsonPayload.event="auth.login"` (also `user.create`, `user.update`, `api_key.create`, `api_key.revoke`, `item.acl.update`, `ai.credits.update`).
 
 | event | outcome | When |
 | --- | --- | --- |
 | `auth.login` | `success` | Form `POST /api/auth/login` or Firebase exchange after **CreateSession** (`auth_method=login` \| `firebase`). App Basic / API key success is **not** logged per request. |
 | `auth.login` | `failure` / `locked` | Form login, Firebase, app Basic, and API key (`auth_method` = `login` \| `firebase` \| `basic` \| `api_key`). Empty Basic Authorization is not audited. Current-password failures on change-password are **not** `auth.login`. Audit attrs never include plaintext passwords or API keys (key_prefix only). |
 | `user.create` | `success` | Admin creates a user |
-| `user.update` | `success` | Role / disabled / password actually changed (one line per request; self password via change-password helper only) |
+| `user.update` | `success` | Role / disabled / password / `firebase_uid` actually changed (one line per request; self password via change-password helper only). Attrs include `firebase_uid_changed` bool; never the UID value itself |
+| `api_key.create` | `success` | User mints an API key (`key_prefix` only; **no plaintext**) |
+| `api_key.revoke` | `success` | User revokes an API key (`api_key_id`; **no plaintext**) |
 | `item.acl.update` | `success` | Item ACL replaced |
 | `ai.credits.update` | `success` | AI credit limit set or cleared |
 
