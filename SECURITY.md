@@ -13,16 +13,21 @@ Please do **not** open a public issue for security reports that include secrets 
 
 ## Authentication and authorization (current)
 
+App auth accepts **Cookie → API key → App Basic** (first match wins). Edge nginx Basic (`AUTH_*`) remains a separate HTML gate and is not mixed with app credentials (L-1001).
+
 The HTTP API is **not** open. Behavior depends on the layer:
 
 | Layer | Role |
 | --- | --- |
-| App Cookie session (`sb_session`) | Primary browser path after `POST /api/auth/login` |
-| App HTTP Basic | Credentials must match a row in `users` (browsers included; edge Basic that differs from the app password still fails); failures are rate limited like `POST /api/auth/login` (5 failures → 15 min lock per client IP and per login-name + client-IP pair) on **separate counters**, and a missing/disabled user still runs a dummy bcrypt compare. Successful Basic (and shared `verifyCredentials`) may skip bcrypt for up to **5 minutes** in process memory when the stored password hash is unchanged; password change or user deletion/missing forces a fresh compare. While a user is **disabled**, every attempt still compares (and rejects); after re-enable with the same password, a still-valid cache entry may skip bcrypt again until TTL/hash change. Plaintext passwords are not cached (only SHA-256 of the password + the bcrypt hash). Cache hits are faster than misses (timing difference is accepted for this mitigation) |
+| App Cookie session (`sb_session`) | Primary browser path after `POST /api/auth/login` or Firebase exchange `POST /api/auth/firebase` |
+| Firebase Auth (email/password) | FE obtains an ID token; server verifies with `FIREBASE_PROJECT_ID` (JWKS) and matches `users.firebase_uid`. Unlinked / disabled → 401. Without `FIREBASE_PROJECT_ID` the exchange API returns 503; `GET /api/public-config` omits `firebase` unless `FIREBASE_API_KEY` / `FIREBASE_AUTH_DOMAIN` / `FIREBASE_PROJECT_ID` are all set |
+| User API key | Per-user key (`sbk_` + hex). Header `X-Api-Key` or `Authorization: Bearer sbk_…`. DB stores **SHA-256 hash only** (plaintext shown once on mint). Failures rate-limited like login on **separate counters** (`api_key`). Success is not audited per request. Inherits the user’s role / disabled |
+| App HTTP Basic | Credentials must match a row in `users` (browsers included; edge Basic that differs from the app password still fails); failures are rate limited like `POST /api/auth/login` (5 failures → 15 min lock per client IP and per login-name + client-IP pair) on **separate counters**, and a missing/disabled user still runs a dummy bcrypt compare. Successful Basic (and shared `verifyCredentials`) may skip bcrypt for up to **5 minutes** in process memory when the stored password hash is unchanged; password change or user deletion/missing forces a fresh compare. While a user is **disabled**, every attempt still compares (and rejects); after re-enable with the same password, a still-valid cache entry may skip bcrypt again until TTL/hash change. Plaintext passwords are not cached (only SHA-256 of the password + the bcrypt hash). Cache hits are faster than misses (timing difference is accepted for this mitigation). **Deprecated for new clients** (MVP still accepts) |
+| COOKIE_ONLY | `POST /api/auth/change-password`, `POST /api/auth/logout-all`, and `/api/users/me/api-keys` CRUD require a valid `sb_session` Cookie; API key / Basic alone → 401 |
 | Roles | `admin` / `member` (and related checks in handlers) |
 | Item ACL | Per-item view/edit access where configured |
 | CSRF | State-changing requests (not GET/HEAD/OPTIONS) must carry an `Origin` equal to `PUBLIC_ORIGIN` (or, when unset, the request's own origin); without `Origin`, `Sec-Fetch-Site: cross-site`/`same-site` is rejected and non-browser clients (no fetch metadata) pass. JSON bodies require `Content-Type: application/json`. SameSite=Lax cookies remain as a second layer (#172) |
-| Production nginx Basic (`AUTH_USER` / `AUTH_PASSWORD`) | Edge gate on **HTML / `location /`** in the Cloud Run image; the js/mjs/css extension location has `auth_basic off` (production uses `outputHashing`; nginx does not check for hashes in the URI). `/api/` is app session / app Basic only (mobile browsers often omit `Authorization` on XHR). **Not** the same secret as the app admin password |
+| Production nginx Basic (`AUTH_USER` / `AUTH_PASSWORD`) | Edge gate on **HTML / `location /`** in the Cloud Run image; the js/mjs/css extension location has `auth_basic off` (production uses `outputHashing`; nginx does not check for hashes in the URI). `/api/` is app session / API key / app Basic only (mobile browsers often omit `Authorization` on XHR). **Not** the same secret as the app admin password |
 
 Cookie session storage and cleanup:
 
@@ -49,8 +54,8 @@ Privilege-related actions emit structured `slog` events (`msg` = `security audit
 
 | event | outcome | When |
 | --- | --- | --- |
-| `auth.login` | `success` | Form `POST /api/auth/login` after **CreateSession** succeeds (`auth_method=login`). App Basic success is **not** logged per request. |
-| `auth.login` | `failure` / `locked` | Form login and app Basic (`auth_method` = `login` \| `basic`). Empty Basic Authorization is not audited. Current-password failures on change-password are **not** `auth.login`. |
+| `auth.login` | `success` | Form `POST /api/auth/login` or Firebase exchange after **CreateSession** (`auth_method=login` \| `firebase`). App Basic / API key success is **not** logged per request. |
+| `auth.login` | `failure` / `locked` | Form login, Firebase, app Basic, and API key (`auth_method` = `login` \| `firebase` \| `basic` \| `api_key`). Empty Basic Authorization is not audited. Current-password failures on change-password are **not** `auth.login`. Audit attrs never include plaintext passwords or API keys (key_prefix only). |
 | `user.create` | `success` | Admin creates a user |
 | `user.update` | `success` | Role / disabled / password actually changed (one line per request; self password via change-password helper only) |
 | `item.acl.update` | `success` | Item ACL replaced |
