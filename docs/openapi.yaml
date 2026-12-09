@@ -4997,6 +4997,133 @@ paths:
       - cookieAuth: []
       - basicAuth: []
       - apiKeyAuth: []
+  /api/perf-records:
+    get:
+      summary: プロジェクト別パフォーマンス計測記録一覧
+      operationId: get_api_perf_records
+      parameters:
+      - name: projectId
+        in: query
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: 直近200件（新しい順）。DB 上の古い行は残る
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PerfRecordList'
+        '400':
+          description: projectId 不正・未指定
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未認証
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: プロジェクトなし
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - apiKeyAuth: []
+    post:
+      summary: パフォーマンス計測記録を追加
+      operationId: post_api_perf_records
+      parameters:
+      - name: projectId
+        in: query
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '201':
+          description: 作成成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PerfRecord'
+        '400':
+          description: 入力不正
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未認証
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: プロジェクトなし
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - apiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PerfRecordCreate'
+  /api/perf-records/{id}:
+    delete:
+      summary: パフォーマンス計測記録を削除
+      operationId: delete_api_perf_records_id
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: projectId
+        in: query
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '204':
+          description: 削除成功
+        '400':
+          description: ID・projectId 不正
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未認証
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 記録またはプロジェクトなし
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - apiKeyAuth: []
   /api/archive:
     get:
       summary: プロジェクト別アーカイブ一覧
@@ -6006,6 +6133,134 @@ components:
           description: Breakdown by directory, file or component (at most 500 lines in total).
           items:
             $ref: '#/components/schemas/CoveragePackageInput'
+      additionalProperties: false
+    PerfSample:
+      type: object
+      required:
+      - path
+      - medianMs
+      properties:
+        path:
+          type: string
+          minLength: 1
+          maxLength: 500
+        method:
+          type: string
+          maxLength: 16
+        medianMs:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 600000
+        p95Ms:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          minimum: 0
+          maximum: 600000
+        ttfbMs:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          minimum: 0
+          maximum: 600000
+        bytes:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          minimum: 0
+          maximum: 2147483647
+        gzipBytes:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          minimum: 0
+          maximum: 2147483647
+      additionalProperties: false
+    PerfRecord:
+      type: object
+      required:
+      - id
+      - projectId
+      - label
+      - note
+      - source
+      - samples
+      - createdByUserId
+      - createdByName
+      - createdAt
+      properties:
+        id:
+          type: integer
+          format: int64
+        projectId:
+          type: integer
+          format: int64
+        label:
+          type: string
+        note:
+          type:
+          - string
+          - 'null'
+        source:
+          type:
+          - string
+          - 'null'
+        samples:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/PerfSample'
+        createdByUserId:
+          type: integer
+          format: int64
+        createdByName:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+    PerfRecordList:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PerfRecord'
+      additionalProperties: false
+    PerfRecordCreate:
+      type: object
+      required:
+      - label
+      - samples
+      properties:
+        label:
+          type: string
+          minLength: 1
+          maxLength: 200
+        note:
+          type:
+          - string
+          - 'null'
+          maxLength: 500
+        source:
+          type:
+          - string
+          - 'null'
+          maxLength: 100
+        samples:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/PerfSample'
       additionalProperties: false
     RecurringRuleList:
       type: object
