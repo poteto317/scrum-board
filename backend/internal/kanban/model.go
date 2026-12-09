@@ -51,13 +51,14 @@ type Column struct {
 	Position int    `json:"position"`
 }
 type Project struct {
-	ID          int64     `json:"id"`
-	Name        string    `json:"name"`
-	Position    int       `json:"position"`
-	RoadmapView string    `json:"roadmapView"`
-	RoadmapEdit string    `json:"roadmapEdit"`
-	CreatedAt   time.Time `json:"createdAt"`
-	UpdatedAt   time.Time `json:"updatedAt"`
+	ID             int64     `json:"id"`
+	Name           string    `json:"name"`
+	Position       int       `json:"position"`
+	RoadmapView    string    `json:"roadmapView"`
+	RoadmapEdit    string    `json:"roadmapEdit"`
+	RepositoryURL  *string   `json:"repositoryUrl"` // nil → JSON null（omitempty 禁止）
+	CreatedAt      time.Time `json:"createdAt"`
+	UpdatedAt      time.Time `json:"updatedAt"`
 }
 type Item struct {
 	Number          int64         `json:"number"`
