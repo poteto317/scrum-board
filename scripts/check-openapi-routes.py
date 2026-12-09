@@ -14,6 +14,7 @@ OPENAPI = ROOT / "docs" / "openapi.yaml"
 # (sessionExempt / sessionOptional). That file is the source of truth.
 EXEMPT = {
     ("POST", "/api/auth/login"),
+    ("POST", "/api/auth/firebase"),
     ("POST", "/api/auth/logout"),
     ("POST", "/api/trash/purge"),
     ("POST", "/api/sessions/purge"),
@@ -40,10 +41,13 @@ OPTIONAL = {
     ("GET", "/api/roadmap-embed"),
     ("GET", "/api/roadmap-export"),
 }
-# Cookie session required; HTTP Basic alone is rejected by the handler.
+# Cookie session required; HTTP Basic / API key alone is rejected by the handler.
 COOKIE_ONLY = {
     ("POST", "/api/auth/change-password"),
     ("POST", "/api/auth/logout-all"),
+    ("GET", "/api/users/me/api-keys"),
+    ("POST", "/api/users/me/api-keys"),
+    ("DELETE", "/api/users/me/api-keys/{id}"),
 }
 
 
@@ -88,9 +92,9 @@ def main() -> int:
             if sec != required:
                 security_bad.append(f"{method} {path}: expected cookieAuth only, got {sec!r}")
         else:
-            required = [{"cookieAuth": []}, {"basicAuth": []}]
+            required = [{"cookieAuth": []}, {"basicAuth": []}, {"apiKeyAuth": []}]
             if sec != required:
-                security_bad.append(f"{method} {path}: expected cookieAuth OR basicAuth, got {sec!r}")
+                security_bad.append(f"{method} {path}: expected cookieAuth OR basicAuth OR apiKeyAuth, got {sec!r}")
 
     # openapi paths/methods not in handler
     handler_set = {(m, p) for m, p in handler_routes()}
