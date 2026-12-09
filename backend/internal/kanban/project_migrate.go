@@ -12,7 +12,7 @@ func (r MySQLRepository) InitializeProjects(ctx context.Context) error {
 	if err := r.ensureProjectsTable(ctx); err != nil {
 		return err
 	}
-	if err := r.migrateProjectRoadmapAccess(ctx); err != nil {
+	if err := r.migrateProjectColumns(ctx); err != nil {
 		return err
 	}
 	if err := r.seedDefaultProject(ctx); err != nil {
@@ -21,7 +21,8 @@ func (r MySQLRepository) InitializeProjects(ctx context.Context) error {
 	return r.migrateItemsProjectID(ctx)
 }
 
-func (r MySQLRepository) migrateProjectRoadmapAccess(ctx context.Context) error {
+// migrateProjectColumns adds optional columns on projects (idempotent ADD COLUMN).
+func (r MySQLRepository) migrateProjectColumns(ctx context.Context) error {
 	for _, c := range []struct {
 		name string
 		ddl  string
