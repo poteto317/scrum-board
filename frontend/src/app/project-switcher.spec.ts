@@ -548,4 +548,33 @@ describe('ProjectSwitcher', () => {
     expect(navigateSpy).not.toHaveBeenCalled();
     expect(router.url).toBe('/other');
   });
+
+  it('shows a repository link only when the active project has repositoryUrl (#292)', () => {
+    const withRepo = [
+      { id: 1, name: 'メイン', position: 0, repositoryUrl: 'https://github.com/org/repo' },
+      { id: 2, name: '次', position: 1, repositoryUrl: null },
+    ];
+    const { f, session } = setupSwitcher({
+      listProjects: vi.fn(() => of({ projects: withRepo })),
+    });
+    expect(session.activeId()).toBe(1);
+    const link = f.nativeElement.querySelector('a.project-repo-link') as HTMLAnchorElement | null;
+    expect(link).toBeTruthy();
+    expect(link!.textContent?.trim()).toBe('リポジトリ');
+    expect(link!.getAttribute('href')).toBe('https://github.com/org/repo');
+    expect(link!.getAttribute('target')).toBe('_blank');
+    expect(link!.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(link!.getAttribute('aria-label')).toBe('リポジトリを開く');
+    session.projects.set(withRepo.map((p) => (p.id === 1 ? { ...p, repositoryUrl: null } : p)));
+    f.detectChanges();
+    expect(f.nativeElement.querySelector('a.project-repo-link')).toBeNull();
+
+    session.projects.set(
+      withRepo.map((p) =>
+        p.id === 1 ? { ...p, repositoryUrl: 'http://github.com/org/repo' } : p,
+      ),
+    );
+    f.detectChanges();
+    expect(f.nativeElement.querySelector('a.project-repo-link')).toBeNull();
+  });
 });

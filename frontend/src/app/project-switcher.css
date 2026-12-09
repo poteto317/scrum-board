@@ -8,8 +8,18 @@
   flex-wrap: wrap;
   justify-content: center;
   align-items: center;
-  gap: 6px;
+  gap: 6px 12px;
   min-width: 0;
+}
+.project-repo-link {
+  flex-shrink: 0;
+  font-size: 14px;
+  color: var(--accent);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.project-repo-link:hover {
+  text-decoration: underline;
 }
 .project-select-trigger {
   max-width: 360px;

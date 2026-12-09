@@ -70,4 +70,14 @@
   @if (projectSession.error()) {
     <span class="project-error" role="alert">{{ projectSession.error() }}</span>
   }
+  @if (repositoryUrl(); as url) {
+    <a
+      class="project-repo-link"
+      [href]="url"
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label="リポジトリを開く"
+      >リポジトリ</a
+    >
+  }
 </div>
