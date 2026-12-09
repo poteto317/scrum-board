@@ -86,6 +86,17 @@ export class AuthSession {
     );
   }
 
+  loginWithFirebase(idToken: string): Observable<UserPublic> {
+    return this.api.firebaseLogin(idToken).pipe(
+      tap((user) => {
+        this.clearSubject();
+        this.user.set(user);
+        this.status.set('authenticated');
+        this.loadError.set('');
+      }),
+    );
+  }
+
   logout(): Observable<void> {
     return this.api.logout().pipe(
       tap(() => this.clearSubject()),
