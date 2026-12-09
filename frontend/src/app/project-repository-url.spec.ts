@@ -10,10 +10,13 @@ describe('project-repository-url', () => {
     expect(isAllowedRepositoryUrl('https://gitlab.example.com/g/r')).toBe(true);
   });
 
-  it('rejects http, userinfo, and empty host', () => {
+  it('rejects http, userinfo, empty host, and WHATWG-normalized https forms', () => {
     expect(isAllowedRepositoryUrl('http://github.com/o/r')).toBe(false);
     expect(isAllowedRepositoryUrl('https://u:p@github.com/o/r')).toBe(false);
     expect(isAllowedRepositoryUrl('https://@github.com/o/r')).toBe(false);
+    expect(isAllowedRepositoryUrl('https:///evil.com')).toBe(false);
+    expect(isAllowedRepositoryUrl('https:/evil.com')).toBe(false);
+    expect(isAllowedRepositoryUrl('https:evil.com')).toBe(false);
     expect(isAllowedRepositoryUrl('not-a-url')).toBe(false);
   });
 
