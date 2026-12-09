@@ -20,6 +20,10 @@ func TestValidateRepositoryURL(t *testing.T) {
 	for _, bad := range []string{
 		"http://github.com/o/r",
 		"https://user:pass@github.com/o/r",
+		"https://@github.com/o/r",
+		"https:///evil.com",
+		"https:/evil.com",
+		"https:evil.com",
 		"ftp://github.com/o/r",
 		"not-a-url",
 		"https://github.com/" + strings.Repeat("a", maxRepositoryURLLen),
@@ -121,5 +125,26 @@ func TestProjectPatchRepositoryURLMemberAllowed(t *testing.T) {
 	w := requestWithCookie(h, "PATCH", "/api/projects/1", `{"repositoryUrl":"https://github.com/o/r"}`, "mem-sess")
 	if w.Code != 200 {
 		t.Fatalf("member patch repositoryUrl: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestProjectPatchRepositoryURLNullLeavesValue(t *testing.T) {
+	h := NewHandler(fresh())
+	valid := "https://github.com/org/repo"
+	w := request(h, "PATCH", "/api/projects/1", `{"repositoryUrl":"`+valid+`"}`)
+	if w.Code != 200 {
+		t.Fatalf("set=%d %s", w.Code, w.Body.String())
+	}
+	w = request(h, "PATCH", "/api/projects/1", `{"repositoryUrl":null,"name":"メイン"}`)
+	if w.Code != 200 {
+		t.Fatalf("null patch=%d %s", w.Code, w.Body.String())
+	}
+	assertRepositoryURLKey(t, w.Body.Bytes(), `"`+valid+`"`)
+	var p Project
+	if err := json.Unmarshal(w.Body.Bytes(), &p); err != nil {
+		t.Fatal(err)
+	}
+	if p.RepositoryURL == nil || *p.RepositoryURL != valid {
+		t.Fatalf("null must not clear, got %#v", p.RepositoryURL)
 	}
 }
