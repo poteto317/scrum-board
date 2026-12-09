@@ -12,6 +12,7 @@ import { errorMessage } from './api-error';
 import { textLimit } from './form-validation';
 import { Modal } from './modal';
 import { Project } from './models';
+import { normalizeRepositoryUrlInput } from './project-repository-url';
 import { ProjectSession } from './project-session';
 
 @Component({
@@ -112,6 +113,57 @@ export class ProjectsPage {
     const name = window.prompt('新しいプロジェクト名', project.name);
     if (name == null) return;
     this.projectSession.rename(project.id, name);
+  }
+
+  readonly repoDrafts = signal<Record<number, string>>({});
+  readonly repoErrors = signal<Record<number, string>>({});
+
+  repoDraft(project: Project): string {
+    const drafts = this.repoDrafts();
+    if (Object.prototype.hasOwnProperty.call(drafts, project.id)) {
+      return drafts[project.id]!;
+    }
+    return project.repositoryUrl ?? '';
+  }
+
+  onRepoDraft(projectId: number, value: string) {
+    this.repoDrafts.update((m) => ({ ...m, [projectId]: value }));
+    this.repoErrors.update((m) => {
+      const next = { ...m };
+      delete next[projectId];
+      return next;
+    });
+  }
+
+  saveRepositoryUrl(project: Project) {
+    if (this.pageBusy()) return;
+    const raw = this.repoDraft(project);
+    const normalized = normalizeRepositoryUrlInput(raw);
+    if (normalized === null) {
+      this.repoErrors.update((m) => ({
+        ...m,
+        [project.id]:
+          'https で始まる URL（ホスト必須・ユーザー情報なし・最大 2048 文字）を入力してください。',
+      }));
+      return;
+    }
+    this.projectSession.setRepositoryUrl(project.id, normalized).subscribe({
+      next: () => {
+        this.repoDrafts.update((m) => {
+          const next = { ...m };
+          delete next[project.id];
+          return next;
+        });
+        this.repoErrors.update((m) => {
+          const next = { ...m };
+          delete next[project.id];
+          return next;
+        });
+      },
+      error: () => {
+        // session.error already set; keep draft for retry
+      },
+    });
   }
 
   canDelete(): boolean {

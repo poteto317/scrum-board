@@ -53,6 +53,31 @@
             @if (project.id === projectSession.activeId()) {
               <span class="project-badge">選択中</span>
             }
+            <div class="project-repo-field">
+              <label [attr.for]="'project-repo-' + project.id">リポジトリ URL（主に GitHub）</label>
+              <div class="project-repo-row">
+                <input
+                  type="url"
+                  [id]="'project-repo-' + project.id"
+                  [value]="repoDraft(project)"
+                  (input)="onRepoDraft(project.id, $any($event.target).value)"
+                  placeholder="https://github.com/org/repo"
+                  [disabled]="pageBusy()"
+                  autocomplete="off"
+                />
+                <button
+                  type="button"
+                  class="secondary"
+                  [disabled]="pageBusy()"
+                  (click)="saveRepositoryUrl(project)"
+                >
+                  保存
+                </button>
+              </div>
+            </div>
+            @if (repoErrors()[project.id]; as err) {
+              <p class="project-repo-error" role="alert">{{ err }}</p>
+            }
           </div>
           <div class="project-actions">
             <button

@@ -7,8 +7,8 @@ import { ProjectSession } from './project-session';
 import { ProjectsPage } from './projects';
 
 const projects = [
-  { id: 1, name: 'メイン', position: 0 },
-  { id: 2, name: '次', position: 1 },
+  { id: 1, name: 'メイン', position: 0, repositoryUrl: null as string | null },
+  { id: 2, name: '次', position: 1, repositoryUrl: null as string | null },
 ];
 
 describe('ProjectsPage', () => {
@@ -236,5 +236,43 @@ describe('ProjectsPage', () => {
     f.detectChanges();
     expect(session.projects()).toHaveLength(2);
     expect(session.error()).toContain('削除できません');
+  });
+
+  it('saves repositoryUrl and clears it when blank (#292)', () => {
+    const { f, api, session } = setup({
+      patchProject: vi.fn(() =>
+        of({ id: 1, name: 'メイン', position: 0, repositoryUrl: 'https://github.com/acme/app' }),
+      ),
+    });
+    f.componentInstance.onRepoDraft(1, 'https://github.com/acme/app');
+    f.componentInstance.saveRepositoryUrl(projects[0]);
+    f.detectChanges();
+    expect(api.patchProject).toHaveBeenCalledWith(1, {
+      repositoryUrl: 'https://github.com/acme/app',
+    });
+    expect(session.projects()[0].repositoryUrl).toBe('https://github.com/acme/app');
+
+    (api.patchProject as ReturnType<typeof vi.fn>).mockReturnValueOnce(
+      of({ id: 1, name: 'メイン', position: 0, repositoryUrl: null }),
+    );
+    f.componentInstance.onRepoDraft(1, '   ');
+    f.componentInstance.saveRepositoryUrl({
+      id: 1,
+      name: 'メイン',
+      position: 0,
+      repositoryUrl: 'https://github.com/acme/app',
+    });
+    f.detectChanges();
+    expect(api.patchProject).toHaveBeenCalledWith(1, { repositoryUrl: '' });
+    expect(session.projects()[0].repositoryUrl).toBeNull();
+  });
+
+  it('shows a local validation error for invalid repositoryUrl without calling the API (#292)', () => {
+    const { f, api } = setup();
+    f.componentInstance.onRepoDraft(1, 'http://github.com/acme/app');
+    f.componentInstance.saveRepositoryUrl(projects[0]);
+    f.detectChanges();
+    expect(api.patchProject).not.toHaveBeenCalled();
+    expect(f.componentInstance.repoErrors()[1]).toContain('https');
   });
 });
