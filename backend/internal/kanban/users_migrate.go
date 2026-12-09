@@ -15,9 +15,11 @@ const usersDDL = `CREATE TABLE IF NOT EXISTS users (
   role VARCHAR(16) NOT NULL,
   disabled TINYINT(1) NOT NULL DEFAULT 0,
   password_changed_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  firebase_uid VARCHAR(128) NULL,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
   UNIQUE KEY uq_users_login_name (login_name),
+  UNIQUE KEY uq_users_firebase_uid (firebase_uid),
   CONSTRAINT chk_users_role CHECK (role IN ('admin', 'member'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`
 
@@ -37,7 +39,10 @@ func (r MySQLRepository) InitializeUsers(ctx context.Context) error {
 	if _, err := r.DB.ExecContext(ctx, usersDDL); err != nil {
 		return fmt.Errorf("create users: %w", err)
 	}
-	return r.ensureUsersPasswordChangedAt(ctx)
+	if err := r.ensureUsersPasswordChangedAt(ctx); err != nil {
+		return err
+	}
+	return r.ensureUsersFirebaseUID(ctx)
 }
 
 func (r MySQLRepository) ensureUsersPasswordChangedAt(ctx context.Context) error {
@@ -61,10 +66,40 @@ ALTER TABLE users ADD COLUMN password_changed_at DATETIME(6) NOT NULL DEFAULT CU
 	return nil
 }
 
+func (r MySQLRepository) ensureUsersFirebaseUID(ctx context.Context) error {
+	var count int
+	err := r.DB.QueryRowContext(ctx, `
+SELECT COUNT(*) FROM information_schema.COLUMNS
+ WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'firebase_uid'`).Scan(&count)
+	if err != nil {
+		return fmt.Errorf("check users.firebase_uid: %w", err)
+	}
+	if count > 0 {
+		return nil
+	}
+	if _, err = r.DB.ExecContext(ctx, `
+ALTER TABLE users ADD COLUMN firebase_uid VARCHAR(128) NULL`); err != nil {
+		return fmt.Errorf("add users.firebase_uid: %w", err)
+	}
+	if _, err = r.DB.ExecContext(ctx, `
+ALTER TABLE users ADD UNIQUE KEY uq_users_firebase_uid (firebase_uid)`); err != nil {
+		return fmt.Errorf("add uq_users_firebase_uid: %w", err)
+	}
+	return nil
+}
+
 // InitializeSessions creates the sessions table when missing (idempotent).
 func (r MySQLRepository) InitializeSessions(ctx context.Context) error {
 	if _, err := r.DB.ExecContext(ctx, sessionsDDL); err != nil {
 		return fmt.Errorf("create sessions: %w", err)
+	}
+	return nil
+}
+
+// InitializeUserAPIKeys creates the user_api_keys table when missing (idempotent).
+func (r MySQLRepository) InitializeUserAPIKeys(ctx context.Context) error {
+	if _, err := r.DB.ExecContext(ctx, userAPIKeysDDL); err != nil {
+		return fmt.Errorf("create user_api_keys: %w", err)
 	}
 	return nil
 }
