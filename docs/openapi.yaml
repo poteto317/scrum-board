@@ -3342,6 +3342,9 @@ paths:
         name の変更はログイン済みユーザーなら誰でも可（従来どおり）。
         roadmapView（members|public）と roadmapEdit（members|admins）は管理者のみ変更可。未知値は 400。
         drawMyMapEmbedUrl は roadmapEdit に従う（https・許可ホスト・パスに /share/ を含む共有閲覧 URL。空文字でクリア。最大 2048 文字。既定許可ホストは draw-my-map.example。BE は DRAW_MY_MAP_EMBED_HOSTS で上書き可。CSP frame-src は同ホストに固定し deploy 時に揃える）。
+        repositoryUrl は name と同様ログイン済みなら誰でも更新可（https・ホスト非空・userinfo 無し。空文字 "" でクリア。最大 2048 文字。ホスト allowlist 無し）。
+        リクエストで repositoryUrl を省略した場合は未変更。JSON null は未指定と同じ（クリアしない）。クリアは空文字のみ。
+        GET /api/projects および PATCH 応答の各 Project は常に repositoryUrl キーを含み、未設定は null。
       requestBody:
         content:
           application/json:
@@ -3361,6 +3364,11 @@ paths:
                   type: string
                   nullable: true
                   maxLength: 2048
+                repositoryUrl:
+                  type: string
+                  maxLength: 2048
+                  description: |
+                    省略または JSON null は未変更。空文字でクリア。https のみ。
     delete:
       summary: プロジェクト削除
       operationId: delete_api_projects_id
