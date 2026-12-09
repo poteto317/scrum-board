@@ -2,7 +2,8 @@ openapi: 3.1.0
 info:
   title: Scrum Board API
   version: 0.1.0
-  description: 'スクラムかんばん HTTP API の契約正本。アプリ認証は Cookie `sb_session` または HTTP Basic（users テーブルの login_name / password。主に非ブラウザ向けだが、ブラウザの Basic も同じく検証する）のどちらか。本番
+  description: 'スクラムかんばん HTTP API の契約正本。アプリ認証は Cookie `sb_session`、ユーザー API キー（`X-Api-Key` または `Authorization: Bearer sbk_…`）、または HTTP Basic（users テーブルの login_name / password。過渡的に受理）のいずれか（先勝ち）。ブラウザ本線は Firebase ID
+    トークン交換（`POST /api/auth/firebase`）または従来の `POST /api/auth/login`。本番
     nginx の HTTP Basic はゲートウェイ層であり、operation の security には含めない。受け付けない入力は黙って別解釈へ落とさず 4xx 等で拒否する。v0.1.0:
     全 HTTP ルートの paths・認証（exempt/optional/必須）・主要 operation の request/response を載せる。未具体化の応答は JsonValue。当該 API
     を変更するときは update-api-doc スキルに従い JsonValue を具体 schema に置き換える。共通の拒否（#172）: GET・HEAD・OPTIONS
@@ -28,6 +29,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
       requestBody:
         required: true
         content:
@@ -113,6 +115,52 @@ paths:
                 password:
                   type: string
               additionalProperties: false
+  /api/auth/firebase:
+    post:
+      summary: Firebase ID トークン交換（セッション Cookie 発行）
+      operationId: post_api_auth_firebase
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - idToken
+              properties:
+                idToken:
+                  type: string
+      responses:
+        '200':
+          description: '交換成功（Set-Cookie: sb_session）'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JsonValue'
+        '401':
+          description: トークン無効・未紐付け・disabled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: 連続失敗による一時ロック（login と同閾値・別カウンタ）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: FIREBASE_PROJECT_ID 未設定
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security: []
+      description: >-
+        セッション Cookie 不要（sessionExempt）。`Content-Type: application/json` 必須。
+        Origin の検証は冒頭の共通の拒否（#172）に従う。
+        ID トークンを検証し `users.firebase_uid` で照合する（自動作成しない）。
   /api/auth/logout:
     post:
       summary: ログアウト
@@ -218,6 +266,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
   /api/backlog:
     get:
       summary: バックログ
@@ -257,6 +306,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
   /api/backlog/order:
     put:
       summary: バックログ並び替え
@@ -283,6 +333,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
       requestBody:
         content:
           application/json:
@@ -332,6 +383,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
   /api/board/meta:
     get:
       summary: ボード列・設定のメタ取得
@@ -360,6 +412,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
   /api/board/settings:
     patch:
       summary: ボード設定の部分更新
@@ -386,6 +439,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
       requestBody:
         required: true
         content:
@@ -441,6 +495,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
       requestBody:
         content:
           application/json:
@@ -473,6 +528,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
       requestBody:
         content:
           application/json:
@@ -493,6 +549,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
     put:
       summary: 新規アイテム初期テンプレート置換
       operationId: put_api_command_template_defaults
@@ -524,6 +581,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
       requestBody:
         content:
           application/json:
@@ -544,6 +602,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
     post:
       summary: コマンドテンプレート作成
       operationId: post_api_command_templates
@@ -575,6 +634,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
       requestBody:
         content:
           application/json:
@@ -653,6 +713,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
   /api/item-templates:
     get:
       summary: アイテムテンプレート一覧（0件なら初期seed）
@@ -704,6 +765,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
     post:
       summary: アイテムテンプレート作成
       operationId: post_api_item_templates
@@ -763,6 +825,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
   /api/roadmap-embed:
     get:
       summary: draw-my-map 埋込用共有 URL
@@ -972,6 +1035,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
     delete:
       summary: アイテムテンプレート削除
       operationId: delete_api_item_templates_id
@@ -1012,6 +1076,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
   /api/command-templates/apply-to-all-items:
     post:
       summary: 全アイテムの表示セット置換
@@ -1040,6 +1105,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
       requestBody:
         content:
           application/json:
@@ -1084,6 +1150,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
       requestBody:
         content:
           application/json:
@@ -1123,6 +1190,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
   /api/header-menu:
     get:
       summary: ヘッダーメニュー取得
@@ -1137,6 +1205,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
     put:
       summary: ヘッダーメニュー保存
       operationId: put_api_header_menu
@@ -1162,6 +1231,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
       requestBody:
         content:
           application/json:
@@ -1202,6 +1272,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
     put:
       summary: 週報保存
       operationId: put_api_weekly_reports
@@ -1247,6 +1318,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
   /api/weekly-reports/suggestions:
     get:
       summary: 週報 Done 候補
@@ -1291,6 +1363,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
   /api/health:
     get:
       summary: 起動確認
@@ -1345,6 +1418,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
       requestBody:
         required: true
         content:
@@ -1484,6 +1558,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
       requestBody:
         required: true
         content:
@@ -1587,6 +1662,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
       requestBody:
         required: true
         content:
@@ -1677,6 +1753,7 @@ paths:
       security:
         - cookieAuth: []
         - basicAuth: []
+        - apiKeyAuth: []
 
   /api/items/by-number/{number}/attachments/{id}:
     delete:
@@ -1705,6 +1782,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
   /api/items/by-number/{number}/attachments/{id}/content:
     get:
       summary: 添付バイト取得
@@ -1843,6 +1921,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
     put:
       summary: アイテムの表示セット置換
       operationId: put_api_items_by_number_number_command_templates
@@ -1874,6 +1953,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
       requestBody:
         content:
           application/json:
@@ -1929,6 +2009,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
     post:
       summary: コメント作成
       operationId: post_api_items_by_number_number_comments
@@ -1961,6 +2042,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
       requestBody:
         required: true
         content:
@@ -2032,6 +2114,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
     post:
       summary: アイテム AI チャット送信（非推奨）
       deprecated: true
@@ -2125,6 +2208,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
       requestBody:
         required: true
         content:
@@ -2175,6 +2259,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
   /api/ai/usage:
     get:
       summary: AI 利用状況（ワークスペース累計）
@@ -2211,6 +2296,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
   /api/ai/credits:
     get:
       summary: AI 利用上限と残量（アプリ内トークン予算）
@@ -2232,6 +2318,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
     put:
       summary: AI 利用上限の設定／解除（admin）
       operationId: put_api_ai_credits
@@ -2286,6 +2373,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
   /api/security-audit:
     get:
       summary: セキュリティ監査イベント一覧（admin）
@@ -2336,6 +2424,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
   /api/items/by-number/{number}/comments/{id}:
     patch:
       summary: コメント更新
@@ -2380,6 +2469,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
       requestBody:
         required: true
         content:
@@ -2427,6 +2517,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
   /api/items/by-number/{number}/history:
     get:
       summary: 変更履歴
@@ -2447,6 +2538,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
   /api/items/by-number/{number}/status:
     patch:
       summary: ステータス（列名）変更
@@ -2491,6 +2583,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
       requestBody:
         required: true
         content:
@@ -2531,6 +2624,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
       requestBody:
         required: true
         content:
@@ -2612,6 +2706,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
       requestBody:
         content:
           application/json:
@@ -2729,6 +2824,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
       requestBody:
         content:
           application/json:
@@ -2787,6 +2883,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
   /api/items/{id}/acl:
     patch:
       summary: ACL 更新
@@ -2831,6 +2928,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
       requestBody:
         content:
           application/json:
@@ -2869,6 +2967,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
   /api/items/{id}/unarchive:
     post:
       summary: アーカイブ解除して元の列（Done または Close）へ戻す
@@ -2906,6 +3005,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
   /api/labels:
     get:
       summary: ラベル一覧取得
@@ -2934,6 +3034,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
     post:
       summary: ラベル作成
       operationId: post_api_labels
@@ -2966,6 +3067,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
       requestBody:
         required: true
         content:
@@ -3028,6 +3130,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
       requestBody:
         required: true
         content:
@@ -3076,6 +3179,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
   /api/list-filter:
     get:
       summary: 一覧フィルタ取得
@@ -3096,6 +3200,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
     put:
       summary: 一覧フィルタ保存
       operationId: put_api_list_filter
@@ -3121,6 +3226,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
       requestBody:
         required: true
         content:
@@ -3154,6 +3260,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
       requestBody:
         content:
           application/json:
@@ -3202,6 +3309,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
       requestBody:
         required: true
         content:
@@ -3247,6 +3355,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
       requestBody:
         content:
           application/json:
@@ -3267,6 +3376,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
     post:
       summary: プロジェクト作成
       operationId: post_api_projects
@@ -3292,6 +3402,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
       requestBody:
         content:
           application/json:
@@ -3338,6 +3449,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
       description: |
         name の変更はログイン済みユーザーなら誰でも可（従来どおり）。
         roadmapView（members|public）と roadmapEdit（members|admins）は管理者のみ変更可。未知値は 400。
@@ -3390,6 +3502,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
   /api/projects/{id}/ai-chat-images:
     post:
       summary: プロジェクト AI チャット用画像のアップロード
@@ -3444,6 +3557,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
   /api/projects/{id}/ai-chat-images/{iid}/content:
     get:
       summary: プロジェクト AI チャット画像の本体
@@ -3533,6 +3647,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
   /api/projects/{id}/ai-chat:
     get:
       summary: プロジェクト AI チャットの、いちばん新しい会話
@@ -3593,6 +3708,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
     post:
       summary: プロジェクト AI チャット送信
       operationId: post_api_projects_id_ai_chat
@@ -3765,6 +3881,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
       requestBody:
         required: true
         content:
@@ -3853,6 +3970,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
   /api/projects/{id}/ai-conversations:
     get:
       summary: プロジェクト AI チャットの会話の一覧
@@ -3906,6 +4024,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
   /api/projects/{id}/ai-conversations/{cid}:
     get:
       summary: プロジェクト AI チャットの会話を 1 つ取得
@@ -3969,6 +4088,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
     delete:
       summary: プロジェクト AI チャットの会話を 1 つ削除
       operationId: delete_api_projects_id_ai_conversations_cid
@@ -4016,6 +4136,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
   /api/projects/{id}/ai-proposals/{pid}:
     patch:
       summary: プロジェクト AI チャットの提案の状態を変える
@@ -4108,19 +4229,143 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
   /api/public-config:
     get:
       summary: 公開設定（ログイン不要）
       operationId: get_api_public_config
       responses:
         '200':
-          description: 成功
+          description: >-
+            成功。`publicOrigin` に加え、FIREBASE_API_KEY / FIREBASE_AUTH_DOMAIN / FIREBASE_PROJECT_ID
+            が揃うときだけ `firebase: { apiKey, authDomain, projectId }` を含む（欠けるときはキー省略）。
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/JsonValue'
       security: []
       description: セッション Cookie 不要（sessionExempt）。
+  /api/users/me/api-keys:
+    get:
+      summary: 自分の API キー一覧（失効済み除外）
+      operationId: get_api_users_me_api_keys
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [id, name, keyPrefix, createdAt]
+                  properties:
+                    id:
+                      type: integer
+                      format: int64
+                    name:
+                      type: string
+                    keyPrefix:
+                      type: string
+                    createdAt:
+                      type: string
+                      format: date-time
+                    lastUsedAt:
+                      type: string
+                      format: date-time
+                      nullable: true
+        '401':
+          description: Cookie 無し／無効（API キー・Basic のみ不可）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+      description: セッション Cookie 必須（COOKIE_ONLY）。
+    post:
+      summary: API キー発行（平文はこの応答のみ）
+      operationId: post_api_users_me_api_keys
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+      responses:
+        '201':
+          description: 発行成功（`apiKey` は平文・このレスポンスのみ）
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [id, name, keyPrefix, apiKey, createdAt]
+                properties:
+                  id:
+                    type: integer
+                    format: int64
+                  name:
+                    type: string
+                  keyPrefix:
+                    type: string
+                  apiKey:
+                    type: string
+                  createdAt:
+                    type: string
+                    format: date-time
+        '400':
+          description: 名前不正
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Cookie 無し／無効（API キー・Basic のみ不可）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+      description: セッション Cookie 必須（COOKIE_ONLY）。DB にはハッシュのみ保存。
+  /api/users/me/api-keys/{id}:
+    delete:
+      summary: 自分の API キーを失効
+      operationId: delete_api_users_me_api_keys_id
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '204':
+          description: 失効成功
+        '401':
+          description: Cookie 無し／無効（API キー・Basic のみ不可）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 不明または他人のキー
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+      description: セッション Cookie 必須（COOKIE_ONLY）。
   /api/recurring-rules:
     get:
       summary: 繰り返しルール一覧
@@ -4135,6 +4380,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
     post:
       summary: 繰り返しルール作成
       operationId: post_api_recurring_rules
@@ -4160,6 +4406,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
       requestBody:
         required: true
         content:
@@ -4198,6 +4445,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
       requestBody:
         required: true
         content:
@@ -4225,6 +4473,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
   /api/recurring/run:
     post:
       summary: 繰り返し起票実行（セッション免除）
@@ -4278,6 +4527,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
     post:
       summary: スプリント作成
       operationId: post_api_sprints
@@ -4303,6 +4553,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
       requestBody:
         required: true
         content:
@@ -4332,6 +4583,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
     patch:
       summary: スプリント更新
       operationId: patch_api_sprints_id
@@ -4363,6 +4615,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
       requestBody:
         content:
           application/json:
@@ -4390,6 +4643,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
   /api/sprints/{id}/activate:
     post:
       summary: スプリントを Active に
@@ -4422,6 +4676,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
   /api/sprints/{id}/complete:
     post:
       summary: スプリント完了
@@ -4454,6 +4709,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
   /api/sprint-weekly-rules:
     get:
       summary: 週次スプリントルール一覧
@@ -4486,6 +4742,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
   /api/sprint-weekly-rules/{id}:
     patch:
       summary: 週次スプリントルール無効化
@@ -4537,6 +4794,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
   /api/sprints/run-weekly:
     post:
       summary: 週次スプリント自動作成（スケジューラ）
@@ -4603,6 +4861,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
       requestBody:
         content:
           application/json:
@@ -4648,6 +4907,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
     post:
       summary: カバレッジ記録を追加
       operationId: post_api_coverage_records
@@ -4686,6 +4946,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
       requestBody:
         required: true
         content:
@@ -4733,6 +4994,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
   /api/archive:
     get:
       summary: プロジェクト別アーカイブ一覧
@@ -4788,6 +5050,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
   /api/archive/auto-archive:
     post:
       summary: Done・Closeから10日経過したアイテムを自動アーカイブ（セッション免除）
@@ -4844,6 +5107,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
   /api/trash/purge:
     post:
       summary: ゴミ箱一括 purge（セッション免除）
@@ -4991,6 +5255,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
   /api/users:
     get:
       summary: ユーザー一覧
@@ -5005,6 +5270,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
     post:
       summary: ユーザー作成
       operationId: post_api_users
@@ -5036,6 +5302,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
       requestBody:
         content:
           application/json:
@@ -5100,6 +5367,7 @@ paths:
       security:
       - cookieAuth: []
       - basicAuth: []
+      - apiKeyAuth: []
       requestBody:
         content:
           application/json:
@@ -5118,10 +5386,15 @@ paths:
                 currentPassword:
                   type: string
                   description: 本人が password を変えるとき必須。欠落・空・誤りはいずれも 401（同一文言）。他フィールドとの混在は 400。
+                firebaseUid:
+                  type: string
+                  nullable: true
+                  description: Firebase Auth UID。string で設定、null で解除。省略は変更なし。
       description: >-
         パスワード変更時は 8 文字以上（短い場合は 400 の一般メッセージ）。
         AUTH_PASSWORD と同値の場合は 400 で「入口の Basic 認証と同じパスワードは使えません。」（実装 const msgPasswordEqualsEdgeBasic と一致させる）。
         本人が自分のパスワードを変える場合は `currentPassword` 必須（無い／空／誤りはいずれも 401・同一文言。POST change-password の空入力 400 とは区別）。成功時は全セッション削除＋新 Cookie。password のみ（他フィールド混在は 400）。
+        管理者は `firebaseUid` で Firebase 紐付けを更新できる。
         管理者が他ユーザーのパスワードを変える場合は `currentPassword` 不要でセッション削除のみ（Cookie 再発行なし）。
         member は users PATCH 自体が管理者限定のため、自己 password も 403（変更は POST /api/auth/change-password）。
         本人のパスワード変更失敗はログイン用レート制限を共有し、ロック時は 429。
@@ -5135,7 +5408,15 @@ components:
     basicAuth:
       type: http
       scheme: basic
-      description: users テーブルの login_name / password。Cookie が無いときミドルウェアが検証する（セッションは発行しない）。主に curl・エージェント等の非ブラウザ向けだが、`Sec-Fetch-Site` 付きのブラウザの Basic も同じく検証する。連続 5 回失敗で、接続元 IP ごと（IPv6 は /64 ごと）、およびログイン名と接続元の組ごとに 15 分ロック（ログインとは別カウンタ）。ロック中は正しい資格情報でも 401（`sessionOptional` の経路は匿名扱い）。本番 nginx Basic（AUTH_*）とは別
+      description: users テーブルの login_name / password。Cookie / API キーが無いときミドルウェアが検証する（セッションは発行しない）。主に curl・エージェント等の非ブラウザ向けだが、`Sec-Fetch-Site` 付きのブラウザの Basic も同じく検証する。連続 5 回失敗で、接続元 IP ごと（IPv6 は /64 ごと）、およびログイン名と接続元の組ごとに 15 分ロック（ログイン・API キーとは別カウンタ）。ロック中は正しい資格情報でも 401（`sessionOptional` の経路は匿名扱い）。本番 nginx Basic（AUTH_*）とは別。過渡的に受理（MVP）。
+    apiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-Api-Key
+      description: >-
+        ユーザー発行の API キー（平文は `sbk_` + hex）。`Authorization: Bearer sbk_…` でも可（非 `sbk_` Bearer は API キーとみなさない）。
+        Cookie が無いときミドルウェアが検証する（セッションは発行しない）。連続 5 回失敗で IP（+ key_prefix）ごと 15 分ロック（login/Basic とは別カウンタ）。
+        失効・未知・disabled は必須経路で 401。`sessionOptional` では匿名続行。change-password / logout-all / api-keys CRUD では不可（COOKIE_ONLY）。
     schedulerJobToken:
       type: apiKey
       in: header
