@@ -26,6 +26,8 @@ func sessionExempt(r *http.Request) bool {
 	switch {
 	case r.Method == http.MethodPost && path == "/api/auth/login":
 		return true
+	case r.Method == http.MethodPost && path == "/api/auth/firebase":
+		return true
 	case r.Method == http.MethodPost && path == "/api/auth/logout":
 		return true
 	case r.Method == http.MethodPost && path == "/api/trash/purge":
@@ -107,6 +109,58 @@ func (h handler) userFromBasicAuth(r *http.Request) (User, bool) {
 	return user, result == credentialAccepted
 }
 
+// extractAPIKeyPlaintext returns the presented API key if any.
+// X-Api-Key wins; otherwise Bearer with sbk_ prefix. Non-sbk Bearer is ignored.
+func extractAPIKeyPlaintext(r *http.Request) (plaintext string, ok bool) {
+	if raw := strings.TrimSpace(r.Header.Get("X-Api-Key")); raw != "" {
+		return raw, true
+	}
+	auth := r.Header.Get("Authorization")
+	const bearer = "Bearer "
+	if len(auth) > len(bearer) && strings.EqualFold(auth[:len(bearer)], bearer) {
+		token := strings.TrimSpace(auth[len(bearer):])
+		if strings.HasPrefix(token, apiKeyPrefix) {
+			return token, true
+		}
+	}
+	return "", false
+}
+
+// userFromAPIKey accepts X-Api-Key or Bearer sbk_ keys.
+// Failures are rate limited on h.apiKeyAttempts (separate from login/Basic).
+// On required auth paths the caller turns reject into 401; sessionOptional continues anonymous.
+// Does not update last_used_at; callers invoke recordAPIKeyUse after auth success.
+func (h handler) userFromAPIKey(r *http.Request) (User, int64, bool) {
+	plaintext, ok := extractAPIKeyPlaintext(r)
+	if !ok {
+		return User{}, 0, false
+	}
+	now := time.Now().UTC()
+	ip := clientIP(r)
+	prefix := plaintext
+	if len(prefix) > apiKeyPrefixLen {
+		prefix = plaintext[:apiKeyPrefixLen]
+	}
+	loginKey := strings.ToLower(prefix)
+	if !h.apiKeyAttempts.Allow(loginKey, ip, now) {
+		auditAuthLoginWarn("locked", "api_key", loginKey, ip)
+		return User{}, 0, false
+	}
+	user, key, err := h.repo.UserByAPIKeyHash(r.Context(), hashAPIKeyPlaintext(plaintext))
+	if err != nil || user.Disabled {
+		h.apiKeyAttempts.RecordFailure(loginKey, ip, now)
+		auditAuthLoginWarn("failure", "api_key", loginKey, ip)
+		return User{}, 0, false
+	}
+	h.apiKeyAttempts.RecordSuccess(loginKey, ip)
+	return user, key.ID, true
+}
+
+// recordAPIKeyUse updates last_used_at after successful API-key auth (best-effort).
+func (h handler) recordAPIKeyUse(ctx context.Context, keyID int64, now time.Time) {
+	_ = h.repo.TouchAPIKeyLastUsed(ctx, keyID, now)
+}
+
 func requireAdmin(w http.ResponseWriter, r *http.Request) (User, bool) {
 	actor, ok := CurrentUser(r.Context())
 	if !ok {
@@ -115,6 +169,23 @@ func requireAdmin(w http.ResponseWriter, r *http.Request) (User, bool) {
 	}
 	if actor.Role != RoleAdmin {
 		reply(w, 403, map[string]string{"message": msgForbidden})
+		return User{}, false
+	}
+	return actor, true
+}
+
+// requireCookieUser re-resolves the actor from sb_session only (COOKIE_ONLY).
+// withSessionAuth also accepts Basic / API key, so handlers that must not accept
+// those fall back here.
+func (h handler) requireCookieUser(w http.ResponseWriter, r *http.Request) (User, bool) {
+	c, err := r.Cookie(SessionCookieName)
+	if err != nil || c.Value == "" {
+		reply(w, 401, map[string]string{"message": msgLoginRequired})
+		return User{}, false
+	}
+	actor, err := h.repo.UserBySessionID(r.Context(), c.Value, time.Now().UTC())
+	if err != nil {
+		reply(w, 401, map[string]string{"message": msgLoginRequired})
 		return User{}, false
 	}
 	return actor, true
@@ -133,6 +204,11 @@ func (h handler) withSessionAuth(next http.Handler) http.Handler {
 				next.ServeHTTP(w, r.WithContext(withUser(r.Context(), user)))
 				return
 			}
+		}
+		if user, keyID, ok := h.userFromAPIKey(r); ok {
+			h.recordAPIKeyUse(r.Context(), keyID, time.Now().UTC())
+			next.ServeHTTP(w, r.WithContext(withUser(r.Context(), user)))
+			return
 		}
 		if user, ok := h.userFromBasicAuth(r); ok {
 			next.ServeHTTP(w, r.WithContext(withUser(r.Context(), user)))
