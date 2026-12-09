@@ -14,6 +14,8 @@ import (
 func dropUsersTables(t *testing.T, db *sql.DB) {
 	t.Helper()
 	mustExec(t, db, `DROP TABLE IF EXISTS item_acl_entries`)
+	// project_ai_chat_images references project_ai_messages.
+	mustExec(t, db, `DROP TABLE IF EXISTS project_ai_chat_images`)
 	// project_ai_proposals references project_ai_messages: it has to go before it.
 	mustExec(t, db, `DROP TABLE IF EXISTS project_ai_proposals`)
 	// project_ai_messages references users (fk_project_ai_message_user): it has to go first.
@@ -21,6 +23,7 @@ func dropUsersTables(t *testing.T, db *sql.DB) {
 	// project_ai_conversations references users too, and project_ai_messages references it.
 	mustExec(t, db, `DROP TABLE IF EXISTS project_ai_conversations`)
 	mustExec(t, db, `ALTER TABLE items DROP FOREIGN KEY fk_items_created_by`)
+	mustExec(t, db, `DROP TABLE IF EXISTS user_api_keys`)
 	mustExec(t, db, `DROP TABLE IF EXISTS sessions`)
 	mustExec(t, db, `DROP TABLE IF EXISTS session_id_hash_v1`)
 	mustExec(t, db, `DROP TABLE IF EXISTS users`)
@@ -53,6 +56,40 @@ SELECT COUNT(*) FROM information_schema.TABLES
 		t.Fatal(err)
 	}
 	if err := r.InitializeSessions(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestEnsureUsersFirebaseUIDAddsUniqueWhenColumnExistsMySQL(t *testing.T) {
+	db := mysqlTestDB(t, "")
+	ctx := context.Background()
+	r := MySQLRepository{DB: db}
+
+	// Simulate partial migrate: column kept, UNIQUE dropped.
+	mustExec(t, db, `ALTER TABLE users DROP INDEX uq_users_firebase_uid`)
+	var col, idxBefore int
+	if err := db.QueryRow(`
+SELECT COUNT(*) FROM information_schema.COLUMNS
+ WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'firebase_uid'`).Scan(&col); err != nil || col == 0 {
+		t.Fatalf("precondition column present: col=%d err=%v", col, err)
+	}
+	if err := db.QueryRow(`
+SELECT COUNT(*) FROM information_schema.STATISTICS
+ WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND INDEX_NAME = 'uq_users_firebase_uid'`).Scan(&idxBefore); err != nil || idxBefore != 0 {
+		t.Fatalf("precondition unique missing: idx=%d err=%v", idxBefore, err)
+	}
+
+	if err := r.ensureUsersFirebaseUID(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var idxAfter int
+	if err := db.QueryRow(`
+SELECT COUNT(*) FROM information_schema.STATISTICS
+ WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND INDEX_NAME = 'uq_users_firebase_uid'`).Scan(&idxAfter); err != nil || idxAfter == 0 {
+		t.Fatalf("unique must be added: idx=%d err=%v", idxAfter, err)
+	}
+	// Idempotent second pass.
+	if err := r.ensureUsersFirebaseUID(ctx); err != nil {
 		t.Fatal(err)
 	}
 }
