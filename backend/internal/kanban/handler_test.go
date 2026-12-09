@@ -926,6 +926,14 @@ func (m *memoryRepo) PatchProject(_ context.Context, id int64, patch ProjectPatc
 				m.drawMyMapEmbedURLs[id] = s
 			}
 		}
+		if patch.RepositoryURL != nil {
+			s := strings.TrimSpace(*patch.RepositoryURL)
+			if s == "" {
+				p.RepositoryURL = nil
+			} else {
+				p.RepositoryURL = &s
+			}
+		}
 		p.UpdatedAt = time.Now().UTC()
 		m.projects[i] = p
 		return p, nil

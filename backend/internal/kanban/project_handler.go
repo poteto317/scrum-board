@@ -81,6 +81,14 @@ func (h handler) updateProject(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if in.RepositoryURL != nil {
+		trimmed := strings.TrimSpace(*in.RepositoryURL)
+		in.RepositoryURL = &trimmed
+		if !validateRepositoryURL(trimmed) {
+			invalid(w, "リポジトリ URL は https で、ホストがあり、ユーザー情報を含まないものにしてください（最大 2048 文字）。")
+			return
+		}
+	}
 	p, err := h.repo.PatchProject(r.Context(), n, in)
 	if err != nil {
 		failProject(w, err)
