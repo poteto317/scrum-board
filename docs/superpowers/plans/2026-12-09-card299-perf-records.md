@@ -40,7 +40,7 @@ Files:
 
 - [ ] `GET/POST /api/perf-records?projectId=`、`DELETE /api/perf-records/{id}?projectId=`
 - [ ] テスト: 401、projectId 必須 400、存在しない project 404、バリデーション 400、201/200/204、**他プロジェクトの記録が list に混ざらない・他プロジェクト id の DELETE は 404**
-- [ ] create body 上限 256KiB
+- [ ] create body 上限 1MiB
 - [ ] OpenAPI: 成功ステータス・requestBody・schemas を実装一致（L-968/L-974）
 - [ ] `python3 scripts/check-openapi-routes.py` 成功
 
