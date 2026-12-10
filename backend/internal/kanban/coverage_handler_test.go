@@ -52,7 +52,7 @@ func TestCoverageRecordsCRUDAndScope(t *testing.T) {
 	if created.ID == 0 || created.ProjectID != 1 || created.Percent != 88.5 ||
 		created.Branch != "main" || created.CommitSha != "abc" || created.Note != "ok" ||
 		created.CreatedByUserID != 1 || created.CreatedByName != "admin" ||
-		created.Packages == nil || len(created.Packages) != 0 {
+		created.Packages == nil || len(created.Packages) != 0 || created.PackageCount != 0 {
 		t.Fatalf("created %+v", created)
 	}
 
@@ -65,8 +65,9 @@ func TestCoverageRecordsCRUDAndScope(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &withPkgs); err != nil {
 		t.Fatal(err)
 	}
-	if len(withPkgs.Packages) != 1 || withPkgs.Packages[0].Name != "pkg/a" || withPkgs.Packages[0].Percent != 80.5 {
-		t.Fatalf("packages %+v", withPkgs.Packages)
+	if len(withPkgs.Packages) != 1 || withPkgs.Packages[0].Name != "pkg/a" || withPkgs.Packages[0].Percent != 80.5 ||
+		withPkgs.PackageCount != 1 {
+		t.Fatalf("packages %+v count=%d", withPkgs.Packages, withPkgs.PackageCount)
 	}
 
 	w = request(h, "POST", "/api/coverage-records?projectId=1",
@@ -109,6 +110,41 @@ func TestCoverageRecordsCRUDAndScope(t *testing.T) {
 	}
 	if listed.Items[0].Packages == nil || listed.Items[1].Packages == nil {
 		t.Fatalf("list packages nil %+v", listed.Items)
+	}
+	for _, row := range listed.Items {
+		if len(row.Packages) != 0 {
+			t.Fatalf("list must omit packages payload %+v", row)
+		}
+	}
+	byID := map[int64]CoverageRecord{}
+	for _, row := range listed.Items {
+		byID[row.ID] = row
+	}
+	if byID[withPkgs.ID].PackageCount != 1 || byID[created.ID].PackageCount != 0 {
+		t.Fatalf("list packageCount %+v", listed.Items)
+	}
+	w = requestAnon(h, "GET", "/api/coverage-records/"+itoa(withPkgs.ID)+"?projectId=1", "")
+	if w.Code != 401 {
+		t.Fatalf("anon get: %d", w.Code)
+	}
+	w = request(h, "GET", "/api/coverage-records/"+itoa(withPkgs.ID)+"?projectId=1", "")
+	if w.Code != 200 {
+		t.Fatalf("get detail: %d %s", w.Code, w.Body.String())
+	}
+	var detail CoverageRecord
+	if err := json.Unmarshal(w.Body.Bytes(), &detail); err != nil {
+		t.Fatal(err)
+	}
+	if len(detail.Packages) != 1 || detail.PackageCount != 1 || detail.Packages[0].Name != "pkg/a" {
+		t.Fatalf("detail %+v", detail)
+	}
+	w = request(h, "GET", "/api/coverage-records/"+itoa(withPkgs.ID)+"?projectId="+itoa(p2.ID), "")
+	if w.Code != 404 {
+		t.Fatalf("get wrong project: %d", w.Code)
+	}
+	w = request(h, "GET", "/api/coverage-records/999999?projectId=1", "")
+	if w.Code != 404 {
+		t.Fatalf("get missing: %d", w.Code)
 	}
 
 	w = request(h, "DELETE", "/api/coverage-records/"+itoa(withPkgs.ID)+"?projectId=1", "")
@@ -221,8 +257,15 @@ func TestCoverageRecordsPackageLimit(t *testing.T) {
 	var listed struct {
 		Items []CoverageRecord `json:"items"`
 	}
-	if err := json.Unmarshal(w.Body.Bytes(), &listed); err != nil || len(listed.Items) != 1 || len(listed.Items[0].Packages) != 500 {
-		t.Fatalf("list 500 packages: %v %d", err, len(listed.Items))
+	if err := json.Unmarshal(w.Body.Bytes(), &listed); err != nil || len(listed.Items) != 1 ||
+		len(listed.Items[0].Packages) != 0 || listed.Items[0].PackageCount != 500 {
+		t.Fatalf("list 500 packages: %v items=%+v", err, listed.Items)
+	}
+	w = request(h, "GET", "/api/coverage-records/"+itoa(listed.Items[0].ID)+"?projectId=1", "")
+	var detail CoverageRecord
+	if err := json.Unmarshal(w.Body.Bytes(), &detail); err != nil || w.Code != 200 ||
+		len(detail.Packages) != 500 || detail.PackageCount != 500 {
+		t.Fatalf("detail 500: %d %v len=%d", w.Code, err, len(detail.Packages))
 	}
 	w = request(h, "POST", "/api/coverage-records?projectId=1", packagesJSON(501))
 	if w.Code != 400 {

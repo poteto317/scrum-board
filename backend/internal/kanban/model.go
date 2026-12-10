@@ -451,6 +451,7 @@ type Repository interface {
 	PutWeeklyReport(context.Context, int64, time.Time, WeeklyReportFields) (WeeklyReport, error)
 	ListWeeklyReportSuggestions(context.Context, User, time.Time) ([]WeeklyReportSuggestion, error)
 	ListCoverageRecords(context.Context, int64) ([]CoverageRecord, error)
+	GetCoverageRecord(context.Context, int64, int64) (CoverageRecord, error)
 	CreateCoverageRecord(context.Context, int64, int64, PreparedCoverageInput) (CoverageRecord, error)
 	DeleteCoverageRecord(context.Context, int64, int64) error
 	ListPerfRecords(context.Context, int64) ([]PerfRecord, error)

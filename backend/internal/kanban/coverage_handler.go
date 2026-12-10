@@ -52,6 +52,30 @@ func (h handler) listCoverageRecords(w http.ResponseWriter, r *http.Request) {
 	reply(w, 200, map[string][]CoverageRecord{"items": list})
 }
 
+func (h handler) getCoverageRecord(w http.ResponseWriter, r *http.Request) {
+	if _, ok := CurrentUser(r.Context()); !ok {
+		reply(w, 401, map[string]string{"message": msgLoginRequired})
+		return
+	}
+	id, ok := coveragePathID(w, r)
+	if !ok {
+		return
+	}
+	projectID, ok := h.requireCoverageProjectID(w, r)
+	if !ok {
+		return
+	}
+	rec, err := h.repo.GetCoverageRecord(r.Context(), projectID, id)
+	if err != nil {
+		failCoverage(w, err)
+		return
+	}
+	if rec.Packages == nil {
+		rec.Packages = []CoveragePackage{}
+	}
+	reply(w, 200, rec)
+}
+
 // coverageCreateMaxBodyBytes fits the largest valid create body: maxCoveragePackageCount lines whose
 // maxCoveragePackageName-rune names are fully \u-escaped surrogate pairs (12 bytes a rune, about 1.2 MB)
 // plus the other fields. Revisit it when either limit changes. The proxies allow 6 MB

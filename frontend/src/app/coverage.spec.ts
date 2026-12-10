@@ -25,6 +25,7 @@ function coverageRecord(
     commitSha: '',
     note: '',
     packages: [],
+    packageCount: 0,
     createdByUserId: 1,
     createdByName: 'admin',
     createdAt: '2026-12-01T09:00:00.000Z',
@@ -37,6 +38,9 @@ describe('Coverage page', () => {
     const api = {
       listCoverageRecords: vi.fn(() =>
         of({ items: [coverageRecord({ id: 3, branch: 'main', percent: 88.5 })] }),
+      ),
+      getCoverageRecord: vi.fn((id: number) =>
+        of(coverageRecord({ id, branch: 'main', packages: [], packageCount: 0 })),
       ),
       deleteCoverageRecord: vi.fn(() => of(undefined)),
       ...apiOverrides,
@@ -241,6 +245,150 @@ describe('Coverage page', () => {
     f.detectChanges();
     expect(f.nativeElement.textContent).toContain('other-project');
     expect(f.nativeElement.textContent).not.toContain('88.5');
+    f.destroy();
+  });
+
+  function listBreakdownItems() {
+    return [
+      coverageRecord({ id: 5, branch: 'main', percent: 70, createdAt: '2026-12-03T09:00:00.000Z' }),
+      coverageRecord({
+        id: 4,
+        branch: 'main',
+        percent: 80,
+        createdAt: '2026-12-02T09:00:00.000Z',
+        packages: [],
+        packageCount: 4,
+      }),
+      coverageRecord({
+        id: 3,
+        branch: 'main',
+        percent: 60,
+        createdAt: '2026-12-01T09:00:00.000Z',
+        packages: [],
+        packageCount: 1,
+      }),
+    ];
+  }
+
+  function detailById(id: number): CoverageRecord {
+    if (id === 4) {
+      return coverageRecord({
+        id: 4,
+        branch: 'main',
+        percent: 80,
+        createdAt: '2026-12-02T09:00:00.000Z',
+        packages: [
+          file('pkg/b/z.go', 40),
+          dir('pkg/b', 60),
+          file('pkg/a/y.go', 90),
+          dir('pkg/a', 85),
+        ],
+        packageCount: 4,
+      });
+    }
+    return coverageRecord({
+      id: 3,
+      branch: 'main',
+      percent: 60,
+      createdAt: '2026-12-01T09:00:00.000Z',
+      packages: [dir('old/pkg', 55)],
+      packageCount: 1,
+    });
+  }
+
+  it('fetches breakdown after list auto-select and on explicit select', () => {
+    const getCoverageRecord = vi.fn((id: number) => of(detailById(id)));
+    const { f } = setup({
+      listCoverageRecords: vi.fn(() => of({ items: listBreakdownItems() })),
+      getCoverageRecord,
+    });
+    const el = f.nativeElement as HTMLElement;
+    expect(getCoverageRecord).toHaveBeenCalledWith(4, 1);
+    f.detectChanges();
+    expect(rowTexts(el)).toEqual(['pkg/a 85%', 'pkg/b 60%']);
+
+    const show = el.querySelector(
+      `button[aria-label="${at('2026-12-01T09:00:00.000Z')} の内訳を表示"]`,
+    ) as HTMLButtonElement;
+    show.click();
+    f.detectChanges();
+    expect(getCoverageRecord).toHaveBeenCalledWith(3, 1);
+    expect(rowTexts(el)).toEqual(['old/pkg 55%']);
+    f.destroy();
+  });
+
+  it('does not merge a stale detail after switching selection', () => {
+    const slow = new Subject<CoverageRecord>();
+    const getCoverageRecord = vi.fn((id: number) =>
+      id === 4 ? slow.asObservable() : of(detailById(id)),
+    );
+    const { f } = setup({
+      listCoverageRecords: vi.fn(() => of({ items: listBreakdownItems() })),
+      getCoverageRecord,
+    });
+    f.componentInstance.selectRecord(3);
+    f.detectChanges();
+    slow.next(detailById(4));
+    slow.complete();
+    f.detectChanges();
+    expect(rowTexts(f.nativeElement as HTMLElement)).toEqual(['old/pkg 55%']);
+    f.destroy();
+  });
+
+  it('fetches breakdown again after project switch reload', () => {
+    const getCoverageRecord = vi.fn((id: number) => of(detailById(id)));
+    const { f, session, listCoverageRecords } = setup({
+      listCoverageRecords: vi.fn(() => of({ items: listBreakdownItems() })),
+      getCoverageRecord,
+    });
+    expect(getCoverageRecord).toHaveBeenCalledWith(4, 1);
+    getCoverageRecord.mockClear();
+    listCoverageRecords.mockReturnValueOnce(of({ items: listBreakdownItems() }));
+    session.switching.set(true);
+    f.componentInstance.reloadForProjectSwitch();
+    f.detectChanges();
+    expect(getCoverageRecord).toHaveBeenCalledWith(4, 1);
+    f.destroy();
+  });
+
+  it('cancels loading when switching to an already-fetched breakdown', () => {
+    const slow = new Subject<CoverageRecord>();
+    const items = listBreakdownItems();
+    const getCoverageRecord = vi.fn((id: number) =>
+      id === 3 ? slow.asObservable() : of(detailById(id)),
+    );
+    const { f } = setup({
+      listCoverageRecords: vi.fn(() => of({ items })),
+      getCoverageRecord,
+    });
+    f.detectChanges();
+    expect(rowTexts(f.nativeElement as HTMLElement)).toEqual(['pkg/a 85%', 'pkg/b 60%']);
+    f.componentInstance.selectRecord(3);
+    f.detectChanges();
+    expect(f.nativeElement.textContent).toContain('内訳を読み込み中');
+    f.componentInstance.selectRecord(4);
+    f.detectChanges();
+    expect(f.nativeElement.textContent).not.toContain('内訳を読み込み中');
+    expect(rowTexts(f.nativeElement as HTMLElement)).toEqual(['pkg/a 85%', 'pkg/b 60%']);
+    slow.next(detailById(3));
+    slow.complete();
+    f.detectChanges();
+    expect(rowTexts(f.nativeElement as HTMLElement)).toEqual(['pkg/a 85%', 'pkg/b 60%']);
+    f.destroy();
+  });
+
+  it('shows loading then error without an empty breakdown panel', () => {
+    const pending = new Subject<CoverageRecord>();
+    const { f } = setup({
+      listCoverageRecords: vi.fn(() => of({ items: listBreakdownItems() })),
+      getCoverageRecord: vi.fn(() => pending.asObservable()),
+    });
+    expect(f.nativeElement.textContent).toContain('内訳を読み込み中');
+    expect(f.nativeElement.querySelector('.coverage-breakdown')).toBeNull();
+    pending.error(new Error('内訳の取得に失敗しました'));
+    f.detectChanges();
+    expect(f.nativeElement.querySelector('.coverage-breakdown')).toBeNull();
+    expect(f.componentInstance.actionError()).toContain('内訳の取得に失敗しました');
     f.destroy();
   });
 });

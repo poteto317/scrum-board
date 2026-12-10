@@ -104,6 +104,8 @@ export type CoverageRecord = {
   commitSha: string;
   note: string;
   packages: CoveragePackage[];
+  /** Breakdown line count. On list responses, packages is empty and this signals presence. */
+  packageCount: number;
   createdByUserId: number;
   createdByName: string;
   createdAt: string;
@@ -795,6 +797,12 @@ export class Api {
     const params = projectId && projectId > 0 ? { projectId: String(projectId) } : undefined;
     return this.http.get<{ items: TrashItem[] }>('/api/trash', params ? { params } : {});
   }
+  getCoverageRecord(id: number, projectId: number) {
+    return this.http.get<CoverageRecord>(`/api/coverage-records/${id}`, {
+      params: { projectId: String(projectId) },
+    });
+  }
+
   listCoverageRecords(projectId: number) {
     return this.http.get<{ items: CoverageRecord[] }>('/api/coverage-records', {
       params: { projectId: String(projectId) },

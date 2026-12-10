@@ -23,6 +23,7 @@ type CoverageRecord struct {
 	CommitSha       string            `json:"commitSha"`
 	Note            string            `json:"note"`
 	Packages        []CoveragePackage `json:"packages"`
+	PackageCount    int               `json:"packageCount"`
 	CreatedByUserID int64             `json:"createdByUserId"`
 	CreatedByName   string            `json:"createdByName"`
 	CreatedAt       time.Time         `json:"createdAt"`

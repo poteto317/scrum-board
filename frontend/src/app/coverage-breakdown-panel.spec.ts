@@ -16,6 +16,7 @@ function record(id: number, createdAt: string, packages: CoveragePackage[]): Cov
     commitSha: '',
     note: '',
     packages,
+    packageCount: packages.length,
     createdByUserId: 1,
     createdByName: 'admin',
     createdAt,

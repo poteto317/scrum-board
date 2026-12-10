@@ -4873,6 +4873,9 @@ paths:
   /api/coverage-records:
     get:
       summary: プロジェクト別カバレッジ記録一覧
+      description: |
+        直近200件（新しい順）。各行の `packages` は常に空配列。内訳の有無は `packageCount` を見る。
+        内訳本体は `GET /api/coverage-records/{id}` で取得する。
       operationId: get_api_coverage_records
       parameters:
       - name: projectId
@@ -4883,7 +4886,7 @@ paths:
           format: int64
       responses:
         '200':
-          description: 直近200件（新しい順）
+          description: 直近200件（新しい順）。packages は常に空、packageCount あり
           content:
             application/json:
               schema:
@@ -4956,6 +4959,51 @@ paths:
             schema:
               $ref: '#/components/schemas/CoverageRecordCreate'
   /api/coverage-records/{id}:
+    get:
+      summary: カバレッジ記録を1件取得（内訳付き）
+      operationId: get_api_coverage_records_id
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: projectId
+        in: query
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: 成功。packages はフル、packageCount は len(packages)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoverageRecord'
+        '400':
+          description: ID・projectId 不正
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未認証
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 記録なし、または他プロジェクト
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - apiKeyAuth: []
     delete:
       summary: カバレッジ記録を削除
       operationId: delete_api_coverage_records_id
@@ -6064,6 +6112,7 @@ components:
       - commitSha
       - note
       - packages
+      - packageCount
       - createdByUserId
       - createdByName
       - createdAt
@@ -6088,9 +6137,16 @@ components:
         packages:
           type: array
           maxItems: 500
-          description: Breakdown by directory, file or component. Empty when the record has none.
+          description: |
+            Breakdown by directory, file or component.
+            On list responses this is always empty; use packageCount for presence and GET by id for the payload.
+            On create and GET-by-id responses this is the full breakdown (empty when none).
           items:
             $ref: '#/components/schemas/CoveragePackage'
+        packageCount:
+          type: integer
+          minimum: 0
+          description: Number of breakdown lines. On list, the only signal that a breakdown exists.
         createdByUserId:
           type: integer
           format: int64
