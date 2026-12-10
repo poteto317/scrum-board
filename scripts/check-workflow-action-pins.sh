@@ -186,6 +186,7 @@ jobs:
 EOF
 
   # nullglob: empty workflows dir must yield 0 paths (not a literal *.yaml).
+  local empty_wf empty_files f
   empty_wf="$tmp/empty-root/.github/workflows"
   mkdir -p "$empty_wf"
   empty_files=()
