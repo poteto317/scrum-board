@@ -187,4 +187,115 @@ describe('RecurringSession', () => {
       http.verify();
     }
   });
+
+  it('keeps patched row when an in-flight list GET finishes after PATCH (#312)', () => {
+    const { session, http } = setup();
+    session.rules.set([sampleRule]);
+    session.load();
+    const staleGet = http.expectOne('/api/recurring-rules');
+    const patched = { ...sampleRule, name: 'patched-name' };
+    const sub = session.patch(1, { name: 'patched-name' }).subscribe();
+    try {
+      const patchReq = http.expectOne('/api/recurring-rules/1');
+      expect(patchReq.request.method).toBe('PATCH');
+      patchReq.flush(patched);
+      expect(session.rules()?.map((r) => r.name)).toEqual(['patched-name']);
+      expect(session.loading()).toBe(false);
+      staleGet.flush({ rules: [{ ...sampleRule, name: 'stale' }] });
+      expect(session.rules()?.map((r) => r.name)).toEqual(['patched-name']);
+      expect(session.loading()).toBe(false);
+    } finally {
+      sub.unsubscribe();
+      http.verify();
+    }
+  });
+
+  it('refetches list when patch succeeds while rules are null (#312)', () => {
+    const { session, http } = setup();
+    expect(session.rules()).toBeNull();
+    const patched = { ...sampleRule, name: 'from-refetch' };
+    const sub = session.patch(1, { name: 'from-refetch' }).subscribe();
+    try {
+      http.expectOne('/api/recurring-rules/1').flush(patched);
+      const listReq = http.expectOne('/api/recurring-rules');
+      expect(listReq.request.method).toBe('GET');
+      listReq.flush({ rules: [patched] });
+      expect(session.rules()).toEqual([patched]);
+      expect(session.loadError()).toBe('');
+      expect(session.loading()).toBe(false);
+    } finally {
+      sub.unsubscribe();
+      http.verify();
+    }
+  });
+
+  it('surfaces loadError when patch succeeds but null-refetch fails (#312)', () => {
+    const { session, http } = setup();
+    const sub = session.patch(1, { name: 'x' }).subscribe();
+    try {
+      http.expectOne('/api/recurring-rules/1').flush({ ...sampleRule, name: 'x' });
+      http
+        .expectOne('/api/recurring-rules')
+        .flush({ message: 'fail' }, { status: 500, statusText: 'err' });
+      expect(session.rules()).toBeNull();
+      expect(session.loadError()).toBeTruthy();
+    } finally {
+      sub.unsubscribe();
+      http.verify();
+    }
+  });
+
+  it('drops stale patch after reloadForProjectSwitch without extra GET (#312)', () => {
+    const { session, http } = setup();
+    session.rules.set([sampleRule]);
+    const sub = session.patch(1, { name: 'late' }).subscribe();
+    const patchReq = http.expectOne('/api/recurring-rules/1');
+    let settled = 0;
+    session.reloadForProjectSwitch(() => {
+      settled++;
+    });
+    const switchGet = http.expectOne('/api/recurring-rules');
+    expect(session.rules()).toBeNull();
+    patchReq.flush({ ...sampleRule, name: 'late' });
+    http.verify(); // no extra GET from discarded patch
+    switchGet.flush({ rules: [{ ...sampleRule, name: 'switched' }] });
+    expect(session.rules()?.map((r) => r.name)).toEqual(['switched']);
+    expect(settled).toBe(1);
+    sub.unsubscribe();
+  });
+
+  it('does not merge a stale patch into the list after switch GET completed (#312)', () => {
+    const { session, http } = setup();
+    session.rules.set([sampleRule]);
+    const sub = session.patch(1, { name: 'late' }).subscribe();
+    const patchReq = http.expectOne('/api/recurring-rules/1');
+    session.reloadForProjectSwitch(() => undefined);
+    const switchGet = http.expectOne('/api/recurring-rules');
+    switchGet.flush({ rules: [{ ...sampleRule, id: 2, name: 'switched' }] });
+    expect(session.rules()?.map((r) => r.name)).toEqual(['switched']);
+    patchReq.flush({ ...sampleRule, name: 'late' });
+    expect(session.rules()?.map((r) => r.name)).toEqual(['switched']);
+    http.verify();
+    sub.unsubscribe();
+  });
+
+  it('inserts patched rule by id when list lacks that id, and keeps it over a stale GET (#312)', () => {
+    const { session, http } = setup();
+    session.rules.set([{ ...sampleRule, id: 2, name: 'other' }]);
+    session.load();
+    const staleGet = http.expectOne('/api/recurring-rules');
+    const inserted = { ...sampleRule, id: 1, name: 'inserted' };
+    const sub = session.patch(1, { name: 'inserted' }).subscribe();
+    try {
+      http.expectOne('/api/recurring-rules/1').flush(inserted);
+      expect(session.rules()?.map((r) => r.id)).toEqual([1, 2]);
+      expect(session.rules()?.map((r) => r.name)).toEqual(['inserted', 'other']);
+      staleGet.flush({ rules: [{ ...sampleRule, id: 2, name: 'stale-other' }] });
+      expect(session.rules()?.map((r) => r.name)).toEqual(['inserted', 'other']);
+      expect(session.loading()).toBe(false);
+    } finally {
+      sub.unsubscribe();
+      http.verify();
+    }
+  });
 });

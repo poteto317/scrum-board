@@ -71,7 +71,7 @@ export class RecurringSession {
       tap((created) => {
         if (generation !== this.mutateGeneration) return;
         const cur = this.rules();
-        // create-only: [] merges locally; null refetches (patch/delete stay merge-only by design #141).
+        // [] merges locally; null refetches. patch null also refetches (#312); delete stays merge-only (#141).
         if (cur !== null) this.rules.set(withCreatedRule(cur, created));
         else this.fetchList();
       }),
@@ -84,7 +84,17 @@ export class RecurringSession {
       tap((updated) => {
         if (generation !== this.mutateGeneration) return;
         const cur = this.rules();
-        if (cur) this.rules.set(withPatchedRule(cur, updated));
+        if (cur !== null) {
+          // Match id → replace; else insert sorted. Then bump loadGeneration (drop in-flight GET) and clear loading.
+          const next = cur.some((r) => r.id === updated.id)
+            ? withPatchedRule(cur, updated)
+            : withCreatedRule(cur, updated);
+          this.loadGeneration++;
+          this.loading.set(false);
+          this.rules.set(next);
+        } else {
+          this.fetchList();
+        }
       }),
     );
   }
