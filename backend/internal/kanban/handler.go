@@ -257,6 +257,7 @@ func NewHandler(repo Repository, opts ...Option) http.Handler {
 	mux.HandleFunc("PUT /api/backlog/order", h.reorderBacklog)
 	mux.HandleFunc("GET /api/coverage-records", h.listCoverageRecords)
 	mux.HandleFunc("POST /api/coverage-records", h.createCoverageRecord)
+	mux.HandleFunc("GET /api/coverage-records/{id}", h.getCoverageRecord)
 	mux.HandleFunc("DELETE /api/coverage-records/{id}", h.deleteCoverageRecord)
 	mux.HandleFunc("GET /api/perf-records", h.listPerfRecords)
 	mux.HandleFunc("POST /api/perf-records", h.createPerfRecord)

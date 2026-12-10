@@ -24,12 +24,19 @@ func (m *memoryRepo) coverageUserName(userID int64) string {
 	return ""
 }
 
+func coverageListView(rec CoverageRecord) CoverageRecord {
+	out := rec
+	out.PackageCount = len(rec.Packages)
+	out.Packages = []CoveragePackage{}
+	return out
+}
+
 func (m *memoryRepo) ListCoverageRecords(_ context.Context, projectID int64) ([]CoverageRecord, error) {
 	m.ensureCoverage()
 	out := []CoverageRecord{}
 	for _, rec := range m.coverageRecords {
 		if rec.ProjectID == projectID {
-			out = append(out, rec)
+			out = append(out, coverageListView(rec))
 		}
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -41,6 +48,20 @@ func (m *memoryRepo) ListCoverageRecords(_ context.Context, projectID int64) ([]
 	if len(out) > coverageListLimit {
 		out = out[:coverageListLimit]
 	}
+	return out, nil
+}
+
+func (m *memoryRepo) GetCoverageRecord(_ context.Context, projectID, id int64) (CoverageRecord, error) {
+	m.ensureCoverage()
+	rec, ok := m.coverageRecords[id]
+	if !ok || rec.ProjectID != projectID {
+		return CoverageRecord{}, ErrNotFound
+	}
+	out := rec
+	if out.Packages == nil {
+		out.Packages = []CoveragePackage{}
+	}
+	out.PackageCount = len(out.Packages)
 	return out, nil
 }
 
@@ -58,8 +79,8 @@ func (m *memoryRepo) CreateCoverageRecord(_ context.Context, projectID, userID i
 	}
 	rec := CoverageRecord{
 		ID: id, ProjectID: projectID, Percent: in.Percent, Branch: in.Branch,
-		CommitSha: in.CommitSha, Note: in.Note, Packages: packages, CreatedByUserID: userID,
-		CreatedByName: m.coverageUserName(userID), CreatedAt: now,
+		CommitSha: in.CommitSha, Note: in.Note, Packages: packages, PackageCount: len(packages),
+		CreatedByUserID: userID, CreatedByName: m.coverageUserName(userID), CreatedAt: now,
 	}
 	m.coverageRecords[id] = rec
 	return rec, nil

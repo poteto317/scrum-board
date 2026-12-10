@@ -2,6 +2,7 @@ package kanban
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 )
@@ -69,5 +70,49 @@ func TestCoverageRecordsListLimit200(t *testing.T) {
 	}
 	if count != 205 {
 		t.Fatalf("stored=%d", count)
+	}
+}
+
+func TestCoverageListPackageCountWithoutPayload(t *testing.T) {
+	db := mysqlTestDB(t, "")
+	ctx := context.Background()
+	r := MySQLRepository{DB: db}
+	if err := r.InitializeCoverageRecords(ctx); err != nil {
+		t.Fatal(err)
+	}
+	created, err := r.CreateCoverageRecord(ctx, 1, 1, PreparedCoverageInput{
+		Percent: 70, Branch: "main",
+		Packages: []CoveragePackage{{Name: "a", Percent: 1, Kind: "directory"}, {Name: "b", Percent: 2, Kind: "file"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := r.ListCoverageRecords(ctx, 1)
+	if err != nil || len(list) != 1 {
+		t.Fatalf("list %+v err=%v", list, err)
+	}
+	if len(list[0].Packages) != 0 || list[0].PackageCount != 2 {
+		t.Fatalf("list row %+v", list[0])
+	}
+	got, err := r.GetCoverageRecord(ctx, 1, created.ID)
+	if err != nil || len(got.Packages) != 2 || got.PackageCount != 2 {
+		t.Fatalf("get %+v err=%v", got, err)
+	}
+}
+
+func TestCoverageListSQLOmitsPackagesJSONColumn(t *testing.T) {
+	// packages_json may appear inside JSON_LENGTH(...), but must not be a selected result column.
+	if !strings.Contains(coverageListSQL, "JSON_LENGTH(cr.packages_json)") {
+		t.Fatal("expected JSON_LENGTH on packages_json")
+	}
+	for _, bad := range []string{
+		"cr.packages_json,",
+		"cr.packages_json\n",
+		", cr.packages_json",
+		"SELECT cr.packages_json",
+	} {
+		if strings.Contains(coverageListSQL, bad) {
+			t.Fatalf("list SQL must not select packages_json blob; found %q", bad)
+		}
 	}
 }

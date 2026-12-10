@@ -7,6 +7,22 @@ import (
 	"time"
 )
 
+// coverageListSQL selects summary rows only. packages_json is not a result column
+// (JSON_LENGTH runs in MySQL); Go never receives the blob on list.
+const coverageListSQL = `
+SELECT cr.id, cr.project_id, cr.percent, cr.branch, cr.commit_sha, cr.note,
+       CASE
+         WHEN cr.packages_json IS NULL OR cr.packages_json = '' OR cr.packages_json = 'null' OR cr.packages_json = '[]'
+         THEN 0
+         ELSE COALESCE(JSON_LENGTH(cr.packages_json), 0)
+       END,
+       cr.created_by_user_id, COALESCE(u.display_name, ''), cr.created_at
+FROM coverage_records cr
+LEFT JOIN users u ON u.id = cr.created_by_user_id
+WHERE cr.project_id=?
+ORDER BY cr.created_at DESC, cr.id DESC
+LIMIT ?`
+
 func encodeCoveragePackagesJSON(packages []CoveragePackage) (any, error) {
 	if len(packages) == 0 {
 		return nil, nil
@@ -30,14 +46,7 @@ func decodeCoveragePackagesJSON(raw sql.NullString) ([]CoveragePackage, error) {
 }
 
 func (r MySQLRepository) ListCoverageRecords(ctx context.Context, projectID int64) ([]CoverageRecord, error) {
-	rows, err := r.DB.QueryContext(ctx, `
-SELECT cr.id, cr.project_id, cr.percent, cr.branch, cr.commit_sha, cr.note, cr.packages_json,
-       cr.created_by_user_id, COALESCE(u.display_name, ''), cr.created_at
-FROM coverage_records cr
-LEFT JOIN users u ON u.id = cr.created_by_user_id
-WHERE cr.project_id=?
-ORDER BY cr.created_at DESC, cr.id DESC
-LIMIT ?`, projectID, coverageListLimit)
+	rows, err := r.DB.QueryContext(ctx, coverageListSQL, projectID, coverageListLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -45,21 +54,43 @@ LIMIT ?`, projectID, coverageListLimit)
 	list := []CoverageRecord{}
 	for rows.Next() {
 		var rec CoverageRecord
-		var packagesRaw sql.NullString
 		if err = rows.Scan(
-			&rec.ID, &rec.ProjectID, &rec.Percent, &rec.Branch, &rec.CommitSha, &rec.Note, &packagesRaw,
+			&rec.ID, &rec.ProjectID, &rec.Percent, &rec.Branch, &rec.CommitSha, &rec.Note,
+			&rec.PackageCount,
 			&rec.CreatedByUserID, &rec.CreatedByName, &rec.CreatedAt,
 		); err != nil {
 			return nil, err
 		}
-		packages, decErr := decodeCoveragePackagesJSON(packagesRaw)
-		if decErr != nil {
-			return nil, decErr
-		}
-		rec.Packages = packages
+		rec.Packages = []CoveragePackage{}
 		list = append(list, rec)
 	}
 	return list, rows.Err()
+}
+
+const coverageDetailSQL = `
+SELECT cr.id, cr.project_id, cr.percent, cr.branch, cr.commit_sha, cr.note, cr.packages_json,
+       cr.created_by_user_id, COALESCE(u.display_name, ''), cr.created_at
+FROM coverage_records cr
+LEFT JOIN users u ON u.id = cr.created_by_user_id
+WHERE cr.id=? AND cr.project_id=?`
+
+func (r MySQLRepository) GetCoverageRecord(ctx context.Context, projectID, id int64) (CoverageRecord, error) {
+	var rec CoverageRecord
+	var packagesRaw sql.NullString
+	err := r.DB.QueryRowContext(ctx, coverageDetailSQL, id, projectID).Scan(
+		&rec.ID, &rec.ProjectID, &rec.Percent, &rec.Branch, &rec.CommitSha, &rec.Note, &packagesRaw,
+		&rec.CreatedByUserID, &rec.CreatedByName, &rec.CreatedAt,
+	)
+	if err != nil {
+		return CoverageRecord{}, dbError(err)
+	}
+	packages, decErr := decodeCoveragePackagesJSON(packagesRaw)
+	if decErr != nil {
+		return CoverageRecord{}, decErr
+	}
+	rec.Packages = packages
+	rec.PackageCount = len(packages)
+	return rec, nil
 }
 
 func (r MySQLRepository) CreateCoverageRecord(ctx context.Context, projectID, userID int64, in PreparedCoverageInput) (CoverageRecord, error) {
@@ -104,8 +135,8 @@ VALUES(?,?,?,?,?,?,?)`, projectID, in.Percent, in.Branch, in.CommitSha, in.Note,
 	}
 	return CoverageRecord{
 		ID: id, ProjectID: projectID, Percent: in.Percent, Branch: in.Branch,
-		CommitSha: in.CommitSha, Note: in.Note, Packages: packages, CreatedByUserID: userID,
-		CreatedByName: displayName, CreatedAt: createdAt,
+		CommitSha: in.CommitSha, Note: in.Note, Packages: packages, PackageCount: len(packages),
+		CreatedByUserID: userID, CreatedByName: displayName, CreatedAt: createdAt,
 	}, nil
 }
 
