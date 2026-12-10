@@ -4,7 +4,7 @@
 
 ## Task 1 — coverage-upload.yml
 - [ ] `actions/checkout@v4` → `actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1` + `with: persist-credentials: false`
-- [ ] `actions/setup-go@v5` → `actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v5.6.0`（既存 with は維持）
+- [ ] `actions/setup-go@v5` → `actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0`（既存 with は維持）
 
 ## Task 2 — check-workflow-action-pins.sh 既定走査
 - [ ] `DEFAULT_WORKFLOW_PIN_FILES` 固定配列をやめ、`$ROOT/.github/workflows/` の `*.yml` / `*.yaml` を列挙（0 件は fail）
