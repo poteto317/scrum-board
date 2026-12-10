@@ -4,8 +4,8 @@
  */
 export const SESSION_COOKIE = 'sb_session';
 
-export function assertSafeBasicTransport(baseUrl, hasBasic, die) {
-  if (!hasBasic) return;
+export function assertSafeBasicTransport(baseUrl, _hasBasic, die) {
+  // Always enforce: upload scripts send login password + session cookie (not only Basic).
   let u;
   try {
     u = new URL(baseUrl);
@@ -17,7 +17,7 @@ export function assertSafeBasicTransport(baseUrl, hasBasic, die) {
     host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]';
   if (u.protocol === 'https:') return;
   if (u.protocol === 'http:' && loopback) return;
-  die('SCRUM_BOARD_AUTH_* / --basic-* require https or loopback http base URL');
+  die('base URL must be https or loopback http (credentials are always sent)');
 }
 
 export function basicHeader(user, pass) {
