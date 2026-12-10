@@ -3,11 +3,14 @@ import { PerfRecord } from './api';
 import { buildPerfCompare, orderPerfComparePair } from './perf-compare';
 
 function rec(partial: Partial<PerfRecord> & Pick<PerfRecord, 'id' | 'createdAt' | 'label'>): PerfRecord {
+  const samples = partial.samples ?? [];
   return {
     projectId: 1,
     note: null,
     source: null,
-    samples: [],
+    samples,
+    sampleCount: samples.length,
+    medianMsAvg: 0,
     createdByUserId: 1,
     createdByName: 'u',
     ...partial,

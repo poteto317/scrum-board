@@ -8,13 +8,16 @@ import { PerfPage } from './perf';
 import { ProjectSession } from './project-session';
 
 function perfRecord(partial: Partial<PerfRecord> = {}): PerfRecord {
+  const samples = partial.samples ?? [{ path: '/api/board', medianMs: 100 }];
   return {
     id: 1,
     projectId: 1,
     label: 'run',
     note: null,
     source: 'curl-bench',
-    samples: [{ path: '/api/board', medianMs: 100 }],
+    samples,
+    sampleCount: samples.length,
+    medianMsAvg: 100,
     createdByUserId: 1,
     createdByName: 'Ada',
     createdAt: '2026-12-09T12:00:00.000Z',
@@ -22,10 +25,16 @@ function perfRecord(partial: Partial<PerfRecord> = {}): PerfRecord {
   };
 }
 
+function listRow(partial: Partial<PerfRecord> = {}): PerfRecord {
+  const full = perfRecord(partial);
+  return { ...full, samples: [], sampleCount: full.sampleCount || 1, medianMsAvg: full.medianMsAvg };
+}
+
 describe('Perf page', () => {
   function setup(apiOverrides: Record<string, unknown> = {}) {
     const api = {
-      listPerfRecords: vi.fn(() => of({ items: [perfRecord()] })),
+      listPerfRecords: vi.fn(() => of({ items: [listRow()] })),
+      getPerfRecord: vi.fn((id: number) => of(perfRecord({ id }))),
       deletePerfRecord: vi.fn(() => of(undefined)),
       ...apiOverrides,
     };
@@ -82,7 +91,16 @@ describe('Perf page', () => {
       createdAt: '2026-12-03T00:00:00.000Z',
       samples: [{ path: '/api/board', medianMs: 90 }],
     });
-    const { f } = setup({ listPerfRecords: vi.fn(() => of({ items: [newer, older, third] })) });
+    const { f } = setup({
+      listPerfRecords: vi.fn(() =>
+        of({
+          items: [listRow(newer), listRow(older), listRow(third)],
+        }),
+      ),
+      getPerfRecord: vi.fn((id: number) =>
+        of([newer, older, third].find((r) => r.id === id) ?? newer),
+      ),
+    });
     const el = f.nativeElement as HTMLElement;
     const byLabel = (label: string) =>
       [...el.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find((b) =>
@@ -106,7 +124,10 @@ describe('Perf page', () => {
   it('drops only the deleted id from selection', () => {
     const a = perfRecord({ id: 1, label: 'a', createdAt: '2026-12-01T00:00:00.000Z' });
     const b = perfRecord({ id: 2, label: 'b', createdAt: '2026-12-02T00:00:00.000Z' });
-    const { f } = setup({ listPerfRecords: vi.fn(() => of({ items: [b, a] })) });
+    const { f } = setup({
+      listPerfRecords: vi.fn(() => of({ items: [listRow(b), listRow(a)] })),
+      getPerfRecord: vi.fn((id: number) => of(id === 1 ? a : b)),
+    });
     f.componentInstance.toggleSelect(1);
     f.componentInstance.toggleSelect(2);
     f.componentInstance.remove(a);
@@ -138,7 +159,7 @@ describe('Perf page', () => {
     f.destroy();
   });
 
-  it('expands samples in-row', () => {
+  it('expands samples in-row after detail fetch', () => {
     const { f } = setup();
     const el = f.nativeElement as HTMLElement;
     (el.querySelector('.perf-actions .secondary') as HTMLButtonElement).click();

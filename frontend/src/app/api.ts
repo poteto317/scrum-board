@@ -128,6 +128,8 @@ export type PerfRecord = {
   note: string | null;
   source: string | null;
   samples: PerfSample[];
+  sampleCount: number;
+  medianMsAvg: number;
   createdByUserId: number;
   createdByName: string;
   createdAt: string;
@@ -815,6 +817,11 @@ export class Api {
   }
   listPerfRecords(projectId: number) {
     return this.http.get<{ items: PerfRecord[] }>('/api/perf-records', {
+      params: { projectId: String(projectId) },
+    });
+  }
+  getPerfRecord(id: number, projectId: number) {
+    return this.http.get<PerfRecord>(`/api/perf-records/${id}`, {
       params: { projectId: String(projectId) },
     });
   }

@@ -20,10 +20,15 @@ const HEIGHT = 160;
 const PAD_X = 12;
 const PAD_Y = 12;
 
-/** Average of sample medianMs for one run, rounded to integer ms. */
+/** Average of sample medianMs for one run, rounded to integer ms. Prefers list summary when samples empty. */
 export function averageMedianMs(record: PerfRecord): number {
   const samples = record.samples ?? [];
-  if (!samples.length) return 0;
+  if (!samples.length) {
+    if (typeof record.medianMsAvg === 'number' && Number.isFinite(record.medianMsAvg)) {
+      return Math.round(record.medianMsAvg);
+    }
+    return 0;
+  }
   let sum = 0;
   for (const s of samples) sum += s.medianMs;
   return Math.round(sum / samples.length);

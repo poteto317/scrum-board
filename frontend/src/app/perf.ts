@@ -41,6 +41,7 @@ export class PerfPage implements OnInit {
   readonly pageBusy = computed(() => this.busyId() !== null || this.projectSwitching());
   readonly expandedId = signal<number | null>(null);
   readonly selectedIds = signal<number[]>([]);
+  readonly samplesLoadingId = signal<number | null>(null);
   readonly timeFormat = PERF_TIME_FORMAT;
   readonly chart = computed(() => {
     if (this.loading() || this.error() || this.projectSession.activeId() == null) return null;
@@ -60,13 +61,23 @@ export class PerfPage implements OnInit {
     const a = rows.find((r) => r.id === ids[0]);
     const b = rows.find((r) => r.id === ids[1]);
     if (!a || !b) return null;
+    if (!hasSamplesLoaded(a) || !hasSamplesLoaded(b)) return null;
     const [older, newer] = orderPerfComparePair(a, b);
     return buildPerfCompare(older, newer);
+  });
+  readonly expandedRecord = computed(() => {
+    const id = this.expandedId();
+    if (id == null) return null;
+    const row = this.items().find((r) => r.id === id);
+    if (!row || !hasSamplesLoaded(row)) return null;
+    return row;
   });
 
   private loadGeneration = 0;
   private actionGeneration = 0;
+  private samplesGeneration = 0;
   private projectSwitchSub?: Subscription;
+  private samplesSub?: Subscription;
   private actionLocked = false;
 
   ngOnInit() {
@@ -76,8 +87,10 @@ export class PerfPage implements OnInit {
     );
     this.destroyRef.onDestroy(() => {
       this.projectSwitchSub?.unsubscribe();
+      this.samplesSub?.unsubscribe();
       this.loadGeneration++;
       this.actionGeneration++;
+      this.samplesGeneration++;
       this.actionLocked = false;
     });
   }
@@ -123,6 +136,9 @@ export class PerfPage implements OnInit {
     this.actionLocked = false;
     this.expandedId.set(null);
     this.selectedIds.set([]);
+    this.samplesSub?.unsubscribe();
+    this.samplesGeneration++;
+    this.samplesLoadingId.set(null);
     this.loading.set(true);
     this.error.set('');
     this.actionError.set('');
@@ -152,6 +168,7 @@ export class PerfPage implements OnInit {
 
   toggleExpand(id: number) {
     this.expandedId.update((cur) => (cur === id ? null : id));
+    if (this.expandedId() === id) this.ensureSamples(id);
   }
 
   isSelected(id: number) {
@@ -163,6 +180,45 @@ export class PerfPage implements OnInit {
       if (cur.includes(id)) return cur.filter((x) => x !== id);
       if (cur.length >= 2) return cur;
       return [...cur, id];
+    });
+    if (this.selectedIds().includes(id)) this.ensureSamples(id);
+  }
+
+  private ensureSamples(id: number) {
+    const projectId = this.projectSession.activeId();
+    if (projectId == null) return;
+    const row = this.items().find((r) => r.id === id);
+    if (!row || !needsSamplesFetch(row)) return;
+    this.samplesSub?.unsubscribe();
+    const generation = ++this.samplesGeneration;
+    const requestedId = id;
+    this.samplesLoadingId.set(id);
+    this.actionError.set('');
+    this.samplesSub = this.api.getPerfRecord(id, projectId).subscribe({
+      next: (detail) => {
+        if (generation !== this.samplesGeneration || detail.id !== requestedId) {
+          if (generation === this.samplesGeneration) this.samplesLoadingId.set(null);
+          return;
+        }
+        this.items.update((rows) =>
+          rows.map((r) =>
+            r.id === requestedId
+              ? {
+                  ...r,
+                  samples: detail.samples ?? [],
+                  sampleCount: detail.sampleCount ?? detail.samples?.length ?? 0,
+                  medianMsAvg: detail.medianMsAvg ?? r.medianMsAvg,
+                }
+              : r,
+          ),
+        );
+        this.samplesLoadingId.set(null);
+      },
+      error: (err) => {
+        if (generation !== this.samplesGeneration) return;
+        this.samplesLoadingId.set(null);
+        this.actionError.set(errorMessage(err));
+      },
     });
   }
 
@@ -205,4 +261,16 @@ export class PerfPage implements OnInit {
         },
       });
   }
+}
+
+export function needsSamplesFetch(record: PerfRecord): boolean {
+  const count = record.sampleCount ?? 0;
+  const loaded = record.samples?.length ?? 0;
+  return count > 0 && loaded === 0;
+}
+
+export function hasSamplesLoaded(record: PerfRecord): boolean {
+  const count = record.sampleCount ?? 0;
+  if (count <= 0) return true;
+  return (record.samples?.length ?? 0) > 0;
 }
