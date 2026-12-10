@@ -54,8 +54,13 @@ export class CoveragePage implements OnInit {
   readonly hasBreakdown = hasBreakdown;
   /** Requested selection only; the shown record is derived so every items() change re-picks it. */
   private readonly selectedRecordId = signal<number | null>(null);
+  /** Candidate row for selection UI (aria-pressed); may still be loading packages. */
+  readonly breakdownCandidate = computed(() =>
+    pickBreakdownRecord(this.items(), this.selectedRecordId()),
+  );
+  /** Loaded payload for the panel only. */
   readonly breakdownRecord = computed(() => {
-    const picked = pickBreakdownRecord(this.items(), this.selectedRecordId());
+    const picked = this.breakdownCandidate();
     if (!picked || !packagesLoaded(picked)) return null;
     return picked;
   });
@@ -182,6 +187,7 @@ export class CoveragePage implements OnInit {
     const row = this.items().find((r) => r.id === id);
     if (!row || !needsBreakdownFetch(row)) {
       this.cancelBreakdownFetch();
+      this.actionError.set('');
       return;
     }
 
@@ -193,6 +199,10 @@ export class CoveragePage implements OnInit {
     this.breakdownSub = this.api.getCoverageRecord(id, projectId).subscribe({
       next: (detail) => {
         if (generation !== this.breakdownGeneration) return;
+        if (detail.id !== requestedId) {
+          this.breakdownLoading.set(false);
+          return;
+        }
         const wanted = pickBreakdownRecord(this.items(), this.selectedRecordId());
         if (!wanted || wanted.id !== requestedId) {
           this.breakdownLoading.set(false);

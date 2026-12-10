@@ -335,6 +335,22 @@ describe('Coverage page', () => {
     f.destroy();
   });
 
+  it('fetches breakdown again after project switch reload', () => {
+    const getCoverageRecord = vi.fn((id: number) => of(detailById(id)));
+    const { f, session, listCoverageRecords } = setup({
+      listCoverageRecords: vi.fn(() => of({ items: listBreakdownItems() })),
+      getCoverageRecord,
+    });
+    expect(getCoverageRecord).toHaveBeenCalledWith(4, 1);
+    getCoverageRecord.mockClear();
+    listCoverageRecords.mockReturnValueOnce(of({ items: listBreakdownItems() }));
+    session.switching.set(true);
+    f.componentInstance.reloadForProjectSwitch();
+    f.detectChanges();
+    expect(getCoverageRecord).toHaveBeenCalledWith(4, 1);
+    f.destroy();
+  });
+
   it('cancels loading when switching to an already-fetched breakdown', () => {
     const slow = new Subject<CoverageRecord>();
     const items = listBreakdownItems();

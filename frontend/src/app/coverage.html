@@ -78,7 +78,7 @@
                     <button
                       type="button"
                       class="secondary"
-                      [attr.aria-pressed]="breakdownRecord()?.id === row.id"
+                      [attr.aria-pressed]="breakdownCandidate()?.id === row.id"
                       [attr.aria-label]="(row.createdAt | date: timeFormat) + ' の内訳を表示'"
                       (click)="selectRecord(row.id)"
                     >

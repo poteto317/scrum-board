@@ -100,6 +100,38 @@ func TestCoverageListPackageCountWithoutPayload(t *testing.T) {
 	}
 }
 
+func TestCoverageListPackageCountEmptyShapes(t *testing.T) {
+	db := mysqlTestDB(t, "")
+	ctx := context.Background()
+	r := MySQLRepository{DB: db}
+	if err := r.InitializeCoverageRecords(ctx); err != nil {
+		t.Fatal(err)
+	}
+	created, err := r.CreateCoverageRecord(ctx, 1, 1, PreparedCoverageInput{Percent: 1, Branch: "main"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, raw := range []any{nil, "[]", "null", ""} {
+		if _, err := db.Exec(`UPDATE coverage_records SET packages_json=? WHERE id=?`, raw, created.ID); err != nil {
+			t.Fatal(err)
+		}
+		list, err := r.ListCoverageRecords(ctx, 1)
+		if err != nil || len(list) != 1 || list[0].PackageCount != 0 || len(list[0].Packages) != 0 {
+			t.Fatalf("raw=%v list=%+v err=%v", raw, list, err)
+		}
+	}
+	if _, err := db.Exec(`UPDATE coverage_records SET packages_json=? WHERE id=?`, "{", created.ID); err != nil {
+		t.Fatal(err)
+	}
+	list, err := r.ListCoverageRecords(ctx, 1)
+	if err != nil || len(list) != 1 || list[0].PackageCount != 0 {
+		t.Fatalf("invalid json list=%+v err=%v", list, err)
+	}
+	if _, err := r.GetCoverageRecord(ctx, 1, created.ID); err == nil {
+		t.Fatal("invalid json detail want error")
+	}
+}
+
 func TestCoverageListSQLOmitsPackagesJSONColumn(t *testing.T) {
 	// packages_json may appear inside JSON_LENGTH(...), but must not be a selected result column.
 	if !strings.Contains(coverageListSQL, "JSON_LENGTH(cr.packages_json)") {
