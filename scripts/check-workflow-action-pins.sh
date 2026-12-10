@@ -1,15 +1,11 @@
 #!/usr/bin/env bash
-# Fail if CI workflows use mutable action refs (#106 / #178).
-# Default: check secret-scan.yml and dependency-vuln.yml.
+# Fail if CI workflows use mutable action refs (#106 / #178 / #304).
+# Default: every .yml/.yaml under .github/workflows/ (nullglob; 0 files = fail).
 # Override: WORKFLOW_ACTION_PINS_FILE=/path/to/one.yml
 # Usage: ./scripts/check-workflow-action-pins.sh [--selftest]
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-# Single registry of workflows checked by default (add new YAML here + rules in apply_workflow_rules).
-DEFAULT_WORKFLOW_PIN_FILES=(
-  "$ROOT/.github/workflows/secret-scan.yml"
-  "$ROOT/.github/workflows/dependency-vuln.yml"
-)
+
 
 fail() {
   echo "check-workflow-action-pins: $1" >&2
@@ -176,8 +172,33 @@ jobs:
           fetch-depth: 0
 EOF
 
+  local good_coverage="$tmp/coverage-upload.yml"
+  cat >"$good_coverage" <<'EOF'
+jobs:
+  x:
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: backend/go.mod
+EOF
+
+  # nullglob: empty workflows dir must yield 0 paths (not a literal *.yaml).
+  empty_wf="$tmp/empty-root/.github/workflows"
+  mkdir -p "$empty_wf"
+  empty_files=()
+  shopt -s nullglob
+  for f in "$empty_wf"/*.yml "$empty_wf"/*.yaml; do
+    empty_files+=("$f")
+  done
+  shopt -u nullglob
+  [[ "${#empty_files[@]}" -eq 0 ]] || fail "selftest expected 0 files under empty workflows dir"
+
   check_file "$good_secret"
   check_file "$good_dep"
+  check_file "$good_coverage"
   expect_fail "$bad_ref" "mutable @v4 ref"
   expect_fail "$bad_persist" "missing persist-credentials"
   expect_fail "$bad_step_level" "persist-credentials outside with:"
@@ -193,7 +214,18 @@ fi
 if [[ -n "${WORKFLOW_ACTION_PINS_FILE:-}" ]]; then
   check_file "$WORKFLOW_ACTION_PINS_FILE"
 else
-  for f in "${DEFAULT_WORKFLOW_PIN_FILES[@]}"; do
+  # nullglob: unmatched *.yaml must not remain as a literal path (bash 3.2 OK).
+  # Enumerate in the main shell so empty-dir fail is not lost to process substitution.
+  pin_files=()
+  shopt -s nullglob
+  for f in "$ROOT/.github/workflows"/*.yml "$ROOT/.github/workflows"/*.yaml; do
+    pin_files+=("$f")
+  done
+  shopt -u nullglob
+  if [[ "${#pin_files[@]}" -eq 0 ]]; then
+    fail "no workflow YAML under $ROOT/.github/workflows"
+  fi
+  for f in "${pin_files[@]}"; do
     check_file "$f"
   done
 fi
