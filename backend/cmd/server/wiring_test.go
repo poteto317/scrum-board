@@ -43,6 +43,17 @@ func (r *smallRepo) CreateItem(_ context.Context, in kanban.ItemInput) (kanban.I
 	return kanban.Item{ID: 1, Number: 1, ColumnID: in.ColumnID, Title: in.Title, Description: in.Description}, nil
 }
 
+// Image-less path stubs: avoid nil-embedded Repository panics on AI chat POST.
+func (r *smallRepo) AssertProjectAIChatImagesPending(context.Context, int64, int64, []int64) error {
+	return nil
+}
+
+func (r *smallRepo) ListProjectAIChatImagesByMessageIDs(
+	context.Context, int64, int64, []int64,
+) (map[int64][]kanban.ChatImage, error) {
+	return map[int64][]kanban.ChatImage{}, nil
+}
+
 func (r *smallRepo) UserBySessionID(_ context.Context, sessionID string, _ time.Time) (kanban.User, error) {
 	if sessionID != kanban.HandlerTestSessionID {
 		return kanban.User{}, kanban.ErrUnauthorized
@@ -410,8 +421,22 @@ func TestWithAKeyTheProjectChatUsesToolsThroughTheRealChatter(t *testing.T) {
 		t.Fatalf("model calls=%d", len(bodies))
 	}
 	tools, _ := bodies[0]["tools"].([]any)
-	if len(tools) != 5 || tools[0].(map[string]any)["name"] != "search_items" || tools[1].(map[string]any)["name"] != "get_item" {
-		t.Fatalf("the real chatter must be given all five tools (two reads, three proposals): %v", bodies[0]["tools"])
+	wantTools := []string{
+		"search_items", "get_item",
+		"propose_status_change", "propose_description_edit", "propose_item_create",
+		"list_recurring_rules", "propose_recurring_create", "propose_recurring_set_enabled", "propose_recurring_delete",
+	}
+	gotNames := make([]string, 0, len(tools))
+	for _, raw := range tools {
+		gotNames = append(gotNames, raw.(map[string]any)["name"].(string))
+	}
+	if len(gotNames) != len(wantTools) {
+		t.Fatalf("the real chatter must be given all project chat tools: got %v", gotNames)
+	}
+	for i, name := range wantTools {
+		if gotNames[i] != name {
+			t.Fatalf("tool[%d]=%q want %q (all=%v)", i, gotNames[i], name, gotNames)
+		}
 	}
 	if repo.appended.Load() != 1 {
 		t.Fatalf("stored turns=%d", repo.appended.Load())
