@@ -316,10 +316,12 @@ paths:
   /api/backlog/order:
     put:
       summary: バックログ並び替え
+      description: |
+        応答 items は GET /api/backlog と同型（description 最大 160、solution キー無し、空の closeReason / prTitles / prUrls / relatedItems は省略されうる）。
       operationId: put_api_backlog_order
       responses:
         '200':
-          description: 成功
+          description: 成功（GET backlog と同型の items）
           content:
             application/json:
               schema:

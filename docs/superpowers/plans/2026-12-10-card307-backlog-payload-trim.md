@@ -14,9 +14,8 @@
 
 - [ ] `listBacklogCards` → `boardCardListFields`
 - [ ] memoryRepo backlog 一覧形 → board 160
-- [ ] `handler.backlog`: `filterBoardItems` の**後**に各 item を `boardItemMap` → `replyJSONWithETag`（既存 ETag 304 意味論を維持。値は変わってよい）
-- [ ] PUT `/api/backlog/order` 応答には `boardItemMap` を**適用しない**
-- [ ] OpenAPI backlog: board と同型に「LEFT 160・solution 常無・空キー省略」を description に書く
+- [ ] `handler.backlog` / `reorderBacklog`: `filterBoardItems` の**後**に `listPreviewItemMaps`（既存 ETag 304 意味論を維持。値は変わってよい）
+- [ ] OpenAPI GET backlog と PUT order: board と同型に「LEFT 160・solution 常無・空キー省略」を description に書く
 
 ## Task 3 — 検証
 

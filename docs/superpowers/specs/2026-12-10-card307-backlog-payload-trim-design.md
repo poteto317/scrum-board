@@ -24,6 +24,5 @@
 ## 対象外
 
 - archive 一覧の 500 文字
-- PUT order 応答への空フィールド省略
 - board 側のさらなる削減
 - FE のフィルタ UI／normalizeItem 導入

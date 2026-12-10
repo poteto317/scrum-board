@@ -19,7 +19,7 @@ func boardResponse(b Board) (boardResponseBody, error) {
 	return boardResponseBody{Columns: b.Columns, Items: items, Settings: b.Settings}, nil
 }
 
-// listPreviewItemMaps applies boardItemMap to each item (board / backlog GET).
+// listPreviewItemMaps applies boardItemMap to each item (board GET, backlog GET, backlog PUT order).
 func listPreviewItemMaps(items []Item) ([]map[string]any, error) {
 	out := make([]map[string]any, 0, len(items))
 	for _, it := range items {

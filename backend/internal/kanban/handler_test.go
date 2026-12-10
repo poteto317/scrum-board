@@ -1944,6 +1944,17 @@ func TestListResponsesTrimDescriptionAndDropSolution(t *testing.T) {
 	if full.Description != long || full.Solution != "sol" {
 		t.Fatalf("detail is trimmed: desc runes=%d solution=%q", len([]rune(full.Description)), full.Solution)
 	}
+
+	wOrder := request(h, "PUT", "/api/backlog/order", `{"itemIds":[18]}`)
+	if wOrder.Code != 200 {
+		t.Fatalf("reorder: %d %s", wOrder.Code, wOrder.Body)
+	}
+	rawOrder := wOrder.Body.String()
+	for _, key := range []string{`"solution"`, `"prUrls"`, `"relatedItems"`, `"prTitles"`, `"closeReason"`} {
+		if strings.Contains(rawOrder, key) {
+			t.Fatalf("reorder JSON still has empty-field key %s: %s", key, rawOrder)
+		}
+	}
 }
 
 func TestCardListFieldsDifferFromCardFieldsOnlyInDescriptionAndSolution(t *testing.T) {
