@@ -18,8 +18,8 @@
 - [ ] `beforeEach` で応答モードを成功既定に戻し、記録したリクエストをクリア（ケース間リーク防止）
 
 ## Task 2 — stdio クライアント起動（L-1882）
-- [ ] `beforeAll` 順: モック listen → `mockOrigin = \`http://127.0.0.1:${port}\``（`localhost` / `::` を使わない）→ **毎回** `execFile('npm', ['run', 'build'], { cwd: mcpPackageRoot })` → `StdioClientTransport` + `Client` connect
-- [ ] `mcpPackageRoot` / `dist/index.js` は `import.meta.url` 基準の絶対パス。起動は `command: process.execPath`、`args: [absolutePathToDistIndex]`
+- [ ] `beforeAll` 順: モック listen → `mockOrigin = \`http://127.0.0.1:${port}\``（`localhost` / `::` を使わない）→ **毎回** `execFile('npm', ['run', 'build'], { cwd: mcpRoot })` → `StdioClientTransport` + `Client` connect
+- [ ] `mcpSrcDir`（`import.meta.url` 基準の `mcp/src`）から `mcpRoot`（`mcp/`）と `dist/index.js` の絶対パスを組み立てる。起動は `command: process.execPath`、`args: [absolutePathToDistIndex]`
 - [ ] `env` は `{ SCRUM_BOARD_BASE_URL: mockOrigin }` のみ（`process.env` スプレッド禁止、AUTH なし）
 - [ ] `afterAll` で client / transport / モック HTTP を閉じる
 
