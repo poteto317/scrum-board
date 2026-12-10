@@ -86,21 +86,21 @@ const cardFieldsHead = "c.id, n.item_number, c.column_id, c.project_id, c.title,
 const cardFieldsTail = ", c.position, c.offset_y, c.backlog_position, c.assignee, c.close_reason, c.favorite, c.due_at, c.done_at, c.archived_at, c.view_access, c.edit_access, c.created_by_user_id, c.created_at, c.updated_at"
 const cardFields = cardFieldsHead + "c.description, c.solution" + cardFieldsTail
 
-// listDescriptionRunes は backlog/archive/ordered 一覧の説明の最大文字数（Unicode のコードポイント）。
+// listDescriptionRunes は archive/ordered 一覧の説明の最大文字数（Unicode のコードポイント）。
 // cardListFields の LEFT(...) の 500 と同じ値にする（const では組み込めないので、変えるときは SQL も直す。
 // OpenAPI の GET /api/archive の説明文の「500」も同じ値に揃える。
 // 食い違いは handler_test.go の cardListFields の整合テストが検知する）。
 const listDescriptionRunes = 500
 
-// boardListDescriptionRunes は GET /api/board 専用の説明プレビュー上限。
+// boardListDescriptionRunes は GET /api/board および GET /api/backlog の説明プレビュー上限。
 // boardCardListFields の LEFT(..., 160) と同じ値にする。
 const boardListDescriptionRunes = 160
 
-// cardListFields は backlog/archive 等の一覧用。説明を先頭 listDescriptionRunes 文字に切り、ソリューションは空にする。
+// cardListFields は archive/ordered 等の一覧用。説明を先頭 listDescriptionRunes 文字に切り、ソリューションは空にする。
 // 列の並びは cardFields と同じなので scanCard で読める。全文は詳細の取得（cardFields）で返す。
 const cardListFields = cardFieldsHead + "LEFT(c.description, 500), ''" + cardFieldsTail
 
-// boardCardListFields は GET /api/board 専用（短い description）。
+// boardCardListFields は GET /api/board および GET /api/backlog 用（短い description）。
 const boardCardListFields = cardFieldsHead + "LEFT(c.description, 160), ''" + cardFieldsTail
 // numberedCards は item_pr_links を結合しない。PR リンクは 1 カード複数行なので、
 // 結合すると PR の数だけカードが重複する。PR URL は attachPRURL(s) で別クエリで付ける。

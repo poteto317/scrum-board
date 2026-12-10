@@ -355,7 +355,12 @@ func (h handler) backlog(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	replyJSONWithETag(w, r, map[string][]Item{"items": filtered})
+	items, mapErr := listPreviewItemMaps(filtered)
+	if mapErr != nil {
+		fail(w, mapErr)
+		return
+	}
+	replyJSONWithETag(w, r, map[string]any{"items": items})
 }
 
 func (h handler) reorderBacklog(w http.ResponseWriter, r *http.Request) {
@@ -388,7 +393,12 @@ func (h handler) reorderBacklog(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	reply(w, 200, map[string][]Item{"items": filtered})
+	items, mapErr := listPreviewItemMaps(filtered)
+	if mapErr != nil {
+		fail(w, mapErr)
+		return
+	}
+	reply(w, 200, map[string]any{"items": items})
 }
 
 func (h handler) board(w http.ResponseWriter, r *http.Request) {

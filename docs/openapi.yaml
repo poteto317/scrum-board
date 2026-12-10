@@ -272,6 +272,10 @@ paths:
   /api/backlog:
     get:
       summary: バックログ
+      description: |
+        カード一覧の description は LEFT と同方式で最大 160 文字。solution キーは返さない（全文はアイテム詳細）。
+        空の closeReason / prTitles / prUrls / relatedItems は省略されうる。
+        ETag / 304 対応（ボディ形変更後は ETag 値が変わりうる）。
       operationId: get_api_backlog
       parameters:
       - name: projectId
@@ -312,10 +316,12 @@ paths:
   /api/backlog/order:
     put:
       summary: バックログ並び替え
+      description: |
+        応答 items は GET /api/backlog と同型（description 最大 160、solution キー無し、空の closeReason / prTitles / prUrls / relatedItems は省略されうる）。
       operationId: put_api_backlog_order
       responses:
         '200':
-          description: 成功
+          description: 成功（GET backlog と同型の items）
           content:
             application/json:
               schema:
