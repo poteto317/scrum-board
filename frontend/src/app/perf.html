@@ -134,7 +134,7 @@
             @if (expandedId() === row.id) {
               <tr class="perf-expand-row">
                 <td colspan="8">
-                  @if (samplesLoadingId() === row.id) {
+                  @if (isSamplesLoading(row.id)) {
                     <div class="state-panel" role="status">samples を読み込み中…</div>
                   } @else if (expandedRecord(); as detail) {
                     <table class="perf-samples" [attr.aria-label]="detail.label + ' の samples'">

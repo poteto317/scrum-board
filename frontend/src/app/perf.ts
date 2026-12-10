@@ -41,7 +41,7 @@ export class PerfPage implements OnInit {
   readonly pageBusy = computed(() => this.busyId() !== null || this.projectSwitching());
   readonly expandedId = signal<number | null>(null);
   readonly selectedIds = signal<number[]>([]);
-  readonly samplesLoadingId = signal<number | null>(null);
+  readonly samplesLoadingIds = signal<number[]>([]);
   readonly timeFormat = PERF_TIME_FORMAT;
   readonly chart = computed(() => {
     if (this.loading() || this.error() || this.projectSession.activeId() == null) return null;
@@ -75,9 +75,9 @@ export class PerfPage implements OnInit {
 
   private loadGeneration = 0;
   private actionGeneration = 0;
-  private samplesGeneration = 0;
+  private samplesGenById = new Map<number, number>();
+  private samplesSubs = new Map<number, Subscription>();
   private projectSwitchSub?: Subscription;
-  private samplesSub?: Subscription;
   private actionLocked = false;
 
   ngOnInit() {
@@ -87,10 +87,9 @@ export class PerfPage implements OnInit {
     );
     this.destroyRef.onDestroy(() => {
       this.projectSwitchSub?.unsubscribe();
-      this.samplesSub?.unsubscribe();
+      this.cancelAllSamplesFetches();
       this.loadGeneration++;
       this.actionGeneration++;
-      this.samplesGeneration++;
       this.actionLocked = false;
     });
   }
@@ -136,9 +135,7 @@ export class PerfPage implements OnInit {
     this.actionLocked = false;
     this.expandedId.set(null);
     this.selectedIds.set([]);
-    this.samplesSub?.unsubscribe();
-    this.samplesGeneration++;
-    this.samplesLoadingId.set(null);
+    this.cancelAllSamplesFetches();
     this.loading.set(true);
     this.error.set('');
     this.actionError.set('');
@@ -184,20 +181,32 @@ export class PerfPage implements OnInit {
     if (this.selectedIds().includes(id)) this.ensureSamples(id);
   }
 
+  isSamplesLoading(id: number) {
+    return this.samplesLoadingIds().includes(id);
+  }
+
+  private cancelAllSamplesFetches() {
+    for (const sub of this.samplesSubs.values()) sub.unsubscribe();
+    this.samplesSubs.clear();
+    this.samplesGenById.clear();
+    this.samplesLoadingIds.set([]);
+  }
+
   private ensureSamples(id: number) {
     const projectId = this.projectSession.activeId();
     if (projectId == null) return;
     const row = this.items().find((r) => r.id === id);
     if (!row || !needsSamplesFetch(row)) return;
-    this.samplesSub?.unsubscribe();
-    const generation = ++this.samplesGeneration;
+    this.samplesSubs.get(id)?.unsubscribe();
+    const generation = (this.samplesGenById.get(id) ?? 0) + 1;
+    this.samplesGenById.set(id, generation);
     const requestedId = id;
-    this.samplesLoadingId.set(id);
+    this.samplesLoadingIds.update((ids) => (ids.includes(id) ? ids : [...ids, id]));
     this.actionError.set('');
-    this.samplesSub = this.api.getPerfRecord(id, projectId).subscribe({
+    const sub = this.api.getPerfRecord(id, projectId).subscribe({
       next: (detail) => {
-        if (generation !== this.samplesGeneration || detail.id !== requestedId) {
-          if (generation === this.samplesGeneration) this.samplesLoadingId.set(null);
+        if (this.samplesGenById.get(requestedId) !== generation || detail.id !== requestedId) {
+          this.samplesLoadingIds.update((ids) => ids.filter((x) => x !== requestedId));
           return;
         }
         this.items.update((rows) =>
@@ -212,14 +221,17 @@ export class PerfPage implements OnInit {
               : r,
           ),
         );
-        this.samplesLoadingId.set(null);
+        this.samplesLoadingIds.update((ids) => ids.filter((x) => x !== requestedId));
+        this.samplesSubs.delete(requestedId);
       },
       error: (err) => {
-        if (generation !== this.samplesGeneration) return;
-        this.samplesLoadingId.set(null);
+        if (this.samplesGenById.get(requestedId) !== generation) return;
+        this.samplesLoadingIds.update((ids) => ids.filter((x) => x !== requestedId));
+        this.samplesSubs.delete(requestedId);
         this.actionError.set(errorMessage(err));
       },
     });
+    this.samplesSubs.set(id, sub);
   }
 
   selectDisabled(id: number) {
