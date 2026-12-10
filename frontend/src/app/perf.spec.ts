@@ -59,6 +59,82 @@ describe('Perf page', () => {
     expect(el.querySelector('form')).toBeNull();
     expect(el.querySelector('.perf-table')?.textContent).toContain('run');
     expect(el.textContent).toContain('計測ツールから自動登録');
+    expect(el.querySelector('.perf-chart-svg')).toBeTruthy();
+    f.destroy();
+  });
+
+  it('compares two selected runs and ignores a third', () => {
+    const older = perfRecord({
+      id: 1,
+      label: 'old',
+      createdAt: '2026-12-01T00:00:00.000Z',
+      samples: [{ path: '/api/board', medianMs: 100 }],
+    });
+    const newer = perfRecord({
+      id: 2,
+      label: 'new',
+      createdAt: '2026-12-02T00:00:00.000Z',
+      samples: [{ path: '/api/board', medianMs: 140 }],
+    });
+    const third = perfRecord({
+      id: 3,
+      label: 'third',
+      createdAt: '2026-12-03T00:00:00.000Z',
+      samples: [{ path: '/api/board', medianMs: 90 }],
+    });
+    const { f } = setup({ listPerfRecords: vi.fn(() => of({ items: [newer, older, third] })) });
+    const el = f.nativeElement as HTMLElement;
+    const byLabel = (label: string) =>
+      [...el.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find((b) =>
+        (b.getAttribute('aria-label') || '').startsWith(label),
+      )!;
+    byLabel('old').click();
+    f.detectChanges();
+    byLabel('new').click();
+    f.detectChanges();
+    expect(f.componentInstance.selectedIds()).toEqual([1, 2]);
+    expect(byLabel('third').disabled).toBe(true);
+    expect(byLabel('third').checked).toBe(false);
+    byLabel('third').click();
+    f.detectChanges();
+    expect(f.componentInstance.selectedIds()).toEqual([1, 2]);
+    expect(el.querySelector('.perf-compare-table')?.textContent).toContain('40');
+    expect(byLabel('old').getAttribute('aria-label')).toContain('比較は2件まで');
+    f.destroy();
+  });
+
+  it('drops only the deleted id from selection', () => {
+    const a = perfRecord({ id: 1, label: 'a', createdAt: '2026-12-01T00:00:00.000Z' });
+    const b = perfRecord({ id: 2, label: 'b', createdAt: '2026-12-02T00:00:00.000Z' });
+    const { f } = setup({ listPerfRecords: vi.fn(() => of({ items: [b, a] })) });
+    f.componentInstance.toggleSelect(1);
+    f.componentInstance.toggleSelect(2);
+    f.componentInstance.remove(a);
+    f.detectChanges();
+    expect(f.componentInstance.selectedIds()).toEqual([2]);
+    expect(f.nativeElement.querySelector('.perf-compare-table')).toBeNull();
+    f.destroy();
+  });
+
+  it('clears selection on project switch but keeps expand unrelated', () => {
+    const { f, listPerfRecords } = setup({
+      listPerfRecords: vi.fn(() =>
+        of({
+          items: [
+            perfRecord({ id: 1 }),
+            perfRecord({ id: 2, label: 'run-2', createdAt: '2026-12-10T00:00:00.000Z' }),
+          ],
+        }),
+      ),
+    });
+    f.componentInstance.toggleSelect(1);
+    f.componentInstance.toggleExpand(1);
+    f.detectChanges();
+    listPerfRecords.mockReturnValueOnce(of({ items: [perfRecord({ id: 9, label: 'switched' })] }));
+    f.componentInstance.reloadForProjectSwitch();
+    f.detectChanges();
+    expect(f.componentInstance.selectedIds()).toEqual([]);
+    expect(f.componentInstance.expandedId()).toBeNull();
     f.destroy();
   });
 
