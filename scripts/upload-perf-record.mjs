@@ -94,7 +94,7 @@ async function main() {
   const basicPass = values['basic-password'] || process.env.SCRUM_BOARD_AUTH_PASSWORD || '';
   const hasBasic = Boolean(basicUser && basicPass);
   if (!baseUrl) die('missing --base-url / SCRUM_BOARD_BASE_URL');
-  if (!projectId) die('missing --project-id / PERF_PROJECT_ID');
+  if (!projectId) die('missing --project-id / PERF_PROJECT_ID / COVERAGE_PROJECT_ID');
   if (!file) die('missing --file');
   if (!loginName || !password) die('missing login credentials');
   if ((basicUser && !basicPass) || (!basicUser && basicPass)) {
