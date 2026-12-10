@@ -355,12 +355,7 @@ func (h handler) backlog(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	items, mapErr := listPreviewItemMaps(filtered)
-	if mapErr != nil {
-		fail(w, mapErr)
-		return
-	}
-	replyJSONWithETag(w, r, map[string]any{"items": items})
+	replyJSONWithETag(w, r, map[string]any{"items": listPreviewItemDTOs(filtered)})
 }
 
 func (h handler) reorderBacklog(w http.ResponseWriter, r *http.Request) {
@@ -393,12 +388,7 @@ func (h handler) reorderBacklog(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	items, mapErr := listPreviewItemMaps(filtered)
-	if mapErr != nil {
-		fail(w, mapErr)
-		return
-	}
-	reply(w, 200, map[string]any{"items": items})
+	reply(w, 200, map[string]any{"items": listPreviewItemDTOs(filtered)})
 }
 
 func (h handler) board(w http.ResponseWriter, r *http.Request) {
@@ -414,12 +404,7 @@ func (h handler) board(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b.Items = filtered
-	body, err := boardResponse(b)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	replyJSONWithETag(w, r, body)
+	replyJSONWithETag(w, r, boardResponse(b))
 }
 
 // boardMeta returns columns and resolved settings without items (no per-item ACL applies).
