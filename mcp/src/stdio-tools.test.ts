@@ -8,8 +8,8 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
 const execFileAsync = promisify(execFile);
-const mcpPackageRoot = dirname(fileURLToPath(import.meta.url)); // mcp/src
-const mcpRoot = join(mcpPackageRoot, '..'); // mcp/
+const mcpSrcDir = dirname(fileURLToPath(import.meta.url)); // mcp/src
+const mcpRoot = join(mcpSrcDir, '..'); // mcp/
 const distIndex = join(mcpRoot, 'dist', 'index.js');
 
 const EXPECTED_TOOLS = [
