@@ -13,6 +13,8 @@ import { RouterLink } from '@angular/router';
 import { Subscription, finalize } from 'rxjs';
 import { Api, PerfRecord } from './api';
 import { errorMessage } from './api-error';
+import { buildPerfChartModel } from './perf-chart';
+import { buildPerfCompare, orderPerfComparePair } from './perf-compare';
 import { ProjectSession } from './project-session';
 import { bindProjectSwitchReload } from './project-switch-reload';
 
@@ -38,7 +40,29 @@ export class PerfPage implements OnInit {
   readonly busyId = signal<number | null>(null);
   readonly pageBusy = computed(() => this.busyId() !== null || this.projectSwitching());
   readonly expandedId = signal<number | null>(null);
+  readonly selectedIds = signal<number[]>([]);
   readonly timeFormat = PERF_TIME_FORMAT;
+  readonly chart = computed(() => {
+    if (this.loading() || this.error() || this.projectSession.activeId() == null) return null;
+    return buildPerfChartModel(this.items());
+  });
+  readonly compare = computed(() => {
+    const ids = this.selectedIds();
+    if (
+      ids.length !== 2 ||
+      this.loading() ||
+      this.error() ||
+      this.projectSession.activeId() == null
+    ) {
+      return null;
+    }
+    const rows = this.items();
+    const a = rows.find((r) => r.id === ids[0]);
+    const b = rows.find((r) => r.id === ids[1]);
+    if (!a || !b) return null;
+    const [older, newer] = orderPerfComparePair(a, b);
+    return buildPerfCompare(older, newer);
+  });
 
   private loadGeneration = 0;
   private actionGeneration = 0;
@@ -98,6 +122,7 @@ export class PerfPage implements OnInit {
     this.busyId.set(null);
     this.actionLocked = false;
     this.expandedId.set(null);
+    this.selectedIds.set([]);
     this.loading.set(true);
     this.error.set('');
     this.actionError.set('');
@@ -129,6 +154,26 @@ export class PerfPage implements OnInit {
     this.expandedId.update((cur) => (cur === id ? null : id));
   }
 
+  isSelected(id: number) {
+    return this.selectedIds().includes(id);
+  }
+
+  toggleSelect(id: number) {
+    this.selectedIds.update((cur) => {
+      if (cur.includes(id)) return cur.filter((x) => x !== id);
+      if (cur.length >= 2) return cur;
+      return [...cur, id];
+    });
+  }
+
+  selectDisabled(id: number) {
+    return this.selectedIds().length >= 2 && !this.isSelected(id);
+  }
+
+  formatCompareCell(value: number | null) {
+    return value == null ? '—' : String(value);
+  }
+
   remove(record: PerfRecord) {
     if (this.actionLocked || this.pageBusy()) return;
     const projectId = this.projectSession.activeId();
@@ -152,6 +197,7 @@ export class PerfPage implements OnInit {
           if (generation !== this.actionGeneration) return;
           this.items.update((rows) => rows.filter((row) => row.id !== record.id));
           if (this.expandedId() === record.id) this.expandedId.set(null);
+          this.selectedIds.update((ids) => ids.filter((x) => x !== record.id));
         },
         error: (err) => {
           if (generation !== this.actionGeneration) return;

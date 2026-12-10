@@ -26,10 +26,61 @@
   } @else if (items().length === 0) {
     <div class="state-panel" role="status">計測記録はまだありません。</div>
   } @else {
+    @if (chart(); as chartModel) {
+      <section class="perf-chart" aria-labelledby="perf-chart-heading">
+        <h2 id="perf-chart-heading" class="perf-chart-title">推移</h2>
+        <svg
+          class="perf-chart-svg"
+          [attr.viewBox]="'0 0 ' + chartModel.width + ' ' + chartModel.height"
+          role="img"
+          [attr.aria-label]="chartModel.ariaLabel"
+        >
+          @if (chartModel.points.length >= 2) {
+            <polyline class="perf-chart-line" fill="none" [attr.points]="chartModel.polyline" />
+          }
+          @for (p of chartModel.points; track p.id) {
+            <circle class="perf-chart-point" [attr.cx]="p.x" [attr.cy]="p.y" r="4" />
+          }
+        </svg>
+      </section>
+    }
+    @if (compare(); as cmp) {
+      <section class="perf-compare" aria-labelledby="perf-compare-heading">
+        <h2 id="perf-compare-heading" class="perf-compare-title">比較</h2>
+        <p class="perf-compare-meta">A: {{ cmp.aLabel }} → B: {{ cmp.bLabel }}（Δ = B − A）</p>
+        <div class="perf-table-wrap">
+          <table class="perf-compare-table" aria-label="計測ラン比較">
+            <thead>
+              <tr>
+                <th scope="col">path</th>
+                <th scope="col">method</th>
+                <th scope="col">A medianMs</th>
+                <th scope="col">B medianMs</th>
+                <th scope="col">Δ</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (r of cmp.rows; track r.path + '\0' + r.method) {
+                <tr>
+                  <td>{{ r.path }}</td>
+                  <td>{{ r.method || '—' }}</td>
+                  <td>{{ formatCompareCell(r.aMedianMs) }}</td>
+                  <td>{{ formatCompareCell(r.bMedianMs) }}</td>
+                  <td>{{ formatCompareCell(r.deltaMs) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    }
     <div class="perf-table-wrap">
       <table class="perf-table" aria-label="計測記録一覧">
         <thead>
           <tr>
+            <th scope="col">
+              <span class="visually-hidden">比較</span>
+            </th>
             <th scope="col">記録日時</th>
             <th scope="col">ラベル</th>
             <th scope="col">件数</th>
@@ -42,6 +93,15 @@
         <tbody>
           @for (row of items(); track row.id) {
             <tr>
+              <td>
+                <input
+                  type="checkbox"
+                  [checked]="isSelected(row.id)"
+                  [disabled]="selectDisabled(row.id)"
+                  [attr.aria-label]="row.label + ' を比較に含める（比較は2件まで）'"
+                  (change)="toggleSelect(row.id)"
+                />
+              </td>
               <td>{{ row.createdAt | date: timeFormat }}</td>
               <td>{{ row.label }}</td>
               <td>{{ row.samples.length }}</td>
@@ -73,7 +133,7 @@
             </tr>
             @if (expandedId() === row.id) {
               <tr class="perf-expand-row">
-                <td colspan="7">
+                <td colspan="8">
                   <table class="perf-samples" [attr.aria-label]="row.label + ' の samples'">
                     <thead>
                       <tr>
