@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-// Backlog / Archive / ordered は説明を先頭 listDescriptionRunes（500）文字に切る。
-// Board（loadBoard）は boardListDescriptionRunes（160）。いずれもソリューションは空。
+// Archive / ordered は説明を先頭 listDescriptionRunes（500）文字に切る。
+// Board / Backlog は boardListDescriptionRunes（160）。いずれもソリューションは空。
 // 詳細（GetItem）は全文のまま。
 func TestListReadsTrimDescriptionAndDropSolutionMySQL(t *testing.T) {
 	db := mysqlTestDB(t, "")
@@ -44,7 +44,7 @@ func TestListReadsTrimDescriptionAndDropSolutionMySQL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	check("backlog", backlog, listDescriptionRunes)
+	check("backlog", backlog, boardListDescriptionRunes)
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatal(err)

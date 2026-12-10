@@ -3,7 +3,8 @@ package kanban
 import "encoding/json"
 
 // boardResponseBody is the GET /api/board payload. Items drop empty preview-only
-// fields without changing the shared Item JSON tags used by detail/backlog/archive.
+// fields without changing the shared Item JSON tags used by detail/archive.
+// GET /api/backlog reuses boardItemMap for the same omissions.
 type boardResponseBody struct {
 	Columns  []Column         `json:"columns"`
 	Items    []map[string]any `json:"items"`
@@ -11,15 +12,24 @@ type boardResponseBody struct {
 }
 
 func boardResponse(b Board) (boardResponseBody, error) {
-	items := make([]map[string]any, 0, len(b.Items))
-	for _, it := range b.Items {
-		m, err := boardItemMap(it)
-		if err != nil {
-			return boardResponseBody{}, err
-		}
-		items = append(items, m)
+	items, err := listPreviewItemMaps(b.Items)
+	if err != nil {
+		return boardResponseBody{}, err
 	}
 	return boardResponseBody{Columns: b.Columns, Items: items, Settings: b.Settings}, nil
+}
+
+// listPreviewItemMaps applies boardItemMap to each item (board / backlog GET).
+func listPreviewItemMaps(items []Item) ([]map[string]any, error) {
+	out := make([]map[string]any, 0, len(items))
+	for _, it := range items {
+		m, err := boardItemMap(it)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, nil
 }
 
 func boardItemMap(it Item) (map[string]any, error) {
@@ -31,7 +41,7 @@ func boardItemMap(it Item) (map[string]any, error) {
 	if err := json.Unmarshal(raw, &m); err != nil {
 		return nil, err
 	}
-	// Board never exposes solution (list SQL clears it; force-delete if a path forgets).
+	// List previews (board / backlog) never expose solution (list SQL clears it; force-delete if a path forgets).
 	delete(m, "solution")
 	if s, ok := m["closeReason"].(string); ok && s == "" {
 		delete(m, "closeReason")

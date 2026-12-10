@@ -772,7 +772,7 @@ func (m *memoryRepo) backlogForScope(itemProjectID int64) ([]Item, error) {
 	cards := []Item{}
 	for _, c := range m.cards {
 		if m.living(c) && m.cardProjectID(c) == scope {
-			cards = append(cards, listShaped(c))
+			cards = append(cards, boardListShaped(c))
 		}
 	}
 	slices.SortFunc(cards, func(a, b Item) int {
@@ -1926,14 +1926,14 @@ func TestListResponsesTrimDescriptionAndDropSolution(t *testing.T) {
 	if backlogItem == nil {
 		t.Fatal("backlog: item 18 missing")
 	}
-	if n := len([]rune(backlogItem.Description)); n != listDescriptionRunes {
-		t.Fatalf("backlog: description runes=%d", n)
+	if n := len([]rune(backlogItem.Description)); n != boardListDescriptionRunes {
+		t.Fatalf("backlog: description runes=%d want=%d", n, boardListDescriptionRunes)
 	}
-	if backlogItem.Solution != "" {
-		t.Fatalf("backlog: solution=%q", backlogItem.Solution)
-	}
-	if !strings.Contains(wBacklog.Body.String(), `"solution"`) {
-		t.Fatal("backlog JSON should keep solution key (empty string)")
+	rawBacklog := wBacklog.Body.String()
+	for _, key := range []string{`"solution"`, `"prUrls"`, `"relatedItems"`, `"prTitles"`, `"closeReason"`} {
+		if strings.Contains(rawBacklog, key) {
+			t.Fatalf("backlog JSON still has empty-field key %s: %s", key, rawBacklog)
+		}
 	}
 
 	w := request(h, "GET", "/api/items/by-number/3", "")
