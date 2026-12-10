@@ -66,9 +66,45 @@ LIMIT ?`, projectID, perfListLimit)
 			return nil, decErr
 		}
 		rec.Samples = samples
+		applyPerfSampleSummary(&rec)
+		// List omits sample bodies (FE loads via GET by id). Keep [] key.
+		rec.Samples = []PerfSample{}
 		list = append(list, rec)
 	}
 	return list, rows.Err()
+}
+
+func (r MySQLRepository) GetPerfRecord(ctx context.Context, projectID, id int64) (PerfRecord, error) {
+	var rec PerfRecord
+	var note, source sql.NullString
+	var samplesRaw string
+	err := r.DB.QueryRowContext(ctx, `
+SELECT pr.id, pr.project_id, pr.label, pr.note, pr.source, pr.samples_json,
+       pr.created_by_user_id, COALESCE(u.display_name, ''), pr.created_at
+FROM perf_records pr
+LEFT JOIN users u ON u.id = pr.created_by_user_id
+WHERE pr.id=? AND pr.project_id=?`, id, projectID).Scan(
+		&rec.ID, &rec.ProjectID, &rec.Label, &note, &source, &samplesRaw,
+		&rec.CreatedByUserID, &rec.CreatedByName, &rec.CreatedAt,
+	)
+	if err != nil {
+		return PerfRecord{}, dbError(err)
+	}
+	if note.Valid {
+		v := note.String
+		rec.Note = &v
+	}
+	if source.Valid {
+		v := source.String
+		rec.Source = &v
+	}
+	samples, decErr := decodePerfSamplesJSON(samplesRaw)
+	if decErr != nil {
+		return PerfRecord{}, decErr
+	}
+	rec.Samples = samples
+	applyPerfSampleSummary(&rec)
+	return rec, nil
 }
 
 func (r MySQLRepository) CreatePerfRecord(ctx context.Context, projectID, userID int64, in PreparedPerfInput) (PerfRecord, error) {
@@ -111,10 +147,12 @@ VALUES(?,?,?,?,?,?)`, projectID, in.Label, nullablePerfText(in.Note), nullablePe
 	if samples == nil {
 		samples = []PerfSample{}
 	}
-	return PerfRecord{
+	out := PerfRecord{
 		ID: id, ProjectID: projectID, Label: in.Label, Note: in.Note, Source: in.Source,
 		Samples: samples, CreatedByUserID: userID, CreatedByName: displayName, CreatedAt: createdAt,
-	}, nil
+	}
+	applyPerfSampleSummary(&out)
+	return out, nil
 }
 
 func (r MySQLRepository) DeletePerfRecord(ctx context.Context, projectID, id int64) error {

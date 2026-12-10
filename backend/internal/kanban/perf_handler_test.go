@@ -51,7 +51,8 @@ func TestPerfRecordsCRUDAndScope(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &created); err != nil {
 		t.Fatal(err)
 	}
-	if created.Label != "run-a" || len(created.Samples) != 1 || created.Samples[0].P95Ms == nil {
+	if created.Label != "run-a" || len(created.Samples) != 1 || created.Samples[0].P95Ms == nil ||
+		created.SampleCount != 1 || created.MedianMsAvg != 120 {
 		t.Fatalf("created %+v", created)
 	}
 
@@ -70,6 +71,24 @@ func TestPerfRecordsCRUDAndScope(t *testing.T) {
 	}
 	if len(listed.Items) != 1 || listed.Items[0].ProjectID != 1 {
 		t.Fatalf("want project1 only, got %+v", listed.Items)
+	}
+	if len(listed.Items[0].Samples) != 0 || listed.Items[0].SampleCount != 1 || listed.Items[0].MedianMsAvg != 120 {
+		t.Fatalf("list should omit samples bodies: %+v", listed.Items[0])
+	}
+	w = request(h, "GET", "/api/perf-records/"+itoa(created.ID)+"?projectId=1", "")
+	if w.Code != 200 {
+		t.Fatalf("detail %d %s", w.Code, w.Body.String())
+	}
+	var detail PerfRecord
+	if err := json.Unmarshal(w.Body.Bytes(), &detail); err != nil {
+		t.Fatal(err)
+	}
+	if len(detail.Samples) != 1 || detail.SampleCount != 1 {
+		t.Fatalf("detail %+v", detail)
+	}
+	w = request(h, "GET", "/api/perf-records/"+itoa(created.ID)+"?projectId="+itoa(p2.ID), "")
+	if w.Code != 404 {
+		t.Fatalf("cross detail want 404 got %d", w.Code)
 	}
 
 	w = request(h, "DELETE", "/api/perf-records/"+itoa(created.ID)+"?projectId="+itoa(p2.ID), "")

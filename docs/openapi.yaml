@@ -5054,6 +5054,10 @@ paths:
   /api/perf-records:
     get:
       summary: プロジェクト別パフォーマンス計測記録一覧
+      description: |
+        直近200件（新しい順）。各行の `samples` は常に空配列。
+        件数は `sampleCount`、グラフ用平均は `medianMsAvg`。
+        samples 本体は `GET /api/perf-records/{id}` で取得する。
       operationId: get_api_perf_records
       parameters:
       - name: projectId
@@ -5064,7 +5068,7 @@ paths:
           format: int64
       responses:
         '200':
-          description: 直近200件（新しい順）。DB 上の古い行は残る
+          description: 直近200件（新しい順）。DB 上の古い行は残る。list の samples は常に []
           content:
             application/json:
               schema:
@@ -5137,6 +5141,51 @@ paths:
             schema:
               $ref: '#/components/schemas/PerfRecordCreate'
   /api/perf-records/{id}:
+    get:
+      summary: パフォーマンス計測記録の詳細（samples 付き）
+      operationId: get_api_perf_records_id
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: projectId
+        in: query
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: samples フル
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PerfRecord'
+        '400':
+          description: id / projectId 不正
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未認証
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 記録またはプロジェクトなし
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - apiKeyAuth: []
     delete:
       summary: パフォーマンス計測記録を削除
       operationId: delete_api_perf_records_id
@@ -6299,6 +6348,8 @@ components:
       - note
       - source
       - samples
+      - sampleCount
+      - medianMsAvg
       - createdByUserId
       - createdByName
       - createdAt
@@ -6321,10 +6372,19 @@ components:
           - 'null'
         samples:
           type: array
-          minItems: 1
+          minItems: 0
           maxItems: 100
+          description: list では常に空。create/detail では1件以上
           items:
             $ref: '#/components/schemas/PerfSample'
+        sampleCount:
+          type: integer
+          minimum: 0
+        medianMsAvg:
+          type: integer
+          format: int64
+          minimum: 0
+          description: samples の medianMs 平均（四捨五入）。グラフ用
         createdByUserId:
           type: integer
           format: int64
