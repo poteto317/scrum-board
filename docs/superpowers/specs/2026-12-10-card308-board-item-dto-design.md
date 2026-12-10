@@ -2,7 +2,7 @@
 
 ## 背景
 
-`GET /api/board`（および同じ `listPreviewItemMaps` を使う backlog GET / PUT order）は、空フィールド省略のためだけにアイテムごとに `json.Marshal(Item)` → `json.Unmarshal` → `map[string]any` を作り、その後エンドポイント側で全体を再度エンコードしている。本番計測では board が最遅エンドポイントだった。
+`GET /api/board`（および同じ `listPreviewItemDTOs` を使う backlog GET / PUT order）は、空フィールド省略のためだけにアイテムごとに `json.Marshal(Item)` → `json.Unmarshal` → `map[string]any` を作り、その後エンドポイント側で全体を再度エンコードしている。本番計測では board が最遅エンドポイントだった。
 
 `replyJSONWithETag` で再エンコードするのは board GET と backlog GET のみ。`reorderBacklog`（PUT order）は `reply` のまま（ETag なし）。
 
@@ -17,8 +17,8 @@
    - `closeReason` 空文字・空の `prUrls` / `relatedItems` → キー無し（現行どおり「無し」）。
    - `prTitles` は board が一覧で enrich しないため通常は未同梱。`omitempty` でキーを出さず、`[]` 常時化や件数メタは入れない（L-1940: 未同梱を「無し」と混同して説明しない）。
 3. **その他フィールド**: `labels`・時刻・ACL・`canEdit` 等は共有 `Item` の json タグと同じ（`labels` に omitempty を付けない＝空は `[]`）。
-4. **呼び出し面**: `listPreviewItemMaps` と `boardResponseBody.Items` だけを `[]boardItemDTO` に変える。`boardResponse` は引き続き `boardResponseBody`（columns / items / settings）を返す。`handler.board` / `backlog` / `reorderBacklog` は同じヘルパを使い続ける。
-5. **エラー戻り**: 詰め替えは失敗しない。`listPreviewItemMaps` と `boardResponse` から `error` を削除し、handler の mapErr / boardResponse err 分岐も削除する。
+4. **呼び出し面**: `listPreviewItemDTOs` と `boardResponseBody.Items` だけを `[]boardItemDTO` に変える。`boardResponse` は引き続き `boardResponseBody`（columns / items / settings）を返す。`handler.board` / `backlog` / `reorderBacklog` は同じヘルパを使い続ける。
+5. **エラー戻り**: 詰め替えは失敗しない。`listPreviewItemDTOs` と `boardResponse` から `error` を削除し、handler の mapErr / boardResponse err 分岐も削除する。
 6. **テスト**: 既存の `TestListResponsesTrimDescriptionAndDropSolution` 等が通ること。受け入れ固定: `boardItemMap` を削除し、アイテムごとの Marshal→Unmarshal が無いこと（ファイル全体の `json.Marshal` 禁止ではない）。
 7. **OpenAPI**: 応答キー集合は変えないので契約変更不要。
 

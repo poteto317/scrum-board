@@ -10,15 +10,15 @@
 
 - [x] `boardItemDTO` を **DTO 側だけ** 定義（`model.go` の `Item` は変更しない）。`solution` なし。`closeReason` / `prUrls` / `prTitles` / `relatedItems` は `omitempty`（`prTitles` は enrich しない＝未同梱のままキーを出さない。`[]` 常時化・件数メタは入れない）。他フィールドの omitempty 有無は現行 `Item` タグに合わせる
 - [x] `toBoardItemDTO(Item) boardItemDTO` でフィールドコピー
-- [x] `listPreviewItemMaps` の戻りを `[]boardItemDTO`、error なしに変更（**関数名は `listPreviewItemMaps` のまま**）
+- [x] `listPreviewItemDTOs` の戻りを `[]boardItemDTO`、error なしに変更（**関数名は `listPreviewItemDTOs` のまま**）
 - [x] `boardResponseBody.Items` を `[]boardItemDTO` に変更。`boardResponse` は error なしで `boardResponseBody` を返す
 - [x] `boardItemMap` を削除（アイテム単位 Marshal→Unmarshal を残さない）
 
 ### 2. handler 呼び出し更新
 
 - [x] `handler.board`: `boardResponse` の err 分岐だけ削除。引き続き `boardResponse` → `replyJSONWithETag`（columns/items/settings）
-- [x] `handler.backlog`: `listPreviewItemMaps` → `replyJSONWithETag` の `{"items":...}`（mapErr 削除）
-- [x] `handler.reorderBacklog`: `listPreviewItemMaps` → `reply` の `{"items":...}`（mapErr 削除。ETag なしのまま）
+- [x] `handler.backlog`: `listPreviewItemDTOs` → `replyJSONWithETag` の `{"items":...}`（mapErr 削除）
+- [x] `handler.reorderBacklog`: `listPreviewItemDTOs` → `reply` の `{"items":...}`（mapErr 削除。ETag なしのまま）
 
 ### 3. テスト・検証
 
