@@ -16,7 +16,12 @@ import { errorMessage } from './api-error';
 import { ProjectSession } from './project-session';
 import { bindProjectSwitchReload } from './project-switch-reload';
 import { buildCoverageChartModel } from './coverage-chart';
-import { hasBreakdown, pickBreakdownRecord } from './coverage-breakdown';
+import {
+  hasBreakdown,
+  needsBreakdownFetch,
+  packagesLoaded,
+  pickBreakdownRecord,
+} from './coverage-breakdown';
 import { CoverageBreakdownPanel } from './coverage-breakdown-panel';
 import { COVERAGE_TIME_FORMAT } from './coverage-time';
 
@@ -38,6 +43,7 @@ export class CoveragePage implements OnInit {
   readonly error = signal('');
   readonly actionError = signal('');
   readonly busyId = signal<number | null>(null);
+  readonly breakdownLoading = signal(false);
   readonly pageBusy = computed(() => this.busyId() !== null || this.projectSwitching());
   readonly chart = computed(() => {
     if (this.loading() || this.error() || this.projectSession.activeId() == null) return null;
@@ -48,13 +54,17 @@ export class CoveragePage implements OnInit {
   readonly hasBreakdown = hasBreakdown;
   /** Requested selection only; the shown record is derived so every items() change re-picks it. */
   private readonly selectedRecordId = signal<number | null>(null);
-  readonly breakdownRecord = computed(() =>
-    pickBreakdownRecord(this.items(), this.selectedRecordId()),
-  );
+  readonly breakdownRecord = computed(() => {
+    const picked = pickBreakdownRecord(this.items(), this.selectedRecordId());
+    if (!picked || !packagesLoaded(picked)) return null;
+    return picked;
+  });
 
   private loadGeneration = 0;
+  private breakdownGeneration = 0;
   private actionGeneration = 0;
   private projectSwitchSub?: Subscription;
+  private breakdownSub?: Subscription;
   private actionLocked = false;
 
   ngOnInit() {
@@ -64,13 +74,22 @@ export class CoveragePage implements OnInit {
     );
     this.destroyRef.onDestroy(() => {
       this.projectSwitchSub?.unsubscribe();
+      this.breakdownSub?.unsubscribe();
       this.loadGeneration++;
+      this.breakdownGeneration++;
       this.actionGeneration++;
       this.actionLocked = false;
     });
   }
 
+  private cancelBreakdownFetch() {
+    this.breakdownSub?.unsubscribe();
+    this.breakdownGeneration++;
+    this.breakdownLoading.set(false);
+  }
+
   load() {
+    this.cancelBreakdownFetch();
     const generation = ++this.loadGeneration;
     this.loading.set(true);
     this.error.set('');
@@ -93,6 +112,7 @@ export class CoveragePage implements OnInit {
           if (generation !== this.loadGeneration) return;
           this.items.set(res.items ?? []);
           this.projectSession.endSwitch();
+          this.ensureBreakdownForCurrent();
         },
         error: (err) => {
           if (generation !== this.loadGeneration) return;
@@ -106,6 +126,7 @@ export class CoveragePage implements OnInit {
   /** @internal project-switch reload with stale-response protection. */
   reloadForProjectSwitch() {
     this.projectSwitchSub?.unsubscribe();
+    this.cancelBreakdownFetch();
     const generation = ++this.loadGeneration;
     ++this.actionGeneration;
     this.busyId.set(null);
@@ -126,6 +147,7 @@ export class CoveragePage implements OnInit {
         this.items.set(res.items ?? []);
         this.loading.set(false);
         this.projectSession.endSwitch();
+        this.ensureBreakdownForCurrent();
       },
       error: (err) => {
         if (generation !== this.loadGeneration) return;
@@ -139,6 +161,62 @@ export class CoveragePage implements OnInit {
 
   selectRecord(id: number) {
     this.selectedRecordId.set(id);
+    this.ensureBreakdown(id);
+  }
+
+  private ensureBreakdownForCurrent() {
+    const picked = pickBreakdownRecord(this.items(), this.selectedRecordId());
+    if (!picked) {
+      this.cancelBreakdownFetch();
+      return;
+    }
+    this.ensureBreakdown(picked.id);
+  }
+
+  private ensureBreakdown(id: number) {
+    const projectId = this.projectSession.activeId();
+    if (projectId == null) {
+      this.cancelBreakdownFetch();
+      return;
+    }
+    const row = this.items().find((r) => r.id === id);
+    if (!row || !needsBreakdownFetch(row)) {
+      this.cancelBreakdownFetch();
+      return;
+    }
+
+    this.breakdownSub?.unsubscribe();
+    const generation = ++this.breakdownGeneration;
+    const requestedId = id;
+    this.breakdownLoading.set(true);
+    this.actionError.set('');
+    this.breakdownSub = this.api.getCoverageRecord(id, projectId).subscribe({
+      next: (detail) => {
+        if (generation !== this.breakdownGeneration) return;
+        const wanted = pickBreakdownRecord(this.items(), this.selectedRecordId());
+        if (!wanted || wanted.id !== requestedId) {
+          this.breakdownLoading.set(false);
+          return;
+        }
+        this.items.update((rows) =>
+          rows.map((r) =>
+            r.id === requestedId
+              ? {
+                  ...r,
+                  packages: detail.packages ?? [],
+                  packageCount: detail.packageCount ?? detail.packages?.length ?? 0,
+                }
+              : r,
+          ),
+        );
+        this.breakdownLoading.set(false);
+      },
+      error: (err) => {
+        if (generation !== this.breakdownGeneration) return;
+        this.breakdownLoading.set(false);
+        this.actionError.set(errorMessage(err));
+      },
+    });
   }
 
   remove(record: CoverageRecord) {
@@ -163,6 +241,7 @@ export class CoveragePage implements OnInit {
         next: () => {
           if (generation !== this.actionGeneration) return;
           this.items.update((rows) => rows.filter((row) => row.id !== record.id));
+          this.ensureBreakdownForCurrent();
         },
         error: (err) => {
           if (generation !== this.actionGeneration) return;

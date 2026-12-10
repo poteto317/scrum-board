@@ -47,7 +47,9 @@
         </svg>
       </section>
     }
-    @if (breakdownRecord(); as target) {
+    @if (breakdownLoading()) {
+      <div class="state-panel" role="status">内訳を読み込み中…</div>
+    } @else if (breakdownRecord(); as target) {
       <app-coverage-breakdown-panel [record]="target" />
     }
     <div class="coverage-table-wrap">

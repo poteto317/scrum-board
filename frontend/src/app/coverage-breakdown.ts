@@ -12,13 +12,24 @@ export const COVERAGE_KIND_ORDER: readonly CoveragePackageKind[] = (
   Object.keys(COVERAGE_KIND_RANK) as CoveragePackageKind[]
 ).sort((a, b) => COVERAGE_KIND_RANK[a] - COVERAGE_KIND_RANK[b]);
 
+/** True when the record has a breakdown (list uses packageCount; detail may only have packages). */
 export function hasBreakdown(record: CoverageRecord): boolean {
+  return (record.packageCount ?? 0) > 0 || packagesLoaded(record);
+}
+
+export function packagesLoaded(record: CoverageRecord): boolean {
   return (record.packages?.length ?? 0) > 0;
 }
 
+/** List row that still needs GET-by-id before the panel can render. */
+export function needsBreakdownFetch(record: CoverageRecord): boolean {
+  return (record.packageCount ?? 0) > 0 && !packagesLoaded(record);
+}
+
 /**
- * The selected record when it is still listed and has a breakdown,
- * otherwise the newest record with a breakdown (items are newest first), otherwise null.
+ * Candidate row for the breakdown panel (selection if listed+hasBreakdown,
+ * otherwise newest with breakdown). Payload may still need fetching — callers
+ * gate display with packagesLoaded / needsBreakdownFetch.
  */
 export function pickBreakdownRecord(
   items: readonly CoverageRecord[],

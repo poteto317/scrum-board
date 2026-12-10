@@ -5,11 +5,13 @@ import {
   availableKinds,
   breakdownRows,
   hasBreakdown,
+  needsBreakdownFetch,
+  packagesLoaded,
   pickBreakdownRecord,
   pickKind,
 } from './coverage-breakdown';
 
-function record(id: number, packages: CoveragePackage[] = []): CoverageRecord {
+function record(id: number, packages: CoveragePackage[] = [], packageCount?: number): CoverageRecord {
   return {
     id,
     projectId: 1,
@@ -18,6 +20,7 @@ function record(id: number, packages: CoveragePackage[] = []): CoverageRecord {
     commitSha: '',
     note: '',
     packages,
+    packageCount: packageCount ?? packages.length,
     createdByUserId: 1,
     createdByName: 'admin',
     createdAt: '2026-12-01T09:00:00.000Z',
@@ -33,12 +36,16 @@ const comp = (name: string, percent = 50): CoveragePackage => ({
 });
 
 describe('coverage breakdown', () => {
-  it('hasBreakdown requires at least one line', () => {
+  it('hasBreakdown requires packageCount or loaded packages', () => {
     expect(hasBreakdown(record(1))).toBe(false);
     expect(
       hasBreakdown({ ...record(1), packages: undefined as unknown as CoveragePackage[] }),
     ).toBe(false);
     expect(hasBreakdown(record(1, [dir('a')]))).toBe(true);
+    expect(hasBreakdown(record(1, [], 3))).toBe(true);
+    expect(packagesLoaded(record(1, [], 3))).toBe(false);
+    expect(needsBreakdownFetch(record(1, [], 3))).toBe(true);
+    expect(needsBreakdownFetch(record(1, [dir('a')]))).toBe(false);
   });
 
   it('pickBreakdownRecord keeps a listed selection and falls back to the newest with a breakdown', () => {
