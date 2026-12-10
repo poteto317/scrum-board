@@ -30,15 +30,25 @@ func TestPreparePerfRecordInputOK(t *testing.T) {
 }
 
 func TestPreparePerfRecordInputRejects(t *testing.T) {
+	tooManySamples := make([]PerfSampleInput, maxPerfSamples+1)
+	for i := range tooManySamples {
+		tooManySamples[i] = PerfSampleInput{Path: "/x", MedianMs: i64(1)}
+	}
 	cases := []struct {
 		name string
 		in   PerfRecordInput
 	}{
 		{"blank label", PerfRecordInput{Label: "   ", Samples: []PerfSampleInput{{Path: "/x", MedianMs: i64(1)}}}},
 		{"empty samples", PerfRecordInput{Label: "a", Samples: nil}},
+		{"too many samples", PerfRecordInput{Label: "a", Samples: tooManySamples}},
 		{"blank path", PerfRecordInput{Label: "a", Samples: []PerfSampleInput{{Path: "  ", MedianMs: i64(1)}}}},
 		{"missing median", PerfRecordInput{Label: "a", Samples: []PerfSampleInput{{Path: "/x"}}}},
 		{"median too large", PerfRecordInput{Label: "a", Samples: []PerfSampleInput{{Path: "/x", MedianMs: i64(maxPerfMs + 1)}}}},
+		{"method too long", PerfRecordInput{Label: "a", Samples: []PerfSampleInput{{Path: "/x", MedianMs: i64(1), Method: "ABCDEFGHIJKLMNOPQ"}}}},
+		{"bytes negative", PerfRecordInput{Label: "a", Samples: []PerfSampleInput{{Path: "/x", MedianMs: i64(1), Bytes: i64(-1)}}}},
+		{"bytes too large", PerfRecordInput{Label: "a", Samples: []PerfSampleInput{{Path: "/x", MedianMs: i64(1), Bytes: i64(maxPerfBytes + 1)}}}},
+		{"gzipBytes negative", PerfRecordInput{Label: "a", Samples: []PerfSampleInput{{Path: "/x", MedianMs: i64(1), GzipBytes: i64(-1)}}}},
+		{"gzipBytes too large", PerfRecordInput{Label: "a", Samples: []PerfSampleInput{{Path: "/x", MedianMs: i64(1), GzipBytes: i64(maxPerfBytes + 1)}}}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

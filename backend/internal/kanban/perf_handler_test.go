@@ -2,7 +2,9 @@ package kanban
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
+	"time"
 )
 
 func TestPerfRecordsCRUDAndScope(t *testing.T) {
@@ -24,6 +26,15 @@ func TestPerfRecordsCRUDAndScope(t *testing.T) {
 	w = requestAnon(h, "GET", "/api/perf-records?projectId=1", "")
 	if w.Code != 401 {
 		t.Fatalf("anon list: %d", w.Code)
+	}
+	w = requestAnon(h, "POST", "/api/perf-records?projectId=1",
+		`{"label":"x","samples":[{"path":"/x","medianMs":1}]}`)
+	if w.Code != 401 {
+		t.Fatalf("anon create: %d", w.Code)
+	}
+	w = requestAnon(h, "DELETE", "/api/perf-records/1?projectId=1", "")
+	if w.Code != 401 {
+		t.Fatalf("anon delete: %d", w.Code)
 	}
 
 	w = request(h, "GET", "/api/perf-records?projectId=1", "")
@@ -72,5 +83,54 @@ func TestPerfRecordsCRUDAndScope(t *testing.T) {
 	w = request(h, "POST", "/api/perf-records?projectId=1", `{"label":"","samples":[]}`)
 	if w.Code != 400 {
 		t.Fatalf("validation want 400 got %d", w.Code)
+	}
+	w = request(h, "POST", "/api/perf-records?projectId=1",
+		`{"label":"bad-bytes","samples":[{"path":"/x","medianMs":1,"bytes":-1}]}`)
+	if w.Code != 400 {
+		t.Fatalf("bytes validation want 400 got %d", w.Code)
+	}
+}
+
+func TestPerfRecordsMemberCanMutate(t *testing.T) {
+	r := fresh()
+	memberHash, err := HashPassword("member-pass")
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	r.users = append(r.users, User{
+		ID: 2, LoginName: "member", DisplayName: "Member User",
+		PasswordHash: memberHash, Role: RoleMember,
+	})
+	r.putSession(Session{ID: "member-session", UserID: 2, ExpiresAt: now.Add(time.Hour), CreatedAt: now})
+	h := NewHandler(r)
+
+	w := requestWithCookie(h, "POST", "/api/perf-records?projectId=1",
+		`{"label":"member-run","samples":[{"path":"/api/board","medianMs":90}]}`, "member-session")
+	if w.Code != 201 {
+		t.Fatalf("member create: %d %s", w.Code, w.Body.String())
+	}
+	var created PerfRecord
+	if err := json.Unmarshal(w.Body.Bytes(), &created); err != nil || created.CreatedByName != "Member User" {
+		t.Fatalf("created %+v", created)
+	}
+	w = requestWithCookie(h, "DELETE", "/api/perf-records/"+itoa(created.ID)+"?projectId=1", "", "member-session")
+	if w.Code != 204 {
+		t.Fatalf("member delete: %d", w.Code)
+	}
+}
+
+func TestPerfRecordsBodyLimitBoundary(t *testing.T) {
+	h := NewHandler(fresh())
+	payload := `{"label":"limit","samples":[{"path":"/x","medianMs":1}]}`
+	inside := strings.Repeat(" ", perfCreateMaxBodyBytes-len(payload)-100) + payload
+	w := request(h, "POST", "/api/perf-records?projectId=1", inside)
+	if w.Code != 201 {
+		t.Fatalf("body just under the limit: %d %s", w.Code, w.Body.String())
+	}
+	over := strings.Repeat(" ", perfCreateMaxBodyBytes) + payload
+	w = request(h, "POST", "/api/perf-records?projectId=1", over)
+	if w.Code != 400 || !strings.Contains(w.Body.String(), "有効なJSONが必要です") {
+		t.Fatalf("body over the limit: %d %s", w.Code, w.Body.String())
 	}
 }
