@@ -128,14 +128,14 @@ func preparePerfSample(in PerfSampleInput) (PerfSample, string) {
 	}
 	if in.Bytes != nil {
 		if !validPerfBytes(*in.Bytes) {
-			return PerfSample{}, "bytes は0以上の整数で指定してください。"
+			return PerfSample{}, "bytes は0〜2147483647の整数で指定してください。"
 		}
 		v := *in.Bytes
 		out.Bytes = &v
 	}
 	if in.GzipBytes != nil {
 		if !validPerfBytes(*in.GzipBytes) {
-			return PerfSample{}, "gzipBytes は0以上の整数で指定してください。"
+			return PerfSample{}, "gzipBytes は0〜2147483647の整数で指定してください。"
 		}
 		v := *in.GzipBytes
 		out.GzipBytes = &v
