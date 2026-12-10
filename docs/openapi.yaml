@@ -6181,6 +6181,53 @@ components:
           minimum: 0
           maximum: 2147483647
       additionalProperties: false
+    PerfSampleInput:
+      type: object
+      required:
+      - path
+      - medianMs
+      properties:
+        path:
+          type: string
+          minLength: 1
+          maxLength: 500
+        method:
+          type: string
+          maxLength: 16
+        medianMs:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 600000
+        p95Ms:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          minimum: 0
+          maximum: 600000
+        ttfbMs:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          minimum: 0
+          maximum: 600000
+        bytes:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          minimum: 0
+          maximum: 2147483647
+        gzipBytes:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          minimum: 0
+          maximum: 2147483647
+      additionalProperties: false
     PerfRecord:
       type: object
       required:
@@ -6260,7 +6307,7 @@ components:
           minItems: 1
           maxItems: 100
           items:
-            $ref: '#/components/schemas/PerfSample'
+            $ref: '#/components/schemas/PerfSampleInput'
       additionalProperties: false
     RecurringRuleList:
       type: object
