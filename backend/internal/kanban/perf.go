@@ -37,9 +37,32 @@ type PerfRecord struct {
 	Note            *string      `json:"note"`
 	Source          *string      `json:"source"`
 	Samples         []PerfSample `json:"samples"`
+	SampleCount     int          `json:"sampleCount"`
+	MedianMsAvg     int64        `json:"medianMsAvg"`
 	CreatedByUserID int64        `json:"createdByUserId"`
 	CreatedByName   string       `json:"createdByName"`
 	CreatedAt       time.Time    `json:"createdAt"`
+}
+
+// perfMedianMsAvg is Math.round of the mean of sample medianMs (0 if empty).
+func perfMedianMsAvg(samples []PerfSample) int64 {
+	if len(samples) == 0 {
+		return 0
+	}
+	var sum int64
+	for _, s := range samples {
+		sum += s.MedianMs
+	}
+	n := int64(len(samples))
+	return (sum + n/2) / n
+}
+
+func applyPerfSampleSummary(rec *PerfRecord) {
+	if rec.Samples == nil {
+		rec.Samples = []PerfSample{}
+	}
+	rec.SampleCount = len(rec.Samples)
+	rec.MedianMsAvg = perfMedianMsAvg(rec.Samples)
 }
 
 // PerfRecordInput is the create body.

@@ -104,7 +104,7 @@
               </td>
               <td>{{ row.createdAt | date: timeFormat }}</td>
               <td>{{ row.label }}</td>
-              <td>{{ row.samples.length }}</td>
+              <td>{{ row.sampleCount }}</td>
               <td>{{ row.source || '—' }}</td>
               <td class="perf-note-cell">{{ row.note || '—' }}</td>
               <td>{{ row.createdByName }}</td>
@@ -134,32 +134,36 @@
             @if (expandedId() === row.id) {
               <tr class="perf-expand-row">
                 <td colspan="8">
-                  <table class="perf-samples" [attr.aria-label]="row.label + ' の samples'">
-                    <thead>
-                      <tr>
-                        <th scope="col">path</th>
-                        <th scope="col">method</th>
-                        <th scope="col">medianMs</th>
-                        <th scope="col">p95Ms</th>
-                        <th scope="col">ttfbMs</th>
-                        <th scope="col">bytes</th>
-                        <th scope="col">gzipBytes</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      @for (s of row.samples; track $index) {
+                  @if (isSamplesLoading(row.id)) {
+                    <div class="state-panel" role="status">samples を読み込み中…</div>
+                  } @else if (expandedRecord(); as detail) {
+                    <table class="perf-samples" [attr.aria-label]="detail.label + ' の samples'">
+                      <thead>
                         <tr>
-                          <td>{{ s.path }}</td>
-                          <td>{{ s.method || '—' }}</td>
-                          <td>{{ s.medianMs }}</td>
-                          <td>{{ s.p95Ms ?? '—' }}</td>
-                          <td>{{ s.ttfbMs ?? '—' }}</td>
-                          <td>{{ s.bytes ?? '—' }}</td>
-                          <td>{{ s.gzipBytes ?? '—' }}</td>
+                          <th scope="col">path</th>
+                          <th scope="col">method</th>
+                          <th scope="col">medianMs</th>
+                          <th scope="col">p95Ms</th>
+                          <th scope="col">ttfbMs</th>
+                          <th scope="col">bytes</th>
+                          <th scope="col">gzipBytes</th>
                         </tr>
-                      }
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody>
+                        @for (s of detail.samples; track $index) {
+                          <tr>
+                            <td>{{ s.path }}</td>
+                            <td>{{ s.method || '—' }}</td>
+                            <td>{{ s.medianMs }}</td>
+                            <td>{{ s.p95Ms ?? '—' }}</td>
+                            <td>{{ s.ttfbMs ?? '—' }}</td>
+                            <td>{{ s.bytes ?? '—' }}</td>
+                            <td>{{ s.gzipBytes ?? '—' }}</td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  }
                 </td>
               </tr>
             }

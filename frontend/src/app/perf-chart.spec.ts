@@ -3,12 +3,15 @@ import { PerfRecord } from './api';
 import { averageMedianMs, buildPerfChartModel } from './perf-chart';
 
 function rec(partial: Partial<PerfRecord> & Pick<PerfRecord, 'id' | 'createdAt'>): PerfRecord {
+  const samples = partial.samples ?? [{ path: '/api/board', medianMs: 100 }];
   return {
     projectId: 1,
     label: `run-${partial.id}`,
     note: null,
     source: null,
-    samples: [{ path: '/api/board', medianMs: 100 }],
+    samples,
+    sampleCount: samples.length,
+    medianMsAvg: 100,
     createdByUserId: 1,
     createdByName: 'u',
     ...partial,

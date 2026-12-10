@@ -20,9 +20,8 @@ func (m *memoryRepo) ListPerfRecords(_ context.Context, projectID int64) ([]Perf
 			continue
 		}
 		cp := rec
-		if cp.Samples == nil {
-			cp.Samples = []PerfSample{}
-		}
+		applyPerfSampleSummary(&cp)
+		cp.Samples = []PerfSample{}
 		out = append(out, cp)
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -35,6 +34,17 @@ func (m *memoryRepo) ListPerfRecords(_ context.Context, projectID int64) ([]Perf
 		out = out[:perfListLimit]
 	}
 	return out, nil
+}
+
+func (m *memoryRepo) GetPerfRecord(_ context.Context, projectID, id int64) (PerfRecord, error) {
+	m.ensurePerf()
+	rec, ok := m.perfRecords[id]
+	if !ok || rec.ProjectID != projectID {
+		return PerfRecord{}, ErrNotFound
+	}
+	cp := rec
+	applyPerfSampleSummary(&cp)
+	return cp, nil
 }
 
 func (m *memoryRepo) CreatePerfRecord(_ context.Context, projectID, userID int64, in PreparedPerfInput) (PerfRecord, error) {
@@ -56,6 +66,7 @@ func (m *memoryRepo) CreatePerfRecord(_ context.Context, projectID, userID int64
 		ID: id, ProjectID: projectID, Label: in.Label, Note: in.Note, Source: in.Source,
 		Samples: samples, CreatedByUserID: userID, CreatedByName: name, CreatedAt: time.Now().UTC(),
 	}
+	applyPerfSampleSummary(&rec)
 	m.perfRecords[id] = rec
 	return rec, nil
 }

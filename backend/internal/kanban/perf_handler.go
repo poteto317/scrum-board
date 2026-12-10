@@ -52,6 +52,27 @@ func (h handler) listPerfRecords(w http.ResponseWriter, r *http.Request) {
 	reply(w, 200, map[string][]PerfRecord{"items": list})
 }
 
+func (h handler) getPerfRecord(w http.ResponseWriter, r *http.Request) {
+	if _, ok := CurrentUser(r.Context()); !ok {
+		reply(w, 401, map[string]string{"message": msgLoginRequired})
+		return
+	}
+	id, ok := perfPathID(w, r)
+	if !ok {
+		return
+	}
+	projectID, ok := h.requirePerfProjectID(w, r)
+	if !ok {
+		return
+	}
+	rec, err := h.repo.GetPerfRecord(r.Context(), projectID, id)
+	if err != nil {
+		failPerf(w, err)
+		return
+	}
+	reply(w, 200, rec)
+}
+
 // Fits maxPerfSamples paths of maxPerfPath runes fully \u-escaped (~310KiB) plus other fields.
 const perfCreateMaxBodyBytes = 1 << 20
 
