@@ -16,7 +16,8 @@ import (
 // given, ask the model, then store and answer.
 
 const (
-	// maxProjectChatModelCalls is how often the model is called for one user message.
+	// maxProjectChatModelCalls is the most model calls for one user message (fewer when little
+	// of the credit limit is left: projectChatModelCallBudget).
 	maxProjectChatModelCalls = 4
 	// maxProjectChatDuration limits the model calls and tool runs of one user message together.
 	// Plus projectChatAfterModelReserve it must stay below ProjectChatRequestTimeout.
@@ -87,7 +88,8 @@ func (h handler) postProjectAIChat(w http.ResponseWriter, r *http.Request) {
 	if projectChatWantsStream(r) {
 		stream = newProjectChatSSE(w)
 	}
-	answer, ok := h.askProjectChat(chatCtx, w, stream, r, project.ID, &user, in)
+	maxModelCalls := projectChatModelCallBudget(admission.usage, projectChatCallEstimate(in.system, in.turns, h.chatMaxOutputTokens))
+	answer, ok := h.askProjectChat(chatCtx, w, stream, r, project.ID, &user, in, maxModelCalls)
 	if !ok {
 		return
 	}
@@ -253,6 +255,8 @@ type projectChatAdmission struct {
 	rateReserved bool
 	keepRate     bool
 	releaseSlot  func()
+	// usage is the AI usage read when the chat was admitted; it sets the model call budget.
+	usage AIUsage
 }
 
 // admitProjectChat checks, in this order: chat configured (503), credit limit, one running
@@ -263,7 +267,8 @@ func (h handler) admitProjectChat(w http.ResponseWriter, r *http.Request, userID
 		aiChatNotConfigured(w)
 		return nil, false
 	}
-	if h.rejectIfAICreditLimitReached(w, r, aiChatError) {
+	usage, ok := h.aiUsageUnlessCreditLimitReached(w, r, aiChatError)
+	if !ok {
 		return nil, false
 	}
 	// One project chat per user at a time. Checked before the rate limit so a rejected
@@ -272,7 +277,7 @@ func (h handler) admitProjectChat(w http.ResponseWriter, r *http.Request, userID
 		aiChatBusy(w)
 		return nil, false
 	}
-	a := &projectChatAdmission{h: h, userID: userID}
+	a := &projectChatAdmission{h: h, userID: userID, usage: usage}
 	var rateLimited bool
 	a.rateUser, a.rateAt, a.rateReserved, rateLimited = h.reserveAIRateLimit(r)
 	if rateLimited {
@@ -461,7 +466,7 @@ type projectChatAnswer struct {
 
 // askProjectChat runs the model with the tools and records the usage. On a failure it
 // answers the request itself (ok is false) and nothing may be stored.
-func (h handler) askProjectChat(chatCtx context.Context, w http.ResponseWriter, stream *projectChatSSE, r *http.Request, projectID int64, user *User, in projectChatInput) (projectChatAnswer, bool) {
+func (h handler) askProjectChat(chatCtx context.Context, w http.ResponseWriter, stream *projectChatSSE, r *http.Request, projectID int64, user *User, in projectChatInput, maxModelCalls int) (projectChatAnswer, bool) {
 	tools := newProjectToolExecutor(h.repo, projectID, user, in.columns, in.labels, in.crossProject, in.projectNames)
 	chatTools := projectChatTools(in.crossProject)
 	var text string
@@ -471,12 +476,12 @@ func (h handler) askProjectChat(chatCtx context.Context, w http.ResponseWriter, 
 		var delta ProjectChatDeltaFn
 		if streamer, ok := h.projectChatter.(ProjectChatStreamer); ok {
 			delta = func(fragment string) error { return stream.writeDelta(fragment) }
-			text, inTok, outTok, err = streamer.ChatWithToolsStreaming(chatCtx, in.system, in.turns, chatTools, tools.Run, maxProjectChatModelCalls, delta)
+			text, inTok, outTok, err = streamer.ChatWithToolsStreaming(chatCtx, in.system, in.turns, chatTools, tools.Run, maxModelCalls, delta)
 		} else {
-			text, inTok, outTok, err = h.projectChatter.ChatWithTools(chatCtx, in.system, in.turns, chatTools, tools.Run, maxProjectChatModelCalls)
+			text, inTok, outTok, err = h.projectChatter.ChatWithTools(chatCtx, in.system, in.turns, chatTools, tools.Run, maxModelCalls)
 		}
 	} else {
-		text, inTok, outTok, err = h.projectChatter.ChatWithTools(chatCtx, in.system, in.turns, chatTools, tools.Run, maxProjectChatModelCalls)
+		text, inTok, outTok, err = h.projectChatter.ChatWithTools(chatCtx, in.system, in.turns, chatTools, tools.Run, maxModelCalls)
 	}
 	h.recordProjectChatUsage(r.Context(), err, inTok, outTok, AIChatEstimateInput(in.system, in.turns))
 	if failure := classifyProjectChatFailure(chatCtx.Err() != nil, tools.failure(), err); failure != projectChatSucceeded {
