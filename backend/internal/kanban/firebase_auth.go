@@ -50,6 +50,10 @@ type googleFirebaseVerifier struct {
 // attempt is an outside request, so a token with an unknown kid must not start one every time.
 const firebaseKeyRefreshGap = 5 * time.Minute
 
+// firebaseKeyEmptyRetryGap is the wait before retrying a failed fetch while no keys are cached at all.
+// Without it, one failed first fetch would reject every valid token for the whole firebaseKeyRefreshGap.
+const firebaseKeyEmptyRetryGap = 10 * time.Second
+
 // firebaseKeyMaxAge is how long keys fetched successfully may be used without a new fetch.
 const firebaseKeyMaxAge = time.Hour
 
@@ -178,7 +182,12 @@ func (v *googleFirebaseVerifier) refreshKeysIfDueLocked(ctx context.Context, now
 		return nil
 	}
 	v.lastRefresh = now
-	return v.refreshKeysLocked(ctx)
+	err := v.refreshKeysLocked(ctx)
+	if err != nil && len(v.keys) == 0 {
+		// Nothing cached: allow a retry after firebaseKeyEmptyRetryGap instead of the full gap.
+		v.lastRefresh = now.Add(firebaseKeyEmptyRetryGap - firebaseKeyRefreshGap)
+	}
+	return err
 }
 
 func (v *googleFirebaseVerifier) refreshKeysLocked(ctx context.Context) error {
