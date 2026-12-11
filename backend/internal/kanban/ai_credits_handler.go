@@ -88,14 +88,22 @@ func parseAICreditLimitJSON(w http.ResponseWriter, raw json.RawMessage) (int64, 
 // rejectIfAICreditLimitReached writes 429 ai_credit_limit when the workspace token budget is exhausted.
 // Call before acquireSlot so a rejected request does not consume the shared semaphore.
 func (h handler) rejectIfAICreditLimitReached(w http.ResponseWriter, r *http.Request, writeErr func(http.ResponseWriter, int, string, string)) bool {
+	_, ok := h.aiUsageUnlessCreditLimitReached(w, r, writeErr)
+	return !ok
+}
+
+// aiUsageUnlessCreditLimitReached reads the workspace AI usage and returns it while the credit
+// limit is not reached (ok is true). Otherwise it answers the request itself (429 ai_credit_limit,
+// or the read failure) and ok is false. Like rejectIfAICreditLimitReached, call it before acquireSlot.
+func (h handler) aiUsageUnlessCreditLimitReached(w http.ResponseWriter, r *http.Request, writeErr func(http.ResponseWriter, int, string, string)) (AIUsage, bool) {
 	u, err := h.repo.GetAIUsage(r.Context())
 	if err != nil {
 		fail(w, err)
-		return true
+		return AIUsage{}, false
 	}
-	if !u.CreditLimitExceeded() {
-		return false
+	if u.CreditLimitExceeded() {
+		writeErr(w, http.StatusTooManyRequests, "ai_credit_limit", "AI利用上限に達しています。")
+		return AIUsage{}, false
 	}
-	writeErr(w, http.StatusTooManyRequests, "ai_credit_limit", "AI利用上限に達しています。")
-	return true
+	return u, true
 }

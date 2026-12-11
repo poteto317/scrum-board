@@ -3,6 +3,8 @@ package kanban
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 )
@@ -217,5 +219,44 @@ func TestSetAndGetAICreditLimitRepo(t *testing.T) {
 	}
 	if u.LimitTokens != nil || u.UsedTokens() != 15 {
 		t.Fatalf("after clear: %+v", u)
+	}
+}
+
+func TestAIUsageUnlessCreditLimitReached(t *testing.T) {
+	r := httptest.NewRequest(http.MethodPost, "/", nil)
+	t.Run("under the limit returns the usage", func(t *testing.T) {
+		repo := fresh()
+		setCreditLeft(t, repo, 500, 100)
+		w := httptest.NewRecorder()
+		u, ok := handler{repo: repo}.aiUsageUnlessCreditLimitReached(w, r, aiChatError)
+		if !ok || u.UsedTokens() != 500 || u.LimitTokens == nil || *u.LimitTokens != 600 {
+			t.Fatalf("usage=%+v ok=%v", u, ok)
+		}
+		if w.Body.Len() != 0 {
+			t.Fatalf("must not answer: %s", w.Body.String())
+		}
+	})
+	t.Run("limit reached answers 429", func(t *testing.T) {
+		repo := fresh()
+		setCreditLeft(t, repo, 500, 0)
+		w := httptest.NewRecorder()
+		if _, ok := (handler{repo: repo}).aiUsageUnlessCreditLimitReached(w, r, aiChatError); ok {
+			t.Fatal("ok = true, want false")
+		}
+		if w.Code != http.StatusTooManyRequests || decodeError(t, w).Code != "ai_credit_limit" {
+			t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+		}
+	})
+}
+
+// setCreditLeft records used tokens and sets the limit so that left tokens remain.
+func setCreditLeft(t *testing.T, repo *memoryRepo, used, left int64) {
+	t.Helper()
+	if err := repo.AddAIUsage(context.Background(), 1, used, 0); err != nil {
+		t.Fatal(err)
+	}
+	limit := used + left
+	if err := repo.SetAICreditLimit(context.Background(), &limit); err != nil {
+		t.Fatal(err)
 	}
 }
