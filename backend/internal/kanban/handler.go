@@ -42,6 +42,9 @@ type handler struct {
 
 	// chatMaxOutputTokens is the most output of one chat model call (AI_CHAT_MAX_OUTPUT_TOKENS).
 	chatMaxOutputTokens int64
+
+	// etagMemo answers 304 from the board revision without reading the body (see tryRevisionNotModified).
+	etagMemo *etagMemo
 }
 
 // Option customizes NewHandler without changing the call sites that only need the repository.
@@ -215,6 +218,7 @@ func NewHandler(repo Repository, opts ...Option) http.Handler {
 		// wire in production via WithPRTitleResolver / WithLinkPreviewResolver.
 	}
 	h.chatMaxOutputTokens = int64(DefaultAIChatMaxOutputTokens)
+	h.etagMemo = newETagMemo()
 	for _, opt := range opts {
 		opt(&h)
 	}
@@ -359,6 +363,10 @@ func routes(h handler) *http.ServeMux {
 	return mux
 }
 func (h handler) backlog(w http.ResponseWriter, r *http.Request) {
+	ticket, done := h.tryRevisionNotModified(w, r)
+	if done {
+		return
+	}
 	cards, e := h.backlogForRequest(r)
 	if e != nil {
 		fail(w, e)
@@ -370,7 +378,7 @@ func (h handler) backlog(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	replyJSONWithETag(w, r, map[string]any{"items": listPreviewItemDTOs(filtered)})
+	ticket.remember(replyJSONWithETag(w, r, map[string]any{"items": listPreviewItemDTOs(filtered)}))
 }
 
 func (h handler) reorderBacklog(w http.ResponseWriter, r *http.Request) {
@@ -407,6 +415,10 @@ func (h handler) reorderBacklog(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h handler) board(w http.ResponseWriter, r *http.Request) {
+	ticket, done := h.tryRevisionNotModified(w, r)
+	if done {
+		return
+	}
 	b, e := h.boardForRequest(r)
 	if e != nil {
 		fail(w, e)
@@ -419,18 +431,22 @@ func (h handler) board(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b.Items = filtered
-	replyJSONWithETag(w, r, boardResponse(b))
+	ticket.remember(replyJSONWithETag(w, r, boardResponse(b)))
 }
 
 // boardMeta returns columns and resolved settings without items (no per-item ACL applies).
 // projectId is intentionally not read: columns and settings do not depend on the project.
 func (h handler) boardMeta(w http.ResponseWriter, r *http.Request) {
+	ticket, done := h.tryRevisionNotModified(w, r)
+	if done {
+		return
+	}
 	meta, err := h.repo.BoardMeta(r.Context())
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	replyJSONWithETag(w, r, meta)
+	ticket.remember(replyJSONWithETag(w, r, meta))
 }
 
 func (h handler) boardForRequest(r *http.Request) (Board, error) {
@@ -553,6 +569,10 @@ func (h handler) getItem(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	ticket, done := h.tryRevisionNotModified(w, r)
+	if done {
+		return
+	}
 	c, e := h.repo.GetItem(r.Context(), n)
 	if e != nil {
 		fail(w, e)
@@ -567,7 +587,7 @@ func (h handler) getItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	attachPRTitles(r.Context(), h.prTitleResolver, &c)
-	replyJSONWithETag(w, r, c)
+	ticket.remember(replyJSONWithETag(w, r, c))
 }
 func (h handler) activeProjectForByNumber(ctx context.Context) (int64, error) {
 	return h.repo.ActiveProjectID(ctx)
@@ -612,6 +632,11 @@ func (h handler) getItemByNumber(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	// Before resolveByNumberProjectID: that reads the project list or the active project.
+	ticket, done := h.tryRevisionNotModified(w, r)
+	if done {
+		return
+	}
 	pid, err := h.resolveByNumberProjectID(r)
 	if err != nil {
 		fail(w, err)
@@ -631,7 +656,7 @@ func (h handler) getItemByNumber(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	attachPRTitles(r.Context(), h.prTitleResolver, &card)
-	replyJSONWithETag(w, r, card)
+	ticket.remember(replyJSONWithETag(w, r, card))
 }
 func (h handler) batchPRTitles(w http.ResponseWriter, r *http.Request) {
 	user, ok := CurrentUser(r.Context())

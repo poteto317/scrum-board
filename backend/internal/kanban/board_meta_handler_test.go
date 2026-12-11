@@ -103,6 +103,11 @@ func TestBoardMetaETag304(t *testing.T) {
 		t.Fatalf("status=%d body=%q", again.Code, again.Body)
 	}
 	repo.columns = append(repo.columns, Column{ID: 4, Name: "Review", Position: 3})
+	// A write through the API moves the board revision (withRevisionBump); this test edits the
+	// repository directly, so it moves the revision itself.
+	if err := repo.BumpBoardRevision(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 	changed := requestWithHeader(h, "GET", "/api/board/meta", etag)
 	if changed.Code != 200 || changed.Header().Get("ETag") == etag {
 		t.Fatalf("status=%d etag=%q old=%q", changed.Code, changed.Header().Get("ETag"), etag)
