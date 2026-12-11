@@ -3,6 +3,7 @@ package kanban
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -247,6 +248,23 @@ func TestAIUsageUnlessCreditLimitReached(t *testing.T) {
 			t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
 		}
 	})
+	t.Run("a failed read answers 500", func(t *testing.T) {
+		w := httptest.NewRecorder()
+		h := handler{repo: usageReadFailRepo{fresh()}}
+		if _, ok := h.aiUsageUnlessCreditLimitReached(w, r, aiChatError); ok {
+			t.Fatal("ok = true, want false")
+		}
+		if w.Code != http.StatusInternalServerError {
+			t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+		}
+	})
+}
+
+// usageReadFailRepo fails reading the AI usage.
+type usageReadFailRepo struct{ *memoryRepo }
+
+func (usageReadFailRepo) GetAIUsage(context.Context) (AIUsage, error) {
+	return AIUsage{}, errors.New("usage read failed")
 }
 
 // setCreditLeft records used tokens and sets the limit so that left tokens remain.
