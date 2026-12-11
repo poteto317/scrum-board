@@ -503,6 +503,30 @@ describe('Recurring page', () => {
     f.destroy();
   });
 
+  it('edits a rule via PATCH and reflects the new name/title on the list (#312)', () => {
+    const { f, patchRecurringRule } = setup();
+    const edit = [...f.nativeElement.querySelectorAll('button')].find(
+      (b: HTMLButtonElement) => b.textContent?.trim() === '編集',
+    ) as HTMLButtonElement;
+    edit.click();
+    f.detectChanges();
+    f.componentInstance.form.patchValue({
+      name: '編集後名称',
+      title: '編集後タイトル',
+    });
+    f.componentInstance.save();
+    f.detectChanges();
+    expect(patchRecurringRule).toHaveBeenCalledWith(
+      7,
+      expect.objectContaining({ name: '編集後名称', title: '編集後タイトル' }),
+    );
+    const text = f.nativeElement.textContent as string;
+    expect(text).toContain('編集後名称');
+    expect(text).toContain('編集後タイトル');
+    expect(f.componentInstance.editorOpen()).toBe(false);
+    f.destroy();
+  });
+
   it('does not treat failed enabled toggle as success', () => {
     const pending = new Subject<RecurringRule>();
     const { f, patchRecurringRule } = setup({
