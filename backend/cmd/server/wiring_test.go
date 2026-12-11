@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log"
 	"log/slog"
@@ -29,6 +30,8 @@ type smallRepo struct {
 	kanban.Repository
 	created  atomic.Int32
 	deadline atomic.Value // time.Time of the context given to GetColumnByName
+	revision atomic.Int64
+	bumpFail atomic.Bool
 }
 
 func (r *smallRepo) GetColumnByName(ctx context.Context, _ string) (kanban.Column, error) {
@@ -52,6 +55,17 @@ func (r *smallRepo) ListProjectAIChatImagesByMessageIDs(
 	context.Context, int64, int64, []int64,
 ) (map[int64][]kanban.ChatImage, error) {
 	return map[int64][]kanban.ChatImage{}, nil
+}
+
+// Board revision: the production wrapper bumps it after every write.
+func (r *smallRepo) BoardRevision(context.Context) (int64, error) { return r.revision.Load(), nil }
+
+func (r *smallRepo) BumpBoardRevision(context.Context) error {
+	if r.bumpFail.Load() {
+		return errors.New("bump failed")
+	}
+	r.revision.Add(1)
+	return nil
 }
 
 func (r *smallRepo) UserBySessionID(_ context.Context, sessionID string, _ time.Time) (kanban.User, error) {
@@ -594,5 +608,36 @@ func TestWithRouteTimeoutsPicksTheLimitByRoute(t *testing.T) {
 		if hadDeadline {
 			t.Fatalf("content GET %s must not get a TimeoutHandler context deadline", target)
 		}
+	}
+}
+
+// The production handler is NewHandler inside http.TimeoutHandler, which buffers the response.
+// The revision must still move for a write that went through it, and a failing counter must
+// never turn a successful write into an error.
+func TestAWriteThroughTheProductionHandlerMovesTheBoardRevision(t *testing.T) {
+	isolate(t)
+	captureLogs(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, answer("題名", "説明"))
+	}))
+	defer srv.Close()
+	repo := &smallRepo{}
+	h := buildHandler(repo, getenvFrom(map[string]string{"ANTHROPIC_API_KEY": secretKey}), option.WithBaseURL(srv.URL))
+
+	if w := postRefined(h, `{"title":"x"}`); w.Code != 201 {
+		t.Fatalf("status=%d", w.Code)
+	}
+	if got := repo.revision.Load(); got < 1 {
+		t.Fatalf("a created card must move the board revision, got %d", got)
+	}
+
+	repo.bumpFail.Store(true)
+	before := repo.created.Load()
+	if w := postRefined(h, `{"title":"y"}`); w.Code != 201 {
+		t.Fatalf("a failing revision counter must not fail the write: status=%d", w.Code)
+	}
+	if repo.created.Load() != before+1 {
+		t.Fatal("the card was not created")
 	}
 }

@@ -218,6 +218,17 @@ func NewHandler(repo Repository, opts ...Option) http.Handler {
 	for _, opt := range opts {
 		opt(&h)
 	}
+	secured := h.withRevisionBump(h.withOriginGuard(h.withSessionAuth(routes(h))))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Cache-Control", "no-store")
+		secured.ServeHTTP(w, r)
+	})
+}
+
+// routes registers every API route. It is separate from NewHandler so a test can ask the
+// real router which pattern a request matches.
+func routes(h handler) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) { reply(w, 200, map[string]string{"status": "ok"}) })
 	mux.HandleFunc("GET /api/public-config", h.publicConfig)
@@ -345,12 +356,7 @@ func NewHandler(repo Repository, opts ...Option) http.Handler {
 	mux.HandleFunc("GET /api/weekly-reports/suggestions", h.listWeeklyReportSuggestions)
 	mux.HandleFunc("GET /api/weekly-reports", h.getWeeklyReport)
 	mux.HandleFunc("PUT /api/weekly-reports", h.putWeeklyReport)
-	secured := h.withOriginGuard(h.withSessionAuth(mux))
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Cache-Control", "no-store")
-		secured.ServeHTTP(w, r)
-	})
+	return mux
 }
 func (h handler) backlog(w http.ResponseWriter, r *http.Request) {
 	cards, e := h.backlogForRequest(r)
