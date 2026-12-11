@@ -96,7 +96,6 @@ func TestFinishRewriteMovesTheRevisionOnlyForARealSuccessfulRun(t *testing.T) {
 		wantBumps int
 	}{
 		{"real run", false, nil, 1},
-		{"real run that updated nothing", false, nil, 1},
 		{"dry run", true, nil, 0},
 		{"failed run", false, boom, 0},
 	}
