@@ -277,3 +277,19 @@ func TestFirebaseUnknownKidIsInvalidTokenThroughVerify(t *testing.T) {
 		t.Fatalf("an unknown kid must be an invalid token, got %v", err)
 	}
 }
+
+// With no keys cached, a failed first fetch must not reject valid tokens for the whole gap.
+func TestFirebaseEmptyCacheFailureRetriesSoon(t *testing.T) {
+	tr := &countingTransport{body: `{"keys":[]}`} // the fetch fails
+	v := &googleFirebaseVerifier{projectID: "my-project", client: &http.Client{Transport: tr}}
+	now := time.Now().UTC()
+	if _, err := v.publicKey(context.Background(), "new-kid"); err == nil {
+		t.Fatal("a failed fetch must be an error")
+	}
+	if firebaseKeyRefreshDue(v.lastRefresh, now.Add(time.Second)) {
+		t.Fatal("a retry must not wait the full gap after a failure with no keys cached")
+	}
+	if !firebaseKeyRefreshDue(v.lastRefresh, now.Add(firebaseKeyEmptyRetryGap)) {
+		t.Fatal("the retry must be allowed after firebaseKeyEmptyRetryGap")
+	}
+}
