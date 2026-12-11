@@ -60,6 +60,20 @@ func (f *fakeProjectChatter) chatWithTools(ctx context.Context, system string, t
 	return text, inTok, outTok, err
 }
 
+// nonStreamingProjectChatter is a project chatter without ChatWithToolsStreaming. It holds the fake
+// in a named field: embedding it would promote ChatWithToolsStreaming and make it a streamer.
+type nonStreamingProjectChatter struct {
+	inner *fakeProjectChatter
+}
+
+func (n nonStreamingProjectChatter) Chat(ctx context.Context, system string, turns []ChatTurn) (string, int64, int64, error) {
+	return n.inner.Chat(ctx, system, turns)
+}
+
+func (n nonStreamingProjectChatter) ChatWithTools(ctx context.Context, system string, turns []ChatTurn, tools []ChatTool, run ToolRunner, maxModelCalls int) (string, int64, int64, error) {
+	return n.inner.ChatWithTools(ctx, system, turns, tools, run, maxModelCalls)
+}
+
 func (f *fakeProjectChatter) callCount() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()

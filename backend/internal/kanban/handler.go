@@ -39,6 +39,9 @@ type handler struct {
 	historyTurns      int
 	schedulerJobToken string
 	attachmentSlots   chan struct{}
+
+	// chatMaxOutputTokens is the most output of one chat model call (AI_CHAT_MAX_OUTPUT_TOKENS).
+	chatMaxOutputTokens int64
 }
 
 // Option customizes NewHandler without changing the call sites that only need the repository.
@@ -84,7 +87,8 @@ func WithBlobStorage(store BlobStorage) Option {
 }
 
 // WithAILimits applies message/history caps and installs a sliding rate limiter from RatePerMinute (0 = off).
-// ChatMaxOutputTokens is applied by wiring at aichat.New, not here (handler does not own the chatter client).
+// ChatMaxOutputTokens is applied by wiring at aichat.New (the handler does not own the chatter client);
+// the handler keeps it too, to estimate how many project chat model calls the credit left allows.
 // If both WithAILimits and WithAIRateLimiter are used, pass WithAIRateLimiter after this so the custom limiter wins.
 func WithAILimits(l AILimits) Option {
 	return func(h *handler) {
@@ -93,6 +97,9 @@ func WithAILimits(l AILimits) Option {
 		}
 		if l.HistoryTurns >= 1 {
 			h.historyTurns = l.HistoryTurns
+		}
+		if l.ChatMaxOutputTokens >= 1 {
+			h.chatMaxOutputTokens = int64(l.ChatMaxOutputTokens)
 		}
 		h.rateLimiter = NewSlidingAIRateLimiter(l.RatePerMinute)
 	}
@@ -207,6 +214,7 @@ func NewHandler(repo Repository, opts ...Option) http.Handler {
 		// prTitleResolver / linkPreviewResolver nil by default so unit tests do not hit the network;
 		// wire in production via WithPRTitleResolver / WithLinkPreviewResolver.
 	}
+	h.chatMaxOutputTokens = int64(DefaultAIChatMaxOutputTokens)
 	for _, opt := range opts {
 		opt(&h)
 	}
