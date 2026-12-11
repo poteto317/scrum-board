@@ -276,6 +276,7 @@ paths:
         カード一覧の description は LEFT と同方式で最大 160 文字。solution キーは返さない（全文はアイテム詳細）。
         空の closeReason / prTitles / prUrls / relatedItems は省略されうる。
         ETag / 304 対応（ボディ形変更後は ETag 値が変わりうる）。
+        ETag は応答ボディの SHA-256。サーバーは変更のたびに進む「ボードの版」を覚えておき、前回の応答から版が変わっていなければ、ボディを読み直さずに 304 を返す（閲覧者・パス・クエリごと、最長 60 秒）。アクセス権の変更を含む通常の書き込み（版を進めないルートを除く）で版が進むので、権限を失ったあとに 304 を返すことは通常ない。版の更新に失敗したときや DB を直接書き換えたときは、最長 60 秒ずれうる。詳細は docs/api.md「ETag と 304」。
       operationId: get_api_backlog
       parameters:
       - name: projectId
@@ -355,6 +356,7 @@ paths:
         カード一覧の description は LEFT と同方式で最大 160 文字。solution キーは返さない（全文はアイテム詳細）。
         空の closeReason / prTitles / prUrls / relatedItems は省略されうる。
         ETag / 304 対応。
+        ETag は応答ボディの SHA-256。サーバーは変更のたびに進む「ボードの版」を覚えておき、前回の応答から版が変わっていなければ、ボディを読み直さずに 304 を返す（閲覧者・パス・クエリごと、最長 60 秒）。アクセス権の変更を含む通常の書き込み（版を進めないルートを除く）で版が進むので、権限を失ったあとに 304 を返すことは通常ない。版の更新に失敗したときや DB を直接書き換えたときは、最長 60 秒ずれうる。詳細は docs/api.md「ETag と 304」。
       operationId: get_api_board
       parameters:
       - name: projectId
@@ -396,7 +398,9 @@ paths:
     get:
       summary: ボード列・設定のメタ取得
       operationId: get_api_board_meta
-      description: アイテム本体を除いた列一覧とボード設定のみを返す（ETag 対応）。
+      description: |
+        アイテム本体を除いた列一覧とボード設定のみを返す（ETag 対応）。
+        ETag は応答ボディの SHA-256。サーバーは変更のたびに進む「ボードの版」を覚えておき、前回の応答から版が変わっていなければ、ボディを読み直さずに 304 を返す（閲覧者・パス・クエリごと、最長 60 秒）。アクセス権の変更を含む通常の書き込み（版を進めないルートを除く）で版が進むので、権限を失ったあとに 304 を返すことは通常ない。版の更新に失敗したときや DB を直接書き換えたときは、最長 60 秒ずれうる。詳細は docs/api.md「ETag と 304」。
       responses:
         '200':
           description: 成功
@@ -1487,7 +1491,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Item'
         '304':
-          description: 未変更（本文なし）。認証要否は 200 と同じ
+          description: 未変更（本文なし）。認証要否は 200 と同じ。ボードの版が変わっていなければ、ボディを読まずに返すことがある（docs/api.md「ETag と 304」）
           headers:
             ETag:
               schema:
@@ -2743,7 +2747,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Item'
         '304':
-          description: 未変更（本文なし）。認証要否は 200 と同じ
+          description: 未変更（本文なし）。認証要否は 200 と同じ。ボードの版が変わっていなければ、ボディを読まずに返すことがある（docs/api.md「ETag と 304」）
           headers:
             ETag:
               schema:
