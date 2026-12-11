@@ -9,23 +9,25 @@ import (
 )
 
 // replyJSONWithETag marshals data, sets a strong ETag from SHA-256 of the bytes,
-// and returns 304 with no body when If-None-Match is satisfied.
-func replyJSONWithETag(w http.ResponseWriter, r *http.Request, data any) {
+// and returns 304 with no body when If-None-Match is satisfied. It returns the ETag it
+// sent, or "" when the body could not be built (the error reply is already written).
+func replyJSONWithETag(w http.ResponseWriter, r *http.Request, data any) string {
 	body, err := json.Marshal(data)
 	if err != nil {
 		fail(w, err)
-		return
+		return ""
 	}
 	sum := sha256.Sum256(body)
 	etag := `"` + hex.EncodeToString(sum[:]) + `"`
 	w.Header().Set("ETag", etag)
 	if ifNoneMatchSatisfied(r.Header.Get("If-None-Match"), etag) {
 		w.WriteHeader(http.StatusNotModified)
-		return
+		return etag
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(body)
+	return etag
 }
 
 // ifNoneMatchSatisfied implements the design comparison rule:
