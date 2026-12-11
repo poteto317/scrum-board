@@ -172,6 +172,12 @@ func run() error {
 		err = repo.InitializeBoardRevision(migrationCtx)
 	}
 	if err == nil {
+		// Writes made while an older revision of the service (no counter) was still serving, or by
+		// hand, are invisible to the revision. Moving it once at startup drops every memo entry
+		// that could predate them.
+		kanban.BumpBoardRevisionBestEffort(migrationCtx, repo)
+	}
+	if err == nil {
 		err = repo.SeedAdminFromEnv(migrationCtx, os.Getenv)
 	}
 	migrationCancel()

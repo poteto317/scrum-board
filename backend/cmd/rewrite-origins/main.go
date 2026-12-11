@@ -32,6 +32,19 @@ Flags:
 `)
 }
 
+// finishRewrite moves the board revision after a rewrite that ran for real, so a running server
+// does not keep answering 304 from before it. A dry run and a failed run change nothing and leave
+// it alone. A run that matched nothing still moves it: it is cheap, and not worth a special case.
+// The move is best effort: the rewrite is already committed, and the server moves the revision
+// again when it starts.
+func finishRewrite(ctx context.Context, repo kanban.BoardRevisioner, dryRun bool, rewriteErr error) error {
+	if rewriteErr != nil || dryRun {
+		return rewriteErr
+	}
+	kanban.BumpBoardRevisionBestEffort(ctx, repo)
+	return nil
+}
+
 func run(getenv func(string) string, args []string) error {
 	fs := flag.NewFlagSet("rewrite-origins", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
@@ -61,8 +74,9 @@ func run(getenv func(string) string, args []string) error {
 	if err = db.PingContext(ctx); err != nil {
 		return fmt.Errorf("database unavailable")
 	}
-	matches, updates, err := kanban.MySQLRepository{DB: db}.RewriteLocalBoardOrigins(ctx, target, *dryRun)
-	if err != nil {
+	repo := kanban.MySQLRepository{DB: db}
+	matches, updates, err := repo.RewriteLocalBoardOrigins(ctx, target, *dryRun)
+	if err = finishRewrite(ctx, repo, *dryRun, err); err != nil {
 		return err
 	}
 	if *dryRun {

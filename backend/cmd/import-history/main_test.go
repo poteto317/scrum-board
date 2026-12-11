@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -34,5 +36,32 @@ func TestLoadManifest(t *testing.T) {
 		case tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)):
 			t.Fatalf("%s: err=%v, want %q", name, err, tc.want)
 		}
+	}
+}
+
+type revisionSpy struct {
+	bumps   int
+	bumpErr error
+}
+
+func (s *revisionSpy) BoardRevision(context.Context) (int64, error) { return int64(s.bumps), nil }
+func (s *revisionSpy) BumpBoardRevision(context.Context) error {
+	s.bumps++
+	return s.bumpErr
+}
+
+func TestFinishImportMovesTheRevisionOnlyAfterASuccessfulImport(t *testing.T) {
+	ok := &revisionSpy{}
+	if err := finishImport(t.Context(), ok, nil); err != nil || ok.bumps != 1 {
+		t.Fatalf("success: err=%v bumps=%d", err, ok.bumps)
+	}
+	failed := &revisionSpy{}
+	boom := errors.New("import failed")
+	if err := finishImport(t.Context(), failed, boom); !errors.Is(err, boom) || failed.bumps != 0 {
+		t.Fatalf("failure: err=%v bumps=%d, want the error and no bump", err, failed.bumps)
+	}
+	broken := &revisionSpy{bumpErr: errors.New("no table")}
+	if err := finishImport(t.Context(), broken, nil); err != nil {
+		t.Fatalf("a failed bump must not fail a committed import: %v", err)
 	}
 }
