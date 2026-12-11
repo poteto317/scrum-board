@@ -286,14 +286,17 @@ func TestFirebaseUnknownKidIsInvalidTokenThroughVerify(t *testing.T) {
 func TestFirebaseEmptyCacheFailureRetriesSoon(t *testing.T) {
 	tr := &countingTransport{body: `{"keys":[]}`} // the fetch fails
 	v := &googleFirebaseVerifier{projectID: "my-project", client: &http.Client{Transport: tr}}
-	now := time.Now().UTC()
+	// publicKey reads the clock itself: compare with a time taken before it (for "not yet") and one
+	// taken after it (for "allowed"), so the check does not depend on the clock's resolution.
+	before := time.Now().UTC()
 	if _, err := v.publicKey(context.Background(), "new-kid"); err == nil {
 		t.Fatal("a failed fetch must be an error")
 	}
-	if firebaseKeyRefreshDue(v.nextRefreshAt, now.Add(time.Second)) {
+	after := time.Now().UTC()
+	if firebaseKeyRefreshDue(v.nextRefreshAt, before.Add(time.Second)) {
 		t.Fatal("a retry must not wait the full gap after a failure with no keys cached")
 	}
-	if !firebaseKeyRefreshDue(v.nextRefreshAt, now.Add(firebaseKeyEmptyRetryGap)) {
+	if !firebaseKeyRefreshDue(v.nextRefreshAt, after.Add(firebaseKeyEmptyRetryGap)) {
 		t.Fatal("the retry must be allowed after firebaseKeyEmptyRetryGap")
 	}
 }
