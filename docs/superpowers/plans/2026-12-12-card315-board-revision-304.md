@@ -100,12 +100,12 @@
 
 - [ ] **Step 0: ルーター構築とラッパーを、テストできる形に切り出す（挙動は変えない）。**
   - `NewHandler` の中のローカル変数 `mux` の構築を、`func routes(h handler) *http.ServeMux` に切り出す。`NewHandler` と、登録パターンを確かめるテストの両方が、これを使う。
-  - ラッパーは `func (h handler) withRevisionBump(next http.Handler) http.Handler` とする。`NewHandler` は `h.withRevisionBump(h.withOriginGuard(h.withSessionAuth(routes(h))))` を、`no-store` などのヘッダーを付ける外側の関数で呼ぶ。テストは、`next` に、任意のステータスを直接返すテスト用ハンドラーを渡す（401・403・429・400・500 のケースは、`next` がそのステータスを返せば足りる）。
+  - ラッパーは `func (h handler) withRevisionBump(next http.Handler) http.Handler` とする。`NewHandler` は `h.withRevisionBump(h.withOriginGuard(h.withSessionAuth(routes(h))))` を、`no-store` などのヘッダーを付ける外側の関数で呼ぶ。テストは、`next` に、任意のステータスを直接返すテスト用ハンドラーを渡す（401・403・429・415・400・500 のケースは、`next` がそのステータスを返せば足りる）。
   - 切り出しだけの変更で、既存のテストが通ることを確かめる。
 - [ ] **Step 1: 失敗するテストを書く（受け入れ条件 3, 4, 7, 8）。** `memoryRepo` の `revisionBumps` を見る。
   - GET / HEAD / OPTIONS は上げない。
   - POST / PATCH / PUT / DELETE で 200 を返すハンドラーは、応答の前に 1 回、ハンドラーの後に 1 回（計 2 回）上げる。応答のヘッダーが書かれる時点（`WriteHeader` の中）で `revisionBumps >= 1` になっていること（応答前に上がる）を、テスト用のハンドラーの中で確かめる。
-  - 401・403・429 は上げない。400・404・409・500 は上げる。
+  - 401・403・429・415 は上げない。400・404・409・500 は上げる。
   - 除外リストの各ルートは上げない。除外した各パターンが、本物のルーター（`routes(h)`）にも登録されている（`routes(h).Handler(r)` が、そのパターンと同じ文字列を返す）。
   - 隣のルートを巻き込まない: `POST /api/projects/{id}/ai-chat` は上げず、`/api/projects/{id}/ai-proposals/...` の書き込みは上げる（実在するパターンをテストの前に `grep` で確かめて書く）。
   - `r.Context()` を取り消した後でも、上げが成功する（`memoryRepo` の `BumpBoardRevision` が、渡された context が取り消し済みなら失敗するようにして確かめる）。
@@ -137,8 +137,8 @@
     - c. 1xx（`WriteHeader(103)` など）は最終ステータスではないので、`bumpOnce` の対象にせず、記録もしない。
     - d. `Unwrap()` を実装する。`ReadFrom`・`Push`・`Hijack` は実装しない（包むのは非 GET だけで、既存の `io.Copy`・`ServeContent`・`NewResponseController` を使う箇所は GET。`http.NewResponseController` は `Unwrap` 経由で下の `Flush` と `SetWriteDeadline` に届く）。
   - 上げる処理は、`kanban` パッケージの公開関数 `BumpBoardRevisionBestEffort(ctx context.Context, repo any)` 1 つに集める（Task 5 の CLI もこれを呼ぶ）。`repo` が `BoardRevisioner` を実装していれば、`context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)` で `BumpBoardRevision` を呼び、失敗は `slog.Error` に出すだけで、エラーを返さない。実装しないリポジトリでは何もしない。ここのテスト: 実装するリポジトリで `revisionBumps` が増える、実装しないリポジトリで何も起きない、失敗しても panic せず戻る、取り消し済みの context でも上がる。
-  - `bumpOnce(code)`: `code` が 401・403・429 なら何もしない（1xx は対象外。下の `bumpingWriter` の仕様）。そうでなければ `BumpBoardRevisionBestEffort(r.Context(), h.repo)`。
-  - ラッパー本体: メソッドが GET / HEAD / OPTIONS、または除外のルートなら、そのまま通す。そうでなければ `bumpingWriter` で包んで `secured.ServeHTTP`。戻った後に、ステータスが 401・403・429 以外なら、もう 1 回上げる（ハンドラーが何も書かなかった場合は、この 1 回だけ）。この「戻った後」の上げは `defer` で行い、ハンドラーが panic したときも走らせる（panic のときはステータスが不明なので、上げる側に倒す。`recover` はせず、`http.ErrAbortHandler` も含め、そのまま再 panic する。本番の `http.TimeoutHandler` は内側の panic を外へ再 panic する）。
+  - `bumpOnce(code)`: `code` が 401・403・429・415 なら何もしない（1xx は対象外。下の `bumpingWriter` の仕様）。そうでなければ `BumpBoardRevisionBestEffort(r.Context(), h.repo)`。
+  - ラッパー本体: メソッドが GET / HEAD / OPTIONS、または除外のルートなら、そのまま通す。そうでなければ `bumpingWriter` で包んで `secured.ServeHTTP`。戻った後に、ステータスが 401・403・429・415 以外なら、もう 1 回上げる（ハンドラーが何も書かなかった場合は、この 1 回だけ）。この「戻った後」の上げは `defer` で行い、ハンドラーが panic したときも走らせる（panic のときはステータスが不明なので、上げる側に倒す。`recover` はせず、`http.ErrAbortHandler` も含め、そのまま再 panic する。本番の `http.TimeoutHandler` は内側の panic を外へ再 panic する）。
   - ログは `slog.Error("board revision bump failed", "err", err)`（既存の `ai_chat_handler.go` と同じ `log/slog`）。
 - [ ] **Step 2.5: 本番の組み立てを通すテストを 1 本足す。** 本番の `NewHandler` は、`cmd/server/wiring.go` の `withRouteTimeouts`（`http.TimeoutHandler`）の内側にあり、内側に渡る `ResponseWriter` は `Flusher` も `Unwrap` も持たない。`cmd/server/wiring_test.go` に、`buildHandler` を通して、(1) 書き込みの応答を受けた直後の GET（古い ETag 付き）が 200 で新しい内容になること、(2) タイムアウトで `r.Context()` が取り消された後も、内側のハンドラーが戻った後に上がること、を確かめるテストを足す（既存のテストの流儀に合わせる）。`Flusher` のテストは「包んでも壊れない」程度の位置づけ。
 - [ ] **Step 3: `NewHandler` に組み込む。** Step 0 のとおり、`withOriginGuard` と `withSessionAuth` の外側で、`secured` を包む（`Origin` の拒否は 403 で、上げない）。テストを実行し、Step 1 のテストが通ることと、既存のテスト全体が通ることを確かめる。
