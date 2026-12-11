@@ -42,8 +42,8 @@ type googleFirebaseVerifier struct {
 	mu        sync.Mutex
 	keys      map[string]*rsa.PublicKey
 	fetchedAt time.Time
-	// lastRefresh is the time of the latest attempt to fetch Google's keys (successful or not).
-	lastRefresh time.Time
+	// nextRefreshAt is the earliest time another fetch of Google's keys may start.
+	nextRefreshAt time.Time
 }
 
 // firebaseKeyRefreshGap is the least time between two attempts to fetch Google's keys. Each
@@ -54,6 +54,9 @@ const firebaseKeyRefreshGap = 5 * time.Minute
 // Without it, one failed first fetch would reject every valid token for the whole firebaseKeyRefreshGap.
 const firebaseKeyEmptyRetryGap = 10 * time.Second
 
+// firebaseKeyFetchTimeout bounds one fetch of Google's keys, which runs detached from the request.
+const firebaseKeyFetchTimeout = 10 * time.Second
+
 // firebaseKeyMaxAge is how long keys fetched successfully may be used without a new fetch.
 const firebaseKeyMaxAge = time.Hour
 
@@ -63,7 +66,7 @@ var errFirebaseKeyUnknown = errors.New("unknown kid")
 func NewGoogleFirebaseVerifier(projectID string) FirebaseTokenVerifier {
 	return &googleFirebaseVerifier{
 		projectID: projectID,
-		client:    &http.Client{Timeout: 10 * time.Second},
+		client:    &http.Client{},
 	}
 }
 
@@ -148,7 +151,7 @@ func (v *googleFirebaseVerifier) publicKey(ctx context.Context, kid string) (*rs
 	defer v.mu.Unlock()
 	now := time.Now().UTC()
 	key, known := v.keys[kid]
-	if known && firebaseKeysFresh(v.fetchedAt, now) {
+	if known && firebaseKeyFresh(v.fetchedAt, now) {
 		return key, nil
 	}
 	if err := v.refreshKeysIfDueLocked(ctx, now); err != nil {
@@ -157,43 +160,46 @@ func (v *googleFirebaseVerifier) publicKey(ctx context.Context, kid string) (*rs
 		}
 		return nil, err
 	}
-	key, ok := v.keys[kid]
-	if !ok {
+	key, known = v.keys[kid]
+	if !known {
 		return nil, errFirebaseKeyUnknown
 	}
 	return key, nil
 }
 
-// firebaseKeysFresh reports whether keys fetched at fetchedAt may still be used without a new fetch at now.
-func firebaseKeysFresh(fetchedAt, now time.Time) bool {
+// firebaseKeyFresh reports whether keys fetched at fetchedAt may still be used without a new fetch at now.
+func firebaseKeyFresh(fetchedAt, now time.Time) bool {
 	return now.Sub(fetchedAt) < firebaseKeyMaxAge
 }
 
-// firebaseKeyRefreshDue reports whether Google's keys may be fetched at now, that is, no fetch was
-// attempted within firebaseKeyRefreshGap before it. It only computes; it has no side effects.
-func firebaseKeyRefreshDue(lastRefresh, now time.Time) bool {
-	return now.Sub(lastRefresh) >= firebaseKeyRefreshGap
+// firebaseKeyRefreshDue reports whether a fetch of Google's keys may start at now, given the earliest
+// time nextRefreshAt. It only computes; it has no side effects.
+func firebaseKeyRefreshDue(nextRefreshAt, now time.Time) bool {
+	return !now.Before(nextRefreshAt)
 }
 
-// refreshKeysIfDueLocked fetches Google's keys unless a fetch was already attempted within
-// firebaseKeyRefreshGap (successful or not). It returns the fetch error, and nil when it skipped.
+// refreshKeysIfDueLocked fetches Google's keys unless the next fetch is not due yet. It returns the
+// fetch error, and nil when it skipped.
 func (v *googleFirebaseVerifier) refreshKeysIfDueLocked(ctx context.Context, now time.Time) error {
-	if !firebaseKeyRefreshDue(v.lastRefresh, now) {
+	if !firebaseKeyRefreshDue(v.nextRefreshAt, now) {
 		return nil
 	}
-	v.lastRefresh = now
-	err := v.refreshKeysLocked(ctx)
+	v.nextRefreshAt = now.Add(firebaseKeyRefreshGap)
+	err := v.fetchKeysLocked(ctx, now)
 	if err != nil && len(v.keys) == 0 {
 		// Nothing cached: allow a retry after firebaseKeyEmptyRetryGap instead of the full gap.
-		v.lastRefresh = now.Add(firebaseKeyEmptyRetryGap - firebaseKeyRefreshGap)
+		v.nextRefreshAt = now.Add(firebaseKeyEmptyRetryGap)
 	}
 	return err
 }
 
-func (v *googleFirebaseVerifier) refreshKeysLocked(ctx context.Context) error {
-	// The fetch is not cancelled with the caller: a closed connection must not count as a failed
-	// fetch (which would open the gap for free). The client's own timeout still bounds it.
-	req, err := http.NewRequestWithContext(context.WithoutCancel(ctx), http.MethodGet, firebaseCertsURL, nil)
+// fetchKeysLocked gets Google's keys and stores them with fetchedAt = now. The fetch is not cancelled
+// with the caller: a closed connection must not count as a failed fetch (which would open the gap for
+// free). Its own firebaseKeyFetchTimeout still bounds it.
+func (v *googleFirebaseVerifier) fetchKeysLocked(ctx context.Context, now time.Time) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), firebaseKeyFetchTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, firebaseCertsURL, nil)
 	if err != nil {
 		return err
 	}
@@ -231,7 +237,7 @@ func (v *googleFirebaseVerifier) refreshKeysLocked(ctx context.Context) error {
 		return fmt.Errorf("empty jwks")
 	}
 	v.keys = keys
-	v.fetchedAt = time.Now().UTC()
+	v.fetchedAt = now
 	return nil
 }
 

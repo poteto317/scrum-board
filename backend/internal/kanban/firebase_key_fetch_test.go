@@ -93,11 +93,11 @@ func TestFirebaseStaleKnownKidWithinGapUsesCachedKeyWithoutFetch(t *testing.T) {
 	}
 	tr := &countingTransport{body: `{"keys":[]}`}
 	v := &googleFirebaseVerifier{
-		projectID:   "my-project",
-		client:      &http.Client{Transport: tr},
-		keys:        map[string]*rsa.PublicKey{"known-kid": &signer.PublicKey},
-		fetchedAt:   time.Now().UTC().Add(-2 * time.Hour),
-		lastRefresh: time.Now().UTC(),
+		projectID:     "my-project",
+		client:        &http.Client{Transport: tr},
+		keys:          map[string]*rsa.PublicKey{"known-kid": &signer.PublicKey},
+		fetchedAt:     time.Now().UTC().Add(-2 * time.Hour),
+		nextRefreshAt: time.Now().UTC().Add(firebaseKeyRefreshGap),
 	}
 	key, err := v.publicKey(context.Background(), "known-kid")
 	if err != nil || key == nil {
@@ -157,9 +157,9 @@ func TestFirebaseUnknownKidAfterGapFetchesAgain(t *testing.T) {
 	}
 	tr := &countingTransport{body: jwksBody(t, "new-kid", &signer.PublicKey)}
 	v := &googleFirebaseVerifier{
-		projectID:   "my-project",
-		client:      &http.Client{Transport: tr},
-		lastRefresh: time.Now().UTC().Add(-6 * time.Minute),
+		projectID:     "my-project",
+		client:        &http.Client{Transport: tr},
+		nextRefreshAt: time.Now().UTC().Add(-6 * time.Minute),
 	}
 	if _, err := v.publicKey(context.Background(), "new-kid"); err != nil {
 		t.Fatalf("a new kid after the gap: %v", err)
@@ -170,23 +170,24 @@ func TestFirebaseUnknownKidAfterGapFetchesAgain(t *testing.T) {
 }
 
 // firebaseKeyRefreshDue is a pure judgment: the table pins the gap boundary with time passed in.
-func TestFirebaseKeyRefreshDueTable(t *testing.T) {
+func TestFirebaseKeyRefreshDue(t *testing.T) {
 	now := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
 	cases := []struct {
-		name        string
-		lastRefresh time.Time
-		wantDue     bool
+		name          string
+		nextRefreshAt time.Time
+		wantDue       bool
 	}{
 		{"never fetched", time.Time{}, true},
-		{"fetched just now", now, false},
-		{"fetched just under the gap ago", now.Add(-firebaseKeyRefreshGap + time.Second), false},
-		{"fetched exactly one gap ago", now.Add(-firebaseKeyRefreshGap), true},
-		{"fetched well past the gap", now.Add(-6 * time.Minute), true},
+		{"next fetch in one second", now.Add(time.Second), false},
+		{"next fetch exactly now", now, true},
+		{"next fetch passed", now.Add(-time.Minute), true},
 	}
 	for _, c := range cases {
-		if got := firebaseKeyRefreshDue(c.lastRefresh, now); got != c.wantDue {
-			t.Errorf("%s: firebaseKeyRefreshDue = %v, want %v", c.name, got, c.wantDue)
-		}
+		t.Run(c.name, func(t *testing.T) {
+			if got := firebaseKeyRefreshDue(c.nextRefreshAt, now); got != c.wantDue {
+				t.Errorf("firebaseKeyRefreshDue = %v, want %v", got, c.wantDue)
+			}
+		})
 	}
 }
 
@@ -212,14 +213,17 @@ func TestFirebaseFailedFetchKeepsFetchedAt(t *testing.T) {
 	}
 }
 
-// The production client must keep its time limit: the key fetch runs detached from the request.
-func TestFirebaseVerifierClientHasTimeout(t *testing.T) {
-	v, ok := NewGoogleFirebaseVerifier("my-project").(*googleFirebaseVerifier)
-	if !ok {
-		t.Fatal("NewGoogleFirebaseVerifier must return a *googleFirebaseVerifier")
-	}
-	if v.client == nil || v.client.Timeout <= 0 {
-		t.Fatalf("the key fetch needs a time limit, got %+v", v.client)
+// The key fetch carries its own deadline, so it cannot wait forever even though it is detached.
+func TestFirebaseKeyFetchHasDeadline(t *testing.T) {
+	var hasDeadline bool
+	tr := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		_, hasDeadline = req.Context().Deadline()
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"keys":[]}`))}, nil
+	})
+	v := &googleFirebaseVerifier{projectID: "my-project", client: &http.Client{Transport: tr}}
+	_, _ = v.publicKey(context.Background(), "new-kid")
+	if !hasDeadline {
+		t.Fatal("the key fetch must run with a deadline")
 	}
 }
 
@@ -286,10 +290,10 @@ func TestFirebaseEmptyCacheFailureRetriesSoon(t *testing.T) {
 	if _, err := v.publicKey(context.Background(), "new-kid"); err == nil {
 		t.Fatal("a failed fetch must be an error")
 	}
-	if firebaseKeyRefreshDue(v.lastRefresh, now.Add(time.Second)) {
+	if firebaseKeyRefreshDue(v.nextRefreshAt, now.Add(time.Second)) {
 		t.Fatal("a retry must not wait the full gap after a failure with no keys cached")
 	}
-	if !firebaseKeyRefreshDue(v.lastRefresh, now.Add(firebaseKeyEmptyRetryGap)) {
+	if !firebaseKeyRefreshDue(v.nextRefreshAt, now.Add(firebaseKeyEmptyRetryGap)) {
 		t.Fatal("the retry must be allowed after firebaseKeyEmptyRetryGap")
 	}
 }
