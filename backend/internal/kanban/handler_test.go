@@ -40,6 +40,15 @@ type memoryRepo struct {
 	columnsCalls             atomic.Int64
 	getItemCalls             atomic.Int64
 	aclListCalls             atomic.Int64
+	boardForProjectCalls     atomic.Int64
+	boardMetaCalls           atomic.Int64
+	backlogCalls             atomic.Int64
+	getItemByNumberCalls     atomic.Int64
+	revisionReads            atomic.Int64
+	revisionBumps            atomic.Int64
+	revisionReadFail         atomic.Bool
+	revisionBumpFail         atomic.Bool
+	revision                 atomic.Int64
 	aclListFail              error
 	listFilter               *WorkspaceListFilters
 	headerMenu               *WorkspaceHeaderMenu
@@ -140,6 +149,7 @@ func (m *memoryRepo) Board(ctx context.Context) (Board, error) {
 }
 
 func (m *memoryRepo) BoardForProject(_ context.Context, projectID int64) (Board, error) {
+	m.boardForProjectCalls.Add(1)
 	if projectID <= 0 || !m.projectExists(projectID) {
 		return Board{}, ErrProject
 	}
@@ -159,6 +169,7 @@ func (m *memoryRepo) sortedColumns() []Column {
 }
 
 func (m *memoryRepo) BoardMeta(_ context.Context) (BoardMeta, error) {
+	m.boardMetaCalls.Add(1)
 	if m.boardMetaFail != nil {
 		return BoardMeta{}, m.boardMetaFail
 	}
@@ -753,10 +764,12 @@ func (m *memoryRepo) ReorderColumns(_ context.Context, columnIDs []int64) ([]Col
 }
 
 func (m *memoryRepo) Backlog(ctx context.Context) ([]Item, error) {
+	m.backlogCalls.Add(1)
 	return m.backlogForScope(0)
 }
 
 func (m *memoryRepo) BacklogForProject(_ context.Context, projectID int64) ([]Item, error) {
+	m.backlogCalls.Add(1)
 	if projectID <= 0 || !m.projectExists(projectID) {
 		return nil, ErrProject
 	}
@@ -1158,6 +1171,7 @@ func TestUnicodeValidationBoundaries(t *testing.T) {
 }
 
 func (m *memoryRepo) GetItemByNumber(_ context.Context, number, projectID int64) (Item, error) {
+	m.getItemByNumberCalls.Add(1)
 	for _, card := range m.cards {
 		if m.living(card) && card.Number == number && m.cardProjectID(card) == projectID {
 			return card, nil
