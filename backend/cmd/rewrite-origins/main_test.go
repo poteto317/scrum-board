@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -71,5 +73,42 @@ func TestRun_DryRunZeroMatchesExitOK(t *testing.T) {
 	}, []string{"--dry-run"})
 	if err != nil {
 		t.Fatalf("expected exit 0 path (nil err), got %v", err)
+	}
+}
+
+type revisionSpy struct {
+	bumps   int
+	bumpErr error
+}
+
+func (s *revisionSpy) BoardRevision(context.Context) (int64, error) { return int64(s.bumps), nil }
+func (s *revisionSpy) BumpBoardRevision(context.Context) error {
+	s.bumps++
+	return s.bumpErr
+}
+
+func TestFinishRewriteMovesTheRevisionOnlyForARealSuccessfulRun(t *testing.T) {
+	boom := errors.New("rewrite failed")
+	cases := []struct {
+		name      string
+		dryRun    bool
+		err       error
+		wantBumps int
+	}{
+		{"real run", false, nil, 1},
+		{"real run that updated nothing", false, nil, 1},
+		{"dry run", true, nil, 0},
+		{"failed run", false, boom, 0},
+	}
+	for _, tc := range cases {
+		spy := &revisionSpy{}
+		err := finishRewrite(t.Context(), spy, tc.dryRun, tc.err)
+		if !errors.Is(err, tc.err) || spy.bumps != tc.wantBumps {
+			t.Fatalf("%s: err=%v bumps=%d, want bumps=%d", tc.name, err, spy.bumps, tc.wantBumps)
+		}
+	}
+	broken := &revisionSpy{bumpErr: errors.New("no table")}
+	if err := finishRewrite(t.Context(), broken, false, nil); err != nil {
+		t.Fatalf("a failed bump must not fail a committed rewrite: %v", err)
 	}
 }

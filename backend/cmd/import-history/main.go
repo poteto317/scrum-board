@@ -43,6 +43,18 @@ func loadManifest(r io.Reader) ([]kanban.HistoricalRecord, error) {
 	return records, nil
 }
 
+// finishImport moves the board revision after an import that succeeded, so a running server does
+// not keep answering 304 from before the new records. A failed import changed nothing and leaves
+// it alone. The move is best effort: the import is already committed, and the server moves the
+// revision again when it starts.
+func finishImport(ctx context.Context, repo kanban.BoardRevisioner, importErr error) error {
+	if importErr != nil {
+		return importErr
+	}
+	kanban.BumpBoardRevisionBestEffort(ctx, repo)
+	return nil
+}
+
 func run() error {
 	path := flag.String("file", "", "reviewed JSON manifest")
 	flag.Parse()
@@ -75,7 +87,8 @@ func run() error {
 	defer db.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	if err = (kanban.MySQLRepository{DB: db}).ImportHistory(ctx, records); err != nil {
+	repo := kanban.MySQLRepository{DB: db}
+	if err = finishImport(ctx, repo, repo.ImportHistory(ctx, records)); err != nil {
 		return fmt.Errorf("history import failed; verify manifest identities and database readiness")
 	}
 	fmt.Printf("Imported %d records (existing keys preserved).\n", len(records))
