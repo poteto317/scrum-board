@@ -169,6 +169,9 @@ func run() error {
 		err = repo.InitializeItemAttachments(migrationCtx)
 	}
 	if err == nil {
+		err = repo.InitializeBoardRevision(migrationCtx)
+	}
+	if err == nil {
 		err = repo.SeedAdminFromEnv(migrationCtx, os.Getenv)
 	}
 	migrationCancel()

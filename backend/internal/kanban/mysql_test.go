@@ -77,6 +77,7 @@ func mysqlTestDB(t *testing.T, suffix string) *sql.DB {
 		"projects",
 		"board_settings",
 		"board_columns",
+		"board_revision",
 	} {
 		if _, err = db.Exec("DROP TABLE IF EXISTS " + table); err != nil {
 			t.Fatal(err)
@@ -191,6 +192,9 @@ func mysqlTestDB(t *testing.T, suffix string) *sql.DB {
 		t.Fatal(err)
 	}
 	if err = repo.InitializeItemAttachments(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err = repo.InitializeBoardRevision(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if err = seedHandlerTestAuth(t.Context(), repo); err != nil {

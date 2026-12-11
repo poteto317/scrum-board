@@ -224,6 +224,13 @@ CREATE TABLE IF NOT EXISTS perf_records (
  CONSTRAINT fk_perf_records_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
  INDEX perf_records_project_created (project_id, created_at DESC, id DESC)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- Keep in sync with boardRevisionDDL (backend/internal/kanban/board_revision_migrate.go).
+CREATE TABLE IF NOT EXISTS board_revision (
+ id TINYINT UNSIGNED NOT NULL PRIMARY KEY,
+ revision BIGINT UNSIGNED NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+INSERT IGNORE INTO board_revision (id, revision) VALUES (1, 0);
 -- Keep in sync with backend/internal/kanban/ai_chat_migrate.go (itemAIMessagesDDL / aiUsageDDL).
 CREATE TABLE IF NOT EXISTS item_ai_messages (
  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
