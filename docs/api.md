@@ -41,6 +41,17 @@ AI は、頼まれたときに、アイテムの操作を **提案** します�
 
 アイテム単位の `/api/items/by-number/{number}/ai-chat` は非推奨です（動きは変えていません）。
 
+## ETag と 304
+
+`GET /api/board`、`/api/board/meta`、`/api/backlog`、`/api/items/{id}`、`/api/items/by-number/{number}` は、応答ボディの SHA-256 を ETag として返し、`If-None-Match` が一致すれば 304 を返す。
+
+- **ボードの版。** DB の 1 行のカウンター `board_revision` が、変更のしるしになる。GET と HEAD と OPTIONS 以外のリクエストは、401 / 403 / 429 / 415 のように何も書き込む前に決まる応答を除いて、、応答を返す直前と、ハンドラーが戻った直後の 2 回、版を進める。AI チャット・リンクのプレビュー・PR タイトルの解決・ログイン系・セッション掃除は、ボードの内容を変えないので除く（`revision_bump.go` の一覧）。
+- **メモ。** 各インスタンスは、閲覧者 ID・パス・クエリごとに、直近に返した ETag とそのときの版を最長 60 秒覚える（最大 1024 件）。`If-None-Match` が覚えている ETag と一致し、版も同じなら、ボディを読まずに 304 を返す。そのとき DB が受ける問い合わせは、認証と版の読み出しだけ。
+- **版はボディより先に読む。** 古い版の名前で新しい本文を覚えることはあっても、逆はない。
+- **匿名のリクエストはメモを使わない。** 版の読み出しに失敗したときも、従来どおりボディを読んで ETag を比べる。
+- **サーバーの起動時と CLI（`import-history`、`rewrite-origins`）の実行後にも、版を 1 つ進める**（`--dry-run` を除く）。サービスの外で DB が変わったときに、古いメモを捨てるため。
+- DB を手で書き換えたときは、その後に `UPDATE board_revision SET revision = revision + 1 WHERE id = 1;` を実行する。
+
 ## 非規範の curl 例
 
 ローカル（`http://127.0.0.1:4200`）。本番では nginx の Basic が前段に掛かることがあります（アプリの Cookie セッションとは別）。CLI では **`-u login:password`（アプリの users）** またはログイン後の `sb_session` Cookie（`-b`）でも認証できます。ブラウザは Cookie のみ。
