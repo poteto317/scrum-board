@@ -1,0 +1,572 @@
+import { TestBed } from '@angular/core/testing';
+import { HttpRequest, provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Api } from './api';
+
+const P = 7;
+const file = () => new File(['x'], 'a.png', { type: 'image/png' });
+const handlers = { onDelta: () => {}, onDone: () => {}, onError: () => {} };
+/** The id set, 0, and omitted: what an optional projectId can be. */
+const optional = (call: (api: Api, projectId?: number) => unknown) => [
+  (api: Api) => call(api, P),
+  (api: Api) => call(api, 0),
+  (api: Api) => call(api),
+];
+/** A required projectId is sent as it is, 0 included. */
+const required = (call: (api: Api, projectId: number) => unknown) => [
+  (api: Api) => call(api, P),
+  (api: Api) => call(api, 0),
+];
+const one = (call: (api: Api) => unknown) => [call];
+
+const CALLS: Record<string, ((api: Api) => unknown)[]> = {
+  publicConfig: one((a) => a.publicConfig()),
+  me: one((a) => a.me()),
+  login: one((a) => a.login('u', 'pw')),
+  firebaseLogin: one((a) => a.firebaseLogin('t')),
+  listAPIKeys: one((a) => a.listAPIKeys()),
+  createAPIKey: one((a) => a.createAPIKey('k')),
+  revokeAPIKey: one((a) => a.revokeAPIKey(12)),
+  logout: one((a) => a.logout()),
+  logoutAll: one((a) => a.logoutAll()),
+  changePassword: one((a) => a.changePassword('old', 'new')),
+  listUsers: one((a) => a.listUsers()),
+  createUser: one((a) => a.createUser({ loginName: 'u', password: 'pw', displayName: 'U' })),
+  patchUser: one((a) => a.patchUser(12, { role: 'member' })),
+  getSecurityAudit: [(a) => a.getSecurityAudit(), (a) => a.getSecurityAudit(5)],
+  board: optional((a, p) => a.board(p)),
+  boardConditional: optional((a, p) => a.boardConditional(p, '"e"')),
+  boardMeta: one((a) => a.boardMeta()),
+  boardMetaConditional: [(a) => a.boardMetaConditional('"e"'), (a) => a.boardMetaConditional()],
+  patchBoardSettings: [
+    (a) => a.patchBoardSettings({}),
+    (a) =>
+      a.patchBoardSettings({
+        cardLayout: 'pack',
+        mobileBoardColumnId: 1,
+        activeProjectId: 2,
+        passwordMaxAgeDays: 0,
+      }),
+  ],
+  listProjects: one((a) => a.listProjects()),
+  createProject: one((a) => a.createProject('n')),
+  patchProject: one((a) => a.patchProject(12, { repositoryUrl: null })),
+  deleteProject: one((a) => a.deleteProject(12)),
+  reorderProjects: one((a) => a.reorderProjects([2, 1])),
+  createColumn: one((a) => a.createColumn('n')),
+  reorderColumns: one((a) => a.reorderColumns([2, 1])),
+  reorderItems: one((a) => a.reorderItems([{ columnId: 1, itemIds: [2] }])),
+  backlog: optional((a, p) => a.backlog(p)),
+  backlogConditional: optional((a, p) => a.backlogConditional(p, '"e"')),
+  reorderBacklog: one((a) => a.reorderBacklog([2, 1])),
+  itemByNumber: optional((a, p) => a.itemByNumber(11, p)),
+  itemByNumberConditional: optional((a, p) => a.itemByNumberConditional(11, p, '"e"')),
+  history: [...optional((a, p) => a.history(11, 0, p)), ...optional((a, p) => a.history(11, 3, p))],
+  listComments: [
+    ...optional((a, p) => a.listComments(11, p)),
+    ...optional((a, p) => a.listComments(11, p, 3)),
+  ],
+  createComment: optional((a, p) => a.createComment(11, { body: 'b' }, p)),
+  updateComment: optional((a, p) => a.updateComment(11, 12, { body: 'b' }, p)),
+  deleteComment: optional((a, p) => a.deleteComment(11, 12, p)),
+  listAttachments: optional((a, p) => a.listAttachments(11, p)),
+  attachmentsFromAIChatImages: optional((a, p) => a.attachmentsFromAIChatImages(11, [1], p)),
+  uploadAttachment: [
+    ...optional((a, p) => a.uploadAttachment(11, file(), 'description', p)),
+    (a) => a.uploadAttachment(11, file(), 'comment', P, 12),
+  ],
+  deleteAttachment: optional((a, p) => a.deleteAttachment(11, 12, p)),
+  prTitles: one((a) => a.prTitles(['u'])),
+  linkPreviews: one((a) => a.linkPreviews(['u'])),
+  createItem: one((a) => a.createItem({ columnId: 1, title: 't', description: 'd' })),
+  updateItem: one((a) => a.updateItem(12, { title: 't' })),
+  patchItemAcl: one((a) =>
+    a.patchItemAcl(12, {
+      viewAccess: 'open',
+      editAccess: 'open',
+      viewUserIds: [],
+      editUserIds: [],
+    }),
+  ),
+  updateAssigneeByNumber: optional((a, p) => a.updateAssigneeByNumber(11, 'x', p)),
+  deleteItem: one((a) => a.deleteItem(12)),
+  listArchivedItems: [
+    ...optional((a, p) => a.listArchivedItems(p)),
+    ...optional((a, p) => a.listArchivedItems(p, { limit: 5, before: 3 })),
+  ],
+  restoreArchivedItem: optional((a, p) => a.restoreArchivedItem(12, p)),
+  listTrash: optional((a, p) => a.listTrash(p)),
+  restoreItem: optional((a, p) => a.restoreItem(12, p)),
+  hardDeleteTrashItem: optional((a, p) => a.hardDeleteTrashItem(12, p)),
+  purgeTrash: one((a) => a.purgeTrash()),
+  getLatestProjectAIChat: required((a, p) => a.getLatestProjectAIChat(p)),
+  listProjectAIConversations: required((a, p) => a.listProjectAIConversations(p)),
+  getProjectAIConversation: required((a, p) => a.getProjectAIConversation(p, 12)),
+  deleteProjectAIConversation: required((a, p) => a.deleteProjectAIConversation(p, 12)),
+  updateProjectAIProposal: required((a, p) =>
+    a.updateProjectAIProposal(p, 12, { state: 'applied' }),
+  ),
+  postProjectAIChat: [
+    (a) => a.postProjectAIChat(P, 'm', 'new'),
+    (a) => a.postProjectAIChat(0, 'm', 'new'),
+    (a) => a.postProjectAIChat(P, 'm', 12, 11, 3, true, [1]),
+  ],
+  postProjectAIChatStream: [
+    (a) => a.postProjectAIChatStream(P, 'm', 'new', handlers),
+    (a) => a.postProjectAIChatStream(0, 'm', 'new', handlers),
+    (a) => a.postProjectAIChatStream(P, 'm', 12, handlers, 11, 3, true, undefined, [1]),
+  ],
+  uploadProjectAIChatImage: required((a, p) => a.uploadProjectAIChatImage(p, file())),
+  getProjectAIChatImageContent: required((a, p) => a.getProjectAIChatImageContent(p, 12)),
+  getAIUsage: one((a) => a.getAIUsage()),
+  getAICredits: one((a) => a.getAICredits()),
+  putAICredits: one((a) => a.putAICredits({ limitTokens: null })),
+  listSprints: optional((a, p) => a.listSprints(p)),
+  createSprint: [
+    (a) => a.createSprint({ name: 'n', startDate: 's', endDate: 'e', goal: 'g', projectId: P }),
+    (a) => a.createSprint({ name: 'n', startDate: 's', endDate: 'e', weekly: true, projectId: 0 }),
+    (a) => a.createSprint({ name: 'n', startDate: 's', endDate: null }),
+  ],
+  listSprintWeeklyRules: required((a, p) => a.listSprintWeeklyRules(p)),
+  disableSprintWeeklyRule: required((a, p) => a.disableSprintWeeklyRule(12, p)),
+  getSprint: optional((a, p) => a.getSprint(12, p)),
+  patchSprint: [
+    ...optional((a, p) => a.patchSprint(12, {}, p)),
+    (a) =>
+      a.patchSprint(12, { name: 'n', goal: 'g', startDate: 's', endDate: 'e', velocity: 0 }, P),
+  ],
+  deleteSprint: optional((a, p) => a.deleteSprint(12, p)),
+  replaceSprintItems: optional((a, p) => a.replaceSprintItems(12, [1], p)),
+  activateSprint: optional((a, p) => a.activateSprint(12, p)),
+  completeSprint: [
+    ...optional((a, p) => a.completeSprint(12, 0, p)),
+    (a) => a.completeSprint(12, undefined, P),
+  ],
+  getCoverageRecord: required((a, p) => a.getCoverageRecord(12, p)),
+  listCoverageRecords: required((a, p) => a.listCoverageRecords(p)),
+  deleteCoverageRecord: required((a, p) => a.deleteCoverageRecord(12, p)),
+  listPerfRecords: required((a, p) => a.listPerfRecords(p)),
+  getPerfRecord: required((a, p) => a.getPerfRecord(12, p)),
+  deletePerfRecord: required((a, p) => a.deletePerfRecord(12, p)),
+  listCommandTemplates: one((a) => a.listCommandTemplates()),
+  createCommandTemplate: one((a) => a.createCommandTemplate({ name: 'n', template: 't' })),
+  updateCommandTemplate: one((a) => a.updateCommandTemplate(12, { name: 'n' })),
+  deleteCommandTemplate: one((a) => a.deleteCommandTemplate(12)),
+  listItemTemplates: required((a, p) => a.listItemTemplates(p)),
+  createItemTemplate: required((a, p) =>
+    a.createItemTemplate(p, { name: 'n', titleTemplate: 't', descriptionTemplate: 'd' }),
+  ),
+  updateItemTemplate: required((a, p) => a.updateItemTemplate(p, 12, { name: 'n' })),
+  deleteItemTemplate: required((a, p) => a.deleteItemTemplate(p, 12)),
+  reorderItemTemplates: required((a, p) => a.reorderItemTemplates(p, [2, 1])),
+  listItemCommandTemplatesByNumber: optional((a, p) => a.listItemCommandTemplatesByNumber(11, p)),
+  replaceItemCommandTemplatesByNumber: optional((a, p) =>
+    a.replaceItemCommandTemplatesByNumber(11, [1], p),
+  ),
+  listCommandTemplateDefaults: one((a) => a.listCommandTemplateDefaults()),
+  replaceCommandTemplateDefaults: one((a) => a.replaceCommandTemplateDefaults([1])),
+  applyCommandTemplatesToAllItems: one((a) => a.applyCommandTemplatesToAllItems([1])),
+  listRecurringRules: one((a) => a.listRecurringRules()),
+  createRecurringRule: one((a) =>
+    a.createRecurringRule({ name: 'n', title: 't', cron: 'c', columnId: 1 }),
+  ),
+  patchRecurringRule: one((a) => a.patchRecurringRule(12, { enabled: false })),
+  deleteRecurringRule: one((a) => a.deleteRecurringRule(12)),
+  listFilter: one((a) => a.listFilter()),
+  putListFilter: one((a) =>
+    a.putListFilter({ board: { query: '', statusIds: [] }, backlog: { query: '', statusIds: [] } }),
+  ),
+  listLabels: one((a) => a.listLabels()),
+  createLabel: one((a) => a.createLabel({ name: 'n', color: 'red' })),
+  updateLabel: one((a) => a.updateLabel(12, { name: 'n' })),
+  deleteLabel: one((a) => a.deleteLabel(12)),
+  headerMenu: one((a) => a.headerMenu()),
+  putHeaderMenu: one((a) =>
+    a.putHeaderMenu({
+      board: { hiddenIds: [] },
+      backlog: { hiddenIds: [] },
+      itemDetail: { hiddenIds: [] },
+    }),
+  ),
+  getWeeklyReport: one((a) => a.getWeeklyReport('2026-01-05')),
+  putWeeklyReport: one((a) =>
+    a.putWeeklyReport('2026-01-05', { accomplishments: 'a', nextWeek: 'n', blockers: 'b' }),
+  ),
+  listWeeklyReportSuggestions: one((a) => a.listWeeklyReportSuggestions('2026-01-05')),
+  getRoadmapEmbed: required((a, p) => a.getRoadmapEmbed(p)),
+  downloadRoadmapExport: required((a, p) => a.downloadRoadmapExport(p)),
+};
+
+/** What one request carries, as one line. */
+function describeRequest(req: HttpRequest<unknown>): string {
+  const body =
+    req.body instanceof FormData
+      ? [...req.body.entries()].map(([k, v]) => `${k}=${v instanceof File ? v.name : v}`).join('&')
+      : req.body === null
+        ? ''
+        : JSON.stringify(req.body);
+  const etag = req.headers.get('If-None-Match');
+  return [
+    req.method,
+    req.urlWithParams,
+    body,
+    req.responseType === 'json' ? '' : req.responseType,
+    etag ? `If-None-Match:${etag}` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
+/** Method names of Api, whether they sit on the prototype or on the instance. */
+function methodNames(api: Api): string[] {
+  const own = Object.entries(api)
+    .filter(([, value]) => typeof value === 'function')
+    .map(([name]) => name);
+  const proto = Object.getOwnPropertyNames(Api.prototype).filter((n) => n !== 'constructor');
+  return [...new Set([...own, ...proto])].sort();
+}
+
+describe('Api requests', () => {
+  let api: Api;
+  let http: HttpTestingController;
+  let fetched: string[];
+  beforeEach(() => {
+    fetched = [];
+    vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+      fetched.push(`${init.method} ${url} ${init.body}`);
+      return Promise.resolve(new Response('{}', { status: 500 }));
+    });
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    api = TestBed.inject(Api);
+    http = TestBed.inject(HttpTestingController);
+  });
+  afterEach(() => {
+    http.verify();
+    vi.unstubAllGlobals();
+  });
+
+  function sent(call: (api: Api) => unknown): string[] {
+    fetched = [];
+    const result = call(api) as { subscribe?: (observer: object) => void };
+    result.subscribe?.({});
+    return [...http.match(() => true).map((r) => describeRequest(r.request)), ...fetched];
+  }
+
+  it('calls every method', () => {
+    expect(Object.keys(CALLS).sort()).toEqual(methodNames(api));
+  });
+
+  it.each(Object.keys(CALLS))('%s', (name) => {
+    expect(CALLS[name].flatMap(sent)).toEqual(EXPECTED[name]);
+  });
+});
+
+/** What each method sent before api.ts was split (recorded from that code). */
+const EXPECTED: Record<string, string[]> = {
+  publicConfig: ['GET /api/public-config'],
+  me: ['GET /api/auth/me'],
+  login: ['POST /api/auth/login {"loginName":"u","password":"pw"}'],
+  firebaseLogin: ['POST /api/auth/firebase {"idToken":"t"}'],
+  listAPIKeys: ['GET /api/users/me/api-keys'],
+  createAPIKey: ['POST /api/users/me/api-keys {"name":"k"}'],
+  revokeAPIKey: ['DELETE /api/users/me/api-keys/12 text'],
+  logout: ['POST /api/auth/logout {} text'],
+  logoutAll: ['POST /api/auth/logout-all {} text'],
+  changePassword: ['POST /api/auth/change-password {"currentPassword":"old","newPassword":"new"}'],
+  listUsers: ['GET /api/users'],
+  createUser: ['POST /api/users {"loginName":"u","password":"pw","displayName":"U"}'],
+  patchUser: ['PATCH /api/users/12 {"role":"member"}'],
+  getSecurityAudit: ['GET /api/security-audit?limit=50', 'GET /api/security-audit?limit=5'],
+  board: ['GET /api/board?projectId=7', 'GET /api/board', 'GET /api/board'],
+  boardConditional: [
+    'GET /api/board?projectId=7 If-None-Match:"e"',
+    'GET /api/board If-None-Match:"e"',
+    'GET /api/board If-None-Match:"e"',
+  ],
+  boardMeta: ['GET /api/board/meta'],
+  boardMetaConditional: ['GET /api/board/meta If-None-Match:"e"', 'GET /api/board/meta'],
+  patchBoardSettings: [
+    'PATCH /api/board/settings {}',
+    'PATCH /api/board/settings {"cardLayout":"pack","mobileBoardColumnId":1,"activeProjectId":2,"passwordMaxAgeDays":0}',
+  ],
+  listProjects: ['GET /api/projects'],
+  createProject: ['POST /api/projects {"name":"n"}'],
+  patchProject: ['PATCH /api/projects/12 {"repositoryUrl":null}'],
+  deleteProject: ['DELETE /api/projects/12'],
+  reorderProjects: ['PUT /api/projects/order {"projectIds":[2,1]}'],
+  createColumn: ['POST /api/columns {"name":"n"}'],
+  reorderColumns: ['PUT /api/columns/order {"columnIds":[2,1]}'],
+  reorderItems: ['PUT /api/items/order {"columns":[{"columnId":1,"itemIds":[2]}]}'],
+  backlog: ['GET /api/backlog?projectId=7', 'GET /api/backlog', 'GET /api/backlog'],
+  backlogConditional: [
+    'GET /api/backlog?projectId=7 If-None-Match:"e"',
+    'GET /api/backlog If-None-Match:"e"',
+    'GET /api/backlog If-None-Match:"e"',
+  ],
+  reorderBacklog: ['PUT /api/backlog/order {"itemIds":[2,1]}'],
+  itemByNumber: [
+    'GET /api/items/by-number/11?projectId=7',
+    'GET /api/items/by-number/11',
+    'GET /api/items/by-number/11',
+  ],
+  itemByNumberConditional: [
+    'GET /api/items/by-number/11?projectId=7 If-None-Match:"e"',
+    'GET /api/items/by-number/11 If-None-Match:"e"',
+    'GET /api/items/by-number/11 If-None-Match:"e"',
+  ],
+  history: [
+    'GET /api/items/by-number/11/history?projectId=7',
+    'GET /api/items/by-number/11/history',
+    'GET /api/items/by-number/11/history',
+    'GET /api/items/by-number/11/history?before=3&projectId=7',
+    'GET /api/items/by-number/11/history?before=3',
+    'GET /api/items/by-number/11/history?before=3',
+  ],
+  listComments: [
+    'GET /api/items/by-number/11/comments?projectId=7',
+    'GET /api/items/by-number/11/comments',
+    'GET /api/items/by-number/11/comments',
+    'GET /api/items/by-number/11/comments?projectId=7&before=3',
+    'GET /api/items/by-number/11/comments?before=3',
+    'GET /api/items/by-number/11/comments?before=3',
+  ],
+  createComment: [
+    'POST /api/items/by-number/11/comments?projectId=7 {"body":"b"}',
+    'POST /api/items/by-number/11/comments {"body":"b"}',
+    'POST /api/items/by-number/11/comments {"body":"b"}',
+  ],
+  updateComment: [
+    'PATCH /api/items/by-number/11/comments/12?projectId=7 {"body":"b"}',
+    'PATCH /api/items/by-number/11/comments/12 {"body":"b"}',
+    'PATCH /api/items/by-number/11/comments/12 {"body":"b"}',
+  ],
+  deleteComment: [
+    'DELETE /api/items/by-number/11/comments/12?projectId=7',
+    'DELETE /api/items/by-number/11/comments/12',
+    'DELETE /api/items/by-number/11/comments/12',
+  ],
+  listAttachments: [
+    'GET /api/items/by-number/11/attachments?projectId=7',
+    'GET /api/items/by-number/11/attachments',
+    'GET /api/items/by-number/11/attachments',
+  ],
+  attachmentsFromAIChatImages: [
+    'POST /api/items/by-number/11/attachments/from-ai-chat-images?projectId=7 {"imageIds":[1]}',
+    'POST /api/items/by-number/11/attachments/from-ai-chat-images {"imageIds":[1]}',
+    'POST /api/items/by-number/11/attachments/from-ai-chat-images {"imageIds":[1]}',
+  ],
+  uploadAttachment: [
+    'POST /api/items/by-number/11/attachments?projectId=7 file=a.png&field=description',
+    'POST /api/items/by-number/11/attachments file=a.png&field=description',
+    'POST /api/items/by-number/11/attachments file=a.png&field=description',
+    'POST /api/items/by-number/11/attachments?projectId=7 file=a.png&field=comment&commentId=12',
+  ],
+  deleteAttachment: [
+    'DELETE /api/items/by-number/11/attachments/12?projectId=7',
+    'DELETE /api/items/by-number/11/attachments/12',
+    'DELETE /api/items/by-number/11/attachments/12',
+  ],
+  prTitles: ['POST /api/pr-titles {"urls":["u"]}'],
+  linkPreviews: ['POST /api/link-previews {"urls":["u"]}'],
+  createItem: ['POST /api/items {"columnId":1,"title":"t","description":"d"}'],
+  updateItem: ['PATCH /api/items/12 {"title":"t"}'],
+  patchItemAcl: [
+    'PATCH /api/items/12/acl {"viewAccess":"open","editAccess":"open","viewUserIds":[],"editUserIds":[]}',
+  ],
+  updateAssigneeByNumber: [
+    'PATCH /api/items/by-number/11/assignee?projectId=7 {"assignee":"x"}',
+    'PATCH /api/items/by-number/11/assignee {"assignee":"x"}',
+    'PATCH /api/items/by-number/11/assignee {"assignee":"x"}',
+  ],
+  deleteItem: ['DELETE /api/items/12'],
+  listArchivedItems: [
+    'GET /api/archive?projectId=7',
+    'GET /api/archive',
+    'GET /api/archive',
+    'GET /api/archive?projectId=7&limit=5&before=3',
+    'GET /api/archive?limit=5&before=3',
+    'GET /api/archive?limit=5&before=3',
+  ],
+  restoreArchivedItem: [
+    'POST /api/items/12/unarchive?projectId=7 {}',
+    'POST /api/items/12/unarchive {}',
+    'POST /api/items/12/unarchive {}',
+  ],
+  listTrash: ['GET /api/trash?projectId=7', 'GET /api/trash', 'GET /api/trash'],
+  restoreItem: [
+    'POST /api/items/12/restore?projectId=7 {}',
+    'POST /api/items/12/restore {}',
+    'POST /api/items/12/restore {}',
+  ],
+  hardDeleteTrashItem: [
+    'DELETE /api/trash/12?projectId=7',
+    'DELETE /api/trash/12',
+    'DELETE /api/trash/12',
+  ],
+  purgeTrash: ['POST /api/trash/purge {}'],
+  getLatestProjectAIChat: ['GET /api/projects/7/ai-chat', 'GET /api/projects/0/ai-chat'],
+  listProjectAIConversations: [
+    'GET /api/projects/7/ai-conversations',
+    'GET /api/projects/0/ai-conversations',
+  ],
+  getProjectAIConversation: [
+    'GET /api/projects/7/ai-conversations/12',
+    'GET /api/projects/0/ai-conversations/12',
+  ],
+  deleteProjectAIConversation: [
+    'DELETE /api/projects/7/ai-conversations/12',
+    'DELETE /api/projects/0/ai-conversations/12',
+  ],
+  updateProjectAIProposal: [
+    'PATCH /api/projects/7/ai-proposals/12 {"state":"applied"}',
+    'PATCH /api/projects/0/ai-proposals/12 {"state":"applied"}',
+  ],
+  postProjectAIChat: [
+    'POST /api/projects/7/ai-chat {"message":"m","crossProjectSearch":false,"newConversation":true}',
+    'POST /api/projects/0/ai-chat {"message":"m","crossProjectSearch":false,"newConversation":true}',
+    'POST /api/projects/7/ai-chat {"message":"m","crossProjectSearch":true,"focusItemNumber":11,"conversationId":12,"replaceFromMessageId":3,"imageIds":[1]}',
+  ],
+  postProjectAIChatStream: [
+    'POST /api/projects/7/ai-chat?stream=1 {"message":"m","crossProjectSearch":false,"newConversation":true}',
+    'POST /api/projects/0/ai-chat?stream=1 {"message":"m","crossProjectSearch":false,"newConversation":true}',
+    'POST /api/projects/7/ai-chat?stream=1 {"message":"m","crossProjectSearch":true,"focusItemNumber":11,"conversationId":12,"replaceFromMessageId":3,"imageIds":[1]}',
+  ],
+  uploadProjectAIChatImage: [
+    'POST /api/projects/7/ai-chat-images file=a.png',
+    'POST /api/projects/0/ai-chat-images file=a.png',
+  ],
+  getProjectAIChatImageContent: [
+    'GET /api/projects/7/ai-chat-images/12/content blob',
+    'GET /api/projects/0/ai-chat-images/12/content blob',
+  ],
+  getAIUsage: ['GET /api/ai/usage'],
+  getAICredits: ['GET /api/ai/credits'],
+  putAICredits: ['PUT /api/ai/credits {"limitTokens":null}'],
+  listSprints: ['GET /api/sprints?projectId=7', 'GET /api/sprints', 'GET /api/sprints'],
+  createSprint: [
+    'POST /api/sprints {"name":"n","startDate":"s","endDate":"e","goal":"g","projectId":7}',
+    'POST /api/sprints {"name":"n","startDate":"s","weekly":true}',
+    'POST /api/sprints {"name":"n","startDate":"s"}',
+  ],
+  listSprintWeeklyRules: [
+    'GET /api/sprint-weekly-rules?projectId=7',
+    'GET /api/sprint-weekly-rules?projectId=0',
+  ],
+  disableSprintWeeklyRule: [
+    'PATCH /api/sprint-weekly-rules/12?projectId=7 {"enabled":false}',
+    'PATCH /api/sprint-weekly-rules/12?projectId=0 {"enabled":false}',
+  ],
+  getSprint: ['GET /api/sprints/12?projectId=7', 'GET /api/sprints/12', 'GET /api/sprints/12'],
+  patchSprint: [
+    'PATCH /api/sprints/12?projectId=7 {}',
+    'PATCH /api/sprints/12 {}',
+    'PATCH /api/sprints/12 {}',
+    'PATCH /api/sprints/12?projectId=7 {"name":"n","goal":"g","startDate":"s","endDate":"e","velocity":0}',
+  ],
+  deleteSprint: [
+    'DELETE /api/sprints/12?projectId=7',
+    'DELETE /api/sprints/12',
+    'DELETE /api/sprints/12',
+  ],
+  replaceSprintItems: [
+    'PUT /api/sprints/12/items?projectId=7 {"itemIds":[1]}',
+    'PUT /api/sprints/12/items {"itemIds":[1]}',
+    'PUT /api/sprints/12/items {"itemIds":[1]}',
+  ],
+  activateSprint: [
+    'POST /api/sprints/12/activate?projectId=7 {}',
+    'POST /api/sprints/12/activate {}',
+    'POST /api/sprints/12/activate {}',
+  ],
+  completeSprint: [
+    'POST /api/sprints/12/complete?projectId=7 {"velocity":0}',
+    'POST /api/sprints/12/complete {"velocity":0}',
+    'POST /api/sprints/12/complete {"velocity":0}',
+    'POST /api/sprints/12/complete?projectId=7 {}',
+  ],
+  getCoverageRecord: [
+    'GET /api/coverage-records/12?projectId=7',
+    'GET /api/coverage-records/12?projectId=0',
+  ],
+  listCoverageRecords: [
+    'GET /api/coverage-records?projectId=7',
+    'GET /api/coverage-records?projectId=0',
+  ],
+  deleteCoverageRecord: [
+    'DELETE /api/coverage-records/12?projectId=7',
+    'DELETE /api/coverage-records/12?projectId=0',
+  ],
+  listPerfRecords: ['GET /api/perf-records?projectId=7', 'GET /api/perf-records?projectId=0'],
+  getPerfRecord: ['GET /api/perf-records/12?projectId=7', 'GET /api/perf-records/12?projectId=0'],
+  deletePerfRecord: [
+    'DELETE /api/perf-records/12?projectId=7',
+    'DELETE /api/perf-records/12?projectId=0',
+  ],
+  listCommandTemplates: ['GET /api/command-templates'],
+  createCommandTemplate: ['POST /api/command-templates {"name":"n","template":"t"}'],
+  updateCommandTemplate: ['PATCH /api/command-templates/12 {"name":"n"}'],
+  deleteCommandTemplate: ['DELETE /api/command-templates/12'],
+  listItemTemplates: ['GET /api/item-templates?projectId=7', 'GET /api/item-templates?projectId=0'],
+  createItemTemplate: [
+    'POST /api/item-templates?projectId=7 {"name":"n","titleTemplate":"t","descriptionTemplate":"d"}',
+    'POST /api/item-templates?projectId=0 {"name":"n","titleTemplate":"t","descriptionTemplate":"d"}',
+  ],
+  updateItemTemplate: [
+    'PATCH /api/item-templates/12?projectId=7 {"name":"n"}',
+    'PATCH /api/item-templates/12?projectId=0 {"name":"n"}',
+  ],
+  deleteItemTemplate: [
+    'DELETE /api/item-templates/12?projectId=7',
+    'DELETE /api/item-templates/12?projectId=0',
+  ],
+  reorderItemTemplates: [
+    'PUT /api/item-templates/order?projectId=7 {"templateIds":[2,1]}',
+    'PUT /api/item-templates/order?projectId=0 {"templateIds":[2,1]}',
+  ],
+  listItemCommandTemplatesByNumber: [
+    'GET /api/items/by-number/11/command-templates?projectId=7',
+    'GET /api/items/by-number/11/command-templates',
+    'GET /api/items/by-number/11/command-templates',
+  ],
+  replaceItemCommandTemplatesByNumber: [
+    'PUT /api/items/by-number/11/command-templates?projectId=7 {"templateIds":[1]}',
+    'PUT /api/items/by-number/11/command-templates {"templateIds":[1]}',
+    'PUT /api/items/by-number/11/command-templates {"templateIds":[1]}',
+  ],
+  listCommandTemplateDefaults: ['GET /api/command-template-defaults'],
+  replaceCommandTemplateDefaults: ['PUT /api/command-template-defaults {"templateIds":[1]}'],
+  applyCommandTemplatesToAllItems: [
+    'POST /api/command-templates/apply-to-all-items {"templateIds":[1]}',
+  ],
+  listRecurringRules: ['GET /api/recurring-rules'],
+  createRecurringRule: [
+    'POST /api/recurring-rules {"name":"n","title":"t","cron":"c","columnId":1}',
+  ],
+  patchRecurringRule: ['PATCH /api/recurring-rules/12 {"enabled":false}'],
+  deleteRecurringRule: ['DELETE /api/recurring-rules/12'],
+  listFilter: ['GET /api/list-filter'],
+  putListFilter: [
+    'PUT /api/list-filter {"board":{"query":"","statusIds":[]},"backlog":{"query":"","statusIds":[]}}',
+  ],
+  listLabels: ['GET /api/labels'],
+  createLabel: ['POST /api/labels {"name":"n","color":"red"}'],
+  updateLabel: ['PATCH /api/labels/12 {"name":"n"}'],
+  deleteLabel: ['DELETE /api/labels/12'],
+  headerMenu: ['GET /api/header-menu'],
+  putHeaderMenu: [
+    'PUT /api/header-menu {"board":{"hiddenIds":[]},"backlog":{"hiddenIds":[]},"itemDetail":{"hiddenIds":[]}}',
+  ],
+  getWeeklyReport: ['GET /api/weekly-reports?weekStart=2026-01-05'],
+  putWeeklyReport: [
+    'PUT /api/weekly-reports?weekStart=2026-01-05 {"fields":{"accomplishments":"a","nextWeek":"n","blockers":"b"}}',
+  ],
+  listWeeklyReportSuggestions: ['GET /api/weekly-reports/suggestions?weekStart=2026-01-05'],
+  getRoadmapEmbed: ['GET /api/roadmap-embed?projectId=7', 'GET /api/roadmap-embed?projectId=0'],
+  downloadRoadmapExport: [
+    'GET /api/roadmap-export?projectId=7 blob',
+    'GET /api/roadmap-export?projectId=0 blob',
+  ],
+};
