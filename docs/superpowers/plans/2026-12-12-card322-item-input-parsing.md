@@ -37,7 +37,6 @@
 - [ ] `item_by_number_mutation.go`（新規）: `func (h handler) mutateItemByNumber(w, r, number int64, patch func() (ItemPatch, error))`。`resolveByNumberProjectID` → `GetItemByNumber` → `requireActiveEdit` → `patch()` → `UpdateItem` → `enrichItemForReply` → 200。
 - [ ] `changeAssigneeByNumber`・`changeStatusByNumber` が使う。status の `patch` は `GetColumnByName` を呼ぶ。
 - [ ] コミット: `refactor(kanban): by-number の変更の手順を 1 つにまとめる`。
-- [ ] コミット: `refactor(kanban): by-number の変更の手順を 1 つにまとめる`。
 
 ## Task 5: スプリントのコメント
 
