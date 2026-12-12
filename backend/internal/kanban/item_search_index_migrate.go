@@ -2,6 +2,7 @@ package kanban
 
 import (
 	"context"
+	"database/sql/driver"
 	"errors"
 	"fmt"
 
@@ -33,7 +34,7 @@ func (r MySQLRepository) InitializeItemSearchIndexes(ctx context.Context) error 
 		if exists {
 			continue
 		}
-		if err = r.addItemSearchIndex(ctx, index.name, index.ddl); err != nil {
+		if err = r.addItemSearchIndex(ctx, index.name, index.ddl, itemSearchIndexLockWaitSeconds); err != nil {
 			return err
 		}
 	}
@@ -43,23 +44,23 @@ func (r MySQLRepository) InitializeItemSearchIndexes(ctx context.Context) error 
 // itemSearchIndexLockWaitSeconds is how long the ALTER may wait for the metadata lock on items. A long transaction
 // on items makes the ALTER wait, and every later query on items queues behind it. MySQL's default is a year, and
 // closing the client's connection (the migration's context expiring) does not reliably remove a waiting ALTER, so the
-// wait is capped on the server side. A var, not a const, so a test can shorten it.
-var itemSearchIndexLockWaitSeconds = 60
+// wait is capped on the server side.
+const itemSearchIndexLockWaitSeconds = 60
 
-// addItemSearchIndex runs the ALTER on its own connection with a capped metadata lock wait. Another instance may
-// have created the index between the existence check and here; MySQL then answers "Duplicate key name", which
-// means the index is there, so it counts as done. A lock wait timeout (1205) is not: it is returned.
-func (r MySQLRepository) addItemSearchIndex(ctx context.Context, name, ddl string) error {
+// addItemSearchIndex runs the ALTER on its own connection with the metadata lock wait capped at lockWaitSeconds.
+// Another instance may have created the index between the existence check and here; MySQL then answers "Duplicate
+// key name", which means the index is there, so it counts as done. A lock wait timeout (1205) is not: it is returned.
+// The connection carries a changed session setting, so it is discarded instead of going back to the pool.
+func (r MySQLRepository) addItemSearchIndex(ctx context.Context, name, ddl string, lockWaitSeconds int) error {
 	conn, err := r.DB.Conn(ctx)
 	if err != nil {
 		return fmt.Errorf("add %s: %w", name, err)
 	}
 	defer conn.Close()
-	if _, err = conn.ExecContext(ctx, fmt.Sprintf("SET SESSION lock_wait_timeout = %d", itemSearchIndexLockWaitSeconds)); err != nil {
+	defer func() { _ = conn.Raw(func(any) error { return driver.ErrBadConn }) }()
+	if _, err = conn.ExecContext(ctx, fmt.Sprintf("SET SESSION lock_wait_timeout = %d", lockWaitSeconds)); err != nil {
 		return fmt.Errorf("add %s: set lock wait: %w", name, err)
 	}
-	// Give the connection back to the pool with the default wait (best effort).
-	defer conn.ExecContext(context.WithoutCancel(ctx), "SET SESSION lock_wait_timeout = DEFAULT")
 	if _, err = conn.ExecContext(ctx, ddl); err != nil && !isDuplicateKeyNameError(err) {
 		return fmt.Errorf("add %s: %w", name, err)
 	}

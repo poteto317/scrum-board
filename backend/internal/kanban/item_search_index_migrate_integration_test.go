@@ -113,13 +113,13 @@ func TestMySQLItemSearchIndexAddTreatsAnExistingIndexAsDone(t *testing.T) {
 	dropItemSearchIndexes(t, r)
 	ctx := context.Background()
 	name, ddl := updatedIndex, itemSearchIndexByName(t, updatedIndex)
-	if err := r.addItemSearchIndex(ctx, name, ddl); err != nil {
+	if err := r.addItemSearchIndex(ctx, name, ddl, itemSearchIndexLockWaitSeconds); err != nil {
 		t.Fatalf("creating: %v", err)
 	}
 	if got := itemSearchIndexColumns(t, r.DB)[name]; !slices.Equal(got, wantItemSearchIndexes[name]) {
 		t.Fatalf("index not created: %v", got)
 	}
-	if err := r.addItemSearchIndex(ctx, name, ddl); err != nil {
+	if err := r.addItemSearchIndex(ctx, name, ddl, itemSearchIndexLockWaitSeconds); err != nil {
 		t.Fatalf("adding an index that exists must succeed: %v", err)
 	}
 }
@@ -138,15 +138,11 @@ func TestMySQLItemSearchIndexAddGivesUpWaitingForTheLock(t *testing.T) {
 	if err = holder.QueryRow("SELECT COUNT(*) FROM items").Scan(&n); err != nil { // holds a shared metadata lock on items
 		t.Fatal(err)
 	}
-	previous := itemSearchIndexLockWaitSeconds
-	itemSearchIndexLockWaitSeconds = 1
-	defer func() { itemSearchIndexLockWaitSeconds = previous }()
-
 	// The deadline only keeps a broken cap from hanging the test; the cap itself is what ends the wait.
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	started := time.Now()
-	err = r.addItemSearchIndex(ctx, updatedIndex, itemSearchIndexByName(t, updatedIndex))
+	err = r.addItemSearchIndex(ctx, updatedIndex, itemSearchIndexByName(t, updatedIndex), 1)
 	var mysqlErr *mysql.MySQLError
 	if !errors.As(err, &mysqlErr) || mysqlErr.Number != 1205 {
 		t.Fatalf("want a lock wait timeout (1205), got %v", err)
@@ -159,7 +155,7 @@ func TestMySQLItemSearchIndexAddGivesUpWaitingForTheLock(t *testing.T) {
 // Only "Duplicate key name" counts as done; any other failure of the ALTER must surface.
 func TestMySQLItemSearchIndexAddReportsOtherErrors(t *testing.T) {
 	r := MySQLRepository{DB: mysqlTestDB(t, "")}
-	err := r.addItemSearchIndex(context.Background(), "idx_nowhere", "ALTER TABLE no_such_table ADD INDEX idx_nowhere (id)")
+	err := r.addItemSearchIndex(context.Background(), "idx_nowhere", "ALTER TABLE no_such_table ADD INDEX idx_nowhere (id)", itemSearchIndexLockWaitSeconds)
 	if err == nil {
 		t.Fatal("an ALTER that fails for another reason must return an error")
 	}

@@ -12,7 +12,7 @@
 
 ## Task 1: 骨組み（ビルドを通す。中身は空）
 
-- [ ] `item_search_index_migrate.go`（新規）に、何もしない `InitializeItemSearchIndexes(ctx) error`（`nil` を返す）、何もしない `addItemSearchIndex(ctx, name, ddl string) error`（`nil` を返す）、常に `false` を返す `isDuplicateKeyNameError(err error) bool` を足す。番号（1061）で判定する新しい関数を作る理由: 既存の `mysqlErrDuplicate`（`sprint_migrate.go`、文字列一致）は `already exists` まで拾い、`isDuplicateKey`（`user.go`）は 1062 用で、どちらも索引名の重複（1061）だけを選べない。
+- [ ] `item_search_index_migrate.go`（新規）に、何もしない `InitializeItemSearchIndexes(ctx) error`（`nil` を返す）、何もしない `addItemSearchIndex(ctx, name, ddl string, lockWaitSeconds int) error`（`nil` を返す）、常に `false` を返す `isDuplicateKeyNameError(err error) bool` を足す。番号（1061）で判定する新しい関数を作る理由: 既存の `mysqlErrDuplicate`（`sprint_migrate.go`、文字列一致）は `already exists` まで拾い、`isDuplicateKey`（`user.go`）は 1062 用で、どちらも索引名の重複（1061）だけを選べない。
 
 ## Task 2: 失敗するテスト（赤の理由を確かめる）
 
@@ -20,8 +20,10 @@
 - [ ] `item_search_index_migrate_integration_test.go`（索引と移行）と `item_search_index_plan_integration_test.go`（実行計画）（新規、テスト名の接頭辞 `TestMySQLItemSearchIndex`）:
   - ヘルパー `itemSearchIndexColumns(t, db) map[string][]string`: `information_schema.STATISTICS`（`TABLE_NAME='items'`、`INDEX_NAME IN (…)`、`SEQ_IN_INDEX` 順）から索引名ごとの列順を返す。
   - `TestMySQLItemSearchIndexSchemaMatchesDesign`: `mysqlTestDB` が作ったままの状態（`001_schema.sql` 由来）で、2 本が設計どおりの列順（`idx_items_project_updated` は `project_id, deleted_at, updated_at, id`、`idx_items_updated` は `deleted_at, updated_at, id`）で存在する。スキーマに足す前は索引が無いので赤。この読み取り結果を `want` として次のテストでも使う。
-  - `TestMySQLItemSearchIndexMigrationCreatesAndIsIdempotent`: 索引が既にあるときだけ `DROP INDEX`（`r.indexExists` で見る。無いと 1091 で赤の理由がぶれるため）。`InitializeItemSearchIndexes` を 2 回呼び、2 回とも成功すること、索引が 1 本ずつあること、列順がスキーマ由来の `want` と同じであること（受け入れ条件 5）。骨組みでは「索引が作られない」で赤。
+  - `TestMySQLItemSearchIndexMigrationCreatesAndIsIdempotent`: 索引が既にあるときだけ `DROP INDEX`（`information_schema` を直接読むヘルパーで見る。移行の `indexExists` には頼らない。無いと 1091 で赤の理由がぶれるため）。`InitializeItemSearchIndexes` を 2 回呼び、2 回とも成功すること、索引が 1 本ずつあること、列順がスキーマ由来の `want` と同じであること（受け入れ条件 5）。骨組みでは「索引が作られない」で赤。
   - `TestMySQLItemSearchIndexAddTreatsAnExistingIndexAsDone`（決定的）: 索引が既にある状態で `addItemSearchIndex(ctx, 名前, DDL)` を直接呼ぶと、`ALTER` が 1061 を返しても成功すること（`indexExists` の確認を通らない経路の固定）。骨組みでは何もしないので緑になるため、この赤の確認は「索引が無い状態から呼ぶと索引が作られる」アサーションも足して行う（骨組みでは作られず赤）。
+  - `TestMySQLItemSearchIndexAddReportsOtherErrors`: 存在しない表への `ALTER` が（1061 以外のエラーとして）エラーで返ること。
+  - `TestMySQLItemSearchIndexAddGivesUpWaitingForTheLock`（PR レビューの指摘で追加）: `items` に開いたトランザクション（共有のメタデータロック）を置いて `addItemSearchIndex` を 1 秒の上限で呼び、1205 で返ること。30 秒の期限は、上限が外れたときにテストがハングしないためのもの。
   - `TestMySQLItemSearchIndexMigrationSurvivesConcurrentCalls`: 索引を同様に落とし、`InitializeItemSearchIndexes` を 4 本の goroutine で同時に呼ぶ（`sync.WaitGroup`、エラーはチャネルに集め、`t.Fatal` は goroutine の外）。全部が成功し、索引が 1 本ずつあること。
   - `TestMySQLItemSearchIndexPlanReadsInUpdatedOrder`:
     - データ: `CreateProject` で 2 つのプロジェクト（対象 A、別 B）を作る。`items` に直接、500 行ずつのまとめ `INSERT`（`column_id=1`、`project_id`、`title`、`description`、`solution=''`、`position`、`view_access`、`created_at`/`updated_at` をばらけた値、`created_by_user_id`）で A に 3000 行、B に 15000 行（対象を全体の小さな割合にする。5 割ずつだと、プロジェクト索引と全体の索引の見積もりがほぼ同じになり、統計のぶれで選ばれる索引が実行ごとに変わる。実際に全体実行で赤になった）。`item_numbers`（`item_id, project_id, item_number`）は `INSERT ... SELECT id, project_id, ROW_NUMBER() OVER (PARTITION BY project_id ORDER BY id) FROM items WHERE project_id IN (A, B)`。再帰 CTE は使わない（`cte_max_recursion_depth` の既定は 1000）。`description` は全行に共通の語（例 `lorem`）を含め、検索語は大半に一致させる。`view_access='restricted'` を 20 行に 1 行混ぜ、非管理者（`CreateUser` で作った member）が作成者の行、`item_acl_entries`（`item_id, user_id, capability='view'`）で許可された行、どちらでもない行を用意する。`ANALYZE TABLE items, item_numbers, item_acl_entries`。
@@ -32,7 +34,7 @@
 
 ## Task 3: 移行を実装する
 
-- [ ] `InitializeItemSearchIndexes`: 2 本（名前・DDL）を表にして、`r.indexExists` で見て、無いときだけ `addItemSearchIndex` を呼ぶ。`addItemSearchIndex` は `ALTER TABLE items ADD INDEX <名前> (<列>), ALGORITHM=INPLACE, LOCK=NONE` を流し、`ALTER` が 1061 を返したら、別のインスタンスが先に作ったものとして成功にする。
+- [ ] `InitializeItemSearchIndexes`: 2 本（名前・DDL）を表にして、`r.indexExists` で見て、無いときだけ `addItemSearchIndex` を呼ぶ。`addItemSearchIndex(ctx, 名前, DDL, ロック待ちの秒数)` は、専用の接続で `lock_wait_timeout` をその秒数（60 秒）に絞り、`ALTER TABLE items ADD INDEX <名前> (<列>), ALGORITHM=INPLACE, LOCK=NONE` を流す。`ALTER` が 1061 を返したら、別のインスタンスが先に作ったものとして成功にする。ロック待ちが切れた（1205）ときは成功とみなさずエラーで返す。接続はセッション設定を変えているので、プールに戻さず破棄する（`conn.Raw` で `driver.ErrBadConn`）。
 - [ ] `isDuplicateKeyNameError`: `errors.As` で `*mysql.MySQLError` を取り、`Number == 1061` を返す。
 - [ ] 移行の関数コメントに、`database/init/001_schema.sql` と同期するよう書く（`Keep in sync with database/init/001_schema.sql (items indexes)`）。
 
