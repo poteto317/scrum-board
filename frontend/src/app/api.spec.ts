@@ -630,6 +630,34 @@ describe('Api', () => {
       configured: true,
     });
   });
+
+  it('fills what a comment response leaves out', () => {
+    const results: unknown[] = [];
+    api.listComments(1).subscribe((r) => results.push(r));
+    api.createComment(1, { body: 'b' }).subscribe((r) => results.push(r));
+    api.updateComment(1, 2, { body: 'b' }).subscribe((r) => results.push(r));
+    const [list, created] = http.match('/api/items/by-number/1/comments');
+    list.flush({ comments: null });
+    created.flush({ id: 2 });
+    http.expectOne('/api/items/by-number/1/comments/2').flush({ id: 2 });
+    const filled = {
+      id: 2,
+      itemId: 0,
+      author: '',
+      createdByUserId: undefined,
+      body: '',
+      createdAt: '',
+      updatedAt: '',
+    };
+    expect(results).toEqual([{ comments: [], nextBefore: 0 }, filled, filled]);
+  });
+
+  it('returns an empty list when the attachments are null', () => {
+    let result: unknown;
+    api.listAttachments(1).subscribe((r) => (result = r));
+    http.expectOne('/api/items/by-number/1/attachments').flush({ attachments: null });
+    expect(result).toEqual([]);
+  });
 });
 
 it('requests history by public number and an optional event cursor', () => {
