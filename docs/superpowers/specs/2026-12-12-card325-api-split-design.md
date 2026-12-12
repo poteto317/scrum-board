@@ -15,7 +15,7 @@ projectId のクエリの組み立てが約 40 か所に書かれていて、扱
    - 省略できる引数のメソッドは `projectQuery`（0 や未指定ならクエリを付けない）。
    - 引数が必須のメソッドは `{ params: projectParams(projectId) }`（0 でもそのまま送る）。
    - `history`・`listComments`・`listArchivedItems` は、ほかのキー（`before`・`limit`）と同じ params に入れる。
-     `{ ...projectQuery(projectId).params }` を展開して合成し、今のキーの順を保つ（`history` は `before` の後、ほかは projectId が先）。
+     `Object.assign(params, projectQuery(projectId).params)` で合成し、今のキーの順を保つ（`history` は `before` の後、ほかは projectId が先）。
 3. `conditional-get.ts` も `projectQuery` を使う。
 4. カードが挙げる画面側の箇所（`board.ts`・`item-detail.ts`・`backlog.ts`・`item-solution.ts`）は、クエリそのものではなく「送る ID の決め方」なので、`scopedProjectId` を使う。
    api.ts の外の「`X > 0 ? X : undefined`」（`X && X > 0`、`X != null && X > 0`、`card.projectId`・`current.projectId` の形を含む）は
@@ -36,7 +36,7 @@ projectId のクエリの組み立てが約 40 か所に書かれていて、扱
    | `api-template.ts` | `listCommandTemplates`、`createCommandTemplate`、`updateCommandTemplate`、`deleteCommandTemplate`、`listItemTemplates`、`createItemTemplate`、`updateItemTemplate`、`deleteItemTemplate`、`reorderItemTemplates`、`listItemCommandTemplatesByNumber`、`replaceItemCommandTemplatesByNumber`、`listCommandTemplateDefaults`、`replaceCommandTemplateDefaults`、`applyCommandTemplatesToAllItems` | なし |
    | `api-workspace.ts` | `listRecurringRules`、`createRecurringRule`、`patchRecurringRule`、`deleteRecurringRule`、`listFilter`、`putListFilter`、`listLabels`、`createLabel`、`updateLabel`、`deleteLabel`、`headerMenu`、`putHeaderMenu`、`getWeeklyReport`、`putWeeklyReport`、`listWeeklyReportSuggestions`、`getRoadmapEmbed`、`downloadRoadmapExport` | `RecurringRule`、`RecurringRuleInput`、`RecurringRulePatch`、`WeeklyReportFields`、`WeeklyReport`、`WeeklyReportSuggestion` |
 
-6. `Api` クラスは同じ名前と型のまま、各組のメソッドを 1 行ずつ持つ（`readonly listSprints = this.sprint.listSprints;`）。
+6. `Api` クラスは同じ名前と型のまま、各組のメソッドを 1 行ずつ持つ（`readonly listSprints = this.sprintArea.listSprints;`）。
    型は `api.ts` から引き続き import できるように再輸出する。呼び出し側は変えない。
    - メソッドはプロトタイプではなくインスタンスのフィールドになる。`Api.prototype` を使うコードは無い（確認済み）。テストの `spyOn(インスタンス, …)` と `useValue` の差し替えはそのまま使える。
    - 組のフィールドは、それを参照する委譲のフィールドより先に宣言する（フィールドは宣言順に初期化される）。
