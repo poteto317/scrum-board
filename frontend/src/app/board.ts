@@ -63,10 +63,7 @@ import {
   dropListIdForColumn,
   sortColumnItems,
 } from './item-order';
-import {
-  computeAutoScrollDelta,
-  moveColumn,
-} from './column-order';
+import { computeAutoScrollDelta, moveColumn } from './column-order';
 import { textLimit } from './form-validation';
 import { formatItemNumber } from './item-number';
 import { viewAccessLabel } from './item-acl';
@@ -220,8 +217,8 @@ export class Board implements OnInit {
     api: this.api,
     appOrigin: this.appOrigin,
     commandCopy: this.commandCopy,
-    zone: inject(NgZone),
-    injector: inject(Injector),
+    zone: this.zone,
+    injector: this.injector,
   });
   readonly draggingColumnId = signal<number | null>(null);
   /**
