@@ -66,7 +66,6 @@ type weeklyReportCandidate struct {
 
 func (r MySQLRepository) ListWeeklyReportSuggestions(ctx context.Context, user User, weekStart time.Time) ([]WeeklyReportSuggestion, error) {
 	weekEnd := weeklyReportWeekEnd(weekStart)
-	// Finished column names must stay in sync with isFinishedColumnName (same as archive.go).
 	rows, err := r.DB.QueryContext(ctx, `
 SELECT i.id, n.item_number, i.title, i.column_id, i.assignee, i.view_access, i.edit_access,
        i.created_by_user_id, i.updated_at, i.done_at
@@ -74,7 +73,7 @@ FROM items i
 JOIN item_numbers n ON n.item_id = i.id
 JOIN board_columns c ON c.id = i.column_id
 WHERE i.deleted_at IS NULL AND i.archived_at IS NULL
-  AND (BINARY c.name = BINARY 'Done' OR BINARY c.name = BINARY 'Close')
+  AND `+finishedColumnCondition+`
   AND i.done_at IS NOT NULL AND i.done_at >= ? AND i.done_at < ?`,
 		weekStart.UTC(), weekEnd.UTC())
 	if err != nil {
