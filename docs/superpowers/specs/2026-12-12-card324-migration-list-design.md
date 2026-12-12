@@ -28,6 +28,7 @@
    クロージャの `SeedAdminFromEnv` は、つながらない DB を渡して実行し、`count users` のエラーになることで確かめる。
 3. `runMigrations` は、失敗した段階の名前を含むエラーを返し、`errors.Is` で元のエラーが取れ、後の段階を実行しない。
 4. 全段階が成功すれば `nil` で、一覧の順に実行する。
+5. `SeedAdminFromEnv` の段階は、渡した `getenv` で `AUTH_USER` と `ADMIN_INITIAL_PASSWORD` を読む（件数 0 を返す偽の DB を使う）。
 
 ## 変えないもの
 
