@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, describe, it } from 'node:test';
+
+// Each script against a fake board: the values it hands to the shared module.
+let server;
+let baseUrl;
+let requests = [];
+let postStatus = 200;
+const dir = mkdtempSync(join(tmpdir(), 'upload-wiring-'));
+
+before(async () => {
+  server = createServer((req, res) => {
+    let body = '';
+    req.on('data', (chunk) => (body += chunk));
+    req.on('end', () => {
+      if (req.url === '/api/auth/login') {
+        return res.writeHead(200, { 'Set-Cookie': 'sb_session=s; Path=/' }).end('{}');
+      }
+      requests.push([req.method, req.url, req.headers.cookie, body]);
+      const status = req.method === 'POST' ? postStatus : 200;
+      res.writeHead(status, { 'Content-Type': 'application/json' }).end('{"id":7,"percent":50,"branch":"main","label":"l"}');
+    });
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  baseUrl = `http://127.0.0.1:${server.address().port}`;
+});
+
+after(() => server.close());
+
+/** Runs a script with only the given environment, so the caller's variables do not leak in. */
+async function run(script, args, env = {}) {
+  requests = [];
+  const child = spawn(process.execPath, [`scripts/${script}.mjs`, ...args], {
+    env: {
+      SCRUM_BOARD_BASE_URL: baseUrl,
+      SCRUM_BOARD_LOGIN_NAME: 'u',
+      SCRUM_BOARD_LOGIN_PASSWORD: 'p',
+      ...env,
+    },
+  });
+  let stderr = '';
+  child.stdout.resume();
+  child.stderr.on('data', (chunk) => (stderr += chunk));
+  const code = await new Promise((resolve) => child.on('close', resolve));
+  return { code, stderr: stderr.trim() };
+}
+
+const perfFile = join(dir, 'in.json');
+writeFileSync(perfFile, '{"label":"l","samples":[]}');
+const projects = { PERF_PROJECT_ID: '2', COVERAGE_PROJECT_ID: '3' };
+
+describe('upload scripts', () => {
+  for (const [script, args, url, failure] of [
+    ['upload-perf-record', ['--file', perfFile], '/api/perf-records?projectId=2', 'create perf record failed'],
+    [
+      'upload-coverage-record',
+      ['--branch', 'main', '--percent', '50'],
+      '/api/coverage-records?projectId=3',
+      'create coverage failed',
+    ],
+  ]) {
+    it(`${script} posts to its project with the session cookie`, async () => {
+      postStatus = 200;
+      assert.deepEqual(await run(script, args, projects), { code: 0, stderr: '' });
+      assert.deepEqual(requests.map((r) => r.slice(0, 3)), [['POST', url, 'sb_session=s']]);
+    });
+
+    it(`${script} names its own failure`, async () => {
+      postStatus = 500;
+      assert.deepEqual(await run(script, args, projects), { code: 1, stderr: `${failure}: 500` });
+    });
+  }
+
+  it('measure-perf-record prefers PERF_PROJECT_ID and keeps its Basic message', async () => {
+    const args = ['--out', join(dir, 'out.json'), '--tries', '1'];
+    assert.deepEqual(await run('measure-perf-record', args, projects), { code: 0, stderr: '' });
+    assert.ok(requests.length > 0);
+    assert.ok(requests.every(([method, path, cookie]) => method === 'GET' && cookie === 'sb_session=s' && !path.includes('=3')));
+    assert.ok(requests.some(([, path]) => path.includes('2')));
+    assert.deepEqual(await run('measure-perf-record', args, { ...projects, SCRUM_BOARD_AUTH_USER: 'a' }), {
+      code: 1,
+      stderr: 'basic user/password must both be set or both omitted',
+    });
+  });
+});
