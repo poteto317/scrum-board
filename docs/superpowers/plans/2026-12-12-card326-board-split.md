@@ -10,7 +10,7 @@
 
 ## タスク 1: 配線を固定する（分割前）
 
-- [ ] `frontend/src/app/board-split-wiring.spec.ts` を足し、今のコードで緑にする（12 件）。以後このファイルは変えない。
+- [ ] `frontend/src/app/board-split-wiring.spec.ts` を足し、今のコードで緑にする（14 件。`board`・`backlog` のメニューの計算後の `position: fixed` とインラインの座標を含む）。以後このファイルは変えない。
 - [ ] コミット: `test(frontend): ボードの追加フォームとコマンドメニューの配線を固定する`
 
 ## タスク 2: コマンドメニュー
@@ -210,7 +210,7 @@ export class CommandMenu {
 }
 ```
 
-- [ ] `command-menu-list` を作る。CSS は `:host { display: contents; }` に続けて、`board.css` の `.copy-command-menu`・`.copy-command-menu.fixed`（元は `.task-card .copy-command-menu`）・`.copy-command-menu button`・`button:hover`・`.copy-command-empty` の規則をそのまま移す。
+- [ ] `command-menu-list` を作る。CSS は `:host { display: contents; }` に続けて、`board.css` の `.copy-command-menu`・`.copy-command-menu.fixed`（元は `.task-card .copy-command-menu`）・`.copy-command-menu button`・`button:hover`・`.copy-command-empty` の規則をそのまま移す。`fixed` の規則のコメントは「`fixed` の入力（board・backlog）。座標は `CommandMenu` が渡し、スクロール要素の overflow で切れないようにする」に書き直し、`board.css` 側のコメントは規則と一緒に消す。`command-menu.spec.ts` で、`fixed` を指定しないリスト（item-detail）の `position` が `absolute` であることも確かめる。
 
 ```ts
 import { NgStyle } from '@angular/common';
@@ -479,3 +479,7 @@ export class ColumnDragDirective {
   - `AddItemPanel`（`app-add-item-panel`）: `form`、`error`、`saving: WritableSignal<boolean>`、`titleErrorArmed`、`attachmentAccept`、`pendingFiles: File[]`（`readonly`）、`pendingHint`、`pendingBusy`、`labelIds: number[]`。出力 `submitted`・`templateApplied`・`descriptionPaste`・`filesSelected`・`fileRemoved`・`labelIdsChange`。
 - [ ] `board.ts` の `imports` から `LabelPicker`・`ItemTemplateCreatePanel` を消し（他で使わなければ）、2 つのパネルを足す。処理のメソッドは残す。
 - [ ] `npm test`・`npm run build` を通してコミット: `refactor(frontend): 追加フォームの表示をパネルに切り出す`
+
+## タスク 5: README
+
+- [ ] 構成一覧に `command-menu*`・`column-drag.directive.ts`・`add-*-panel.*` の行を足し、`board.ts/html/css` の説明を実態に合わせる。コミット: `docs: README の構成一覧にボードから切り出したファイルを足す`
