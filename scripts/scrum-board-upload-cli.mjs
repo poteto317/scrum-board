@@ -29,7 +29,10 @@ export function parseUploadCli(ownOptions, args) {
   return values;
 }
 
-/** Flags win over the environment. Dies on the first missing input, `required` being the script's own flag. */
+/**
+ * Flags win over the environment. The script's own `required` flag is checked here because it must
+ * be reported after the project id and before the credentials.
+ */
 export function resolveLoginConfig(
   values,
   { env = process.env, projectIdEnv, required, basicPairMessage = 'basic auth needs both user and password', die },
@@ -48,7 +51,11 @@ export function resolveLoginConfig(
   return { baseUrl, projectId, loginName, password, basicUser, basicPass };
 }
 
-/** Logs in and returns the headers, with the session cookie, for the requests that follow. */
+/**
+ * Logs in and returns the headers for the requests that follow. Callers must run
+ * assertSafeBasicTransport first: it stays with them because its position decides which error each
+ * script reports first.
+ */
 export async function openSession({ baseUrl, loginName, password, basicUser, basicPass }, die) {
   const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
   if (basicUser) headers.Authorization = basicHeader(basicUser, basicPass);
