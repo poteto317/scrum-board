@@ -2,7 +2,7 @@
 
 ## 背景
 
-`Repository`（`backend/internal/kanban/model.go`）は 168 メソッドを持つ。本番の実装は `MySQLRepository`、テスト用の実装は `memoryRepo`。片方の振る舞いがずれても、コンパイルは通る。
+`Repository`（`backend/internal/kanban/model.go`）は 170 メソッドを持つ（カードの記載は 168）。本番の実装は `MySQLRepository`、テスト用の実装は `memoryRepo`。片方の振る舞いがずれても、コンパイルは通る。
 
 ## 目的
 
@@ -23,9 +23,10 @@
    - 取得は作成と同じ内容。別のプロジェクトの ID と無い ID は `ErrNotFound`。
    - 一覧は新しい順で、`Packages` は空配列、`PackageCount` は件数。記録の無いプロジェクトは非 nil の空配列。
    - 存在しないプロジェクト・存在しない利用者への作成は `ErrNotFound` で、何も残らない。
+   - 一覧は、201 件あるとき新しい 200 件。
    - 削除は、別のプロジェクトの ID が `ErrNotFound`、成功のあとの取得と再削除が `ErrNotFound`。
 4. 突き合わせで差が出た場合は、`MySQLRepository` を正として `memoryRepo` を直す（本番の振る舞いは変えない）。コードの読解では、存在しない利用者への作成が差になる（`memoryRepo` は作成者名を空にして作る）。
-5. 一覧の上限 200 件と `packages_json` の列の扱いは、既存のテストが固定しているので、突き合わせには入れない。
+5. `packages_json` の列の扱いは MySQL だけのもので、既存のテストが固定しているので、突き合わせには入れない。
 
 ## 対象外
 
