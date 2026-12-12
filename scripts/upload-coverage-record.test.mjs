@@ -7,9 +7,9 @@ import { describe, it } from 'node:test';
 import { pathToFileURL } from 'node:url';
 
 describe('upload-coverage-record', () => {
-  it('allows import when node -e receives a non-file argument', () => {
+  it('allows import when a path component is not a directory', () => {
     const ran = spawnSync(process.execPath, [
-      '--input-type=module', '-e', "import './scripts/upload-coverage-record.mjs'", 'missing-entry.mjs',
+      '--input-type=module', '-e', "import './scripts/upload-coverage-record.mjs'", 'scripts/upload-coverage-record.mjs/child',
     ], { encoding: 'utf8' });
     assert.deepEqual([ran.status, ran.stdout, ran.stderr], [0, '', '']);
   });
