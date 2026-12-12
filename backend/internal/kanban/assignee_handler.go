@@ -20,7 +20,7 @@ func (h handler) changeAssigneeByNumber(w http.ResponseWriter, r *http.Request) 
 	}
 	value, valid := NormalizeAssignee(*input.Assignee)
 	if !valid {
-		invalid(w, "対応者は60文字以内で、制御文字を含めず入力してください。")
+		invalid(w, msgInvalidAssignee)
 		return
 	}
 	pid, err := h.resolveByNumberProjectID(r)

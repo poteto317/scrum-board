@@ -790,37 +790,37 @@ func (h handler) createItem(w http.ResponseWriter, r *http.Request) {
 	var valid bool
 	in.PRURLs, valid = normalizePRURLs(in.PRURLs)
 	if !valid {
-		invalid(w, "GitHub PRのURLを入力してください。例: https://github.com/owner/repo/pull/1")
+		invalid(w, msgInvalidPRURL)
 		return
 	}
 	in.RelatedItems, valid = normalizeRelatedItems(in.RelatedItems)
 	if !valid {
-		invalid(w, "関連の内容を確認してください（アイテム番号・URL・重複・自分自身は不可）。")
+		invalid(w, msgInvalidRelated)
 		return
 	}
 	in.Title = strings.TrimSpace(in.Title)
 	if !validTitle(in.Title) || !validDescription(in.Description) || in.ColumnID <= 0 {
-		invalid(w, "タイトルは1〜200文字、説明は10000文字以内で入力し、ステータスを選んでください。")
+		invalid(w, msgInvalidNewItem)
 		return
 	}
 	if in.ProjectID != nil && *in.ProjectID <= 0 {
-		invalid(w, "プロジェクトを確認してください。")
+		invalid(w, msgInvalidProject)
 		return
 	}
 	assignee, assigneeOK := NormalizeAssignee(in.Assignee)
 	if !assigneeOK {
-		invalid(w, "対応者は60文字以内で、制御文字を含めず入力してください。")
+		invalid(w, msgInvalidAssignee)
 		return
 	}
 	in.Assignee = assignee
 	closeReason, closeOK := NormalizeCloseReason(in.CloseReason)
 	if !closeOK {
-		invalid(w, "Close理由は2000文字以内で入力してください。")
+		invalid(w, msgInvalidCloseReason)
 		return
 	}
 	in.CloseReason = closeReason
 	if !validDescription(in.Solution) {
-		invalid(w, "ソリューションは10000文字以内で入力してください。")
+		invalid(w, msgInvalidSolution)
 		return
 	}
 	if !h.requireEditOnRelatedPeerDiff(w, r, nil, in.RelatedItems) {
@@ -891,17 +891,17 @@ func (h handler) updateItem(w http.ResponseWriter, r *http.Request) {
 	p := ItemPatch{ColumnID: body.ColumnID, ProjectID: body.ProjectID, Title: body.Title, Description: body.Description, Solution: body.Solution, PRURLs: body.PRURLs}
 	if len(body.RelatedItems) > 0 {
 		if string(body.RelatedItems) == "null" {
-			invalid(w, "関連の内容を確認してください（アイテム番号・URL・重複・自分自身は不可）。")
+			invalid(w, msgInvalidRelated)
 			return
 		}
 		var raw []RelatedItem
 		if err := json.Unmarshal(body.RelatedItems, &raw); err != nil {
-			invalid(w, "関連の内容を確認してください（アイテム番号・URL・重複・自分自身は不可）。")
+			invalid(w, msgInvalidRelated)
 			return
 		}
 		value, valid := normalizeRelatedItems(raw)
 		if !valid {
-			invalid(w, "関連の内容を確認してください（アイテム番号・URL・重複・自分自身は不可）。")
+			invalid(w, msgInvalidRelated)
 			return
 		}
 		if !h.requireEditOnRelatedPeerDiff(w, r, existing.RelatedItems, value) {
@@ -911,17 +911,17 @@ func (h handler) updateItem(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(body.Assignee) > 0 {
 		if string(body.Assignee) == "null" {
-			invalid(w, "対応者は60文字以内で、制御文字を含めず入力してください。")
+			invalid(w, msgInvalidAssignee)
 			return
 		}
 		var raw string
 		if err := json.Unmarshal(body.Assignee, &raw); err != nil {
-			invalid(w, "対応者は60文字以内で、制御文字を含めず入力してください。")
+			invalid(w, msgInvalidAssignee)
 			return
 		}
 		value, valid := NormalizeAssignee(raw)
 		if !valid {
-			invalid(w, "対応者は60文字以内で、制御文字を含めず入力してください。")
+			invalid(w, msgInvalidAssignee)
 			return
 		}
 		p.Assignee = &value
@@ -929,24 +929,24 @@ func (h handler) updateItem(w http.ResponseWriter, r *http.Request) {
 	if len(body.CloseReason) > 0 && string(body.CloseReason) != "null" {
 		var raw string
 		if err := json.Unmarshal(body.CloseReason, &raw); err != nil {
-			invalid(w, "Close理由は2000文字以内で入力してください。")
+			invalid(w, msgInvalidCloseReason)
 			return
 		}
 		value, valid := NormalizeCloseReason(raw)
 		if !valid {
-			invalid(w, "Close理由は2000文字以内で入力してください。")
+			invalid(w, msgInvalidCloseReason)
 			return
 		}
 		p.CloseReason = &value
 	}
 	if len(body.Favorite) > 0 {
 		if string(body.Favorite) == "null" {
-			invalid(w, "お気に入りは true または false で指定してください。")
+			invalid(w, msgInvalidFavorite)
 			return
 		}
 		var value bool
 		if err := json.Unmarshal(body.Favorite, &value); err != nil {
-			invalid(w, "お気に入りは true または false で指定してください。")
+			invalid(w, msgInvalidFavorite)
 			return
 		}
 		p.Favorite = &value
@@ -957,16 +957,16 @@ func (h handler) updateItem(w http.ResponseWriter, r *http.Request) {
 		} else {
 			var raw string
 			if err := json.Unmarshal(body.DueAt, &raw); err != nil {
-				invalid(w, "期限はタイムゾーン付きの日時（例: 2026-11-17T08:30:00Z）で指定してください。")
+				invalid(w, msgInvalidDueAt)
 				return
 			}
 			if raw == "" {
-				invalid(w, "期限はタイムゾーン付きの日時（例: 2026-11-17T08:30:00Z）で指定してください。")
+				invalid(w, msgInvalidDueAt)
 				return
 			}
 			value, err := NormalizeDueAt(raw)
 			if err != nil {
-				invalid(w, "期限はタイムゾーン付きの日時（例: 2026-11-17T08:30:00Z）で指定してください。")
+				invalid(w, msgInvalidDueAt)
 				return
 			}
 			p.DueAt = &value
@@ -979,13 +979,13 @@ func (h handler) updateItem(w http.ResponseWriter, r *http.Request) {
 		p.LabelIDs = &labelIDs
 	}
 	if p.Title == nil && p.Description == nil && p.Solution == nil && p.ColumnID == nil && p.ProjectID == nil && p.PRURLs == nil && p.RelatedItems == nil && p.Assignee == nil && p.CloseReason == nil && p.Favorite == nil && p.DueAt == nil && !p.ClearDueAt && p.LabelIDs == nil {
-		invalid(w, "変更するプロパティが必要です。")
+		invalid(w, msgNoChange)
 		return
 	}
 	if p.PRURLs != nil {
 		value, valid := normalizePRURLs(*p.PRURLs)
 		if !valid {
-			invalid(w, "GitHub PRのURLを入力してください。例: https://github.com/owner/repo/pull/1")
+			invalid(w, msgInvalidPRURL)
 			return
 		}
 		p.PRURLs = &value
@@ -993,24 +993,24 @@ func (h handler) updateItem(w http.ResponseWriter, r *http.Request) {
 	if p.Title != nil {
 		*p.Title = strings.TrimSpace(*p.Title)
 		if !validTitle(*p.Title) {
-			invalid(w, "タイトルは1〜200文字で入力してください。")
+			invalid(w, msgInvalidTitle)
 			return
 		}
 	}
 	if p.Description != nil && !validDescription(*p.Description) {
-		invalid(w, "説明は10000文字以内で入力してください。")
+		invalid(w, msgInvalidDescription)
 		return
 	}
 	if p.Solution != nil && !validDescription(*p.Solution) {
-		invalid(w, "ソリューションは10000文字以内で入力してください。")
+		invalid(w, msgInvalidSolution)
 		return
 	}
 	if p.ColumnID != nil && *p.ColumnID <= 0 {
-		invalid(w, "ステータスを選んでください。")
+		invalid(w, msgInvalidColumn)
 		return
 	}
 	if p.ProjectID != nil && *p.ProjectID <= 0 {
-		invalid(w, "プロジェクトを確認してください。")
+		invalid(w, msgInvalidProject)
 		return
 	}
 	c, e := h.repo.UpdateItem(r.Context(), n, p)
