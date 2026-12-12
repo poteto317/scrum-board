@@ -106,7 +106,6 @@ func (r MySQLRepository) ArchiveDoneItems(ctx context.Context) (int, error) {
 	cutoff := now.Add(-archiveAfterDone)
 	var archived int
 	var cursor int64
-	// The SQL below must list the same columns as isFinishedColumnName.
 	for {
 		tx, err := r.DB.BeginTx(ctx, nil)
 		if err != nil {
@@ -119,7 +118,7 @@ func (r MySQLRepository) ArchiveDoneItems(ctx context.Context) (int, error) {
 		rows, err := tx.QueryContext(ctx, `SELECT i.id, i.done_at
 FROM items i JOIN board_columns c ON c.id=i.column_id
 WHERE i.id>? AND i.deleted_at IS NULL AND i.archived_at IS NULL
-  AND (BINARY c.name=BINARY 'Done' OR BINARY c.name=BINARY 'Close')
+  AND `+finishedColumnCondition+`
   AND (i.done_at IS NULL OR i.done_at<=?)
 ORDER BY i.id LIMIT ? FOR UPDATE`, cursor, cutoff, archiveBatchSize)
 		if err != nil {
@@ -322,12 +321,12 @@ func findRestoreColumn(ctx context.Context, tx *sql.Tx, itemColumnID int64) (Col
 		return Column{}, err
 	}
 	for _, column := range cols {
-		if column.ID == itemColumnID && isFinishedColumnName(column.Name) {
+		if column.ID == itemColumnID && column.role().Finished() {
 			return column, nil
 		}
 	}
 	for _, column := range cols {
-		if column.Name == "Done" {
+		if column.role() == ColumnRoleDone {
 			return column, nil
 		}
 	}

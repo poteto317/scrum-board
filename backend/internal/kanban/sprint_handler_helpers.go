@@ -12,7 +12,8 @@ func suggestedVelocity(columns []Column, items []SprintItem) int {
 	var doneID int64
 	found := false
 	for _, col := range columns {
-		if col.Name == "Done" {
+		// Velocity counts Done only, not Close (sprint design).
+		if col.role() == ColumnRoleDone {
 			doneID = col.ID
 			found = true
 			break

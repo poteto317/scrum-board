@@ -2,8 +2,9 @@ package kanban
 
 import "time"
 
+// isRoadmapDoneColumnName is narrower than finished: a Close item does not reach an objective.
 func isRoadmapDoneColumnName(name string) bool {
-	return name == "Done"
+	return columnRole(name) == ColumnRoleDone
 }
 
 // RoadmapStatusInput is one linked item for status (viewer-specific masking via CountsForDone).

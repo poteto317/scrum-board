@@ -6,11 +6,9 @@ import (
 	"time"
 )
 
-// isFinishedColumnName tells the columns whose items count as finished: Done and Close. An item
-// gets its done_at time on entering one of them from outside, loses it on leaving them, and is
-// archived archiveAfterDone after it (names are matched exactly, case-sensitively).
+// isFinishedColumnName tells the columns whose items count as finished (ColumnRole.Finished).
 func isFinishedColumnName(name string) bool {
-	return name == "Done" || name == "Close"
+	return columnRole(name).Finished()
 }
 
 func isFinishedColumn(ctx context.Context, q interface {
