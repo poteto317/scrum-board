@@ -21,7 +21,7 @@
 
 ## テスト
 
-- `scripts/scrum-board-upload-cli.test.mjs` に、共有の関数のテスト（環境変数の順、検査の順と文言、POST の失敗）を足す。`upload-coverage-record.mjs` を import しても何も実行されないことも確かめる。直接のパスとシンボリックリンク経由の `--help` で、ヘルプが出ることも子プロセスで確かめる（保護の条件が常に偽だと、何も送らず成功してしまうため）。
+- `scripts/scrum-board-upload-cli.test.mjs` に、共有の関数のテスト（環境変数の順、検査の順と文言、POST の失敗）を足す。`upload-coverage-record.mjs` を import しても何も実行されないことは `scripts/upload-coverage-record.test.mjs` で確かめる。直接のパスとシンボリックリンク経由の `--help` で、ヘルプが出ることも子プロセスで確かめる（保護の条件が常に偽だと、何も送らず成功してしまうため）。
 - 分割の前後で、3 本を同じ引数の組（help、未知のオプション、各必須の欠け、Basic の片方、平文の HTTP、ローカルの偽サーバーでのログインの成功・失敗。upload は POST の成功・失敗、measure は GET とファイル出力）で実行し、標準出力・標準エラー・終了コード・サーバーが受けた要求（メソッド、パスとクエリ、`Authorization`・`Cookie`・`Content-Type`・`Accept`、本文）が一致することを確かめる。組には、measure の `--paths`・`--tries`・`--source`・`--note` の全指定と全省略と空の `--paths`、Basic の両方指定での成功、環境変数だけの指定とフラグの優先、末尾 `/` 付きの base-url、coverage の `--commit`・`--note` の有無と `--from-go-cover`、平文の HTTP と不正な `--file`・`--percent` の組み合わせ、シンボリックリンク経由の `--help` を含める。`medianMs` は固定の値に置き換え、measure の `--label` は固定で指定する（一時スクリプトで比べ、コミットしない）。
 - `node --test scripts/*.test.mjs` が通る。
 

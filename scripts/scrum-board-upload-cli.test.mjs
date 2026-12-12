@@ -1,9 +1,4 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, symlinkSync, realpathSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { describe, it } from 'node:test';
 import { parseUploadCli, postRecord, resolveLoginConfig } from './scrum-board-upload-cli.mjs';
 
@@ -72,27 +67,5 @@ describe('postRecord', () => {
       /^Error: create x failed: 500$/,
     );
     assert.deepEqual(sent, [['u', { method: 'POST', headers: { a: '1' }, body: '{"x":1}' }]]);
-  });
-});
-
-describe('upload-coverage-record', () => {
-  it('does nothing when imported', () => {
-    // In a child process: without the guard, main() would exit the test process.
-    const importer = join(mkdtempSync(join(tmpdir(), 'cov-import-')), 'importer.mjs');
-    const url = pathToFileURL(realpathSync('scripts/upload-coverage-record.mjs')).href;
-    writeFileSync(importer, `await import(${JSON.stringify(url)});\n`);
-    const ran = spawnSync(process.execPath, [importer], { encoding: 'utf8' });
-    assert.deepEqual([ran.status, ran.stdout, ran.stderr], [0, '', '']);
-  });
-
-  it('runs when started by its path or through a symlink', () => {
-    const script = realpathSync('scripts/upload-coverage-record.mjs');
-    const link = join(mkdtempSync(join(tmpdir(), 'cov-link-')), 'link.mjs');
-    symlinkSync(script, link);
-    for (const path of [script, link]) {
-      const ran = spawnSync(process.execPath, [path, '--help'], { encoding: 'utf8' });
-      assert.equal(ran.status, 0);
-      assert.match(ran.stdout, /--from-go-cover/);
-    }
   });
 });
