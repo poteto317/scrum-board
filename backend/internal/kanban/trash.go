@@ -92,10 +92,11 @@ func (r MySQLRepository) RestoreItem(ctx context.Context, id, projectID int64) (
 		return Item{}, err
 	}
 	var lockedID, lockedProject, columnID int64
+	var doneAt sql.NullTime
 	err = tx.QueryRowContext(ctx, `
-SELECT id, project_id, column_id FROM items
+SELECT id, project_id, column_id, done_at FROM items
  WHERE id=? AND project_id=? AND deleted_at IS NOT NULL FOR UPDATE`, id, projectID).
-		Scan(&lockedID, &lockedProject, &columnID)
+		Scan(&lockedID, &lockedProject, &columnID, &doneAt)
 	if err != nil {
 		return Item{}, dbError(err)
 	}
@@ -103,27 +104,8 @@ SELECT id, project_id, column_id FROM items
 	if err != nil {
 		return Item{}, err
 	}
-	if !columnIDExists(cols, columnID) {
-		todoID, err := todoColumnIDFromColumns(cols)
-		if err != nil {
-			return Item{}, err
-		}
-		if _, err = tx.ExecContext(ctx, "UPDATE items SET column_id=?,done_at=NULL WHERE id=?", todoID, id); err != nil {
-			return Item{}, err
-		}
-	} else {
-		columnFinished := false
-		for _, column := range cols {
-			if column.ID == columnID {
-				columnFinished = isFinishedColumnName(column.Name)
-				break
-			}
-		}
-		if !columnFinished {
-			if _, err = tx.ExecContext(ctx, "UPDATE items SET done_at=NULL WHERE id=?", id); err != nil {
-				return Item{}, err
-			}
-		}
+	if err = restoreIntoColumnTx(ctx, tx, id, columnID, doneAt, cols); err != nil {
+		return Item{}, err
 	}
 	if _, err = tx.ExecContext(ctx, "UPDATE items SET deleted_at=NULL WHERE id=?", id); err != nil {
 		return Item{}, err
@@ -136,6 +118,36 @@ SELECT id, project_id, column_id FROM items
 		return Item{}, err
 	}
 	return card, tx.Commit()
+}
+
+// restoreIntoColumnTx puts a trashed item back into its column, or into Todo when that column is
+// gone, and settles its done_at for that move. A row that keeps both values is not rewritten.
+func restoreIntoColumnTx(ctx context.Context, tx *sql.Tx, id, columnID int64, doneAt sql.NullTime, cols []Column) error {
+	targetID := columnID
+	if !columnIDExists(cols, columnID) {
+		todoID, err := todoColumnIDFromColumns(cols)
+		if err != nil {
+			return err
+		}
+		targetID = todoID
+	}
+	var previous *time.Time
+	if doneAt.Valid {
+		previous = &doneAt.Time
+	}
+	next := transitionDoneAt(previous, columnFinishedByID(cols, columnID), columnFinishedByID(cols, targetID), time.Now().UTC())
+	_, err := tx.ExecContext(ctx, "UPDATE items SET column_id=?,done_at=? WHERE id=?", targetID, next, id)
+	return err
+}
+
+// columnFinishedByID is false for a column that no longer exists.
+func columnFinishedByID(cols []Column, id int64) bool {
+	for _, column := range cols {
+		if column.ID == id {
+			return isFinishedColumnName(column.Name)
+		}
+	}
+	return false
 }
 
 func todoColumnIDFromColumns(cols []Column) (int64, error) {

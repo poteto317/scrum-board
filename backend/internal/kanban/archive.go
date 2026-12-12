@@ -285,7 +285,9 @@ func (r MySQLRepository) RestoreArchivedItem(ctx context.Context, id, projectID 
 	now := time.Now().UTC()
 	result, err := tx.ExecContext(ctx, `UPDATE items
 SET column_id=?, position=?, offset_y=?, archived_at=NULL, done_at=?
-WHERE id=? AND project_id=? AND deleted_at IS NULL AND archived_at IS NOT NULL`, restoreColumn.ID, position, offsetY, now, id, projectID)
+WHERE id=? AND project_id=? AND deleted_at IS NULL AND archived_at IS NOT NULL`, restoreColumn.ID, position, offsetY,
+		// An archived item is outside the board, so restoring it enters its finished column anew.
+		transitionDoneAt(before.DoneAt, false, restoreColumn.role().Finished(), now), id, projectID)
 	if err != nil {
 		return Item{}, err
 	}

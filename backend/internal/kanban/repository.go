@@ -479,11 +479,7 @@ func (r MySQLRepository) UpdateItem(ctx context.Context, id int64, p ItemPatch) 
 		if err != nil {
 			return Item{}, err
 		}
-		if targetFinished && !sourceFinished {
-			c.DoneAt = &now
-		} else if !targetFinished {
-			c.DoneAt = nil
-		}
+		c.DoneAt = transitionDoneAt(c.DoneAt, sourceFinished, targetFinished, now)
 		c.ColumnID = *p.ColumnID
 	}
 	if projectChanged {

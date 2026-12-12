@@ -30,11 +30,7 @@ func planCardReorder(before Item, columnID int64, pos int, offsetY *int, now tim
 	columnChanged := before.ColumnID != columnID
 	doneAt := before.DoneAt
 	if columnChanged {
-		if targetFinished && !sourceFinished {
-			doneAt = &now
-		} else if !targetFinished {
-			doneAt = nil
-		}
+		doneAt = transitionDoneAt(before.DoneAt, sourceFinished, targetFinished, now)
 	}
 	if !columnChanged && before.Position == pos && !offsetChanged {
 		return cardReorderPlan{Skip: true, NextOffset: nextOffset, DoneAt: doneAt}
