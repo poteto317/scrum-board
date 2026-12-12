@@ -20,7 +20,7 @@ import (
 )
 
 func TestProposeRejectsUnknownToolName(t *testing.T) {
-	_, e := recurringToolFixture(t)
+	_, e := testRecurringExecutor(t)
 	runTool(t, e, toolListRecurringRules, `{}`)
 	for _, name := range []string{"propose_nope", toolGetItem} {
 		got, err := e.propose(context.Background(), name, []byte(`{"id":1}`))
@@ -34,7 +34,7 @@ func TestProposeRejectsUnknownToolName(t *testing.T) {
 }
 
 func TestEveryDefinedProjectToolRuns(t *testing.T) {
-	_, e := recurringToolFixture(t)
+	_, e := testRecurringExecutor(t)
 	for _, tool := range projectChatTools(false) {
 		got, err := e.Run(context.Background(), ToolCall{Name: tool.Name, Input: []byte(`{}`)})
 		if err != nil || strings.Contains(got, toolErrUnknownTool) {
@@ -44,7 +44,7 @@ func TestEveryDefinedProjectToolRuns(t *testing.T) {
 }
 ```
 
-`recurringToolFixture(t)` は `ai_project_tool_recurring_test.go` の 18 行目付近の準備を返す補助。無ければ同じ準備をこのテストファイルに書く。
+`testRecurringExecutor(t)` は `ai_project_tool_recurring_test.go` にある既存の準備。
 
 - [ ] 定義の JSON を前後で比べるための一時テストを書き、分割前の出力をスクラッチパッドへ保存する（コミットしない）。`json.Marshal(projectChatTools(false))` と `true` の 2 つ。
 
