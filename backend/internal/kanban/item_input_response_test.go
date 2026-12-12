@@ -211,3 +211,11 @@ func TestRelatedItemErrorFromTheStoreKeepsItsMessage(t *testing.T) {
 	fail(w, ErrRelatedItem)
 	requireMessage(t, "ErrRelatedItem", w.Code, w.Body.String(), 400, wantRelated)
 }
+
+func TestUpdateItemRefusesEveryAccessKey(t *testing.T) {
+	h := NewHandler(inputFixture())
+	for _, key := range []string{"viewAccess", "editAccess", "viewUserIds", "editUserIds", "acl", "createdByUserId"} {
+		w := request(h, "PATCH", "/api/items/5", `{"`+key+`":null,"title":"a"}`)
+		requireMessage(t, key, w.Code, w.Body.String(), 400, wantACLKeys)
+	}
+}
