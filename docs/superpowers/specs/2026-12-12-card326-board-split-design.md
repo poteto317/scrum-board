@@ -1,0 +1,52 @@
+# board.ts からコマンドメニュー・列ドラッグ・追加フォームを切り出す（カード #326）
+
+## 目的
+
+`frontend/src/app/board.ts`（約 1,400 行）から 3 つのまとまりを切り出す。コマンドメニューの処理は 1 か所にする。画面の動き、見た目、DOM のクラス名と role は変えない。
+
+## 決めたこと
+
+### 1. コマンドメニュー
+
+- `command-menu.ts`（新規）:
+  - `commandMenuPosition(rect, viewport)`: ボタンの矩形と画面の大きさから、`position: fixed` のスタイルを返す純粋関数（今の `fixedCommandMenuStyle` と同じ式）。
+  - `class CommandMenu`: 開いている行の ID、テンプレート、エラー、読み込み中、スタイルの signal と、`toggle`・`copy`・`close`。`board.ts` と `backlog.ts` の同じ内容の実装を移す。クリックの操作の中で `ClipboardItem` を書く順序、世代番号で古い結果を捨てる条件は変えない。依存（`Api`・`AppOrigin`・`CopyCommandFeedback`・`NgZone`・`Injector`）はコンストラクターで受け取る。
+- `command-menu-list.ts`（新規、`app-command-menu-list`）: メニューの `<ul>` の表示だけ。入力は `templates`・`loading`・`error`・`menuStyle`・`fixed`、出力は `picked`（テンプレートとクリックのイベント）。`board`・`backlog`・`item-detail` の 3 画面で使う。
+  - 今 3 つの CSS にある `.copy-command-menu`・`.copy-command-empty` の規則はこのコンポーネントの CSS に移す。`board`・`backlog` の `position: fixed` の上書きは `fixed` の入力でクラスを付けて当てる。ホスト要素は `display: contents`。
+- `board`・`backlog` の `HostListener`（外側のクリック、Escape、resize、scroll）はコンポーネントに残し、`CommandMenu.close` を呼ぶ。`backlog` の「行が一覧から消えたら閉じる」effect も残す。
+- `backlog` は、既存の spec が読む `openCommandItemId` を `CommandMenu` の signal の別名として残す。
+- `item-detail` は、読み込み済みのテンプレートを使う開閉の条件が違うので、`toggle` の処理は残し、表示だけを共通化する。
+
+### 2. 列ドラッグ
+
+- `column-drag.directive.ts`（新規、`appColumnDrag`）: 列の並ぶスクロール要素に付ける。`dragover`・`dragleave`・`drop` を受け、列の見出しからは `start`・`end`・`keydown` を呼ぶ。挿入位置の計算と横の自動スクロールを持つ。
+- ドラッグ中の列 ID と挿入位置の signal は `Board` が持ったまま入力で渡す（テンプレートと既存のテストが読む）。
+- 並べ替えの確定は出力 `moved`（`fromIndex`・`toIndex`・`focusColumnId`）で `Board` に返し、保存・巻き戻し・読み上げ・フォーカスは `Board.applyReorder` に残す。
+
+### 3. 追加フォーム
+
+`item-template-create-panel.ts` と同じく、状態は親が持ち、表示を子にする。
+
+- `add-column-panel.ts`・`add-item-panel.ts`（新規）: モーダル内の `<form>`（アイテムはテンプレートの選択を含む）の表示。`FormGroup`・エラー・保存中などは入力で受け、送信・テンプレートの適用・貼り付け・添付の選択と削除・ラベルの変更は出力で返す。ホスト要素は `display: contents`。
+- フォームの定義と `addColumn`・`addItem` などの処理は `Board` に残す（既存のテストが呼ぶ）。
+
+## テスト
+
+1. 変更前の `npm test`（172 ファイル 2188 件）が緑であることを基準にする。
+2. `command-menu.spec.ts`: 位置の計算（下に開く・上に開く・端の 8px）、`CommandMenu` の開閉、古い読み込みの結果を捨てること。
+3. `column-drag.directive.spec.ts`: 並べ替えできないときに始まらないこと、左右キー、範囲外。
+4. 各パネル: 既存の `board.spec.ts` が DOM 経由で通ることで確かめる。送信と入力の出力は小さいテストを足す。
+5. 既存の spec は変えない。
+
+## 受け入れ条件
+
+- コマンドメニューの開閉・位置・複写の処理が `command-menu.ts` の 1 か所にあり、`board.ts`・`backlog.ts` に `fixedCommandMenuStyle`・`openCommandMenuAfterList` が無い。
+- 列ドラッグのイベントの処理が `column-drag.directive.ts` にある。
+- 追加フォームのテンプレートが 2 つのパネルにある。
+- 既存のテストを変えずに `npm test` と `npm run build` が通る。
+
+## 対象外
+
+- `backlog.ts` の追加フォームと行のドラッグ。
+- `item-detail.ts` の開閉の条件の統一。
+- アイテムのカードのドラッグ（CDK）。
