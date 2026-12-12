@@ -198,6 +198,41 @@ const CALLS: Record<string, ((api: Api) => unknown)[]> = {
   downloadRoadmapExport: required((a, p) => a.downloadRoadmapExport(p)),
 };
 
+/** Guards and field picking: values that are left out of the request. */
+const EDGES: [string, (api: Api) => unknown, string][] = [
+  ['history without before', (a) => a.history(11), 'GET /api/items/by-number/11/history'],
+  [
+    'listComments before 0',
+    (a) => a.listComments(11, P, 0),
+    'GET /api/items/by-number/11/comments?projectId=7',
+  ],
+  [
+    'listArchivedItems limit and before 0',
+    (a) => a.listArchivedItems(P, { limit: 0, before: 0 }),
+    'GET /api/archive?projectId=7',
+  ],
+  [
+    'uploadAttachment commentId 0',
+    (a) => a.uploadAttachment(11, file(), 'comment', P, 0),
+    'POST /api/items/by-number/11/attachments?projectId=7 file=a.png&field=comment',
+  ],
+  [
+    'updateComment extra key',
+    (a) => a.updateComment(11, 12, { body: 'b', extra: 1 } as { body: string }),
+    'PATCH /api/items/by-number/11/comments/12 {"body":"b"}',
+  ],
+  [
+    'patchSprint extra key',
+    (a) => a.patchSprint(12, { name: 'n', extra: 1 } as { name: string }),
+    'PATCH /api/sprints/12 {"name":"n"}',
+  ],
+  [
+    'patchBoardSettings extra key',
+    (a) => a.patchBoardSettings({ extra: 1 } as object),
+    'PATCH /api/board/settings {}',
+  ],
+];
+
 /** What one request carries, as one line. */
 function describeRequest(req: HttpRequest<unknown>): string {
   const body =
@@ -257,6 +292,18 @@ describe('Api requests', () => {
 
   it('calls every method', () => {
     expect(Object.keys(CALLS).sort()).toEqual(methodNames(api));
+  });
+
+  it.each(EDGES)('%s', (_, call, expected) => {
+    expect(sent(call)).toEqual([expected]);
+  });
+
+  it('postProjectAIChatStream passes the abort signal to fetch', () => {
+    const fetchSpy = vi.fn(() => Promise.resolve(new Response('{}', { status: 500 })));
+    vi.stubGlobal('fetch', fetchSpy);
+    const { signal } = new AbortController();
+    void api.postProjectAIChatStream(P, 'm', 'new', handlers, undefined, undefined, false, signal);
+    expect(fetchSpy).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ signal }));
   });
 
   it.each(Object.keys(CALLS))('%s', (name) => {
