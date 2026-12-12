@@ -73,7 +73,8 @@ func parseItemPatch(body itemPatchBody) (ItemPatch, string) {
 	if p == (ItemPatch{}) {
 		return p, msgNoChange
 	}
-	return p, normalizeItemPatchValues(&p)
+	msg := normalizeItemPatchValues(&p)
+	return p, msg
 }
 
 func parseRelatedItemsField(body itemPatchBody, p *ItemPatch) string {
