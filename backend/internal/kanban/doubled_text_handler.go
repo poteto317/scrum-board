@@ -74,12 +74,12 @@ func (h handler) repairDoubledText(w http.ResponseWriter, r *http.Request) {
 	reply(w, http.StatusOK, resp)
 }
 
-// repairAllDoubled walks the living items one page at a time, by id, so memory does not grow with the table.
+// repairAllDoubled walks the living items one page at a time, by id, so only one page of item text is held at
+// once (the repair lists in the response still grow with the number of repairs).
 // A page read that fails stops the run with an error, but the pages before it are already repaired (nothing is
 // rolled back). The repair is a fixed point for text that folds completely, so running it again finishes the
 // rest; text that hit the fold limit is folded further on the next run. The caller's 5xx carries no partial
-// result, so the log records
-// how much was written and failed (with the first ids of each).
+// result, so the log records how much was written and failed (with the first ids of each).
 func (h handler) repairAllDoubled(ctx context.Context, dryRun bool) (doubledRepairResponse, error) {
 	resp := doubledRepairResponse{
 		DryRun:        dryRun,
