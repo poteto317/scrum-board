@@ -146,12 +146,11 @@ func requirePlanReadsInOrder(t *testing.T, plan []explainRow, wantKey string) {
 	}
 }
 
-// projectUpdatedIndex and updatedIndex are defined in item_search_index_migrate_integration_test.go, next to the
-// column lists they are checked against.
-//
 // The search orders by updated_at; the indexes must let MySQL read in that order instead of sorting.
 // The check is about the sort only: a term that matches few rows still reads many rows, because LIKE '%term%' cannot
 // use an index and each row is fetched by primary key. This test does not claim otherwise.
+// (projectUpdatedIndex and updatedIndex are defined in item_search_index_migrate_integration_test.go, next to the
+// column lists they are checked against.)
 func TestMySQLItemSearchIndexPlanReadsInUpdatedOrder(t *testing.T) {
 	r := MySQLRepository{DB: mysqlTestDB(t, "")}
 	f := newSearchIndexFixture(t, r)
