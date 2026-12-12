@@ -23,9 +23,9 @@ type coverageContractFixture struct {
 	rename         func(t *testing.T, name string)
 }
 
-// samePackages is the expected breakdown: a separate slice from the input, because both
-// implementations return the input slice from Create.
-func samePackages() []CoveragePackage {
+// contractPackages is both the input and the expectation. Each call returns a new slice, because
+// both implementations return the input slice from Create.
+func contractPackages() []CoveragePackage {
 	return []CoveragePackage{
 		{Name: "zeta", Percent: 12.5, Kind: CoveragePackageKindFile},
 		{Name: "alpha", Percent: 99, Kind: CoveragePackageKindComponent},
@@ -64,12 +64,12 @@ func checkCoverageRepositoryContract(t *testing.T, repo CoverageRepository, f co
 		return got
 	}
 
-	older := create(f.projectID, PreparedCoverageInput{Percent: 41.5, Branch: "main", CommitSha: "abc123", Note: "first", Packages: samePackages()})
+	older := create(f.projectID, PreparedCoverageInput{Percent: 41.5, Branch: "main", CommitSha: "abc123", Note: "first", Packages: contractPackages()})
 	newer := create(f.projectID, PreparedCoverageInput{Percent: 80, Branch: "topic", CommitSha: "def456", Note: "second"})
 
 	t.Run("create", func(t *testing.T) {
 		want := CoverageRecord{ID: older.ID, ProjectID: f.projectID, Percent: 41.5, Branch: "main", CommitSha: "abc123", Note: "first",
-			Packages: samePackages(), PackageCount: 3, CreatedByUserID: f.userID, CreatedByName: f.userName, CreatedAt: older.CreatedAt}
+			Packages: contractPackages(), PackageCount: 3, CreatedByUserID: f.userID, CreatedByName: f.userName, CreatedAt: older.CreatedAt}
 		if older.ID <= 0 || older.CreatedAt.IsZero() {
 			t.Errorf("id %d, createdAt %v", older.ID, older.CreatedAt)
 		}
@@ -85,7 +85,7 @@ func checkCoverageRepositoryContract(t *testing.T, repo CoverageRepository, f co
 			t.Fatal(err)
 		}
 		want := older
-		want.Packages = samePackages()
+		want.Packages = contractPackages()
 		sameRecord(t, "read", got, want)
 		empty, err := repo.GetCoverageRecord(ctx, f.projectID, newer.ID)
 		if err != nil {
