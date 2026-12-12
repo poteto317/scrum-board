@@ -1339,7 +1339,7 @@ paths:
       summary: 週報 Done 候補
       operationId: get_api_weekly_reports_suggestions
       description: |
-        指定期間（weekStart から 7 日間）に Done になり、当該週に更新され、
+        指定期間（weekStart から 7 日間）に完了列（Done・Close）に入り、当該週に更新され、
         作成者または assignee がログインユーザーに一致する閲覧可能アイテムのタイトル候補。
       parameters:
       - name: weekStart
@@ -6553,7 +6553,7 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: Done 列に入った時刻。Done 以外では null
+          description: 完了列（Done・Close）に外から入った時刻。完了列どうしの移動では保たれる。完了列以外では null
         archivedAt:
           type: string
           format: date-time
