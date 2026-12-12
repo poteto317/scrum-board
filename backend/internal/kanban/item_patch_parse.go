@@ -59,8 +59,9 @@ func optionalJSONField[T any](raw json.RawMessage) (T, jsonFieldState) {
 }
 
 // parseItemPatch checks the fields in a fixed order and returns the first rejection message. On a
-// rejection the patch holds what was accepted so far: the caller checks the permission on the
-// related items before it reports a later field.
+// rejection the patch is partial and must not be saved: its pointer fields may still be unchecked.
+// It is returned so that the caller can check the permission on RelatedItems before it reports a
+// later field.
 func parseItemPatch(body itemPatchBody) (ItemPatch, string) {
 	p := ItemPatch{ColumnID: body.ColumnID, ProjectID: body.ProjectID, Title: body.Title, Description: body.Description, Solution: body.Solution, PRURLs: body.PRURLs}
 	for _, parse := range []func(itemPatchBody, *ItemPatch) string{
@@ -158,8 +159,8 @@ func parseLabelIDsField(body itemPatchBody, p *ItemPatch) string {
 	return msg
 }
 
-// normalizeItemPatchValues checks the fields that decode into pointers, replacing each with its
-// normalized value.
+// normalizeItemPatchValues checks the pointer fields taken straight from the body. PRURLs and Title
+// are also replaced with their normalized values.
 func normalizeItemPatchValues(p *ItemPatch) string {
 	if p.PRURLs != nil {
 		value, valid := normalizePRURLs(*p.PRURLs)
