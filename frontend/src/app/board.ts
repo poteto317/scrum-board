@@ -113,6 +113,7 @@ import {
   uploadCreateItemPendingAttachments,
 } from './create-item-pending-attachments';
 import { clipboardFilesToAttach } from './paste-content';
+import { scopedProjectId } from './api-query';
 
 @Component({
   selector: 'app-board',
@@ -470,8 +471,8 @@ export class Board implements OnInit {
 
   async copyItemLink(number: number, projectId?: number) {
     const origin = await this.appOrigin.resolve();
-    const scopedProjectId = projectId && projectId > 0 ? projectId : undefined;
-    return this.linkCopy.copyItemNumber(number, origin, scopedProjectId);
+    const scopedId = scopedProjectId(projectId);
+    return this.linkCopy.copyItemNumber(number, origin, scopedId);
   }
 
   toggleCommandMenu(itemId: number, itemNumber: number, projectId: number, event: Event) {
@@ -485,9 +486,9 @@ export class Board implements OnInit {
     const button = event.currentTarget;
     if (!(button instanceof HTMLElement)) return;
     const generation = ++this.commandMenuLoadGeneration;
-    const scopedProjectId = projectId > 0 ? projectId : undefined;
+    const scopedId = scopedProjectId(projectId);
     const listPromise = firstValueFrom(
-      this.api.listItemCommandTemplatesByNumber(itemNumber, scopedProjectId),
+      this.api.listItemCommandTemplatesByNumber(itemNumber, scopedId),
     );
 
     // Preserve user activation: write ClipboardItem during the click, resolve text after fetch.
@@ -500,7 +501,7 @@ export class Board implements OnInit {
         const origin = await this.appOrigin.resolve();
         return resolveCommand(
           templates[0].template,
-          itemDetailUrl(origin, itemNumber, scopedProjectId),
+          itemDetailUrl(origin, itemNumber, scopedId),
         );
       });
       void navigator.clipboard
@@ -518,7 +519,7 @@ export class Board implements OnInit {
             this.openCommandMenuAfterList(
               itemId,
               itemNumber,
-              scopedProjectId,
+              scopedId,
               button,
               generation,
               listPromise,
@@ -531,7 +532,7 @@ export class Board implements OnInit {
     this.openCommandMenuAfterList(
       itemId,
       itemNumber,
-      scopedProjectId,
+      scopedId,
       button,
       generation,
       listPromise,
@@ -637,8 +638,8 @@ export class Board implements OnInit {
   private async closeMenuAndCopyCommand(templateText: string, number: number, projectId?: number) {
     this.closeCommandMenu();
     const origin = await this.appOrigin.resolve();
-    const scopedProjectId = projectId && projectId > 0 ? projectId : undefined;
-    return this.commandCopy.copyResolved(templateText, number, origin, scopedProjectId);
+    const scopedId = scopedProjectId(projectId);
+    return this.commandCopy.copyResolved(templateText, number, origin, scopedId);
   }
 
   @HostListener('document:click', ['$event'])
@@ -793,7 +794,7 @@ export class Board implements OnInit {
   private boardProjectIdForFetch(): number | undefined {
     if (!this.projectSession.ephemeralActiveView()) return undefined;
     const id = this.projectSession.activeId();
-    return id != null && id > 0 ? id : undefined;
+    return scopedProjectId(id ?? undefined);
   }
 
   onMobileColumnChange(rawId: string): Promise<void> | void {
@@ -1044,7 +1045,7 @@ export class Board implements OnInit {
 
   /** Real URL of a card, so the browser's own link features (new tab, copy link, status bar) keep working. */
   itemHref(card: Item): string {
-    const projectId = card.projectId > 0 ? card.projectId : undefined;
+    const projectId = scopedProjectId(card.projectId);
     return this.location.prepareExternalUrl(itemAppPath(card.number, projectId));
   }
 

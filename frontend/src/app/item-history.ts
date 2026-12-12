@@ -15,6 +15,7 @@ import { HistoryEvent } from './models';
 import { mergePrTitleMap, missingPrTitleUrls } from './history-link-change';
 import { HistoryLinkValue } from './history-link-value';
 import { validPrUrl } from './pr-url';
+import { scopedProjectId } from './api-query';
 
 const PR_TITLE_BATCH = 50;
 const PR_TITLE_MAX_URLS = 100;
@@ -101,10 +102,10 @@ export class ItemHistory implements OnChanges {
     this.loading.set(true);
     this.error.set(false);
     this.failedBefore = before;
-    const scopedProjectId = this.projectId && this.projectId > 0 ? this.projectId : undefined;
+    const scopedId = scopedProjectId(this.projectId);
     const history$ =
-      scopedProjectId != null
-        ? this.api.history(this.number, before, scopedProjectId)
+      scopedId != null
+        ? this.api.history(this.number, before, scopedId)
         : this.api.history(this.number, before);
     this.request = history$.subscribe({
       next: (page) => {

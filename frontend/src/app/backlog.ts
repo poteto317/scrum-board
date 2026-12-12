@@ -85,6 +85,7 @@ import {
   uploadCreateItemPendingAttachments,
 } from './create-item-pending-attachments';
 import { clipboardFilesToAttach } from './paste-content';
+import { scopedProjectId } from './api-query';
 
 type RowBounds = { top: number; height: number };
 type RowSnapshot = { elements: HTMLElement[]; bounds: RowBounds[]; scrollOffset: number };
@@ -484,8 +485,8 @@ export class Backlog implements OnInit {
 
   async copyItemLink(number: number, projectId?: number) {
     const origin = await this.appOrigin.resolve();
-    const scopedProjectId = projectId && projectId > 0 ? projectId : undefined;
-    return this.linkCopy.copyItemNumber(number, origin, scopedProjectId);
+    const scopedId = scopedProjectId(projectId);
+    return this.linkCopy.copyItemNumber(number, origin, scopedId);
   }
 
   toggleCommandMenu(itemId: number, itemNumber: number, projectId: number, event: Event) {
@@ -499,9 +500,9 @@ export class Backlog implements OnInit {
     const button = event.currentTarget;
     if (!(button instanceof HTMLElement)) return;
     const generation = ++this.commandMenuLoadGeneration;
-    const scopedProjectId = projectId > 0 ? projectId : undefined;
+    const scopedId = scopedProjectId(projectId);
     const listPromise = firstValueFrom(
-      this.api.listItemCommandTemplatesByNumber(itemNumber, scopedProjectId),
+      this.api.listItemCommandTemplatesByNumber(itemNumber, scopedId),
     );
 
     if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
@@ -513,7 +514,7 @@ export class Backlog implements OnInit {
         const origin = await this.appOrigin.resolve();
         return resolveCommand(
           templates[0].template,
-          itemDetailUrl(origin, itemNumber, scopedProjectId),
+          itemDetailUrl(origin, itemNumber, scopedId),
         );
       });
       void navigator.clipboard
@@ -531,7 +532,7 @@ export class Backlog implements OnInit {
             this.openCommandMenuAfterList(
               itemId,
               itemNumber,
-              scopedProjectId,
+              scopedId,
               button,
               generation,
               listPromise,
@@ -544,7 +545,7 @@ export class Backlog implements OnInit {
     this.openCommandMenuAfterList(
       itemId,
       itemNumber,
-      scopedProjectId,
+      scopedId,
       button,
       generation,
       listPromise,
@@ -649,8 +650,8 @@ export class Backlog implements OnInit {
   private async closeMenuAndCopyCommand(templateText: string, number: number, projectId?: number) {
     this.closeCommandMenu();
     const origin = await this.appOrigin.resolve();
-    const scopedProjectId = projectId && projectId > 0 ? projectId : undefined;
-    return this.commandCopy.copyResolved(templateText, number, origin, scopedProjectId);
+    const scopedId = scopedProjectId(projectId);
+    return this.commandCopy.copyResolved(templateText, number, origin, scopedId);
   }
 
   @HostListener('document:click', ['$event'])
@@ -683,7 +684,7 @@ export class Backlog implements OnInit {
 
   /** Real URL so modifier-clicks / copy-link keep working via href. */
   itemHref(card: Item): string {
-    const projectId = card.projectId > 0 ? card.projectId : undefined;
+    const projectId = scopedProjectId(card.projectId);
     return this.location.prepareExternalUrl(itemAppPath(card.number, projectId));
   }
 

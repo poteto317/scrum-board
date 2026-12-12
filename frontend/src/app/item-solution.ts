@@ -42,6 +42,7 @@ import { normalizeItem } from './board-data';
 import { ProjectSession } from './project-session';
 import { ItemFavorite } from './item-favorite';
 import { favoriteMenuLabel, ItemMenuActions } from './item-menu-actions';
+import { scopedProjectId } from './api-query';
 
 const SOLUTION_LENGTH_ERROR = `ソリューションは${DESCRIPTION_MAX_LEN}文字以内で入力してください。`;
 
@@ -139,7 +140,7 @@ export class ItemSolution implements OnInit {
           const projectId =
             queryProjectId > 0 ? queryProjectId : (this.projectSession.activeId() ?? undefined);
           return forkJoin({
-            card: this.api.itemByNumber(num, projectId && projectId > 0 ? projectId : undefined),
+            card: this.api.itemByNumber(num, scopedProjectId(projectId)),
           }).pipe(
             catchError(() => {
               this.loading.set(false);
@@ -196,7 +197,7 @@ export class ItemSolution implements OnInit {
           card && card.projectId > 0
             ? card.projectId
             : (this.projectSession.activeId() ?? undefined);
-        const scoped = projectId && projectId > 0 ? projectId : undefined;
+        const scoped = scopedProjectId(projectId);
         const etag = this.itemPollEtag.get(number, scoped);
         return this.api.itemByNumberConditional(number, scoped, etag).pipe(
           tap((res) => this.itemPollEtag.remember(number, scoped, res.etag)),

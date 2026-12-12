@@ -1,4 +1,5 @@
 import { inject, Injectable } from '@angular/core';
+import { projectParams, projectQuery } from './api-query';
 import { HttpClient } from '@angular/common/http';
 import { CommandTemplate } from './command-template';
 import { ItemTemplate } from './item-template';
@@ -358,9 +359,7 @@ export class Api {
     return this.http.patch<UserPublic>(`/api/users/${id}`, patch);
   }
   board(projectId?: number) {
-    const params =
-      projectId && projectId > 0 ? { projectId: String(projectId) } : undefined;
-    return this.http.get<BoardData>('/api/board', params ? { params } : {});
+    return this.http.get<BoardData>('/api/board', projectQuery(projectId));
   }
   boardConditional(
     projectId?: number,
@@ -423,8 +422,7 @@ export class Api {
     return this.http.put<{ projects: Project[] }>('/api/projects/order', { projectIds });
   }
   itemByNumber(number: number, projectId?: number) {
-    const params = projectId && projectId > 0 ? { projectId: String(projectId) } : undefined;
-    return this.http.get<Item>(`/api/items/by-number/${number}`, params ? { params } : {});
+    return this.http.get<Item>(`/api/items/by-number/${number}`, projectQuery(projectId));
   }
   /** itemByNumber with If-None-Match: a 304 is mapped to notModified (detail / solution polling). */
   itemByNumberConditional(
@@ -440,14 +438,14 @@ export class Api {
   history(number: number, before = 0, projectId?: number) {
     const params: Record<string, string> = {};
     if (before) params['before'] = String(before);
-    if (projectId && projectId > 0) params['projectId'] = String(projectId);
+    Object.assign(params, projectQuery(projectId).params);
     return this.http.get<HistoryPage>(`/api/items/by-number/${number}/history`, {
       params: Object.keys(params).length ? params : {},
     });
   }
   listComments(number: number, projectId?: number, before?: number) {
     const params: Record<string, string> = {};
-    if (projectId && projectId > 0) params['projectId'] = String(projectId);
+    Object.assign(params, projectQuery(projectId).params);
     if (before && before > 0) params['before'] = String(before);
     return this.http
       .get<{ comments: ItemComment[]; nextBefore: number }>(
@@ -466,9 +464,8 @@ export class Api {
     input: { body: string },
     projectId?: number,
   ) {
-    const params = projectId && projectId > 0 ? { projectId: String(projectId) } : undefined;
     return this.http
-      .post<ItemComment>(`/api/items/by-number/${number}/comments`, input, params ? { params } : {})
+      .post<ItemComment>(`/api/items/by-number/${number}/comments`, input, projectQuery(projectId))
       .pipe(map((c) => normalizeComment(c)));
   }
   updateComment(
@@ -477,21 +474,19 @@ export class Api {
     patch: { body: string },
     projectId?: number,
   ) {
-    const params = projectId && projectId > 0 ? { projectId: String(projectId) } : undefined;
     const body = { body: patch.body };
     return this.http
       .patch<ItemComment>(
         `/api/items/by-number/${number}/comments/${id}`,
         body,
-        params ? { params } : {},
+        projectQuery(projectId),
       )
       .pipe(map((c) => normalizeComment(c)));
   }
   deleteComment(number: number, id: number, projectId?: number) {
-    const params = projectId && projectId > 0 ? { projectId: String(projectId) } : undefined;
     return this.http.delete<void>(
       `/api/items/by-number/${number}/comments/${id}`,
-      params ? { params } : {},
+      projectQuery(projectId),
     );
   }
   /** 呼び出したユーザー自身の、そのプロジェクトでいちばん新しい会話（メッセージは古い順） */
@@ -600,11 +595,10 @@ export class Api {
     });
   }
   listAttachments(number: number, projectId?: number) {
-    const params = projectId && projectId > 0 ? { projectId: String(projectId) } : undefined;
     return this.http
       .get<{ attachments: ItemAttachment[] }>(
         `/api/items/by-number/${number}/attachments`,
-        params ? { params } : {},
+        projectQuery(projectId),
       )
       .pipe(map((res) => res.attachments ?? []));
   }
@@ -613,11 +607,10 @@ export class Api {
     imageIds: number[],
     projectId?: number,
   ) {
-    const params = projectId && projectId > 0 ? { projectId: String(projectId) } : undefined;
     return this.http.post<{ attached: number; failed: number }>(
       `/api/items/by-number/${number}/attachments/from-ai-chat-images`,
       { imageIds },
-      params ? { params } : {},
+      projectQuery(projectId),
     );
   }
   uploadAttachment(
@@ -627,7 +620,6 @@ export class Api {
     projectId?: number,
     commentId?: number,
   ) {
-    const params = projectId && projectId > 0 ? { projectId: String(projectId) } : undefined;
     const body = new FormData();
     body.append('file', file, file.name);
     body.append('field', field);
@@ -637,14 +629,13 @@ export class Api {
     return this.http.post<ItemAttachment>(
       `/api/items/by-number/${number}/attachments`,
       body,
-      params ? { params } : {},
+      projectQuery(projectId),
     );
   }
   deleteAttachment(number: number, id: number, projectId?: number) {
-    const params = projectId && projectId > 0 ? { projectId: String(projectId) } : undefined;
     return this.http.delete<void>(
       `/api/items/by-number/${number}/attachments/${id}`,
-      params ? { params } : {},
+      projectQuery(projectId),
     );
   }
   prTitles(urls: string[]) {
@@ -665,9 +656,7 @@ export class Api {
     return this.http.put<{ items: Item[] }>('/api/items/order', { columns });
   }
   backlog(projectId?: number) {
-    const params =
-      projectId && projectId > 0 ? { projectId: String(projectId) } : undefined;
-    return this.http.get<{ items: Item[] }>('/api/backlog', params ? { params } : {});
+    return this.http.get<{ items: Item[] }>('/api/backlog', projectQuery(projectId));
   }
   backlogConditional(
     projectId?: number,
@@ -699,19 +688,17 @@ export class Api {
     return this.http.patch<Item>(`/api/items/${id}/acl`, body);
   }
   updateAssigneeByNumber(number: number, assignee: string, projectId?: number) {
-    const params = projectId && projectId > 0 ? { projectId: String(projectId) } : undefined;
     return this.http.patch<Item>(
       `/api/items/by-number/${number}/assignee`,
       { assignee },
-      params ? { params } : {},
+      projectQuery(projectId),
     );
   }
   deleteItem(id: number) {
     return this.http.delete<void>(`/api/items/${id}`);
   }
   listSprints(projectId?: number) {
-    const params = projectId && projectId > 0 ? { projectId: String(projectId) } : undefined;
-    return this.http.get<{ sprints: SprintSummary[] }>('/api/sprints', params ? { params } : {});
+    return this.http.get<{ sprints: SprintSummary[] }>('/api/sprints', projectQuery(projectId));
   }
   createSprint(input: {
     name: string;
@@ -744,90 +731,83 @@ export class Api {
   }
   listSprintWeeklyRules(projectId: number) {
     return this.http.get<{ rules: SprintWeeklyRule[] }>('/api/sprint-weekly-rules', {
-      params: { projectId: String(projectId) },
+      params: projectParams(projectId),
     });
   }
   disableSprintWeeklyRule(ruleId: number, projectId: number) {
     return this.http.patch<SprintWeeklyRule>(`/api/sprint-weekly-rules/${ruleId}`, { enabled: false }, {
-      params: { projectId: String(projectId) },
+      params: projectParams(projectId),
     });
   }
   getSprint(id: number, projectId?: number) {
-    const params = projectId && projectId > 0 ? { projectId: String(projectId) } : undefined;
-    return this.http.get<Sprint>(`/api/sprints/${id}`, params ? { params } : {});
+    return this.http.get<Sprint>(`/api/sprints/${id}`, projectQuery(projectId));
   }
   patchSprint(id: number, patch: SprintPatch, projectId?: number) {
-    const params = projectId && projectId > 0 ? { projectId: String(projectId) } : undefined;
     const body: Record<string, unknown> = {};
     if (patch.name !== undefined) body['name'] = patch.name;
     if (patch.goal !== undefined) body['goal'] = patch.goal;
     if (patch.startDate !== undefined) body['startDate'] = patch.startDate;
     if (patch.endDate !== undefined) body['endDate'] = patch.endDate;
     if (patch.velocity !== undefined) body['velocity'] = patch.velocity;
-    return this.http.patch<Sprint>(`/api/sprints/${id}`, body, params ? { params } : {});
+    return this.http.patch<Sprint>(`/api/sprints/${id}`, body, projectQuery(projectId));
   }
   deleteSprint(id: number, projectId?: number) {
-    const params = projectId && projectId > 0 ? { projectId: String(projectId) } : undefined;
-    return this.http.delete<void>(`/api/sprints/${id}`, params ? { params } : {});
+    return this.http.delete<void>(`/api/sprints/${id}`, projectQuery(projectId));
   }
   replaceSprintItems(id: number, itemIds: number[], projectId?: number) {
-    const params = projectId && projectId > 0 ? { projectId: String(projectId) } : undefined;
     return this.http.put<Sprint>(
       `/api/sprints/${id}/items`,
       { itemIds },
-      params ? { params } : {},
+      projectQuery(projectId),
     );
   }
   activateSprint(id: number, projectId?: number) {
-    const params = projectId && projectId > 0 ? { projectId: String(projectId) } : undefined;
     return this.http.post<Sprint>(
       `/api/sprints/${id}/activate`,
       {},
-      params ? { params } : {},
+      projectQuery(projectId),
     );
   }
   completeSprint(id: number, velocity?: number, projectId?: number) {
-    const params = projectId && projectId > 0 ? { projectId: String(projectId) } : undefined;
     const body = velocity !== undefined ? { velocity } : {};
     return this.http.post<Sprint>(
       `/api/sprints/${id}/complete`,
       body,
-      params ? { params } : {},
+      projectQuery(projectId),
     );
   }
   listTrash(projectId?: number) {
-    const params = projectId && projectId > 0 ? { projectId: String(projectId) } : undefined;
-    return this.http.get<{ items: TrashItem[] }>('/api/trash', params ? { params } : {});
+    return this.http.get<{ items: TrashItem[] }>('/api/trash', projectQuery(projectId));
   }
   getCoverageRecord(id: number, projectId: number) {
     return this.http.get<CoverageRecord>(`/api/coverage-records/${id}`, {
-      params: { projectId: String(projectId) },
+      params: projectParams(projectId),
     });
   }
 
   listCoverageRecords(projectId: number) {
     return this.http.get<{ items: CoverageRecord[] }>('/api/coverage-records', {
-      params: { projectId: String(projectId) },
+      params: projectParams(projectId),
     });
   }
   deleteCoverageRecord(id: number, projectId: number) {
     return this.http.delete<void>(`/api/coverage-records/${id}`, {
-      params: { projectId: String(projectId) },
+      params: projectParams(projectId),
     });
   }
   listPerfRecords(projectId: number) {
     return this.http.get<{ items: PerfRecord[] }>('/api/perf-records', {
-      params: { projectId: String(projectId) },
+      params: projectParams(projectId),
     });
   }
   getPerfRecord(id: number, projectId: number) {
     return this.http.get<PerfRecord>(`/api/perf-records/${id}`, {
-      params: { projectId: String(projectId) },
+      params: projectParams(projectId),
     });
   }
   deletePerfRecord(id: number, projectId: number) {
     return this.http.delete<void>(`/api/perf-records/${id}`, {
-      params: { projectId: String(projectId) },
+      params: projectParams(projectId),
     });
   }
   listArchivedItems(
@@ -835,7 +815,7 @@ export class Api {
     opts?: { limit?: number; before?: number },
   ) {
     const params: Record<string, string> = {};
-    if (projectId && projectId > 0) params['projectId'] = String(projectId);
+    Object.assign(params, projectQuery(projectId).params);
     if (opts?.limit && opts.limit > 0) params['limit'] = String(opts.limit);
     if (opts?.before && opts.before > 0) params['before'] = String(opts.before);
     return this.http.get<{ items: Item[]; nextBefore: number }>('/api/archive', {
@@ -843,24 +823,21 @@ export class Api {
     });
   }
   restoreArchivedItem(id: number, projectId?: number) {
-    const params = projectId && projectId > 0 ? { projectId: String(projectId) } : undefined;
     return this.http.post<Item>(
       `/api/items/${id}/unarchive`,
       {},
-      params ? { params } : {},
+      projectQuery(projectId),
     );
   }
   restoreItem(id: number, projectId?: number) {
-    const params = projectId && projectId > 0 ? { projectId: String(projectId) } : undefined;
     return this.http.post<Item>(
       `/api/items/${id}/restore`,
       {},
-      params ? { params } : {},
+      projectQuery(projectId),
     );
   }
   hardDeleteTrashItem(id: number, projectId?: number) {
-    const params = projectId && projectId > 0 ? { projectId: String(projectId) } : undefined;
-    return this.http.delete<void>(`/api/trash/${id}`, params ? { params } : {});
+    return this.http.delete<void>(`/api/trash/${id}`, projectQuery(projectId));
   }
   purgeTrash() {
     return this.http.post<{ purged: number }>('/api/trash/purge', {});
@@ -891,7 +868,7 @@ export class Api {
   }
   listItemTemplates(projectId: number) {
     return this.http.get<{ templates: ItemTemplate[] }>('/api/item-templates', {
-      params: { projectId: String(projectId) },
+      params: projectParams(projectId),
     });
   }
   createItemTemplate(
@@ -899,7 +876,7 @@ export class Api {
     input: { name: string; titleTemplate: string; descriptionTemplate: string },
   ) {
     return this.http.post<ItemTemplate>('/api/item-templates', input, {
-      params: { projectId: String(projectId) },
+      params: projectParams(projectId),
     });
   }
   updateItemTemplate(
@@ -908,34 +885,32 @@ export class Api {
     input: { name?: string; titleTemplate?: string; descriptionTemplate?: string },
   ) {
     return this.http.patch<ItemTemplate>(`/api/item-templates/${id}`, input, {
-      params: { projectId: String(projectId) },
+      params: projectParams(projectId),
     });
   }
   deleteItemTemplate(projectId: number, id: number) {
     return this.http.delete<void>(`/api/item-templates/${id}`, {
-      params: { projectId: String(projectId) },
+      params: projectParams(projectId),
     });
   }
   reorderItemTemplates(projectId: number, templateIds: number[]) {
     return this.http.put<{ templates: ItemTemplate[] }>(
       '/api/item-templates/order',
       { templateIds },
-      { params: { projectId: String(projectId) } },
+      { params: projectParams(projectId) },
     );
   }
   listItemCommandTemplatesByNumber(number: number, projectId?: number) {
-    const params = projectId && projectId > 0 ? { projectId: String(projectId) } : undefined;
     return this.http.get<{ templates: CommandTemplate[] }>(
       `/api/items/by-number/${number}/command-templates`,
-      params ? { params } : {},
+      projectQuery(projectId),
     );
   }
   replaceItemCommandTemplatesByNumber(number: number, templateIds: number[], projectId?: number) {
-    const params = projectId && projectId > 0 ? { projectId: String(projectId) } : undefined;
     return this.http.put<{ templates: CommandTemplate[] }>(
       `/api/items/by-number/${number}/command-templates`,
       { templateIds },
-      params ? { params } : {},
+      projectQuery(projectId),
     );
   }
   listCommandTemplateDefaults() {
@@ -988,12 +963,12 @@ export class Api {
   }
   getRoadmapEmbed(projectId: number) {
     return this.http.get<{ embedUrl: string | null }>('/api/roadmap-embed', {
-      params: { projectId: String(projectId) },
+      params: projectParams(projectId),
     });
   }
   downloadRoadmapExport(projectId: number) {
     return this.http.get('/api/roadmap-export', {
-      params: { projectId: String(projectId) },
+      params: projectParams(projectId),
       responseType: 'blob',
       observe: 'response',
     });

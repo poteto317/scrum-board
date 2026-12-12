@@ -81,6 +81,7 @@ import { LabelPicker } from './label-picker';
 import { LabelManagerDialog } from './label-manager-dialog';
 import { LabelsSession } from './labels-session';
 import { ItemLabels } from './item-labels';
+import { scopedProjectId } from './api-query';
 
 @Component({
   selector: 'app-item-detail',
@@ -383,7 +384,7 @@ export class ItemDetail implements OnInit {
     const card = this.item();
     if (!card) return;
     const origin = await this.appOrigin.resolve();
-    const projectId = card.projectId > 0 ? card.projectId : undefined;
+    const projectId = scopedProjectId(card.projectId);
     return this.linkCopy.copyItemNumber(card.number, origin, projectId);
   }
 
@@ -464,7 +465,7 @@ export class ItemDetail implements OnInit {
         this.autosave.reset(normalized);
         this.labelsSession.syncWithObservedItems([normalized]);
         this.acl.syncFrom(normalized);
-        this.itemCommands.load(card.number, projectId > 0 ? projectId : undefined);
+        this.itemCommands.load(card.number, scopedProjectId(projectId));
         if (query.get('scrollHistory') === '1') {
           // finalize() clears loading after this next; wait a macrotask so history is rendered.
           setTimeout(() => this.scrollToHistorySection(), 0);
@@ -485,14 +486,14 @@ export class ItemDetail implements OnInit {
           card && card.projectId > 0
             ? card.projectId
             : (this.projectSession.activeId() ?? undefined);
-        const scopedProjectId = projectId && projectId > 0 ? projectId : undefined;
-        const etag = this.itemPollEtag.get(number, scopedProjectId);
+        const scopedId = scopedProjectId(projectId);
+        const etag = this.itemPollEtag.get(number, scopedId);
         return forkJoin({
           meta: resolveBoardMetaConditional(this.api, this.boardMetaEtag || null),
-          card: this.api.itemByNumberConditional(number, scopedProjectId, etag),
+          card: this.api.itemByNumberConditional(number, scopedId, etag),
         }).pipe(
           tap(({ meta, card: cardRes }) => {
-            this.itemPollEtag.remember(number, scopedProjectId, cardRes.etag);
+            this.itemPollEtag.remember(number, scopedId, cardRes.etag);
             if (meta.status === 'ok' && meta.etag) this.boardMetaEtag = meta.etag;
           }),
           map(({ meta, card: cardRes }) => ({
@@ -553,12 +554,12 @@ export class ItemDetail implements OnInit {
   }
 
   private loadCardForRoute(number: number, projectId: number) {
-    const scopedProjectId = projectId > 0 ? projectId : undefined;
+    const scopedId = scopedProjectId(projectId);
     const load$ = () =>
       forkJoin({
         meta: fetchBoardMeta(this.api),
         // Unconditional GET; the next poll fills the ETag store on its first 200.
-        card: this.api.itemByNumber(number, scopedProjectId),
+        card: this.api.itemByNumber(number, scopedId),
       });
     const settleLoad = (source: ReturnType<typeof load$>) =>
       source.pipe(
@@ -844,7 +845,7 @@ export class ItemDetail implements OnInit {
     if (!current) return;
     this.commandMenuOpen.set(false);
     const origin = await this.appOrigin.resolve();
-    const projectId = current.projectId > 0 ? current.projectId : undefined;
+    const projectId = scopedProjectId(current.projectId);
     return this.commandCopy.copyResolved(templateText, current.number, origin, projectId);
   }
 

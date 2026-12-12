@@ -44,6 +44,7 @@ import {
 } from './paste-content';
 import { prepareAttachmentUploads } from './prepare-attachment-uploads';
 import { uploadImagesInOrder } from './upload-images-in-order';
+import { scopedProjectId } from './api-query';
 
 export const COMMENT_BODY_MAX = 4000;
 const COMMENT_BODY_LENGTH_ERROR = `本文は${COMMENT_BODY_MAX}文字以内にしてください。`;
@@ -651,7 +652,7 @@ export class ItemComments implements OnChanges {
   }
 
   private scopedProjectId() {
-    return this.projectId && this.projectId > 0 ? this.projectId : undefined;
+    return scopedProjectId(this.projectId);
   }
 
   private stillCurrent(generation: number, number: number, projectId: number | undefined) {
