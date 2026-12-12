@@ -138,9 +138,20 @@ func TestRepairDoubledTextPagedResultMatchesWholeRead(t *testing.T) {
 	for _, k := range []int{50, 100, 150, 200, 201, 250, 300, 350, 400, 401, 450} {
 		wantIDs = append(wantIDs, seededID(k))
 	}
+	// Items of the second and third page also carry a solution to fold and one that hits the fold limit, so the
+	// comparison covers the solution repairs and the warnings across pages.
+	deep := "a"
+	for range doubledTextFoldLimit + 1 {
+		deep += deep
+	}
 	run := func(ignoreSize bool) (doubledRepairResponse, *memoryRepo) {
 		repo := &scriptedLivingRepo{memoryRepo: fresh(), ignoreSize: ignoreSize}
 		seedDoubledItems(repo.memoryRepo, 450, 50)
+		for k, solution := range map[int]string{250: "xyxy", 410: deep} {
+			it := repo.cards[seededID(k)]
+			it.Solution = solution
+			repo.cards[it.ID] = it
+		}
 		code, resp, body := postRepair(t, repo, `{"dryRun":false}`)
 		if code != 200 {
 			t.Fatalf("%d %s", code, body)
@@ -152,10 +163,20 @@ func TestRepairDoubledTextPagedResultMatchesWholeRead(t *testing.T) {
 	if !reflect.DeepEqual(paged, whole) {
 		t.Fatalf("paged and whole reads differ:\npaged %+v\nwhole %+v", paged, whole)
 	}
-	if paged.Scanned != 450 || paged.DescriptionRepaired != len(wantIDs) || !slices.Equal(paged.ItemIDs, wantIDs) {
+	// 250 already folds its description; 410 is a new id, repaired through its solution only.
+	wantIDs = append(wantIDs, seededID(410))
+	slices.Sort(wantIDs)
+	wantWarnings := []string{foldLimitWarning(seededID(410), "solution")}
+	if !slices.Equal(paged.Warnings, wantWarnings) || paged.SolutionRepaired != 2 {
+		t.Fatalf("solutions and warnings: %+v", paged)
+	}
+	if paged.Scanned != 450 || paged.DescriptionRepaired != len(wantIDs)-1 || !slices.Equal(paged.ItemIDs, wantIDs) {
 		t.Fatalf("result: %+v", paged)
 	}
 	for _, id := range wantIDs {
+		if id == seededID(410) {
+			continue
+		}
 		if got := repo.cards[id].Description; got != "あいう" {
 			t.Fatalf("item %d not folded: %q", id, got)
 		}
@@ -313,4 +334,47 @@ func TestPlanDoubledRepair(t *testing.T) {
 	if len(plan.warnings) != 1 || plan.warnings[0] != foldLimitWarning(10, "description") {
 		t.Fatalf("fold limit: %+v", plan.warnings)
 	}
+}
+
+func TestLogStoppedRepairRecordsOnlyWhatHappened(t *testing.T) {
+	many := func(n int) []int64 {
+		out := []int64{}
+		for i := 1; i <= n; i++ {
+			out = append(out, int64(i))
+		}
+		return out
+	}
+	for _, tc := range []struct {
+		name            string
+		applied, failed []int64
+		want            []string
+	}{
+		{"nothing", nil, nil, nil},
+		{"only writes", many(2), nil, []string{"applied=2", "failed=0"}},
+		{"only failures", nil, many(3), []string{"applied=0", "failed=3"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			logs := captureLogs(t)
+			logStoppedRepair(tc.applied, tc.failed, 9, errors.New("boom"))
+			if tc.want == nil {
+				if logs.String() != "" {
+					t.Fatalf("nothing happened, so nothing to log: %s", logs.String())
+				}
+				return
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(logs.String(), want) {
+					t.Fatalf("log lacks %q: %s", want, logs.String())
+				}
+			}
+		})
+	}
+	t.Run("the failed ids are capped too", func(t *testing.T) {
+		logs := captureLogs(t)
+		logStoppedRepair(nil, many(doubledLogIDLimit+10), 9, errors.New("boom"))
+		m := regexp.MustCompile(`failedIds="?\[([^\]]*)\]`).FindStringSubmatch(logs.String())
+		if m == nil || len(strings.Fields(m[1])) != doubledLogIDLimit || !strings.Contains(logs.String(), "failed=60") {
+			t.Fatalf("failedIds must be the first %d of 60: %s", doubledLogIDLimit, logs.String())
+		}
+	})
 }
