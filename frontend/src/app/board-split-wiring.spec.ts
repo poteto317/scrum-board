@@ -3,6 +3,7 @@ import { provideRouter } from '@angular/router';
 import { of, Subject, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Api } from './api';
+import { Backlog } from './backlog';
 import { Board } from './board';
 import { COPY_COMMAND_SUCCESS } from './command-template';
 import { ProjectSession } from './project-session';
@@ -24,6 +25,7 @@ const commandTemplates = [
 ];
 
 const makeApi = () => ({
+  backlog: () => of({ items: [card] }),
   board: () => of({ columns, items: [card], settings: { cardLayout: 'pack', activeProjectId: 1 } }),
   createColumn: vi.fn(() => new Subject<never>()),
   createItem: vi.fn(() => new Subject<never>()),
@@ -230,5 +232,27 @@ describe('Board split wiring (#326)', () => {
     await settle();
     expect(f.componentInstance.copyFeedback()).toBe(COPY_COMMAND_SUCCESS);
     expect(q('.copy-command-menu')).toBeNull();
+  });
+
+  // The computed position, not a class name, so the same assertion holds before and after the split.
+  it.each([
+    ['Board', Board],
+    ['Backlog', Backlog],
+  ] as const)('positions the %s command menu as fixed under its button', async (_, screen) => {
+    TestBed.configureTestingModule({
+      imports: [screen],
+      providers: [provideRouter([]), { provide: Api, useValue: api }],
+    });
+    TestBed.inject(ProjectSession).activeId.set(1);
+    f = TestBed.createComponent(screen as typeof Board);
+    document.body.appendChild(f.nativeElement);
+    await settle();
+    await openMenu();
+    await settle();
+    const menu = q<HTMLElement>('.copy-command-menu');
+    expect(getComputedStyle(menu).position).toBe('fixed');
+    expect(menu.style.right).toMatch(/px$/);
+    expect(`${menu.style.top} ${menu.style.bottom}`).toMatch(/px/);
+    f.nativeElement.remove();
   });
 });
