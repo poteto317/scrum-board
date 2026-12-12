@@ -27,7 +27,7 @@
 ## Task 2: 定義と純粋関数（TDD）
 
 - [ ] `column_role_test.go`（新規）: `columnRole` の表（`Done`・`Close`・`Todo`・`Doing`・`done`・`CLOSE`・` Done`・空文字）、`Finished()`、`finishedColumnCondition` が `(BINARY c.name=BINARY 'Done' OR BINARY c.name=BINARY 'Close')` と一致すること。`transitionDoneAt` の表（4 通りの真偽 × doneAt の nil/非 nil）。コンパイルエラーでなく失敗になるよう、空の骨組みを先に置く。
-- [ ] `column_role.go`（新規）:
+- [ ] `column_role.go`（新規。`transitionDoneAt` は done_at の規則なので `done_at.go` に置く）:
   - `const doneColumnName = "Done"`、`const closeColumnName = "Close"`。
   - `type ColumnRole int`、`ColumnRoleOpen`・`ColumnRoleDone`・`ColumnRoleClose`、`columnRole(name string) ColumnRole`、`func (ColumnRole) Finished() bool`。
   - `const finishedColumnCondition = "(BINARY c.name=BINARY '" + doneColumnName + "' OR BINARY c.name=BINARY '" + closeColumnName + "')"`。
