@@ -39,7 +39,7 @@ func sameRecord(t *testing.T, what string, got, want CoverageRecord) {
 	if !got.CreatedAt.Equal(want.CreatedAt) {
 		t.Errorf("%s: createdAt = %v, want %v", what, got.CreatedAt, want.CreatedAt)
 	}
-	got.CreatedAt, want.CreatedAt = want.CreatedAt, want.CreatedAt
+	got.CreatedAt = want.CreatedAt
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("%s: record = %+v, want %+v", what, got, want)
 	}
