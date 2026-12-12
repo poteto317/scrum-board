@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 )
 
@@ -15,7 +17,8 @@ type RelatedPeerKey struct {
 
 const relatedPeerBatchSize = 200
 
-// ListACLEntriesForItems returns allowlists keyed by item id.
+// ListACLEntriesForItems returns allowlists keyed by item id. It does not chunk: callers with more than
+// relatedPeerBatchSize ids split them (see loadItemsWithACL).
 func (r MySQLRepository) ListACLEntriesForItems(ctx context.Context, itemIDs []int64) (map[int64]ItemACL, error) {
 	out := make(map[int64]ItemACL, len(itemIDs))
 	if len(itemIDs) == 0 {
@@ -81,9 +84,44 @@ WHERE c.deleted_at IS NULL AND n.project_id=? AND n.item_number=?`
 	return it, nil
 }
 
-// listItemACLByIDs loads CanView columns for living items by id (no description).
+// sortedUniqueIDs returns ids without duplicates, in ascending order. Sprint replacement locks rows in this
+// order, so concurrent replacements lock alike; the batch reads use it so each id is read once and the chunk
+// boundaries do not depend on the caller's order.
+func sortedUniqueIDs(ids []int64) []int64 {
+	out := slices.Clone(ids)
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// itemACLReader is the two reads CanView needs for a set of items.
+type itemACLReader interface {
+	ListItemACLByIDs(ctx context.Context, ids []int64) (map[int64]Item, error)
+	ListACLEntriesForItems(ctx context.Context, itemIDs []int64) (map[int64]ItemACL, error)
+}
+
+// loadItemsWithACL reads the CanView columns and the allowlists of ids, each id once. ListItemACLByIDs chunks
+// itself; ListACLEntriesForItems does not, so it is called relatedPeerBatchSize ids at a time here.
+// A failed read fails the whole load.
+func loadItemsWithACL(ctx context.Context, repo itemACLReader, ids []int64) (map[int64]Item, map[int64]ItemACL, error) {
+	ids = sortedUniqueIDs(ids)
+	itemsByID, err := repo.ListItemACLByIDs(ctx, ids)
+	if err != nil {
+		return nil, nil, err
+	}
+	aclByID := make(map[int64]ItemACL, len(ids))
+	for start := 0; start < len(ids); start += relatedPeerBatchSize {
+		entries, err := repo.ListACLEntriesForItems(ctx, ids[start:min(start+relatedPeerBatchSize, len(ids))])
+		if err != nil {
+			return nil, nil, err
+		}
+		maps.Copy(aclByID, entries)
+	}
+	return itemsByID, aclByID, nil
+}
+
+// ListItemACLByIDs loads CanView columns for living items by id (no description).
 // Queries are chunked at relatedPeerBatchSize (same contract as ListRelatedPeersForView).
-func (r MySQLRepository) listItemACLByIDs(ctx context.Context, ids []int64) (map[int64]Item, error) {
+func (r MySQLRepository) ListItemACLByIDs(ctx context.Context, ids []int64) (map[int64]Item, error) {
 	out := make(map[int64]Item, len(ids))
 	if len(ids) == 0 {
 		return out, nil

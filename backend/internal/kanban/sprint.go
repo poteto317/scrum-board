@@ -454,14 +454,6 @@ func deleteSprintItemsForItemTx(ctx context.Context, tx *sql.Tx, itemID int64) e
 // MySQL's limit of 65535 placeholders. A variable so a test can make the batches small (1 or more).
 var sprintBatchSize = 1000
 
-// sortedUniqueIDs returns ids without duplicates, in ascending order (the order the item rows are
-// locked in, so concurrent replacements lock alike).
-func sortedUniqueIDs(ids []int64) []int64 {
-	out := slices.Clone(ids)
-	slices.Sort(out)
-	return slices.Compact(out)
-}
-
 // sprintMemberState is what deciding whether an item may be in a sprint takes.
 type sprintMemberState struct {
 	projectID int64

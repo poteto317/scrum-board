@@ -3,7 +3,6 @@ package kanban
 import (
 	"context"
 	"fmt"
-	"sort"
 	"strings"
 )
 
@@ -63,25 +62,9 @@ func (r MySQLRepository) UserCanResolvePRURLs(ctx context.Context, user *User, u
 	for id := range idSet {
 		ids = append(ids, id)
 	}
-	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
-
-	itemsByID, err := r.listItemACLByIDs(ctx, ids)
+	itemsByID, acls, err := loadItemsWithACL(ctx, r, ids)
 	if err != nil {
 		return nil, err
-	}
-	acls := make(map[int64]ItemACL, len(ids))
-	for start := 0; start < len(ids); start += relatedPeerBatchSize {
-		end := start + relatedPeerBatchSize
-		if end > len(ids) {
-			end = len(ids)
-		}
-		chunkACL, err := r.ListACLEntriesForItems(ctx, ids[start:end])
-		if err != nil {
-			return nil, err
-		}
-		for id, acl := range chunkACL {
-			acls[id] = acl
-		}
 	}
 
 	for u, linked := range urlToIDs {
