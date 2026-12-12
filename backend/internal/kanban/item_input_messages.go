@@ -2,6 +2,7 @@ package kanban
 
 // Rejections of item input, shared by create, update and the by-number changes.
 const (
+	msgAccessNotHere      = "アクセス設定は専用 API で更新してください。"
 	msgInvalidRelated     = "関連の内容を確認してください（アイテム番号・URL・重複・自分自身は不可）。"
 	msgInvalidAssignee    = "対応者は60文字以内で、制御文字を含めず入力してください。"
 	msgInvalidCloseReason = "Close理由は2000文字以内で入力してください。"

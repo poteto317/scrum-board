@@ -856,7 +856,7 @@ func (h handler) updateItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if body.hasAccessKeys() {
-		invalid(w, "アクセス設定は専用 API で更新してください。")
+		invalid(w, msgAccessNotHere)
 		return
 	}
 	existing, err := h.repo.GetItem(r.Context(), n)
