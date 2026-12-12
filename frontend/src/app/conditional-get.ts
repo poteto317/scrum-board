@@ -1,6 +1,7 @@
-import { HttpClient, HttpErrorResponse, HttpHeaders, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { Observable, catchError, map, of, throwError } from 'rxjs';
 import type { BoardMeta } from './models';
+import { projectQuery } from './api-query';
 
 export type ConditionalGetResult<T> =
   | { status: 'ok'; etag: string; body: T }
@@ -43,10 +44,7 @@ export function getJSONConditional<T>(
   if (opts.etag) {
     headers = headers.set('If-None-Match', opts.etag);
   }
-  let params: HttpParams | undefined;
-  if (opts.projectId && opts.projectId > 0) {
-    params = new HttpParams().set('projectId', String(opts.projectId));
-  }
+  const { params } = projectQuery(opts.projectId);
   return http.get<T>(url, { headers, params, observe: 'response' }).pipe(
     map((res) => ({
       status: 'ok' as const,

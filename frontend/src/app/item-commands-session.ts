@@ -4,6 +4,7 @@ import { finalize } from 'rxjs';
 import { Api } from './api';
 import { errorMessage } from './api-error';
 import { CommandTemplate } from './command-template';
+import { scopedProjectId } from './api-query';
 
 export const ITEM_COMMANDS_SAVE_SUCCESS = 'このアイテムのコマンドを保存しました';
 
@@ -24,7 +25,7 @@ export class ItemCommandsSession {
 
   load(cardNumber: number, projectId?: number) {
     this.cardNumber = cardNumber;
-    this.cardProjectId = projectId && projectId > 0 ? projectId : undefined;
+    this.cardProjectId = scopedProjectId(projectId);
     const generation = ++this.loadGeneration;
     this.loading.set(true);
     this.loadError.set('');
