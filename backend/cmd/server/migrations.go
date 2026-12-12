@@ -14,7 +14,7 @@ type migrationStep struct {
 }
 
 // migrationSteps lists the startup migrations in the order they must run. Add a new one after
-// everything it depends on.
+// everything it depends on, and to startupOrder in migrations_test.go.
 func migrationSteps(repo kanban.MySQLRepository, getenv func(string) string) []migrationStep {
 	return []migrationStep{
 		{"RenameCardTablesToItems", repo.RenameCardTablesToItems},

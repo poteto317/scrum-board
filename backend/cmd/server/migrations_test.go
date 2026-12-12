@@ -15,7 +15,8 @@ import (
 	"scrumboard/internal/kanban"
 )
 
-// startupOrder is the order run() called the migrations in before they became a list.
+// startupOrder is the order the migrations must run in. Add a new migration here as well as to
+// migrationSteps.
 var startupOrder = []string{
 	"RenameCardTablesToItems",
 	"RenameCardColumnsToItems",
