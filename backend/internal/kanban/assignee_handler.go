@@ -15,7 +15,7 @@ func (h handler) changeAssigneeByNumber(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if input.Assignee == nil {
-		invalid(w, "assignee を指定してください。")
+		invalid(w, msgAssigneeRequired)
 		return
 	}
 	value, valid := NormalizeAssignee(*input.Assignee)
