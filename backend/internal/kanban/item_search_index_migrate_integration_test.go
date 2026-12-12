@@ -3,10 +3,14 @@ package kanban
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"time"
+
+	"github.com/go-sql-driver/mysql"
 )
 
 // The two indexes the item search needs, spelled out here on purpose (not read from the migration) so a typo in
@@ -117,6 +121,38 @@ func TestMySQLItemSearchIndexAddTreatsAnExistingIndexAsDone(t *testing.T) {
 	}
 	if err := r.addItemSearchIndex(ctx, name, ddl); err != nil {
 		t.Fatalf("adding an index that exists must succeed: %v", err)
+	}
+}
+
+// A long transaction on items makes the ALTER wait for the metadata lock; the wait must end with an error (MySQL
+// error 1205), not hang for MySQL's default of a year, and must not be mistaken for "the index exists".
+func TestMySQLItemSearchIndexAddGivesUpWaitingForTheLock(t *testing.T) {
+	r := MySQLRepository{DB: mysqlTestDB(t, "")}
+	dropItemSearchIndexes(t, r)
+	holder, err := r.DB.BeginTx(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer holder.Rollback()
+	var n int
+	if err = holder.QueryRow("SELECT COUNT(*) FROM items").Scan(&n); err != nil { // holds a shared metadata lock on items
+		t.Fatal(err)
+	}
+	previous := itemSearchIndexLockWaitSeconds
+	itemSearchIndexLockWaitSeconds = 1
+	defer func() { itemSearchIndexLockWaitSeconds = previous }()
+
+	// The deadline only keeps a broken cap from hanging the test; the cap itself is what ends the wait.
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	started := time.Now()
+	err = r.addItemSearchIndex(ctx, updatedIndex, itemSearchIndexByName(t, updatedIndex))
+	var mysqlErr *mysql.MySQLError
+	if !errors.As(err, &mysqlErr) || mysqlErr.Number != 1205 {
+		t.Fatalf("want a lock wait timeout (1205), got %v", err)
+	}
+	if elapsed := time.Since(started); elapsed > 20*time.Second {
+		t.Fatalf("waited %v, the lock wait was not capped", elapsed)
 	}
 }
 
