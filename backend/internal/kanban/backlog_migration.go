@@ -62,11 +62,13 @@ func backlogNeedsBackfill(ctx context.Context, q backlogRowQuerier) (bool, error
 }
 
 // backfillIdenticalBacklogPositions renumbers the backlog only when every card shares one position. Almost every
-// startup finds nothing to do, so the decision is made twice: first outside any transaction by a plain read, which
-// takes no row locks and blocks no writer, and only when that says "needed" again after every row is locked.
-// The second read must stay the first plain SELECT after lockAllCards: REPEATABLE READ takes its snapshot at the
+// startup finds nothing to do, so the decision is made twice. The first look is a plain read outside any
+// transaction: it takes no row locks and blocks no writer, and if it says "not needed" we return at once.
+// Only when it says "needed" do we open a transaction, lock every row, and decide again; we renumber only if
+// the second look still says "needed".
+// The second look must stay the first plain SELECT after lockAllCards: REPEATABLE READ takes its snapshot at the
 // first plain read, so reading after the lock wait sees what another instance committed meanwhile. Do not carry the
-// first read's numbers over.
+// first look's numbers over.
 func backfillIdenticalBacklogPositions(ctx context.Context, db *sql.DB) error {
 	if need, err := backlogNeedsBackfill(ctx, db); err != nil || !need {
 		return err
