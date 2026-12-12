@@ -12,8 +12,9 @@
   - `commandMenuPosition(rect, viewport)`: ボタンの矩形と画面の大きさから、`position: fixed` のスタイルを返す純粋関数（今の `fixedCommandMenuStyle` と同じ式）。
   - `class CommandMenu`: 開いている行の ID、テンプレート、エラー、読み込み中、スタイルの signal と、`toggle`・`copy`・`close`。`board.ts` と `backlog.ts` の同じ内容の実装を移す。クリックの操作の中で `ClipboardItem` を書く順序、世代番号で古い結果を捨てる条件は変えない。依存（`Api`・`AppOrigin`・`CopyCommandFeedback`・`NgZone`・`Injector`）はコンストラクターで受け取る。
 - `command-menu-list.ts`（新規、`app-command-menu-list`）: メニューの `<ul>` の表示だけ。入力は `templates`・`loading`・`error`・`menuStyle`・`fixed`、出力は `picked`（テンプレートとクリックのイベント）。`board`・`backlog`・`item-detail` の 3 画面で使う。
-  - 今 3 つの CSS にある `.copy-command-menu`・`.copy-command-empty` の規則はこのコンポーネントの CSS に移す。`board`・`backlog` の `position: fixed` の上書きは `fixed` の入力でクラスを付けて当てる。ホスト要素は `display: contents`。
-- `board`・`backlog` の `HostListener`（外側のクリック、Escape、resize、scroll）はコンポーネントに残し、`CommandMenu.close` を呼ぶ。`backlog` の「行が一覧から消えたら閉じる」effect も残す。
+  - 今 3 つの CSS にある `.copy-command-menu`・`.copy-command-empty` の規則はこのコンポーネントの CSS に移す。`board`・`backlog` の `position: fixed` の上書きは `fixed` の入力でクラスを付けて当てる。ホスト要素は `display: contents`。`changeDetection` は周りに合わせて `Eager`。
+- `board`・`backlog` の `HostListener`（外側のクリック、Escape、resize、scroll）はコンポーネントに残す。今 `closeCommandMenu` を呼んでいる場所はすべて `CommandMenu.close` に置き換える（`backlog` の読み込み・プロジェクト切り替え・破棄、「行が一覧から消えたら閉じる」effect を含む）。
+  resize と scroll の「開いていなければ何もしない」判定は残し、外側のクリックと Escape は今と同じく無条件に閉じる（書き込み中の世代を scroll で進めない）。
 - `backlog` は、既存の spec が読む `openCommandItemId` を `CommandMenu` の signal の別名として残す。
 - `item-detail` は、読み込み済みのテンプレートを使う開閉の条件が違うので、`toggle` の処理は残し、表示だけを共通化する。
 
@@ -27,7 +28,9 @@
 
 `item-template-create-panel.ts` と同じく、状態は親が持ち、表示を子にする。
 
-- `add-column-panel.ts`・`add-item-panel.ts`（新規）: モーダル内の `<form>`（アイテムはテンプレートの選択を含む）の表示。`FormGroup`・エラー・保存中などは入力で受け、送信・テンプレートの適用・貼り付け・添付の選択と削除・ラベルの変更は出力で返す。ホスト要素は `display: contents`。
+- `add-column-panel.ts`・`add-item-panel.ts`（新規）: モーダル内のフォームの表示。`add-item-panel` は、テンプレートの選択とその後ろの `<form>` を今の兄弟の並びのまま持つ。
+  `FormGroup`・エラーなどは入力で受ける。`add-item-panel` の保存中は `Board.saving` の `WritableSignal` を受け、そのまま `app-item-template-create-panel` に渡す。
+  2 つのパネルは、signal でないフォームの状態を読むので `changeDetection: Eager` にする。送信・テンプレートの適用・貼り付け・添付の選択と削除・ラベルの変更は出力で返す。ホスト要素は `display: contents`。
 - フォームの定義と `addColumn`・`addItem` などの処理は `Board` に残す（既存のテストが呼ぶ）。
 
 ## テスト
@@ -40,7 +43,7 @@
 
 ## 受け入れ条件
 
-- コマンドメニューの開閉・位置・複写の処理が `command-menu.ts` の 1 か所にあり、`board.ts`・`backlog.ts` に `fixedCommandMenuStyle`・`openCommandMenuAfterList` が無い。
+- `board`・`backlog` のコマンドメニューの開閉・位置・複写の処理が `command-menu.ts` の 1 か所にあり、`board.ts`・`backlog.ts` に `fixedCommandMenuStyle`・`openCommandMenuAfterList` が無い（`item-detail` は表示の共通化だけ）。
 - 列ドラッグのイベントの処理が `column-drag.directive.ts` にある。
 - 追加フォームのテンプレートが 2 つのパネルにある。
 - 既存のテストを変えずに `npm test` と `npm run build` が通る。
