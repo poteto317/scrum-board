@@ -7,6 +7,8 @@ export type ColumnMove = { fromIndex: number; toIndex: number; focusColumnId?: n
 /**
  * Column reordering by HTML drag and drop and by the arrow keys. Put it on the element that
  * scrolls the columns sideways; the column headings call start, end and keydown.
+ * Each column below it needs the class `.kanban-column` (where a column is dropped), and a button
+ * that must not start a drag needs `.icon-button`.
  */
 @Directive({
   selector: '[appColumnDrag]',
