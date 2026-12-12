@@ -418,3 +418,28 @@ func (m *memoryRepo) memoryDeleteRoadmapLinksForItem(itemID int64) {
 func (m *memoryRepo) memoryRoadmapOnColumnChange(itemID int64) {
 	_ = m.ClearRoadmapVerifiedIfNeededForItems(context.Background(), []int64{itemID})
 }
+
+func (m *memoryRepo) ListRoadmapItemLinksForNodes(ctx context.Context, nodeIDs []int64) (map[int64][]RoadmapItemLink, error) {
+	out := make(map[int64][]RoadmapItemLink)
+	for _, id := range sortedUniqueIDs(nodeIDs) {
+		links, err := m.ListRoadmapItemLinks(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if len(links) > 0 {
+			out[id] = links
+		}
+	}
+	return out, nil
+}
+
+// ListItemACLByIDs mirrors the MySQL method: deleted items are left out, archived ones are returned.
+func (m *memoryRepo) ListItemACLByIDs(_ context.Context, ids []int64) (map[int64]Item, error) {
+	out := make(map[int64]Item, len(ids))
+	for _, id := range ids {
+		if c, ok := m.cards[id]; ok && c.DeletedAt == nil {
+			out[id] = c
+		}
+	}
+	return out, nil
+}
