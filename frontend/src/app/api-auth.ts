@@ -1,0 +1,81 @@
+import type { HttpClient } from '@angular/common/http';
+import { UserPublic } from './auth';
+import { SecurityAuditEvent } from './models';
+
+export type FirebasePublicConfig = {
+  apiKey: string;
+  authDomain: string;
+  projectId: string;
+};
+
+export type PublicConfig = {
+  publicOrigin: string;
+  firebase?: FirebasePublicConfig;
+};
+
+export type APIKeyPublic = {
+  id: number;
+  name: string;
+  keyPrefix: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+};
+
+export type APIKeyCreated = APIKeyPublic & {
+  apiKey: string;
+};
+
+export function authApi(http: HttpClient) {
+  return {
+    publicConfig() {
+      return http.get<PublicConfig>('/api/public-config');
+    },
+    me() {
+      return http.get<UserPublic>('/api/auth/me');
+    },
+    login(loginName: string, password: string) {
+      return http.post<UserPublic>('/api/auth/login', { loginName, password });
+    },
+    firebaseLogin(idToken: string) {
+      return http.post<UserPublic>('/api/auth/firebase', { idToken });
+    },
+    listAPIKeys() {
+      return http.get<APIKeyPublic[]>('/api/users/me/api-keys');
+    },
+    createAPIKey(name: string) {
+      return http.post<APIKeyCreated>('/api/users/me/api-keys', { name });
+    },
+    revokeAPIKey(id: number) {
+      return http.delete(`/api/users/me/api-keys/${id}`, { responseType: 'text' });
+    },
+    logout() {
+      return http.post('/api/auth/logout', {}, { responseType: 'text' });
+    },
+    logoutAll() {
+      return http.post('/api/auth/logout-all', {}, { responseType: 'text' });
+    },
+    changePassword(currentPassword: string, newPassword: string) {
+      return http.post<UserPublic>('/api/auth/change-password', {
+        currentPassword,
+        newPassword,
+      });
+    },
+    listUsers() {
+      return http.get<UserPublic[]>('/api/users');
+    },
+    createUser(input: { loginName: string; password: string; displayName: string; role?: string }) {
+      return http.post<UserPublic>('/api/users', input);
+    },
+    patchUser(
+      id: number,
+      patch: { displayName?: string; role?: string; disabled?: boolean; password?: string },
+    ) {
+      return http.patch<UserPublic>(`/api/users/${id}`, patch);
+    },
+    getSecurityAudit(limit = 50) {
+      return http.get<{ events: SecurityAuditEvent[] }>('/api/security-audit', {
+        params: { limit: String(limit) },
+      });
+    },
+  };
+}
