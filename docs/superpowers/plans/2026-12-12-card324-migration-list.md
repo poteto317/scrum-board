@@ -259,9 +259,9 @@ docker exec -i scrum-queue-mysql mysql -uroot -prootpw <db> < database/init/001_
 DB_ADDRESS=127.0.0.1:3399 DB_USER=scrum DB_PASSWORD=scrum_dev DB_NAME=boot324_new LISTEN_ADDRESS=127.0.0.1:18324 AUTH_USER=admin ADMIN_INITIAL_PASSWORD=<テスト用の値> <ビルドしたサーバー>
 ```
 
-- [ ] 変更前のサーバーは `git worktree add <scratch>/base324 origin/main` からビルドし、`DB_NAME=boot324_old` で同じように起動する。確認後に worktree を消す。
+- [ ] 変更前のサーバーは `git worktree add <scratch>/base324 origin/main` からビルドし、`DB_NAME=boot324_old` で同じように起動する。worktree は、全テストの比較が終わるまで残す。
 - [ ] 2 つの DB のテーブル定義（`SHOW CREATE TABLE`、`AUTO_INCREMENT=` は除く）が一致することを確かめる。
-- [ ] 実 MySQL を向けて全テストを実行する。失敗の名前が、同じ接続先で取った変更前の結果にあるものだけであることを確かめる。
+- [ ] 実 MySQL を向けて全テストを実行する。先に `<scratch>/base324/backend` で同じコマンドを実行して変更前の失敗の名前を保存し（2 つの実行は同じ DB を使うので順番に走らせる）、変更後の失敗の名前がその中にあるものだけであることを確かめてから、worktree を消す。
 
 ```sh
 cd backend && KANBAN_TEST_DSN='scrum:scrum_dev@tcp(127.0.0.1:3399)/scrumboard_numbering_test?parseTime=true' go test ./... -count=1 -p 1 -timeout 40m
