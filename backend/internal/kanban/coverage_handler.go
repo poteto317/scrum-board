@@ -23,16 +23,19 @@ func coveragePathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	return n, true
 }
 
-func (h handler) requireCoverageProjectID(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	return h.requireQueryProjectID(w, r)
+// coverageHandler serves the coverage records. The project check is shared with other features,
+// so it is passed in.
+type coverageHandler struct {
+	repo             CoverageRepository
+	requireProjectID func(http.ResponseWriter, *http.Request) (int64, bool)
 }
 
-func (h handler) listCoverageRecords(w http.ResponseWriter, r *http.Request) {
+func (h coverageHandler) listCoverageRecords(w http.ResponseWriter, r *http.Request) {
 	if _, ok := CurrentUser(r.Context()); !ok {
 		reply(w, 401, map[string]string{"message": msgLoginRequired})
 		return
 	}
-	projectID, ok := h.requireCoverageProjectID(w, r)
+	projectID, ok := h.requireProjectID(w, r)
 	if !ok {
 		return
 	}
@@ -52,7 +55,7 @@ func (h handler) listCoverageRecords(w http.ResponseWriter, r *http.Request) {
 	reply(w, 200, map[string][]CoverageRecord{"items": list})
 }
 
-func (h handler) getCoverageRecord(w http.ResponseWriter, r *http.Request) {
+func (h coverageHandler) getCoverageRecord(w http.ResponseWriter, r *http.Request) {
 	if _, ok := CurrentUser(r.Context()); !ok {
 		reply(w, 401, map[string]string{"message": msgLoginRequired})
 		return
@@ -61,7 +64,7 @@ func (h handler) getCoverageRecord(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	projectID, ok := h.requireCoverageProjectID(w, r)
+	projectID, ok := h.requireProjectID(w, r)
 	if !ok {
 		return
 	}
@@ -82,13 +85,13 @@ func (h handler) getCoverageRecord(w http.ResponseWriter, r *http.Request) {
 // (frontend/nginx.conf, deploy/nginx.conf).
 const coverageCreateMaxBodyBytes = 2 << 20
 
-func (h handler) createCoverageRecord(w http.ResponseWriter, r *http.Request) {
+func (h coverageHandler) createCoverageRecord(w http.ResponseWriter, r *http.Request) {
 	actor, ok := CurrentUser(r.Context())
 	if !ok {
 		reply(w, 401, map[string]string{"message": msgLoginRequired})
 		return
 	}
-	projectID, ok := h.requireCoverageProjectID(w, r)
+	projectID, ok := h.requireProjectID(w, r)
 	if !ok {
 		return
 	}
@@ -109,7 +112,7 @@ func (h handler) createCoverageRecord(w http.ResponseWriter, r *http.Request) {
 	reply(w, 201, created)
 }
 
-func (h handler) deleteCoverageRecord(w http.ResponseWriter, r *http.Request) {
+func (h coverageHandler) deleteCoverageRecord(w http.ResponseWriter, r *http.Request) {
 	_, ok := CurrentUser(r.Context())
 	if !ok {
 		reply(w, 401, map[string]string{"message": msgLoginRequired})
@@ -119,7 +122,7 @@ func (h handler) deleteCoverageRecord(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	projectID, ok := h.requireCoverageProjectID(w, r)
+	projectID, ok := h.requireProjectID(w, r)
 	if !ok {
 		return
 	}
