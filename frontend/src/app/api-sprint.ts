@@ -1,5 +1,5 @@
-import { projectParams, projectQuery } from './api-query';
 import type { HttpClient } from '@angular/common/http';
+import { projectParams, projectQuery } from './api-query';
 import { Sprint, SprintPatch, SprintSummary, SprintWeeklyRule } from './models';
 
 export function sprintApi(http: HttpClient) {

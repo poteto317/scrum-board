@@ -1,5 +1,5 @@
-import { projectParams } from './api-query';
 import type { HttpClient } from '@angular/common/http';
+import { projectParams } from './api-query';
 import { WorkspaceListFiltersInput } from './list-filter';
 import { Label, LabelInput, LabelPatch } from './label';
 import { WorkspaceHeaderMenu } from './header-menu';

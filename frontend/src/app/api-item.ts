@@ -1,8 +1,8 @@
-import { projectQuery } from './api-query';
 import type { HttpClient } from '@angular/common/http';
+import { map, Observable } from 'rxjs';
+import { projectQuery } from './api-query';
 import { ConditionalGetResult, getJSONConditional } from './conditional-get';
 import { Item, ItemComment, ItemInput, ItemPatch, HistoryPage, normalizeComment } from './models';
-import { map, Observable } from 'rxjs';
 
 export type TrashItem = {
   id: number;

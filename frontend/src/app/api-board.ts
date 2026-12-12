@@ -1,5 +1,6 @@
-import { projectQuery } from './api-query';
 import type { HttpClient } from '@angular/common/http';
+import { Observable } from 'rxjs';
+import { projectQuery } from './api-query';
 import { ConditionalGetResult, getJSONConditional } from './conditional-get';
 import { ItemOrderColumn } from './item-order';
 import {
@@ -13,7 +14,6 @@ import {
   RoadmapEdit,
   RoadmapView,
 } from './models';
-import { Observable } from 'rxjs';
 
 export type BoardSettingsPatchResponse = {
   settings: BoardSettings;
