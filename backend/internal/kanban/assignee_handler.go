@@ -23,28 +23,7 @@ func (h handler) changeAssigneeByNumber(w http.ResponseWriter, r *http.Request) 
 		invalid(w, msgInvalidAssignee)
 		return
 	}
-	pid, err := h.resolveByNumberProjectID(r)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	card, err := h.repo.GetItemByNumber(r.Context(), number, pid)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	userPtr, ok := h.requireActiveEdit(w, r, card)
-	if !ok {
-		return
-	}
-	updated, err := h.repo.UpdateItem(r.Context(), card.ID, ItemPatch{Assignee: &value})
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	if err := h.enrichItemForReply(r.Context(), &updated, userPtr); err != nil {
-		fail(w, err)
-		return
-	}
-	reply(w, http.StatusOK, updated)
+	h.mutateItemByNumber(w, r, number, func() (ItemPatch, error) {
+		return ItemPatch{Assignee: &value}, nil
+	})
 }
