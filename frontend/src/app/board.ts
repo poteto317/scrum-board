@@ -65,9 +65,7 @@ import {
 } from './item-order';
 import {
   computeAutoScrollDelta,
-  computeDropSlot,
   moveColumn,
-  targetColumnIndex,
 } from './column-order';
 import { textLimit } from './form-validation';
 import { formatItemNumber } from './item-number';
@@ -113,12 +111,14 @@ import {
 } from './create-item-pending-attachments';
 import { clipboardFilesToAttach } from './paste-content';
 import { scopedProjectId } from './api-query';
+import { ColumnDragDirective } from './column-drag.directive';
 import { CommandMenu } from './command-menu';
 import { CommandMenuList } from './command-menu-list';
 
 @Component({
   selector: 'app-board',
   imports: [
+    ColumnDragDirective,
     ReactiveFormsModule,
     Modal,
     CdkDropList,
@@ -1103,102 +1103,7 @@ export class Board implements OnInit {
     this.focusAfterRender(`[data-card-id="${itemId}"] .card-drag-handle`);
   }
 
-  onColumnDragStart(event: DragEvent, column: Column, columnEl: HTMLElement) {
-    const target = event.target instanceof Element ? event.target : null;
-    if (!this.canReorder() || !target || target.closest('.icon-button')) {
-      event.preventDefault();
-      return;
-    }
-    this.draggingColumnId.set(column.id);
-    this.dropSlot.set(null);
-    if (event.dataTransfer) {
-      event.dataTransfer.effectAllowed = 'move';
-      event.dataTransfer.setData('text/plain', String(column.id));
-      const rect = columnEl.getBoundingClientRect();
-      event.dataTransfer.setDragImage?.(
-        columnEl,
-        Math.max(0, event.clientX - rect.left),
-        Math.max(0, event.clientY - rect.top),
-      );
-    }
-  }
-
-  onColumnsDragOver(event: DragEvent) {
-    const draggingId = this.draggingColumnId();
-    if (draggingId === null) return;
-    event.preventDefault();
-    if (event.dataTransfer) {
-      event.dataTransfer.dropEffect = 'move';
-    }
-    const scrollEl = this.boardScroll()?.nativeElement;
-    if (scrollEl) {
-      const scrollRect = scrollEl.getBoundingClientRect();
-      const delta = computeAutoScrollDelta(event.clientX, scrollRect.left, scrollRect.right);
-      if (delta !== 0) scrollEl.scrollLeft += delta;
-    }
-    const slot = this.computeSlotFromPointer(event.clientX);
-    if (slot === null) return;
-    const columns = this.data().columns;
-    const fromIndex = columns.findIndex((c) => c.id === draggingId);
-    const targetIndex = targetColumnIndex(fromIndex, slot, columns.length);
-    this.dropSlot.set(targetIndex === null ? null : slot);
-  }
-
-  onColumnsDragLeave(event: DragEvent) {
-    const scrollEl = this.boardScroll()?.nativeElement;
-    if (!scrollEl) return;
-    if (!scrollEl.contains(event.relatedTarget as Node | null)) {
-      this.dropSlot.set(null);
-    }
-  }
-
-  onColumnsDrop(event: DragEvent) {
-    const draggingId = this.draggingColumnId();
-    if (draggingId === null) return;
-    event.preventDefault();
-    const slot = this.dropSlot() ?? this.computeSlotFromPointer(event.clientX);
-    this.resetDragState();
-    if (slot === null || !this.canReorder()) return;
-    const columns = this.data().columns;
-    const fromIndex = columns.findIndex((c) => c.id === draggingId);
-    const toIndex = targetColumnIndex(fromIndex, slot, columns.length);
-    if (toIndex !== null) {
-      this.applyReorder(fromIndex, toIndex);
-    }
-  }
-
-  onColumnDragEnd() {
-    this.resetDragState();
-  }
-
-  onHandleKeydown(event: KeyboardEvent, columnIndex: number) {
-    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-    const columns = this.data().columns;
-    if (!this.canReorder() || columnIndex < 0 || columnIndex >= columns.length) return;
-    const toIndex = event.key === 'ArrowLeft' ? columnIndex - 1 : columnIndex + 1;
-    if (toIndex < 0 || toIndex >= columns.length) return;
-    event.preventDefault();
-    this.applyReorder(columnIndex, toIndex, columns[columnIndex].id);
-  }
-
-  private computeSlotFromPointer(clientX: number): number | null {
-    const container = this.columnsContainer()?.nativeElement;
-    if (!container) return null;
-    const bounds = Array.from(container.querySelectorAll<HTMLElement>('.kanban-column')).map(
-      (el) => {
-        const rect = el.getBoundingClientRect();
-        return { left: rect.left, width: rect.width };
-      },
-    );
-    return computeDropSlot(clientX, bounds);
-  }
-
-  private resetDragState() {
-    this.draggingColumnId.set(null);
-    this.dropSlot.set(null);
-  }
-
-  private applyReorder(fromIndex: number, toIndex: number, focusColumnId?: number) {
+  applyReorder(fromIndex: number, toIndex: number, focusColumnId?: number) {
     const previousColumns = this.data().columns;
     if (
       this.reordering() ||

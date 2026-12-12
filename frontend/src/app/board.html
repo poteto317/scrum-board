@@ -113,9 +113,12 @@
           : 'かんばんボード。列が多い場合は横スクロールできます。'
       "
       (scroll)="closeCommandMenuOnViewportChange()"
-      (dragover)="onColumnsDragOver($event)"
-      (dragleave)="onColumnsDragLeave($event)"
-      (drop)="onColumnsDrop($event)"
+      #columnDrag="appColumnDrag"
+      [appColumnDrag]="data().columns"
+      [canReorder]="canReorder()"
+      [draggingColumnId]="draggingColumnId"
+      [dropSlot]="dropSlot"
+      (moved)="applyReorder($event.fromIndex, $event.toIndex, $event.focusColumnId)"
     >
       <div #columnsContainer class="board-columns">
         @for (column of visibleColumns(); track column.id; let index = $index) {
@@ -136,15 +139,15 @@
               <div
                 class="column-drag-zone"
                 [attr.draggable]="canReorder() ? 'true' : null"
-                (dragstart)="onColumnDragStart($event, column, colSection)"
-                (dragend)="onColumnDragEnd()"
+                (dragstart)="columnDrag.start($event, column, colSection)"
+                (dragend)="columnDrag.end()"
               >
                 <button
                   type="button"
                   class="column-drag-handle"
                   [attr.aria-disabled]="!canReorder()"
                   [attr.aria-label]="column.name + '列を移動（ドラッグまたは左右矢印キー）'"
-                  (keydown)="onHandleKeydown($event, index)"
+                  (keydown)="columnDrag.keydown($event, index)"
                 >
                   <span aria-hidden="true">⋮⋮</span>
                 </button>
