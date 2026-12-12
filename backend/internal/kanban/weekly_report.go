@@ -25,7 +25,7 @@ type WeeklyReport struct {
 	UpdatedAt time.Time          `json:"updatedAt"`
 }
 
-// WeeklyReportSuggestion is a Done item title the user may insert into the form.
+// WeeklyReportSuggestion is a finished (Done or Close) item title the user may insert into the form.
 type WeeklyReportSuggestion struct {
 	Number int64  `json:"number"`
 	Title  string `json:"title"`
