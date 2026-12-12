@@ -19,6 +19,7 @@
 5. `SeedAdminFromEnv` は `getenv` を渡すクロージャにして、一覧の最後に置く（今も最後の段階）。
 6. `kanban.BumpBoardRevisionBestEffort` は一覧に入れない。エラーを返さない後処理で、全段階が成功したときだけ呼ぶ今の扱いを変えない。
 7. 2 分の `migrationCtx` は変えない。
+8. `README.md` の構成一覧に `cmd/server/migrations.go`（起動時マイグレーションの一覧と実行）の 1 行を足す。
 
 ## テスト（`backend/cmd/server/migrations_test.go`）
 
