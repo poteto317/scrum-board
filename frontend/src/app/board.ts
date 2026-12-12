@@ -223,7 +223,6 @@ export class Board implements OnInit {
     zone: inject(NgZone),
     injector: inject(Injector),
   });
-  /** Viewport-fixed coords so the menu is not clipped by `.board-scroll` overflow. */
   readonly draggingColumnId = signal<number | null>(null);
   /**
    * The card CDK is dragging: from (cdkDragStarted) until (cdkDragEnded), which CDK emits only after the preview has
