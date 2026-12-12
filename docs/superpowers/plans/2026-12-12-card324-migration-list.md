@@ -244,8 +244,25 @@ func runMigrations(ctx context.Context, steps []migrationStep) error {
 
 ## タスク 3: 実 MySQL で起動を確かめる
 
-- [ ] 使い捨ての MySQL に新しい DB を作り、`database/init/001_schema.sql` を適用する。
-- [ ] `AUTH_USER` と `ADMIN_INITIAL_PASSWORD`（テスト用の値）を付けてサーバーを起動し、`API listening` が出ることを確かめて止める。
-- [ ] 同じ DB でもう一度起動し、同じ結果になることを確かめて止める。
-- [ ] 変更前（`origin/main`）のサーバーで同じ手順をした DB と、テーブル定義（`SHOW CREATE TABLE`）が一致することを確かめる。
-- [ ] `go test ./... -count=1 -p 1 -timeout 40m`（実 MySQL）の失敗が、変更前と同じ名前だけであることを確かめる。
+接続先は、この作業で作った使い捨てコンテナ `scrum-queue-mysql`（`127.0.0.1:3399`、root のパスワードは `rootpw`、利用者 `scrum` / `scrum_dev`）。普段使いの DB（3307）には接続しない。
+
+- [ ] 変更後と変更前の 2 つの DB を作り、それぞれに基礎テーブルを適用する（`<db>` は `boot324_new` と `boot324_old`）。
+
+```sh
+docker exec -i scrum-queue-mysql mysql -uroot -prootpw -e "DROP DATABASE IF EXISTS <db>; CREATE DATABASE <db>; GRANT ALL ON <db>.* TO 'scrum'@'%'"
+docker exec -i scrum-queue-mysql mysql -uroot -prootpw <db> < database/init/001_schema.sql
+```
+
+- [ ] 変更後のサーバーをビルドし、次の環境変数で起動する。`API listening` が出ることを確かめ、起動した自分のプロセスを止める。同じ DB でもう一度起動し、同じ結果になることを確かめる。
+
+```sh
+DB_ADDRESS=127.0.0.1:3399 DB_USER=scrum DB_PASSWORD=scrum_dev DB_NAME=boot324_new LISTEN_ADDRESS=127.0.0.1:18324 AUTH_USER=admin ADMIN_INITIAL_PASSWORD=<テスト用の値> <ビルドしたサーバー>
+```
+
+- [ ] 変更前のサーバーは `git worktree add <scratch>/base324 origin/main` からビルドし、`DB_NAME=boot324_old` で同じように起動する。確認後に worktree を消す。
+- [ ] 2 つの DB のテーブル定義（`SHOW CREATE TABLE`、`AUTO_INCREMENT=` は除く）が一致することを確かめる。
+- [ ] 実 MySQL を向けて全テストを実行する。失敗の名前が、同じ接続先で取った変更前の結果にあるものだけであることを確かめる。
+
+```sh
+cd backend && KANBAN_TEST_DSN='scrum:scrum_dev@tcp(127.0.0.1:3399)/scrumboard_numbering_test?parseTime=true' go test ./... -count=1 -p 1 -timeout 40m
+```
