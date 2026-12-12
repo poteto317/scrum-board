@@ -139,6 +139,7 @@ frontend/src/app/
 backend/
   cmd/server/main.go   DB接続・HTTP起動・タイムアウト・正常終了
   cmd/server/wiring.go APIキーの有無によるAI機能の組み込み
+  cmd/server/migrations.go 起動時マイグレーションの一覧と実行
   internal/aiformat/   Claude API（公式Go SDK）で下書きを整える
   internal/kanban/
     model.go           型とRepositoryインターフェース
