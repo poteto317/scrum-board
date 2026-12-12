@@ -25,8 +25,8 @@ func (m *memoryRepo) coverageUserName(userID int64) string {
 	return ""
 }
 
-// read resolves the creator's name at read time, like the JOIN of the MySQL store.
-func (m *memoryRepo) readCoverage(rec CoverageRecord) CoverageRecord {
+// withCreatorName resolves the creator's name at read time, like the JOIN of the MySQL store.
+func (m *memoryRepo) withCreatorName(rec CoverageRecord) CoverageRecord {
 	rec.CreatedByName = m.coverageUserName(rec.CreatedByUserID)
 	return rec
 }
@@ -43,7 +43,7 @@ func (m *memoryRepo) ListCoverageRecords(_ context.Context, projectID int64) ([]
 	out := []CoverageRecord{}
 	for _, rec := range m.coverageRecords {
 		if rec.ProjectID == projectID {
-			out = append(out, coverageListView(m.readCoverage(rec)))
+			out = append(out, coverageListView(m.withCreatorName(rec)))
 		}
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -64,7 +64,7 @@ func (m *memoryRepo) GetCoverageRecord(_ context.Context, projectID, id int64) (
 	if !ok || rec.ProjectID != projectID {
 		return CoverageRecord{}, ErrNotFound
 	}
-	out := m.readCoverage(rec)
+	out := m.withCreatorName(rec)
 	if out.Packages == nil {
 		out.Packages = []CoveragePackage{}
 	}
