@@ -21,7 +21,7 @@
 1. **`column_role.go` に列の役割の定義をまとめる。** `ColumnRole`（`ColumnRoleOpen`・`ColumnRoleDone`・`ColumnRoleClose`）を、`columnRole(name)`（名前の完全一致、大文字小文字を区別する）で決める。`Finished()` は `Done` と `Close` で真。列名の文字列は定数 `doneColumnName`・`closeColumnName` に置き、ほかの Go のコードは直接書かない。
 2. **`isFinishedColumnName(name)` は `columnRole(name).Finished()` にする。** 呼び出し側は変えない。`Done` だけの判定（ロードマップ、スプリント、アーカイブ解除の戻り先の予備）は、`columnRole(name) == ColumnRoleDone`（または定数との比較）にし、完了列の判定とは別の意味のまま残す。
 3. **SQL の条件は定数から組み立てる。** `finishedColumnCondition` は `(BINARY c.name=BINARY 'Done' OR BINARY c.name=BINARY 'Close')` と同じ文字列で、列名の定数の連結で作る（利用者の入力は入らない）。3 つの SQL がこれを使う。
-4. **done_at の決め方は純粋関数 `transitionDoneAt(doneAt, fromFinished, toFinished, now)` にする。**
+4. **done_at の決め方は純粋関数 `transitionDoneAt(doneAt, fromFinished, toFinished, now)`（`done_at.go`）にする。**
    - `toFinished` が偽なら NULL。
    - `toFinished` が真で `fromFinished` が偽なら `now`。
    - 両方真なら `doneAt` を保つ。
@@ -50,7 +50,7 @@
 ## 受け入れ条件
 
 1. 完了列の判定が `column_role.go` の 1 か所にある。テストを除く Go のコード（埋め込んだ SQL を含む）で、`Done`・`Close` の直接の記述が定数の定義以外に無い（`Todo` などほかの列名は対象外）（ロードマップとスプリントの `Done` だけの判定は、定数を使う）。初期データの SQL（`database/init`）は対象外。
-2. 列の移動と作成で done_at を決める式が `transitionDoneAt` の 1 か所にある（決めたこと 8 の履歴からの復元は対象外）。
+2. 列の移動と作成で done_at を決める式が `done_at.go` の `transitionDoneAt` の 1 か所にある（決めたこと 8 の履歴からの復元は対象外）。
 3. 列の移動の副作用の表のテストが、変更の前後で通る。
 4. 既存のテストが通る（名前で比べて新規の失敗が 0 件）。
 
