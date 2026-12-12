@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { parseUploadCli, postRecord, resolveLoginConfig } from './scrum-board-upload-cli.mjs';
+import { openSession, parseUploadCli, postRecord, resolveLoginConfig } from './scrum-board-upload-cli.mjs';
 
 const die = (msg) => {
   throw new Error(msg);
@@ -68,4 +68,27 @@ describe('postRecord', () => {
     );
     assert.deepEqual(sent, [['u', { method: 'POST', headers: { a: '1' }, body: '{"x":1}' }]]);
   });
+});
+
+describe('openSession', () => {
+  const config = { baseUrl: 'https://x.test', loginName: 'u', password: 'p', basicUser: '', basicPass: '' };
+  const json = { 'Content-Type': 'application/json', Accept: 'application/json' };
+
+  for (const [name, basic, authorization] of [
+    ['without Basic', {}, {}],
+    ['with Basic', { basicUser: 'a', basicPass: 'b' }, { Authorization: 'Basic YTpi' }],
+  ]) {
+    it(`logs in ${name} and adds the session cookie to the headers`, async (t) => {
+      const sent = [];
+      t.mock.method(globalThis, 'fetch', async (url, init) => {
+        sent.push([url, init.headers, init.body]);
+        return { ok: true, headers: new Headers({ 'set-cookie': 'sb_session=s; Path=/' }) };
+      });
+      const headers = await openSession({ ...config, ...basic }, die);
+      assert.deepEqual(sent, [
+        ['https://x.test/api/auth/login', { ...json, ...authorization }, '{"loginName":"u","password":"p"}'],
+      ]);
+      assert.deepEqual(headers, { ...json, ...authorization, Cookie: 'sb_session=s' });
+    });
+  }
 });
