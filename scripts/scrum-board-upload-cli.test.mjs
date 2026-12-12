@@ -31,7 +31,10 @@ describe('resolveLoginConfig', () => {
     const flags = resolve([
       '--file', 'f', '--base-url', 'https://flag.test', '--project-id', '9',
       '--login-name', 'u', '--password', 'p', '--login-password', 'lp',
+      '--basic-user', 'fu', '--basic-password', 'fp',
     ]);
+    assert.deepEqual([flags.loginName, flags.basicUser, flags.basicPass], ['u', 'fu', 'fp']);
+    assert.equal(resolve(['--file', 'f', '--password', 'p']).password, 'p');
     assert.equal(flags.baseUrl, 'https://flag.test');
     assert.equal(flags.projectId, '9');
     assert.equal(flags.password, 'lp');
@@ -52,10 +55,19 @@ describe('resolveLoginConfig', () => {
       () => resolve(['--file', 'f', '--basic-user', 'a'], { env: { ...env, SCRUM_BOARD_AUTH_PASSWORD: '' }, basicPairMessage: 'pair' }),
       /^Error: pair$/,
     );
+    assert.throws(
+      () => resolve(['--file', 'f', '--basic-password', 'b'], { env: { ...env, SCRUM_BOARD_AUTH_USER: '' } }),
+      /^Error: basic auth needs both user and password$/,
+    );
   });
 });
 
 describe('postRecord', () => {
+  it('returns the JSON of a successful response', async (t) => {
+    t.mock.method(globalThis, 'fetch', async () => ({ ok: true, json: async () => ({ id: 7 }) }));
+    assert.deepEqual(await postRecord({ url: 'u', headers: {}, body: {}, failure: 'f', die }), { id: 7 });
+  });
+
   it('sends the body as JSON and dies with the status of a failure', async (t) => {
     const sent = [];
     t.mock.method(globalThis, 'fetch', async (url, init) => {
