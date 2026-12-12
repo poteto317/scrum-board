@@ -8,7 +8,7 @@
 
 ## タスク 1: 分割前の出力を記録する
 
-- [ ] 一時スクリプト（コミットしない）で、設計書の「テスト」の引数の組を実行し、標準出力・標準エラー（`at …` の行を除く）・終了コード・偽サーバーが受けた要求をファイルに保存する。
+- [ ] 一時スクリプト（コミットしない）で、設計書の「テスト」の引数の組を実行し、標準出力・標準エラー（`at …` の行を除く）・終了コード・偽サーバーが受けた要求をファイルに保存する。`medianMs` は固定の値に置き換え、measure は `--label` を固定して `--out` のファイルも残す。子プロセスは非同期の `spawn` で起動し、親の `SCRUM_BOARD_*`・`*_PROJECT_ID` を引き継がない。
 
 ## タスク 2: 共有モジュールとテスト
 
@@ -17,9 +17,10 @@
 ```js
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, symlinkSync, realpathSync } from 'node:fs';
+import { mkdtempSync, symlinkSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { describe, it } from 'node:test';
 import { parseUploadCli, postRecord, resolveLoginConfig } from './scrum-board-upload-cli.mjs';
 
@@ -30,6 +31,8 @@ const env = {
   SCRUM_BOARD_BASE_URL: 'https://env.test/',
   SCRUM_BOARD_LOGIN_NAME: 'e',
   SCRUM_BOARD_LOGIN_PASSWORD: 'ep',
+  SCRUM_BOARD_AUTH_USER: 'au',
+  SCRUM_BOARD_AUTH_PASSWORD: 'ap',
   PERF_PROJECT_ID: '2',
   COVERAGE_PROJECT_ID: '3',
 };
@@ -44,8 +47,8 @@ describe('resolveLoginConfig', () => {
       projectId: '2',
       loginName: 'e',
       password: 'ep',
-      basicUser: '',
-      basicPass: '',
+      basicUser: 'au',
+      basicPass: 'ap',
     });
     const flags = resolve([
       '--file', 'f', '--base-url', 'https://flag.test', '--project-id', '9',
@@ -68,7 +71,7 @@ describe('resolveLoginConfig', () => {
     assert.throws(() => resolve(two, none), /^Error: missing --file$/);
     assert.throws(() => resolve([...two, '--file', 'f'], none), /^Error: missing login credentials$/);
     assert.throws(
-      () => resolve(['--file', 'f', '--basic-user', 'a'], { basicPairMessage: 'pair' }),
+      () => resolve(['--file', 'f', '--basic-user', 'a'], { env: { ...env, SCRUM_BOARD_AUTH_PASSWORD: '' }, basicPairMessage: 'pair' }),
       /^Error: pair$/,
     );
   });
@@ -90,18 +93,13 @@ describe('postRecord', () => {
 });
 
 describe('upload-coverage-record', () => {
-  it('does nothing when imported', async () => {
-    const log = console.log;
-    const lines = [];
-    console.log = (line) => lines.push(line);
-    try {
-      await import('./upload-coverage-record.mjs');
-      await new Promise((r) => setImmediate(r));
-    } finally {
-      console.log = log;
-    }
-    assert.deepEqual(lines, []);
-    assert.equal(process.exitCode, undefined);
+  it('does nothing when imported', () => {
+    // In a child process: without the guard, main() would exit the test process.
+    const importer = join(mkdtempSync(join(tmpdir(), 'cov-import-')), 'importer.mjs');
+    const url = pathToFileURL(realpathSync('scripts/upload-coverage-record.mjs')).href;
+    writeFileSync(importer, `await import(${JSON.stringify(url)});\n`);
+    const ran = spawnSync(process.execPath, [importer], { encoding: 'utf8' });
+    assert.deepEqual([ran.status, ran.stdout, ran.stderr], [0, '', '']);
   });
 
   it('runs when started by its path or through a symlink', () => {
@@ -185,6 +183,7 @@ export async function postRecord({ url, headers, body, failure, die }) {
 }
 ```
 
+- [ ] 3 本とも共有モジュールから import し、`parseArgs`・`basicHeader`・`loginSession`・ローカルの `die` を消す（`assertSafeBasicTransport` の import は残す）。coverage には `realpathSync`（`node:fs`）と `pathToFileURL`（`node:url`）を足す。
 - [ ] `upload-coverage-record.mjs`: `parseCli` と `die` を消し、`main` の冒頭を次にする。末尾は保護つきにする。
 
 ```js
@@ -230,6 +229,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
 `OWN_OPTIONS` は `percent`・`from-go-cover`・`branch`・`commit`・`note`（すべて `{ type: 'string' }`）。
 
 - [ ] `upload-perf-record.mjs`: 同じ形にする。固有のオプションは `file`、`projectIdEnv` は `['PERF_PROJECT_ID', 'COVERAGE_PROJECT_ID']`、`required: 'file'`。順序は、設定の解決 → `loadPerfBody`（失敗は `invalid --file: …`）→ `assertSafeBasicTransport` → `openSession` → `postRecord`（`url: buildPerfPostUrl(...)`、`failure: 'create perf record failed'`）。
-- [ ] `measure-perf-record.mjs`: 固有のオプションは `out`・`paths`・`tries`・`label`・`source`・`note`、`required: 'out'`、`basicPairMessage: 'basic user/password must both be set or both omitted'`。順序は、設定の解決 → `assertSafeBasicTransport` → `openSession` → 計測。末尾の保護と `catch` は変えない。
+- [ ] `measure-perf-record.mjs`: 固有のオプションは `out`・`paths`・`tries`・`label`・`source`・`note`、`required: 'out'`、`basicPairMessage: 'basic user/password must both be set or both omitted'`。順序は、設定の解決 → `assertSafeBasicTransport` → `openSession` → 計測。`const { baseUrl, projectId } = config;` とし、`values.out` と `tries` の解析は残し、`headers` は `openSession` の戻り値にする。末尾の保護と `catch` は変えない。
 - [ ] タスク 1 の一時スクリプトをもう一度実行し、前後のファイルが一致することを確かめる。
 - [ ] `node --test scripts/*.test.mjs`。コミット: `refactor(scripts): アップロード系スクリプトの CLI・環境変数・ログインを共有モジュールに移す`
