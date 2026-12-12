@@ -7,7 +7,7 @@ import (
 )
 
 // A database from before both drag & drop (no cards.position) and multiple PR links (item_pr_links keyed by
-// item_id only) goes through the startup initializers in the order cmd/server/main.go runs them. Each is
+// item_id only) goes through the startup initializers in the order cmd/server/migrations.go runs them. Each is
 // idempotent, so booting twice changes nothing, and no step may touch the legacy PR table before it is migrated.
 func TestStartupMigrationsFromLegacySchemaMySQL(t *testing.T) {
 	db := mysqlTestDB(t, "")
@@ -37,7 +37,7 @@ func TestStartupMigrationsFromLegacySchemaMySQL(t *testing.T) {
 	r := MySQLRepository{DB: db}
 	boot := func() {
 		t.Helper()
-		// The same order as cmd/server/main.go (column rename before Initialize*).
+		// The same order as cmd/server/migrations.go (column rename before Initialize*).
 		for _, step := range []struct {
 			name string
 			run  func(context.Context) error
