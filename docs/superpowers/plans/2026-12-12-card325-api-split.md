@@ -12,7 +12,8 @@
 
 ファイル: `frontend/src/app/api-requests.spec.ts`（新規）
 
-- [ ] 次の内容で作り、末尾に `const EXPECTED: Record<string, string[]>` を足す。`EXPECTED` は、**変更前のコードで** 各 `CALLS` が送った行をそのまま書き出したもの（一時的に `console.log(JSON.stringify(...))` で出し、書き込んだ後に出力の行を消す）。
+- [ ] 次の内容で作り、末尾に `const EXPECTED: Record<string, string[]> = {};` を置く。
+- [ ] `it.each` の中を一時的に `const lines = CALLS[name].flatMap(sent); console.log(name, JSON.stringify(lines)); expect(lines).toEqual(EXPECTED[name]);` にして**変更前のコードで**実行し、出力を `EXPECTED` に書き写して、元の形に戻す。
 - [ ] 書き出した行を読み、0 と未指定でクエリが付かないこと、必須の引数で `projectId=0` が付くこと、条件付き GET に `If-None-Match` があることを確かめる。
 - [ ] 全件が緑であることを確かめてコミットする: `test(frontend): Api の全メソッドが送るリクエストを固定する`
 
@@ -123,10 +124,12 @@ const CALLS: Record<string, ((api: Api) => unknown)[]> = {
   ),
   postProjectAIChat: [
     (a) => a.postProjectAIChat(P, 'm', 'new'),
+    (a) => a.postProjectAIChat(0, 'm', 'new'),
     (a) => a.postProjectAIChat(P, 'm', 12, 11, 3, true, [1]),
   ],
   postProjectAIChatStream: [
     (a) => a.postProjectAIChatStream(P, 'm', 'new', handlers),
+    (a) => a.postProjectAIChatStream(0, 'm', 'new', handlers),
     (a) => a.postProjectAIChatStream(P, 'm', 12, handlers, 11, 3, true, undefined, [1]),
   ],
   uploadProjectAIChatImage: required((a, p) => a.uploadProjectAIChatImage(p, file())),
@@ -146,7 +149,7 @@ const CALLS: Record<string, ((api: Api) => unknown)[]> = {
   patchSprint: [
     ...optional((a, p) => a.patchSprint(12, {}, p)),
     (a) =>
-      a.patchSprint(12, { name: 'n', goal: 'g', startDate: 's', endDate: null, velocity: 0 }, P),
+      a.patchSprint(12, { name: 'n', goal: 'g', startDate: 's', endDate: 'e', velocity: 0 }, P),
   ],
   deleteSprint: optional((a, p) => a.deleteSprint(12, p)),
   replaceSprintItems: optional((a, p) => a.replaceSprintItems(12, [1], p)),
@@ -186,13 +189,17 @@ const CALLS: Record<string, ((api: Api) => unknown)[]> = {
   patchRecurringRule: one((a) => a.patchRecurringRule(12, { enabled: false })),
   deleteRecurringRule: one((a) => a.deleteRecurringRule(12)),
   listFilter: one((a) => a.listFilter()),
-  putListFilter: one((a) => a.putListFilter({})),
+  putListFilter: one((a) => a.putListFilter({ board: { query: '', statusIds: [] }, backlog: { query: '', statusIds: [] } })),
   listLabels: one((a) => a.listLabels()),
   createLabel: one((a) => a.createLabel({ name: 'n', color: 'red' })),
   updateLabel: one((a) => a.updateLabel(12, { name: 'n' })),
   deleteLabel: one((a) => a.deleteLabel(12)),
   headerMenu: one((a) => a.headerMenu()),
-  putHeaderMenu: one((a) => a.putHeaderMenu({ items: [] })),
+  putHeaderMenu: one((a) => a.putHeaderMenu({
+      board: { hiddenIds: [] },
+      backlog: { hiddenIds: [] },
+      itemDetail: { hiddenIds: [] },
+    })),
   getWeeklyReport: one((a) => a.getWeeklyReport('2026-01-05')),
   putWeeklyReport: one((a) =>
     a.putWeeklyReport('2026-01-05', { accomplishments: 'a', nextWeek: 'n', blockers: 'b' }),
@@ -294,10 +301,12 @@ describe('api-query', () => {
 
   it('projectParams writes the id as it is', () => {
     expect(projectParams(0)).toEqual({ projectId: '0' });
+    expect(projectParams(7)).toEqual({ projectId: '7' });
   });
 
   it('projectQuery has no params without a project', () => {
     expect(projectQuery(0)).toEqual({});
+    expect(projectQuery(-1)).toEqual({});
     expect(projectQuery()).toEqual({});
     expect(projectQuery(7)).toEqual({ params: { projectId: '7' } });
   });
@@ -366,7 +375,7 @@ export class Api {
 }
 ```
 
-- [ ] 移した後のメソッド名と型名が、移す前（113 と 32）と一致することを、テスト「calls every method」と `npm run build` で確かめる。
+- [ ] 移した後のメソッド名が移す前（113）と一致することは、テスト「calls every method」で確かめる。型名（32）は、分ける前の `grep -ho "^export type [A-Za-z]*" src/app/api.ts | sort` と、分けた後の 8 ファイルに同じ grep をかけた結果を `diff` し、`api.ts` に 8 ファイル分の `export type * from` があることを確かめる（`ConditionalGetResult`・`ItemOrderColumn` の再輸出は `export type { … }` の形なので対象外で、そのまま残す）。
 - [ ] `README.md` の構成一覧に `api-query.ts` と `api-*.ts` を足し、読む順の案内の `api.ts` を `api-item.ts` にする。
 - [ ] `npm test` と `npm run build` が通ることを確かめる。`api-requests.spec.ts` の期待値は変えない。
 - [ ] コミット: `refactor(frontend): Api のメソッドと型を業務ごとのファイルに分ける`、`docs: README の構成一覧を api の分割に合わせる`
