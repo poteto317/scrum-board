@@ -186,7 +186,6 @@ func checkCoverageRepositoryContract(t *testing.T, repo CoverageRepository, f co
 type coverageContractStore interface {
 	CoverageRepository
 	CreateProject(context.Context, string) (Project, error)
-	GetUser(context.Context, int64) (User, error)
 	UpdateUser(context.Context, int64, UserPatch, int64) (User, error)
 }
 
@@ -200,7 +199,9 @@ func runCoverageRepositoryContract(t *testing.T, store coverageContractStore) {
 		}
 		return p.ID
 	}
-	user, err := store.GetUser(ctx, 1)
+	// A display name that differs from the login name, so a store that reads the wrong one fails.
+	displayName := "Contract Tester"
+	user, err := store.UpdateUser(ctx, 1, UserPatch{DisplayName: &displayName}, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
