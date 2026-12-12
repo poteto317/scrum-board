@@ -26,20 +26,11 @@ func (e *projectToolExecutor) propose(ctx context.Context, name string, raw json
 // proposalDraft runs the check of one proposal tool. problem is a fixed text for the model;
 // err is a repository failure.
 func (e *projectToolExecutor) proposalDraft(ctx context.Context, name string, raw json.RawMessage) (ProjectAIProposalDraft, string, error) {
-	switch name {
-	case toolProposeStatusChange:
-		return e.statusChangeProposal(ctx, raw)
-	case toolProposeDescriptionEdit:
-		return e.descriptionEditProposal(ctx, raw)
-	case toolProposeItemCreate:
-		return e.itemCreateProposal(raw)
-	case toolProposeRecurringCreate:
-		return e.recurringCreateProposal(raw)
-	case toolProposeRecurringSetEn:
-		return e.recurringSetEnabledProposal(raw)
-	default: // toolProposeRecurringDelete
-		return e.recurringDeleteProposal(raw)
+	tool, ok := projectToolByName(name)
+	if !ok || tool.draft == nil {
+		return ProjectAIProposalDraft{}, toolErrUnknownTool, nil
 	}
+	return tool.draft(e, ctx, raw)
 }
 
 func (e *projectToolExecutor) statusChangeProposal(ctx context.Context, raw json.RawMessage) (ProjectAIProposalDraft, string, error) {
