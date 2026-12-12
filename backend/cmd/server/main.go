@@ -105,6 +105,10 @@ func run() error {
 		err = repo.InitializeDeletedAt(migrationCtx)
 	}
 	if err == nil {
+		// After InitializeDeletedAt: the indexes include items.deleted_at.
+		err = repo.InitializeItemSearchIndexes(migrationCtx)
+	}
+	if err == nil {
 		err = repo.InitializeSolution(migrationCtx)
 	}
 	if err == nil {

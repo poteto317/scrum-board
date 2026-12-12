@@ -47,6 +47,8 @@ CREATE TABLE items (
  INDEX items_project_position (project_id, column_id, position, id),
  INDEX items_project_deleted_at (project_id, deleted_at),
  INDEX idx_items_project_archived (project_id, archived_at, id),
+ INDEX idx_items_project_updated (project_id, deleted_at, updated_at, id),
+ INDEX idx_items_updated (deleted_at, updated_at, id),
  INDEX idx_items_done_archived_deleted (done_at, archived_at, deleted_at)
 ) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 CREATE TABLE board_settings (
