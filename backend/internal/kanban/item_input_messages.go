@@ -1,7 +1,8 @@
 package kanban
 
-// Rejections of item input, shared by create, update and the by-number changes.
+// Rejections of item input. Some are shared between handlers and fail().
 const (
+	msgAssigneeRequired   = "assignee を指定してください。"
 	msgAccessNotHere      = "アクセス設定は専用 API で更新してください。"
 	msgInvalidRelated     = "関連の内容を確認してください（アイテム番号・URL・重複・自分自身は不可）。"
 	msgInvalidAssignee    = "対応者は60文字以内で、制御文字を含めず入力してください。"
