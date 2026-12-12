@@ -482,3 +482,28 @@ func TestSprintDetailReadsColumnsNotWholeBoard(t *testing.T) {
 		t.Fatalf("Board was read %d times", got)
 	}
 }
+
+// The sprint screen sends every current member back, archived ones included.
+func TestSprintReplaceItemsKeepsArchivedMember(t *testing.T) {
+	repo := fresh()
+	h := NewHandler(repo)
+	s := createSprintOK(t, h, `{"name":"S","startDate":"2026-11-01","endDate":"2026-11-14"}`)
+	item, _ := repo.CreateItem(t.Context(), ItemInput{ColumnID: 1, Title: "a", Description: "d"})
+	body := `{"itemIds":[` + itoa(item.ID) + `]}`
+	if w := request(h, "PUT", "/api/sprints/"+itoa(s.ID)+"/items", body); w.Code != 200 {
+		t.Fatalf("add: %d %s", w.Code, w.Body)
+	}
+	archived := repo.cards[item.ID]
+	at := time.Now().UTC()
+	archived.ArchivedAt = &at
+	repo.cards[item.ID] = archived
+
+	w := request(h, "PUT", "/api/sprints/"+itoa(s.ID)+"/items", body)
+
+	if w.Code != 200 {
+		t.Fatalf("keep: %d %s", w.Code, w.Body)
+	}
+	if !strings.Contains(w.Body.String(), `"title":"a"`) {
+		t.Errorf("the archived member was dropped: %s", w.Body)
+	}
+}
