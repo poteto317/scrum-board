@@ -8,7 +8,7 @@
 
 ## タスク 1: 分割前の出力を記録する
 
-- [ ] 一時スクリプト（コミットしない）で、設計書の「テスト」の引数の組を実行し、標準出力・標準エラー（`at …` の行を除く）・終了コード・偽サーバーが受けた要求をファイルに保存する。`medianMs` は固定の値に置き換え、measure は `--label` を固定して `--out` のファイルも残す。子プロセスは非同期の `spawn` で起動し、親の `SCRUM_BOARD_*`・`*_PROJECT_ID` を引き継がない。
+- [ ] 一時スクリプト（コミットしない）で、設計書の「テスト」の引数の組を実行し、標準出力・標準エラー（`at …` の行を除く）・終了コード・偽サーバーが受けた要求（メソッド、パスとクエリ、`Authorization`・`Cookie`・`Content-Type`・`Accept`、本文）をファイルに保存する。`medianMs` は固定の値に置き換え、measure は `--label` を固定して `--out` のファイルも残す。子プロセスは非同期の `spawn` で起動し、親の `SCRUM_BOARD_*`・`*_PROJECT_ID` を引き継がない。
 
 ## タスク 2: 共有モジュールとテスト
 
@@ -230,5 +230,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
 
 - [ ] `upload-perf-record.mjs`: 同じ形にする。固有のオプションは `file`、`projectIdEnv` は `['PERF_PROJECT_ID', 'COVERAGE_PROJECT_ID']`、`required: 'file'`。順序は、設定の解決 → `loadPerfBody`（失敗は `invalid --file: …`）→ `assertSafeBasicTransport` → `openSession` → `postRecord`（`url: buildPerfPostUrl(...)`、`failure: 'create perf record failed'`）。
 - [ ] `measure-perf-record.mjs`: 固有のオプションは `out`・`paths`・`tries`・`label`・`source`・`note`、`required: 'out'`、`basicPairMessage: 'basic user/password must both be set or both omitted'`。順序は、設定の解決 → `assertSafeBasicTransport` → `openSession` → 計測。`const { baseUrl, projectId } = config;` とし、`values.out` と `tries` の解析は残し、`headers` は `openSession` の戻り値にする。末尾の保護と `catch` は変えない。
+- [ ] `scrum-board-upload-auth.mjs` の冒頭コメントを「`scrum-board-upload-cli.mjs` と、アップロード・計測の各スクリプトが使う認証の部品」という内容に直す。
 - [ ] タスク 1 の一時スクリプトをもう一度実行し、前後のファイルが一致することを確かめる。
 - [ ] `node --test scripts/*.test.mjs`。コミット: `refactor(scripts): アップロード系スクリプトの CLI・環境変数・ログインを共有モジュールに移す`
