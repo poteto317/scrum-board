@@ -373,102 +373,30 @@
         </button>
       </header>
       @if (modal() === 'column') {
-        <form [formGroup]="columnForm" (ngSubmit)="addColumn()">
-          <label for="column-name">列の名前 <span class="required">必須</span></label
-          ><input id="column-name" formControlName="name" placeholder="例：Review" autofocus />
-          <p class="field-note">60文字以内。同じ名前の列は追加できません。</p>
-          @if (columnForm.controls.name.touched && columnForm.invalid) {
-            <p class="form-error">列名を1〜60文字で入力してください。</p>
-          }
-          @if (formError()) {
-            <p class="form-error" role="alert">{{ formError() }}</p>
-          }
-          <div class="form-actions">
-            <button class="primary" type="submit" [disabled]="saving()">
-              {{ saving() ? '追加中…' : '列を追加' }}
-            </button>
-          </div>
-        </form>
-      } @else {
-        <app-item-template-create-panel
-          selectId="item-template"
-          [busy]="saving()"
-          [saving]="saving"
-          (applied)="onItemTemplateApplied($event)"
+        <app-add-column-panel
+          [form]="columnForm"
+          [error]="formError()"
+          [saving]="saving()"
+          (submitted)="addColumn()"
         />
-        <form [formGroup]="itemForm" (ngSubmit)="addItem()">
-          <label for="card-title">タイトル <span class="required">必須</span></label
-          ><input
-            id="card-title"
-            formControlName="title"
-            placeholder="何に取り組みますか？"
-            autofocus
-          />
-          @if (titleErrorArmed() && itemForm.controls.title.invalid) {
-            <p class="form-error">タイトルを1〜200文字で入力してください。</p>
-          }
-          <label for="card-description">説明 <span class="optional">任意</span></label
-          ><textarea
-            id="card-description"
-            formControlName="description"
-            rows="4"
-            placeholder="タスクの背景や、完了の条件など"
-            (paste)="onCreateDescriptionPaste($event)"
-          ></textarea>
-          @if (itemForm.controls.description.invalid) {
-            <p class="form-error">説明は10000文字以内で入力してください。</p>
-          }
-          <label class="secondary create-pending-attach">
-            <input
-              type="file"
-              class="sr-only"
-              [accept]="attachmentAccept"
-              multiple
-              [disabled]="saving() || pendingBusy()"
-              (change)="onCreateAttachmentSelected($event)"
-            />
-            ファイルを添付
-          </label>
-          @if (pendingFiles().length) {
-            <ul class="create-pending-files" aria-label="追加する添付">
-              @for (file of pendingFiles(); track $index) {
-                <li class="create-pending-file">
-                  <span>{{ file.name }}</span>
-                  <button
-                    type="button"
-                    class="secondary"
-                    (click)="removeCreatePendingAt($index)"
-                    [disabled]="saving() || pendingBusy()"
-                  >
-                    削除
-                  </button>
-                </li>
-              }
-            </ul>
-          }
-          @if (pendingHint()) {
-            <p class="pending-hint" role="alert">{{ pendingHint() }}</p>
-          }
-          <app-label-picker
-            [availableLabels]="labelsSession.labels()"
-            [selectedIds]="newItemLabelIds()"
-            [loaded]="labelsSession.loaded()"
-            [catalogLoaded]="labelsSession.loaded() && !labelsSession.loadError()"
-            [loading]="labelsSession.loading()"
-            [loadError]="labelsSession.loadError()"
-            [disabled]="saving()"
-            (selectedIdsChange)="newItemLabelIds.set($event)"
-            (retryLoad)="labelsSession.load({ force: true })"
-          />
-          @if (formError()) {
-            <p class="form-error" role="alert">{{ formError() }}</p>
-          }
-          <div class="form-actions">
-            <button class="primary" type="submit" [disabled]="saving() || pendingBusy()">
-              {{ saving() ? '追加中…' : 'アイテムを追加' }}
-            </button>
-          </div>
-        </form>
+      } @else {
+        <app-add-item-panel
+          [form]="itemForm"
+          [error]="formError()"
+          [saving]="saving"
+          [titleErrorArmed]="titleErrorArmed()"
+          [attachmentAccept]="attachmentAccept"
+          [pendingFiles]="pendingFiles()"
+          [pendingHint]="pendingHint()"
+          [pendingBusy]="pendingBusy()"
+          [labelIds]="newItemLabelIds()"
+          (submitted)="addItem()"
+          (templateApplied)="onItemTemplateApplied($event)"
+          (descriptionPaste)="onCreateDescriptionPaste($event)"
+          (filesSelected)="onCreateAttachmentSelected($event)"
+          (fileRemoved)="removeCreatePendingAt($event)"
+          (labelIdsChange)="newItemLabelIds.set($event)"
+        />
       }
     </section>
   </dialog>

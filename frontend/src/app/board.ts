@@ -90,7 +90,6 @@ import { appliedListFilter, itemMatchesFilter, listFilterActive } from './list-f
 import { ListFilterBar } from './list-filter-bar';
 import { ListFilterSession } from './list-filter-session';
 import { LabelBadges } from './label-badges';
-import { LabelPicker } from './label-picker';
 import { LabelsSession } from './labels-session';
 import { autoScrollPageVertically, pageScrollElement } from './page-scroll';
 import { applyBoardDataWithActiveSync } from './board-active-sync';
@@ -101,7 +100,6 @@ import { bindProjectSwitchReload } from './project-switch-reload';
 import { TODO_COLUMN_MISSING, todoColumnId } from './todo-column';
 import { AuthSession } from './auth-session';
 import { isDoneColumnName } from './column-role';
-import { ItemTemplateCreatePanel } from './item-template-create-panel';
 import { ItemTemplatesCreateSession } from './item-templates-create-session';
 import { ATTACHMENT_IMAGE_ACCEPT } from './attachment-image';
 import {
@@ -112,12 +110,16 @@ import {
 import { clipboardFilesToAttach } from './paste-content';
 import { scopedProjectId } from './api-query';
 import { ColumnDragDirective } from './column-drag.directive';
+import { AddColumnPanel } from './add-column-panel';
+import { AddItemPanel } from './add-item-panel';
 import { CommandMenu } from './command-menu';
 import { CommandMenuList } from './command-menu-list';
 
 @Component({
   selector: 'app-board',
   imports: [
+    AddColumnPanel,
+    AddItemPanel,
     ColumnDragDirective,
     ReactiveFormsModule,
     Modal,
@@ -128,8 +130,6 @@ import { CommandMenuList } from './command-menu-list';
     CopyFeedbackBanner,
     ListFilterBar,
     LabelBadges,
-    LabelPicker,
-    ItemTemplateCreatePanel,
   ],
   templateUrl: './board.html',
   styleUrl: './board.css',
