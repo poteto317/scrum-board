@@ -10,13 +10,9 @@
  */
 import { writeFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
-import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
-import {
-  assertSafeBasicTransport,
-  basicHeader,
-  loginSession,
-} from './scrum-board-upload-auth.mjs';
+import { assertSafeBasicTransport } from './scrum-board-upload-auth.mjs';
+import { die, openSession, parseUploadCli, resolveLoginConfig } from './scrum-board-upload-cli.mjs';
 
 const DEFAULT_TRIES = 5;
 
@@ -33,11 +29,6 @@ Optional:
   --tries <n>         default 5
   --label / --source / --note
 `);
-}
-
-function die(msg, code = 1) {
-  console.error(msg);
-  process.exit(code);
 }
 
 /** Integer median of numbers (sorted copy). Empty → 0. */
@@ -108,58 +99,29 @@ async function measurePath(baseUrl, path, headers, tries) {
 }
 
 async function main() {
-  const { values } = parseArgs({
-    options: {
-      help: { type: 'boolean', short: 'h', default: false },
-      out: { type: 'string' },
-      'base-url': { type: 'string' },
-      'project-id': { type: 'string' },
-      'login-name': { type: 'string' },
-      password: { type: 'string' },
-      'login-password': { type: 'string' },
-      'basic-user': { type: 'string' },
-      'basic-password': { type: 'string' },
-      paths: { type: 'string' },
-      tries: { type: 'string' },
-      label: { type: 'string' },
-      source: { type: 'string' },
-      note: { type: 'string' },
-    },
-    allowPositionals: false,
+  const values = parseUploadCli({
+    out: { type: 'string' },
+    paths: { type: 'string' },
+    tries: { type: 'string' },
+    label: { type: 'string' },
+    source: { type: 'string' },
+    note: { type: 'string' },
   });
   if (values.help) {
     printHelp();
     return;
   }
-  const baseUrl = (values['base-url'] || process.env.SCRUM_BOARD_BASE_URL || '').replace(/\/$/, '');
-  const projectId =
-    values['project-id'] || process.env.PERF_PROJECT_ID || process.env.COVERAGE_PROJECT_ID || '';
-  const out = values.out || '';
-  const loginName = values['login-name'] || process.env.SCRUM_BOARD_LOGIN_NAME || '';
-  const password =
-    values['login-password'] || values.password || process.env.SCRUM_BOARD_LOGIN_PASSWORD || '';
-  const basicUser = values['basic-user'] || process.env.SCRUM_BOARD_AUTH_USER || '';
-  const basicPass = values['basic-password'] || process.env.SCRUM_BOARD_AUTH_PASSWORD || '';
-  const tries = Math.max(1, Number.parseInt(values.tries || String(DEFAULT_TRIES), 10) || DEFAULT_TRIES);
-  if (!baseUrl) die('missing --base-url / SCRUM_BOARD_BASE_URL');
-  if (!projectId) die('missing --project-id / PERF_PROJECT_ID / COVERAGE_PROJECT_ID');
-  if (!out) die('missing --out');
-  if (!loginName || !password) die('missing login credentials');
-  if ((basicUser && !basicPass) || (!basicUser && basicPass)) {
-    die('basic user/password must both be set or both omitted');
-  }
-  assertSafeBasicTransport(baseUrl, Boolean(basicUser), die);
-
-  const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
-  if (basicUser) headers.Authorization = basicHeader(basicUser, basicPass);
-  const sessionCookie = await loginSession({
-    baseUrl,
-    loginName,
-    password,
-    headers,
+  const config = resolveLoginConfig(values, {
+    projectIdEnv: ['PERF_PROJECT_ID', 'COVERAGE_PROJECT_ID'],
+    required: 'out',
+    basicPairMessage: 'basic user/password must both be set or both omitted',
     die,
   });
-  headers.Cookie = sessionCookie;
+  const { baseUrl, projectId } = config;
+  const out = values.out;
+  const tries = Math.max(1, Number.parseInt(values.tries || String(DEFAULT_TRIES), 10) || DEFAULT_TRIES);
+  assertSafeBasicTransport(baseUrl, Boolean(config.basicUser), die);
+  const headers = await openSession(config, die);
 
   const paths = values.paths ? parsePathsCsv(values.paths) : defaultMeasurePaths(projectId);
   if (!paths.length) die('no paths to measure');

@@ -10,15 +10,21 @@
  * COVERAGE_PROJECT_ID, optional SCRUM_BOARD_AUTH_USER / SCRUM_BOARD_AUTH_PASSWORD (gateway Basic).
  */
 import { spawnSync } from 'node:child_process';
-import { parseArgs } from 'node:util';
+import { realpathSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { parseGoCoverTotal } from './parse-go-cover-total.mjs';
 import { parseGoCoverBreakdown } from './parse-go-cover-packages.mjs';
 import { breakdownReport } from './coverage-breakdown-report.mjs';
-import {
-  assertSafeBasicTransport,
-  basicHeader,
-  loginSession,
-} from './scrum-board-upload-auth.mjs';
+import { assertSafeBasicTransport } from './scrum-board-upload-auth.mjs';
+import { die, openSession, parseUploadCli, postRecord, resolveLoginConfig } from './scrum-board-upload-cli.mjs';
+
+const OWN_OPTIONS = {
+  percent: { type: 'string' },
+  'from-go-cover': { type: 'string' },
+  branch: { type: 'string' },
+  commit: { type: 'string' },
+  note: { type: 'string' },
+};
 
 function printHelp() {
   console.log(`Upload a coverage record to scrum-board.
@@ -34,33 +40,6 @@ Optional:
   --commit <sha>  --note <text>
   --basic-user / --basic-password  (gateway Basic; https or loopback http only)
 `);
-}
-
-function die(msg, code = 1) {
-  console.error(msg);
-  process.exit(code);
-}
-
-function parseCli() {
-  const { values } = parseArgs({
-    options: {
-      help: { type: 'boolean', short: 'h', default: false },
-      'base-url': { type: 'string' },
-      'project-id': { type: 'string' },
-      percent: { type: 'string' },
-      'from-go-cover': { type: 'string' },
-      branch: { type: 'string' },
-      commit: { type: 'string' },
-      note: { type: 'string' },
-      'login-name': { type: 'string' },
-      password: { type: 'string' },
-      'login-password': { type: 'string' },
-      'basic-user': { type: 'string' },
-      'basic-password': { type: 'string' },
-    },
-    allowPositionals: false,
-  });
-  return values;
 }
 
 function runGoCoverFunc(profile) {
@@ -95,54 +74,36 @@ function resolvePercentAndPackages(values) {
 }
 
 async function main() {
-  const values = parseCli();
+  const values = parseUploadCli(OWN_OPTIONS);
   if (values.help) {
     printHelp();
     return;
   }
-  const baseUrl = (values['base-url'] || process.env.SCRUM_BOARD_BASE_URL || '').replace(/\/$/, '');
-  const projectId = values['project-id'] || process.env.COVERAGE_PROJECT_ID || '';
-  const branch = values.branch || '';
-  const loginName = values['login-name'] || process.env.SCRUM_BOARD_LOGIN_NAME || '';
-  const password =
-    values['login-password'] || values.password || process.env.SCRUM_BOARD_LOGIN_PASSWORD || '';
-  const basicUser = values['basic-user'] || process.env.SCRUM_BOARD_AUTH_USER || '';
-  const basicPass = values['basic-password'] || process.env.SCRUM_BOARD_AUTH_PASSWORD || '';
-  const hasBasic = Boolean(basicUser && basicPass);
-  if (!baseUrl) die('missing --base-url / SCRUM_BOARD_BASE_URL');
-  if (!projectId) die('missing --project-id / COVERAGE_PROJECT_ID');
-  if (!branch) die('missing --branch');
-  if (!loginName || !password) die('missing login credentials');
-  if ((basicUser && !basicPass) || (!basicUser && basicPass)) {
-    die('basic auth needs both user and password');
-  }
-  assertSafeBasicTransport(baseUrl, hasBasic, die);
+  const config = resolveLoginConfig(values, {
+    projectIdEnv: ['COVERAGE_PROJECT_ID'],
+    required: 'branch',
+    die,
+  });
+  assertSafeBasicTransport(config.baseUrl, Boolean(config.basicUser), die);
 
   const breakdown = resolvePercentAndPackages(values);
   const { percent, packages } = breakdown;
   const report = breakdownReport(breakdown);
   for (const warning of report.warnings) console.error(warning);
-  const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
-  if (hasBasic) headers.Authorization = basicHeader(basicUser, basicPass);
-
-  const sessionCookie = await loginSession({ baseUrl, loginName, password, headers, die });
-
-  const body = {
-    percent,
-    branch,
-    commitSha: values.commit || undefined,
-    note: values.note || undefined,
-    packages: packages.length ? packages : undefined,
-  };
-  const postRes = await fetch(`${baseUrl}/api/coverage-records?projectId=${encodeURIComponent(projectId)}`, {
-    method: 'POST',
-    headers: { ...headers, Cookie: sessionCookie },
-    body: JSON.stringify(body),
+  const headers = await openSession(config, die);
+  const created = await postRecord({
+    url: `${config.baseUrl}/api/coverage-records?projectId=${encodeURIComponent(config.projectId)}`,
+    headers,
+    body: {
+      percent,
+      branch: values.branch,
+      commitSha: values.commit || undefined,
+      note: values.note || undefined,
+      packages: packages.length ? packages : undefined,
+    },
+    failure: 'create coverage failed',
+    die,
   });
-  if (!postRes.ok) {
-    die(`create coverage failed: ${postRes.status}`);
-  }
-  const created = await postRes.json();
   console.log(
     JSON.stringify({
       ok: true,
@@ -154,4 +115,7 @@ async function main() {
   );
 }
 
-main().catch((err) => die(err?.stack || String(err)));
+// Run only when started as a script (also through a symlink), not when imported.
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
+  main().catch((err) => die(err?.stack || String(err)));
+}

@@ -1,5 +1,6 @@
 /**
- * Shared login + optional gateway Basic helpers for upload-*.mjs scripts.
+ * Login + optional gateway Basic helpers, used by scrum-board-upload-cli.mjs and by the upload and
+ * measure scripts.
  * Does not log secrets.
  */
 export const SESSION_COOKIE = 'sb_session';
