@@ -45,6 +45,7 @@ func TestBuildRoadmapNode(t *testing.T) {
 		{"empty view_access reads as open", roadmapTestLink(10, 7, "Done"), map[int64]Item{10: {ID: 10}}, nil, other, true, RoadmapStatusItemsDone},
 		{"item missing from the batch (deleted)", roadmapTestLink(10, 7, "Done"), map[int64]Item{}, nil, admin, false, RoadmapStatusIncomplete},
 		{"not done column", roadmapTestLink(10, 7, "Doing"), map[int64]Item{10: open}, nil, other, true, RoadmapStatusIncomplete},
+		{"close column does not reach the objective", roadmapTestLink(10, 7, "Close"), map[int64]Item{10: open}, nil, other, true, RoadmapStatusIncomplete},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
