@@ -103,6 +103,7 @@ import { ProjectSession } from './project-session';
 import { bindProjectSwitchReload } from './project-switch-reload';
 import { TODO_COLUMN_MISSING, todoColumnId } from './todo-column';
 import { AuthSession } from './auth-session';
+import { isDoneColumnName } from './column-role';
 import { ItemTemplateCreatePanel } from './item-template-create-panel';
 import { ItemTemplatesCreateSession } from './item-templates-create-session';
 import { ATTACHMENT_IMAGE_ACCEPT } from './attachment-image';
@@ -338,8 +339,10 @@ export class Board implements OnInit {
   freeListMinHeight(columnId: number): number {
     return freeListMinHeightPx(this.grouped().get(columnId) ?? [], this.cardHeights());
   }
+  /** テンプレートから使う。 */
+  readonly isDoneColumn = isDoneColumnName;
   readonly done = computed(() => {
-    const id = this.data().columns.find((c) => c.name === 'Done')?.id;
+    const id = this.data().columns.find((c) => isDoneColumnName(c.name))?.id;
     return this.grouped().get(id ?? -1)?.length ?? 0;
   });
 

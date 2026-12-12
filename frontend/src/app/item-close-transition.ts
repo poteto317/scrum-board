@@ -5,6 +5,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Api } from './api';
 import { errorMessage } from './api-error';
 import { normalizeCloseReason } from './close-reason';
+import { isCloseColumnName } from './column-role';
 import { Column, Item } from './models';
 
 /** Non-Close → Close: reason modal + dedicated PATCH (not ordinary status flush). */
@@ -55,7 +56,7 @@ export class ItemCloseTransition {
   }
 
   isCloseColumn(columnId: number): boolean {
-    return this.columns().some((c) => c.id === columnId && c.name === 'Close');
+    return this.columns().some((c) => c.id === columnId && isCloseColumnName(c.name));
   }
 
   showingReasonField(): boolean {
