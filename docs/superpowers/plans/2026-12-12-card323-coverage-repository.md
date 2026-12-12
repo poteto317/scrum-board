@@ -10,10 +10,10 @@
 
 ## Task 1: 突き合わせテストと memoryRepo の修正
 
-- [ ] `coverage_repository_contract_test.go`（新規）: `checkCoverageRepositoryContract(t, repo CoverageRepository, f coverageContractFixture)`（`f` はプロジェクト 2 つの ID、利用者の ID と表示名、存在しないプロジェクトと利用者の ID）。`TestCoverageRepositoryContractMemory` と `TestCoverageRepositoryContractMySQL`。
+- [ ] `coverage_repository_contract_test.go`（新規）: `checkCoverageRepositoryContract(t, repo CoverageRepository, f coverageContractFixture)`（`f` はプロジェクト 2 つの ID、利用者の ID と表示名、存在しないプロジェクトと利用者の ID、改名の関数）。検査の内容は設計書の決めたこと 3 のすべて。`TestCoverageRepositoryContractMemory` と `TestCoverageRepositoryContractMySQL`。
 - [ ] この時点では `CoverageRepository` が無いので、Task 2 の定義（インターフェースと埋め込み）を先に入れる。
-- [ ] 実行して、memory が失敗する（存在しない利用者）こと、MySQL が通ることを確かめる。
-- [ ] `coverage_memory_test.go` の `CreateCoverageRecord` を、利用者が無ければ `ErrNotFound` にする。
+- [ ] 実行して、memory が失敗する（存在しない利用者、改名後の表示名）こと、MySQL が通ることを確かめる。
+- [ ] `coverage_memory_test.go` の `CreateCoverageRecord` を、利用者が無ければ `ErrNotFound` にする。Get と List は作成者名を読むときに `users` から取る。
 - [ ] コミット: `test(kanban): カバレッジの保存先の振る舞いを memoryRepo と MySQL で突き合わせる`。
 
 ## Task 2: インターフェースの分離
@@ -30,4 +30,4 @@
 ## Task 4: 検証
 
 - [ ] `gofmt -l <変えたファイル>`、`go vet ./...`、全テスト（基準線と名前で比べて新規 0）。
-- [ ] 変異（コミット後、1 件ずつ、戻して `git status` を確かめる）: ① memory の利用者の検査を消す ② memory の別プロジェクトの判定を消す ③ MySQL の `DeleteCoverageRecord` の `project_id` 条件を外す ④ 一覧の並びを古い順にする（MySQL）。いずれも突き合わせテストが赤になること。
+- [ ] 変異（コミット後、1 件ずつ、戻して `git status` を確かめる）: ① memory の利用者の検査を消す（⑤ memory の名前の解決を保存値に戻す ⑥ MySQL の内訳の順を逆にする も行う） ② memory の別プロジェクトの判定を消す ③ MySQL の `DeleteCoverageRecord` の `project_id` 条件を外す ④ 一覧の並びを古い順にする（MySQL）。いずれも突き合わせテストが赤になること。
