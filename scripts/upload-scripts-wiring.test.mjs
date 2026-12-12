@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 
-// Each script against a fake board: the values it hands to the shared module.
+// The shared module's tests cannot catch a script passing it the wrong env order, flag or message,
+// so run each script against a fake board.
 let server;
 let baseUrl;
 let requests = [];

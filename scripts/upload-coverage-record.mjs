@@ -115,7 +115,8 @@ async function main() {
   );
 }
 
-// Run only when started as a script (also through a symlink), not when imported.
+// Importing must not upload. realpath: import.meta.url has symlinks resolved but argv[1] does not,
+// and a mismatch would exit 0 without uploading.
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   main().catch((err) => die(err?.stack || String(err)));
 }
