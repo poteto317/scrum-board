@@ -295,7 +295,9 @@ type Repository interface {
 	// BacklogForProject lists living backlog items for projectID without changing active.
 	BacklogForProject(context.Context, int64) ([]Item, error)
 	ReorderBacklog(context.Context, []int64) ([]Item, error)
-	ListLivingItems(context.Context) ([]Item, error)
+	// ListLivingItemsAfter returns up to limit living (not deleted, not archived) items
+	// with id > afterID in ascending id order. limit <= 0 is an error.
+	ListLivingItemsAfter(ctx context.Context, afterID int64, limit int) ([]Item, error)
 	ListCommandTemplates(context.Context) ([]CommandTemplate, error)
 	CreateCommandTemplate(context.Context, CommandTemplateInput) (CommandTemplate, error)
 	UpdateCommandTemplate(context.Context, int64, CommandTemplatePatch) (CommandTemplate, error)

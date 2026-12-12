@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -274,8 +275,18 @@ func (r MySQLRepository) GetDeletedItem(ctx context.Context, id, projectID int64
 	return loadCard(ctx, r.DB, "SELECT "+cardFields+numberedCards+" WHERE c.id=? AND c.project_id=? AND c.deleted_at IS NOT NULL", id, projectID)
 }
 
-func (r MySQLRepository) ListLivingItems(ctx context.Context) ([]Item, error) {
-	rows, err := r.DB.QueryContext(ctx, "SELECT "+cardFields+numberedCards+" WHERE c.deleted_at IS NULL AND c.archived_at IS NULL ORDER BY c.id")
+// livingItemsAfterSQL is the page query of ListLivingItemsAfter (the plan test reads it too).
+// The primary key is forced: without it MySQL may read the whole live set through idx_items_updated (a ref on
+// deleted_at) and sort it for every page, which is what paging is meant to avoid. By the primary key the items come
+// in id order and the read stops at LIMIT.
+const livingItemsAfterSQL = "SELECT " + cardFields + " FROM items c FORCE INDEX (PRIMARY) JOIN item_numbers n ON n.item_id=c.id WHERE c.deleted_at IS NULL AND c.archived_at IS NULL AND c.id > ? ORDER BY c.id LIMIT ?"
+
+// ListLivingItemsAfter returns up to limit living (not deleted, not archived) items with id > afterID, by id.
+func (r MySQLRepository) ListLivingItemsAfter(ctx context.Context, afterID int64, limit int) ([]Item, error) {
+	if limit <= 0 {
+		return nil, fmt.Errorf("list living items: limit must be positive, got %d", limit)
+	}
+	rows, err := r.DB.QueryContext(ctx, livingItemsAfterSQL, afterID, limit)
 	if err != nil {
 		return nil, err
 	}
