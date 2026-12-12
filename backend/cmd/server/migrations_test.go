@@ -3,7 +3,9 @@ package main
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
+	"io"
 	"reflect"
 	"runtime"
 	"slices"
@@ -87,6 +89,47 @@ func TestEachMigrationStepCallsTheMethodItIsNamedAfter(t *testing.T) {
 		method := strings.TrimSuffix(runtime.FuncForPC(reflect.ValueOf(step.run).Pointer()).Name(), "-fm")
 		if !strings.HasSuffix(method, ".MySQLRepository."+step.name) {
 			t.Errorf("step %s runs %s", step.name, method)
+		}
+	}
+}
+
+// noUsers is a database whose every query answers a count of zero.
+type noUsers struct{}
+
+func (noUsers) Connect(context.Context) (driver.Conn, error) { return noUsers{}, nil }
+func (noUsers) Driver() driver.Driver                        { return nil }
+func (noUsers) Prepare(string) (driver.Stmt, error)          { return nil, errors.New("read only") }
+func (noUsers) Close() error                                 { return nil }
+func (noUsers) Begin() (driver.Tx, error)                    { return nil, errors.New("read only") }
+func (noUsers) QueryContext(context.Context, string, []driver.NamedValue) (driver.Rows, error) {
+	return &zeroRow{}, nil
+}
+
+type zeroRow struct{ read bool }
+
+func (*zeroRow) Columns() []string { return []string{"count"} }
+func (*zeroRow) Close() error      { return nil }
+func (r *zeroRow) Next(dest []driver.Value) error {
+	if r.read {
+		return io.EOF
+	}
+	r.read, dest[0] = true, int64(0)
+	return nil
+}
+
+func TestSeedAdminStepReadsTheGivenEnvironment(t *testing.T) {
+	db := sql.OpenDB(noUsers{})
+	defer db.Close()
+	var asked []string
+	getenv := func(key string) string { asked = append(asked, key); return "" }
+	steps := migrationSteps(kanban.MySQLRepository{DB: db}, getenv)
+	// With nothing set the seed refuses before it writes; only the lookups matter here.
+	if err := steps[len(steps)-1].run(t.Context()); err == nil {
+		t.Fatal("seeding without credentials succeeded")
+	}
+	for _, key := range []string{"AUTH_USER", "ADMIN_INITIAL_PASSWORD"} {
+		if !slices.Contains(asked, key) {
+			t.Errorf("getenv was asked for %q, not %s", asked, key)
 		}
 	}
 }
