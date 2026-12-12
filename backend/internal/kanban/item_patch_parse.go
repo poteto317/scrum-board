@@ -1,6 +1,6 @@
 package kanban
 
-// PATCH /api/items/{id} の本文を ItemPatch にする純粋な解析。HTTP と保存先は呼び出し側が扱う。
+// Pure parsing of the PATCH /api/items/{id} body into an ItemPatch. The caller handles HTTP and the store.
 
 import (
 	"encoding/json"
