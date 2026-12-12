@@ -46,7 +46,29 @@ func TestEveryDefinedProjectToolRuns(t *testing.T) {
 
 `testRecurringExecutor(t)` は `ai_project_tool_recurring_test.go` にある既存の準備。
 
-- [ ] 定義の JSON を前後で比べるための一時テストを書き、分割前の出力をスクラッチパッドへ保存する（コミットしない）。`json.Marshal(projectChatTools(false))` と `true` の 2 つ。
+- [ ] 定義の JSON を前後で比べるための一時テスト `internal/kanban/zz_tool_defs_dump_test.go` を書く（コミットしない）。
+
+```go
+package kanban
+
+import (
+	"encoding/json"
+	"os"
+	"testing"
+)
+
+func TestDumpToolDefs(t *testing.T) {
+	b, err := json.MarshalIndent([][]ChatTool{projectChatTools(false), projectChatTools(true)}, "", " ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(os.Getenv("TOOL_DEFS_OUT"), b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+```
+
+- [ ] 分割の前に `TOOL_DEFS_OUT=<スクラッチパッド>/before.json go test ./internal/kanban/ -run '^TestDumpToolDefs$' -count=1` を実行する。
 
 ## タスク 2: 表
 
@@ -145,5 +167,6 @@ func (e *projectToolExecutor) proposalDraft(ctx context.Context, name string, ra
 ```
 
 - [ ] `ai_project_tools.go` の冒頭コメントを直す（名前と実行先の対応は表、定義の本文はこのファイル）。
-- [ ] 定義の JSON を分割後にも出力し、前後が一致することを確かめてから一時テストを消す。
-- [ ] `gofmt -l .`、`go vet ./...`、テスト。コミット: `refactor(kanban): AI の項目ツールを 1 つの表にまとめ、知らない提案のツール名をエラーにする`
+- [ ] 同じコマンドで `after.json` に出力し、`cmp before.json after.json` が何も出さないことを確かめてから一時テストを消す。
+- [ ] 編集・新規の 5 ファイル（tools、executor、propose、table、table_test）が `gofmt -l` に出ないことを確かめる。executor の既存の桁揃えは `gofmt -w` で直す。`ai_project_tool_io.go`・`ai_project_tool_recurring*.go` の既存の状態には触れない。
+- [ ] `go vet ./...`、テスト。コミット: `refactor(kanban): AI の項目ツールを 1 つの表にまとめ、知らない提案のツール名をエラーにする`
