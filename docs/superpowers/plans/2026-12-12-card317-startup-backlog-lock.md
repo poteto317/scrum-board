@@ -20,6 +20,7 @@
   - 保持している間に、`context.WithTimeout(ctx, 3*time.Second)` で `InitializeBacklogPositions` を呼び、成功を確かめる。`errors.Is(err, context.DeadlineExceeded)` なら失敗。比較は前後の一致。
   - Task 1 の後なので、ビルドは通る。現状のコードでは `lockAllCards` が保持された行を待ち、`context deadline exceeded`（ロック待ち）で赤になる。コンパイルエラーでないことを、出力で確かめる。
 - [ ] `TestMySQLBacklogInitLocksWhenBackfillNeeded`（対のテスト）: `UPDATE items SET backlog_position=0, updated_at=updated_at` で全行を同じ値にし、保持している間に短い timeout で呼ぶと `errors.Is(err, context.DeadlineExceeded)` になる。保持を rollback したあと、前後の `(id, backlog_position, updated_at)` が同じ。このテストは現状のコードでも緑（ロックを取る既存の挙動を固定する）。下見を誤って常にスキップする変異で赤になる。
+- [ ] `TestMySQLBacklogInitRechecksAfterWaitingForLocks`（並行）: 全行を同じ値にし、別トランザクションが 1 行を保持している間に起動側を goroutine で始め、既存の `waitForRowLockWaits`（`SHOW GLOBAL STATUS`）でロック待ちになったことを確かめる。固定の sleep は使わない。保持側が `backlog_position=id*10` に書き換えて commit したあと、起動側が nil で終わり、位置が上書きされていないこと。
 - [ ] 0 件の起動（保持は使わない）: `FOREIGN_KEY_CHECKS` はセッション変数なので、`db.Conn(ctx)` で専用の接続を 1 本取り、その接続で `SET FOREIGN_KEY_CHECKS=0`、`DELETE FROM items`、`SET FOREIGN_KEY_CHECKS=1` の順に実行して閉じる（子表に孤児行が残るが、DB は次のテストが作り直す）。そのあと、`InitializeBacklogPositions` が成功し、`items` が空のままであること（受け入れ条件 3 の 0 件）。1 件は ② が受け持つ。
 - [ ] 既存の `TestMySQLBacklogBackfillAllZeroPreservesUpdatedAt`（受け入れ条件 2）と `TestMySQLBacklogInitializeIdempotent`（受け入れ条件 4）はそのまま緑のまま。
 
@@ -33,7 +34,8 @@
 
 - [ ] `gofmt -l <変更したファイル>`、`go vet ./...`。
 - [ ] 実 MySQL を付けて `go test ./internal/kanban -run 'Backlog' -count=1`。Task 2 のテストがすべて緑。
-- [ ] 変異の確認: ① 下見を外す → `SkipsRowLocks` が赤。② 下見を常にスキップ（`return nil`）→ `LocksWhenBackfillNeeded` と `AllZeroPreservesUpdatedAt` が赤。③ ロック後の再判定を外す → 構造の確認として、`backlogNeedsBackfill` の呼び出しが下見（`db`）とロック後（`tx`）の 2 か所であることを `grep` で確かめる（ロック待ちの間に別トランザクションが commit する並行テスト `TestMySQLBacklogInitRechecksAfterWaitingForLocks` も足す。待機の検出は既存の `waitForRowLockWaits` を使い、固定の sleep は使わない）。変異は戻す。
+- [ ] 変異の確認: ① 下見を外す → `SkipsRowLocks` が赤。② 下見を常にスキップ（`return nil`）→ `LocksWhenBackfillNeeded` と `AllZeroPreservesUpdatedAt` が赤。③ ロック後の再判定を外す → `RechecksAfterWaitingForLocks` が赤。変異は戻す。
+- [ ] 構造の確認: `backlogNeedsBackfill` の呼び出しが下見（`db`）とロック後（`tx`）の 2 か所であることを `grep` で確かめる。
 - [ ] `go test ./... -count=1 -p 1`（実 MySQL を付ける。`cmd/rewrite-origins` のテストが同じ DB を読むので、パッケージを直列にする）。
 
 ## Task 5: 文書
