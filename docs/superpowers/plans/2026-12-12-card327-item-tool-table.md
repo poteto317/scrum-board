@@ -8,7 +8,7 @@
 
 ## タスク 1: 失敗するテスト
 
-- [ ] `internal/kanban/ai_project_tool_table_test.go` を作り、今のコードで `TestProposeRejectsUnknownToolName` が失敗することを確かめる（定期ルールの削除の提案が 1 件できる）。
+- [ ] `internal/kanban/ai_project_tool_table_test.go` を作り、今のコードで `go test ./internal/kanban/ -run '^(TestProposeRejectsUnknownToolName|TestEveryDefinedProjectToolRuns)$' -count=1` を実行し、前者が失敗し（定期ルールの削除の提案が 1 件できる）、後者が通ることを確かめる。
 
 ```go
 package kanban
