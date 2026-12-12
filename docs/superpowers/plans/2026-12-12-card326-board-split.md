@@ -210,7 +210,7 @@ export class CommandMenu {
 }
 ```
 
-- [ ] `command-menu-list` を作る。CSS は `board.css` の `.copy-command-menu` の規則をそのまま移し、`.task-card .copy-command-menu` は `.copy-command-menu.fixed` にする。
+- [ ] `command-menu-list` を作る。CSS は `:host { display: contents; }` に続けて、`board.css` の `.copy-command-menu`・`.copy-command-menu.fixed`（元は `.task-card .copy-command-menu`）・`.copy-command-menu button`・`button:hover`・`.copy-command-empty` の規則をそのまま移す。
 
 ```ts
 import { NgStyle } from '@angular/common';
@@ -320,6 +320,7 @@ closeCommandMenuOnViewportChange() {
 />
 ```
 
+- [ ] `CommandMenuList` を `board`・`backlog`・`item-detail` の `imports` に足し、`board`・`backlog` の使わなくなった `NgStyle` を消す。
 - [ ] 3 つの CSS から `.copy-command-menu`・`.copy-command-empty` の規則を消す（`.command-menu-open` の規則は残す）。
 - [ ] `npm test`・`npm run build` を通してコミット: `refactor(frontend): コマンドメニューを command-menu にまとめる`
 
@@ -449,8 +450,8 @@ export class ColumnDragDirective {
 }
 ```
 
-- [ ] `board.ts` から `onColumnDragStart`・`onColumnsDragOver`・`onColumnsDragLeave`・`onColumnsDrop`・`onColumnDragEnd`・`onHandleKeydown`・`computeSlotFromPointer`・`resetDragState` を消す。`applyReorder` と `draggingColumnId`・`dropSlot` は残す。
-- [ ] `board.html`: スクロール要素に次を足し、見出しの呼び出しを `columnDrag.start($event, column, colSection)`・`columnDrag.end()`・`columnDrag.keydown($event, index)` にする。
+- [ ] `board.ts` から `onColumnDragStart`・`onColumnsDragOver`・`onColumnsDragLeave`・`onColumnsDrop`・`onColumnDragEnd`・`onHandleKeydown`・`computeSlotFromPointer`・`resetDragState` を消す。`applyReorder`（テンプレートから呼ぶので `private` を外す）と `draggingColumnId`・`dropSlot` は残す。`ColumnDragDirective` を `imports` に足す。
+- [ ] `board.html`: スクロール要素の `(dragover)`・`(dragleave)`・`(drop)` を消して次を足し、見出しの呼び出しを `columnDrag.start($event, column, colSection)`・`columnDrag.end()`・`columnDrag.keydown($event, index)` にする。
 
 ```html
 #columnDrag="appColumnDrag"
@@ -471,6 +472,7 @@ export class ColumnDragDirective {
   - `columnForm`/`itemForm` → `form()`、`formError()` → `error()`、`saving()` → 列は `saving()`、アイテムは `saving()()`。
   - `(ngSubmit)="addColumn()"`/`addItem()` → `submitted.emit()`。
   - `onItemTemplateApplied($event)` → `templateApplied.emit($event)`、`onCreateDescriptionPaste($event)` → `descriptionPaste.emit($event)`、`onCreateAttachmentSelected($event)` → `filesSelected.emit($event)`、`removeCreatePendingAt($index)` → `fileRemoved.emit($index)`、`newItemLabelIds.set($event)` → `labelIdsChange.emit($event)`、`newItemLabelIds()` → `labelIds()`。
+  - `attachmentAccept` → `attachmentAccept()`。テンプレート選択の `[saving]="saving"` → `[saving]="saving()"`、`[busy]="saving()"` → `[busy]="saving()()"`。
   - `labelsSession` は `add-item-panel` が `inject(LabelsSession)` する。
 - [ ] 2 つのコンポーネントは `changeDetection: ChangeDetectionStrategy.Eager`、`styles: ':host { display: contents; }'`。入力は次のとおり。
   - `AddColumnPanel`（`app-add-column-panel`）: `form`（`Board['columnForm']` と同じ型）、`error`、`saving: boolean`。出力 `submitted`。
