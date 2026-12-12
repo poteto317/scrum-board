@@ -1,0 +1,16 @@
+<form [formGroup]="form()" (ngSubmit)="submitted.emit()">
+  <label for="column-name">列の名前 <span class="required">必須</span></label
+  ><input id="column-name" formControlName="name" placeholder="例：Review" autofocus />
+  <p class="field-note">60文字以内。同じ名前の列は追加できません。</p>
+  @if (form().controls.name.touched && form().invalid) {
+    <p class="form-error">列名を1〜60文字で入力してください。</p>
+  }
+  @if (error()) {
+    <p class="form-error" role="alert">{{ error() }}</p>
+  }
+  <div class="form-actions">
+    <button class="primary" type="submit" [disabled]="saving()">
+      {{ saving() ? '追加中…' : '列を追加' }}
+    </button>
+  </div>
+</form>
