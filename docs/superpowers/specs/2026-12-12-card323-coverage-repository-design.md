@@ -1,0 +1,36 @@
+# カード #323: Repository インターフェースを業務ごとに分ける（第 1 段: カバレッジ）設計書
+
+## 背景
+
+`Repository`（`backend/internal/kanban/model.go`）は 168 メソッドを持つ。本番の実装は `MySQLRepository`、テスト用の実装は `memoryRepo`。片方の振る舞いがずれても、コンパイルは通る。
+
+## 目的
+
+業務ごとのインターフェースに分ける最初の段として、カバレッジ記録の 4 メソッドを分ける。動きは変えない。
+
+## 受け入れ条件（カードの完了条件）
+
+1. カバレッジの 4 メソッドが `CoverageRepository` として分かれ、カバレッジのハンドラはそれだけを受け取る。
+2. 既存のテストが通る。
+3. 分けた範囲で、`memoryRepo` と `MySQLRepository` の振る舞いを突き合わせるテストがある。
+
+## 決めたこと
+
+1. `coverage.go` に `CoverageRepository`（`ListCoverageRecords`・`GetCoverageRecord`・`CreateCoverageRecord`・`DeleteCoverageRecord`）を定義し、`Repository` に埋め込む。本番の実装と配線は変えない。
+2. カバレッジの 4 ハンドラを `coverageHandler` に移す。フィールドは `repo CoverageRepository` と `requireProjectID func(http.ResponseWriter, *http.Request) (int64, bool)`。プロジェクトの検査は業務をまたぐので、関数で受け取る。`requireCoverageProjectID` は削除し、ルーティングで `h.requireQueryProjectID` を渡す。
+3. 突き合わせは、1 つの検査関数 `checkCoverageRepositoryContract` を `memoryRepo` と `MySQLRepository` の両方に実行する。MySQL 側は `KANBAN_TEST_DSN` が無ければ skip する。検査する振る舞い:
+   - 作成の戻り値（値、`PackageCount`、空の `Packages` は非 nil の空配列、作成者の表示名）。
+   - 取得は作成と同じ内容。別のプロジェクトの ID と無い ID は `ErrNotFound`。
+   - 一覧は新しい順で、`Packages` は空配列、`PackageCount` は件数。記録の無いプロジェクトは非 nil の空配列。
+   - 存在しないプロジェクト・存在しない利用者への作成は `ErrNotFound` で、何も残らない。
+   - 削除は、別のプロジェクトの ID が `ErrNotFound`、成功のあとの取得と再削除が `ErrNotFound`。
+4. 突き合わせで差が出た場合は、`MySQLRepository` を正として `memoryRepo` を直す（本番の振る舞いは変えない）。コードの読解では、存在しない利用者への作成が差になる（`memoryRepo` は作成者名を空にして作る）。
+5. 一覧の上限 200 件と `packages_json` の列の扱いは、既存のテストが固定しているので、突き合わせには入れない。
+
+## 対象外
+
+ほかの業務の分割。`memoryRepo` を業務ごとの型に分けること。性能計測（`perf`）のハンドラ。
+
+## テスト
+
+突き合わせテストを先に書き、現状の差を失敗として確かめてから `memoryRepo` を直す。ハンドラの移動は、既存の `coverage_handler_test.go` が通ることで確かめる。
