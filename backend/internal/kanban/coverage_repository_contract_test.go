@@ -47,7 +47,7 @@ func sameRecord(t *testing.T, what string, got, want CoverageRecord) {
 
 func checkCoverageRepositoryContract(t *testing.T, repo CoverageRepository, f coverageContractFixture) {
 	ctx := context.Background()
-	create := func(project int64, in PreparedCoverageInput) CoverageRecord {
+	create := func(t *testing.T, project int64, in PreparedCoverageInput) CoverageRecord {
 		t.Helper()
 		rec, err := repo.CreateCoverageRecord(ctx, project, f.userID, in)
 		if err != nil {
@@ -55,7 +55,7 @@ func checkCoverageRepositoryContract(t *testing.T, repo CoverageRepository, f co
 		}
 		return rec
 	}
-	list := func(project int64) []CoverageRecord {
+	list := func(t *testing.T, project int64) []CoverageRecord {
 		t.Helper()
 		got, err := repo.ListCoverageRecords(ctx, project)
 		if err != nil {
@@ -64,8 +64,8 @@ func checkCoverageRepositoryContract(t *testing.T, repo CoverageRepository, f co
 		return got
 	}
 
-	older := create(f.projectID, PreparedCoverageInput{Percent: 41.5, Branch: "main", CommitSha: "abc123", Note: "first", Packages: contractPackages()})
-	newer := create(f.projectID, PreparedCoverageInput{Percent: 80, Branch: "topic", CommitSha: "def456", Note: "second"})
+	older := create(t, f.projectID, PreparedCoverageInput{Percent: 41.5, Branch: "main", CommitSha: "abc123", Note: "first", Packages: contractPackages()})
+	newer := create(t, f.projectID, PreparedCoverageInput{Percent: 80, Branch: "topic", CommitSha: "def456", Note: "second"})
 
 	t.Run("create", func(t *testing.T) {
 		want := CoverageRecord{ID: older.ID, ProjectID: f.projectID, Percent: 41.5, Branch: "main", CommitSha: "abc123", Note: "first",
@@ -105,13 +105,13 @@ func checkCoverageRepositoryContract(t *testing.T, repo CoverageRepository, f co
 	}
 
 	t.Run("list", func(t *testing.T) {
-		got := list(f.projectID)
+		got := list(t, f.projectID)
 		if len(got) != 2 {
 			t.Fatalf("list = %+v", got)
 		}
 		sameRecord(t, "first row", got[0], listRow(newer))
 		sameRecord(t, "second row", got[1], listRow(older))
-		if empty := list(f.emptyProjectID); empty == nil || len(empty) != 0 {
+		if empty := list(t, f.emptyProjectID); empty == nil || len(empty) != 0 {
 			t.Errorf("empty project: %#v", empty)
 		}
 	})
@@ -119,9 +119,9 @@ func checkCoverageRepositoryContract(t *testing.T, repo CoverageRepository, f co
 	t.Run("list limit", func(t *testing.T) {
 		var ids []int64
 		for i := 0; i <= coverageListLimit; i++ {
-			ids = append(ids, create(f.limitProjectID, PreparedCoverageInput{Percent: 1, Branch: fmt.Sprintf("b%d", i)}).ID)
+			ids = append(ids, create(t, f.limitProjectID, PreparedCoverageInput{Percent: 1, Branch: fmt.Sprintf("b%d", i)}).ID)
 		}
-		got := list(f.limitProjectID)
+		got := list(t, f.limitProjectID)
 		if len(got) != coverageListLimit || got[0].ID != ids[len(ids)-1] || got[len(got)-1].ID != ids[1] {
 			t.Errorf("len %d, want the newest %d", len(got), coverageListLimit)
 		}
@@ -136,7 +136,7 @@ func checkCoverageRepositoryContract(t *testing.T, repo CoverageRepository, f co
 		if got.CreatedByName != "renamed" {
 			t.Errorf("get after rename: %q", got.CreatedByName)
 		}
-		for _, row := range list(f.projectID) {
+		for _, row := range list(t, f.projectID) {
 			if row.CreatedByName != "renamed" {
 				t.Errorf("list after rename: %q", row.CreatedByName)
 			}
@@ -144,6 +144,7 @@ func checkCoverageRepositoryContract(t *testing.T, repo CoverageRepository, f co
 	})
 
 	t.Run("delete", func(t *testing.T) {
+		elsewhere := create(t, f.otherProjectID, PreparedCoverageInput{Percent: 2, Branch: "elsewhere"})
 		if err := repo.DeleteCoverageRecord(ctx, f.otherProjectID, older.ID); !errors.Is(err, ErrNotFound) {
 			t.Errorf("delete from another project: %v, want ErrNotFound", err)
 		}
@@ -156,21 +157,27 @@ func checkCoverageRepositoryContract(t *testing.T, repo CoverageRepository, f co
 		if err := repo.DeleteCoverageRecord(ctx, f.projectID, older.ID); !errors.Is(err, ErrNotFound) {
 			t.Errorf("second delete: %v, want ErrNotFound", err)
 		}
+		// Only that record is gone.
+		for project, id := range map[int64]int64{f.projectID: newer.ID, f.otherProjectID: elsewhere.ID} {
+			if left := list(t, project); len(left) != 1 || left[0].ID != id {
+				t.Errorf("project %d after delete: %+v, want only %d", project, left, id)
+			}
+		}
 	})
 
 	// Last: a failed create must not change what the lists above saw.
 	t.Run("refused create", func(t *testing.T) {
-		before := len(list(f.projectID))
+		before := len(list(t, f.projectID))
 		in := PreparedCoverageInput{Percent: 1, Branch: "refused"}
 		for name, ids := range map[string][2]int64{"unknown project": {f.missingProject, f.userID}, "unknown user": {f.projectID, f.missingUser}} {
 			if _, err := repo.CreateCoverageRecord(ctx, ids[0], ids[1], in); !errors.Is(err, ErrNotFound) {
 				t.Errorf("%s: %v, want ErrNotFound", name, err)
 			}
 		}
-		if after := len(list(f.projectID)); after != before {
+		if after := len(list(t, f.projectID)); after != before {
 			t.Errorf("records after refused creates: %d, want %d", after, before)
 		}
-		if got := list(f.missingProject); len(got) != 0 {
+		if got := list(t, f.missingProject); len(got) != 0 {
 			t.Errorf("unknown project has records: %+v", got)
 		}
 	})
