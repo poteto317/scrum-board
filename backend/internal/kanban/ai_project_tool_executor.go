@@ -7,8 +7,9 @@ import (
 )
 
 // Running the tools of the project chat: taking a call to its row in the tool table
-// (ai_project_tool_table.go), and the repository reads each tool needs. What may be viewed (ai_project_tool_view.go) and how much result text is
-// left (ai_project_tool_budget.go) are decided without I/O.
+// (ai_project_tool_table.go), and the repository reads each tool needs. What may be viewed
+// (ai_project_tool_view.go) and how much result text is left (ai_project_tool_budget.go) are
+// decided without I/O.
 
 // projectToolExecutor runs the tools of one user message for one user in one project.
 // It is used by one request only, one call at a time.
