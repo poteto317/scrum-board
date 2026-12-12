@@ -2,7 +2,6 @@ package kanban
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"strconv"
 	"strings"
@@ -852,31 +851,11 @@ func (h handler) updateItem(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var body struct {
-		ColumnID        *int64          `json:"columnId"`
-		ProjectID       *int64          `json:"projectId"`
-		Title           *string         `json:"title"`
-		Description     *string         `json:"description"`
-		Solution        *string         `json:"solution"`
-		PRURLs          *[]string       `json:"prUrls"`
-		RelatedItems    json.RawMessage `json:"relatedItems"`
-		Assignee        json.RawMessage `json:"assignee"`
-		CloseReason     json.RawMessage `json:"closeReason"`
-		Favorite        json.RawMessage `json:"favorite"`
-		DueAt           json.RawMessage `json:"dueAt"`
-		ViewAccess      json.RawMessage `json:"viewAccess"`
-		EditAccess      json.RawMessage `json:"editAccess"`
-		ViewUserIDs     json.RawMessage `json:"viewUserIds"`
-		EditUserIDs     json.RawMessage `json:"editUserIds"`
-		ACL             json.RawMessage `json:"acl"`
-		CreatedByUserID json.RawMessage `json:"createdByUserId"`
-		LabelIDs        json.RawMessage `json:"labelIds"`
-	}
+	var body itemPatchBody
 	if !decode(w, r, &body) {
 		return
 	}
-	if len(body.ViewAccess) > 0 || len(body.EditAccess) > 0 || len(body.ViewUserIDs) > 0 ||
-		len(body.EditUserIDs) > 0 || len(body.ACL) > 0 || len(body.CreatedByUserID) > 0 {
+	if body.hasAccessKeys() {
 		invalid(w, "アクセス設定は専用 API で更新してください。")
 		return
 	}
@@ -888,129 +867,13 @@ func (h handler) updateItem(w http.ResponseWriter, r *http.Request) {
 	if _, ok := h.requireActiveEdit(w, r, existing); !ok {
 		return
 	}
-	p := ItemPatch{ColumnID: body.ColumnID, ProjectID: body.ProjectID, Title: body.Title, Description: body.Description, Solution: body.Solution, PRURLs: body.PRURLs}
-	if len(body.RelatedItems) > 0 {
-		if string(body.RelatedItems) == "null" {
-			invalid(w, msgInvalidRelated)
-			return
-		}
-		var raw []RelatedItem
-		if err := json.Unmarshal(body.RelatedItems, &raw); err != nil {
-			invalid(w, msgInvalidRelated)
-			return
-		}
-		value, valid := normalizeRelatedItems(raw)
-		if !valid {
-			invalid(w, msgInvalidRelated)
-			return
-		}
-		if !h.requireEditOnRelatedPeerDiff(w, r, existing.RelatedItems, value) {
-			return
-		}
-		p.RelatedItems = &value
-	}
-	if len(body.Assignee) > 0 {
-		if string(body.Assignee) == "null" {
-			invalid(w, msgInvalidAssignee)
-			return
-		}
-		var raw string
-		if err := json.Unmarshal(body.Assignee, &raw); err != nil {
-			invalid(w, msgInvalidAssignee)
-			return
-		}
-		value, valid := NormalizeAssignee(raw)
-		if !valid {
-			invalid(w, msgInvalidAssignee)
-			return
-		}
-		p.Assignee = &value
-	}
-	if len(body.CloseReason) > 0 && string(body.CloseReason) != "null" {
-		var raw string
-		if err := json.Unmarshal(body.CloseReason, &raw); err != nil {
-			invalid(w, msgInvalidCloseReason)
-			return
-		}
-		value, valid := NormalizeCloseReason(raw)
-		if !valid {
-			invalid(w, msgInvalidCloseReason)
-			return
-		}
-		p.CloseReason = &value
-	}
-	if len(body.Favorite) > 0 {
-		if string(body.Favorite) == "null" {
-			invalid(w, msgInvalidFavorite)
-			return
-		}
-		var value bool
-		if err := json.Unmarshal(body.Favorite, &value); err != nil {
-			invalid(w, msgInvalidFavorite)
-			return
-		}
-		p.Favorite = &value
-	}
-	if len(body.DueAt) > 0 {
-		if string(body.DueAt) == "null" {
-			p.ClearDueAt = true
-		} else {
-			var raw string
-			if err := json.Unmarshal(body.DueAt, &raw); err != nil {
-				invalid(w, msgInvalidDueAt)
-				return
-			}
-			if raw == "" {
-				invalid(w, msgInvalidDueAt)
-				return
-			}
-			value, err := NormalizeDueAt(raw)
-			if err != nil {
-				invalid(w, msgInvalidDueAt)
-				return
-			}
-			p.DueAt = &value
-		}
-	}
-	if labelIDs, present, labelErr := parseItemLabelIDs(body.LabelIDs); labelErr != "" {
-		invalid(w, labelErr)
-		return
-	} else if present {
-		p.LabelIDs = &labelIDs
-	}
-	if p.Title == nil && p.Description == nil && p.Solution == nil && p.ColumnID == nil && p.ProjectID == nil && p.PRURLs == nil && p.RelatedItems == nil && p.Assignee == nil && p.CloseReason == nil && p.Favorite == nil && p.DueAt == nil && !p.ClearDueAt && p.LabelIDs == nil {
-		invalid(w, msgNoChange)
+	p, msg := parseItemPatch(body)
+	// The peer check needs the store, so it runs here, before any message about a later field.
+	if p.RelatedItems != nil && !h.requireEditOnRelatedPeerDiff(w, r, existing.RelatedItems, *p.RelatedItems) {
 		return
 	}
-	if p.PRURLs != nil {
-		value, valid := normalizePRURLs(*p.PRURLs)
-		if !valid {
-			invalid(w, msgInvalidPRURL)
-			return
-		}
-		p.PRURLs = &value
-	}
-	if p.Title != nil {
-		*p.Title = strings.TrimSpace(*p.Title)
-		if !validTitle(*p.Title) {
-			invalid(w, msgInvalidTitle)
-			return
-		}
-	}
-	if p.Description != nil && !validDescription(*p.Description) {
-		invalid(w, msgInvalidDescription)
-		return
-	}
-	if p.Solution != nil && !validDescription(*p.Solution) {
-		invalid(w, msgInvalidSolution)
-		return
-	}
-	if p.ColumnID != nil && *p.ColumnID <= 0 {
-		invalid(w, msgInvalidColumn)
-		return
-	}
-	if p.ProjectID != nil && *p.ProjectID <= 0 {
-		invalid(w, msgInvalidProject)
+	if msg != "" {
+		invalid(w, msg)
 		return
 	}
 	c, e := h.repo.UpdateItem(r.Context(), n, p)
