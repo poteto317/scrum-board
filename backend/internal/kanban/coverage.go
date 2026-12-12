@@ -1,6 +1,7 @@
 package kanban
 
 import (
+	"context"
 	"math"
 	"strings"
 	"time"
@@ -36,6 +37,14 @@ type CoverageRecordInput struct {
 	CommitSha string                 `json:"commitSha"`
 	Note      string                 `json:"note"`
 	Packages  []CoveragePackageInput `json:"packages"`
+}
+
+// CoverageRepository stores coverage records. The coverage handlers need nothing else from the store.
+type CoverageRepository interface {
+	ListCoverageRecords(ctx context.Context, projectID int64) ([]CoverageRecord, error)
+	GetCoverageRecord(ctx context.Context, projectID, id int64) (CoverageRecord, error)
+	CreateCoverageRecord(ctx context.Context, projectID, userID int64, in PreparedCoverageInput) (CoverageRecord, error)
+	DeleteCoverageRecord(ctx context.Context, projectID, id int64) error
 }
 
 func NormalizeCoveragePercent(v float64) (float64, bool) {
