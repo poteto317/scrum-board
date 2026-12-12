@@ -42,7 +42,11 @@ export type CommandMenuDeps = {
   injector: Injector;
 };
 
-/** The "copy command" menu of a list of cards: which card it is open for, what it shows, and copying. */
+/**
+ * The "copy command" menu of a list of cards: which card it is open for, what it shows, and copying.
+ * The template wraps each card's button and menu in `.copy-command` (a click inside does not close it)
+ * and puts `.command-menu-open` on the open card (the list scrolls it into view).
+ */
 export class CommandMenu {
   readonly openItemId = signal<number | null>(null);
   readonly templates = signal<CommandTemplate[]>([]);
