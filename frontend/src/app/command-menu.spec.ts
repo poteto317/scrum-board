@@ -101,13 +101,15 @@ describe('CommandMenu', () => {
 
   describe('with a clipboard that takes a pending text', () => {
     let settle: { resolve: () => void; reject: () => void };
+    let text: Promise<string>;
 
     beforeEach(() => {
       vi.stubGlobal(
         'ClipboardItem',
         class {
           constructor(items: Record<string, Promise<string>>) {
-            void items['text/plain'].catch(() => {});
+            text = items['text/plain'];
+            void text.catch(() => {});
           }
         },
       );
@@ -117,6 +119,21 @@ describe('CommandMenu', () => {
     afterEach(() => vi.unstubAllGlobals());
 
     const flush = () => new Promise((resolve) => setTimeout(resolve));
+
+    const listOf = (...templates: string[]) =>
+      vi.fn(() => of({ templates: templates.map((t, id) => ({ id, name: t, template: t })) }));
+
+    it('writes the only template, resolved for the card', async () => {
+      const { open } = setup(listOf('review {{url}}'));
+      open();
+      await expect(text).resolves.toBe('review https://example.test/items/5?project=1');
+    });
+
+    it.each([[[]], [['a', 'b']]])('rejects the write for the templates %j', async (templates) => {
+      const { open } = setup(listOf(...templates));
+      open();
+      await expect(text).rejects.toThrow('not-single');
+    });
 
     it('opens the menu when the write fails', async () => {
       const { menu, open } = setup();
