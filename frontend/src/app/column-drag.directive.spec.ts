@@ -16,7 +16,9 @@ const columns = [
     [draggingColumnId]="draggingColumnId"
     [dropSlot]="dropSlot"
     (moved)="moves.push($event)"
-  ></div>`,
+  >
+    <span></span>
+  </div>`,
 })
 class Host {
   readonly columns = signal(columns);
@@ -66,5 +68,21 @@ describe('ColumnDragDirective', () => {
     drag.keydown(key('ArrowDown'), 0);
     drag.keydown(key('ArrowRight'), 5);
     expect(host.moves).toEqual([]);
+  });
+
+  it('forgets the drop slot only when the drag leaves the element', () => {
+    const f = TestBed.createComponent(Host);
+    f.detectChanges();
+    const el = f.nativeElement.querySelector('div') as HTMLElement;
+    const leaveTo = (relatedTarget: Node | null) => {
+      f.componentInstance.dropSlot.set(1);
+      const event = new Event('dragleave');
+      Object.defineProperty(event, 'relatedTarget', { value: relatedTarget });
+      el.dispatchEvent(event);
+      return f.componentInstance.dropSlot();
+    };
+    expect(leaveTo(el.querySelector('span'))).toBe(1);
+    expect(leaveTo(document.body)).toBeNull();
+    expect(leaveTo(null)).toBeNull();
   });
 });
