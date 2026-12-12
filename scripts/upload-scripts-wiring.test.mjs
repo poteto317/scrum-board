@@ -89,3 +89,27 @@ describe('upload scripts', () => {
     });
   });
 });
+
+describe('every script', () => {
+  const scripts = [
+    ['upload-perf-record', ['--file', perfFile]],
+    ['upload-coverage-record', ['--branch', 'main', '--percent', '50']],
+    ['measure-perf-record', ['--out', join(dir, 'out.json'), '--tries', '1']],
+  ];
+
+  for (const [script, args] of scripts) {
+    it(`${script} refuses plain HTTP to another host before logging in`, async () => {
+      const ran = await run(script, args, { ...projects, SCRUM_BOARD_BASE_URL: 'http://example.invalid' });
+      assert.equal(ran.code, 1);
+      assert.match(ran.stderr, /^base URL must be https or loopback http/);
+    });
+  }
+
+  for (const [script, args] of scripts.filter(([name]) => name !== 'upload-coverage-record')) {
+    it(`${script} falls back to COVERAGE_PROJECT_ID`, async () => {
+      postStatus = 200;
+      assert.deepEqual(await run(script, args, { COVERAGE_PROJECT_ID: '3' }), { code: 0, stderr: '' });
+      assert.ok(requests.some(([, path]) => path.includes('3')));
+    });
+  }
+});
