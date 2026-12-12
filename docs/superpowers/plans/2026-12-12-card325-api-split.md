@@ -375,7 +375,7 @@ export class Api {
 }
 ```
 
-- [ ] 移した後のメソッド名が移す前（113）と一致することは、テスト「calls every method」で確かめる。型名（32）は、分ける前の `grep -ho "^export type [A-Za-z]*" src/app/api.ts | sort` と、分けた後の 8 ファイルに同じ grep をかけた結果を `diff` し、`api.ts` に 8 ファイル分の `export type * from` があることを確かめる（`ConditionalGetResult`・`ItemOrderColumn` の再輸出は `export type { … }` の形なので対象外で、そのまま残す）。
+- [ ] 移した後のメソッド名が移す前（113）と一致することは、テスト「calls every method」で確かめる。型名（32）は、分ける前の `grep -ho "^export type [A-Za-z][A-Za-z]*" src/app/api.ts | sort` と、分けた後の 8 ファイルに同じ grep をかけた結果を `diff` し、`api.ts` に 8 ファイル分の `export type * from` があることを確かめる（`ConditionalGetResult`・`ItemOrderColumn` の再輸出は `export type { … }` の形なので対象外で、そのまま残す）。
 - [ ] `README.md` の構成一覧に `api-query.ts` と `api-*.ts` を足し、読む順の案内の `api.ts` を `api-item.ts` にする。
 - [ ] `npm test` と `npm run build` が通ることを確かめる。`api-requests.spec.ts` の期待値は変えない。
 - [ ] コミット: `refactor(frontend): Api のメソッドと型を業務ごとのファイルに分ける`、`docs: README の構成一覧を api の分割に合わせる`
