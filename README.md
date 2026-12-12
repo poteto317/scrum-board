@@ -133,7 +133,10 @@ frontend/src/app/
   api-query.ts         projectIdのクエリの組み立て
   api-error.ts         通信失敗の表示文言
   form-validation.ts   Unicode対応のフォーム入力検証
-  board.ts/html/css     ボード・列追加・アイテム追加
+  board.ts/html/css     ボードの表示と操作（列追加・アイテム追加の処理）
+  add-*-panel.ts/html  ボードの追加フォームの表示
+  column-drag.directive.ts  列の並べ替え操作
+  command-menu*.ts     ボード・バックログのコマンドメニューと、3画面で使うメニューの一覧
   archive.*             プロジェクト別アーカイブ一覧・解除
   item-detail.*        詳細・編集・ステータス変更・削除
   modal.ts             native dialogのフォーカス管理
