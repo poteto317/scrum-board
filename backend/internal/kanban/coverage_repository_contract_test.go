@@ -165,7 +165,7 @@ func checkCoverageRepositoryContract(t *testing.T, repo CoverageRepository, f co
 		}
 	})
 
-	// Last: a failed create must not change what the lists above saw.
+	// Keep last: a refused create that stores a row anyway must not disturb the count checks above.
 	t.Run("refused create", func(t *testing.T) {
 		before := len(list(t, f.projectID))
 		in := PreparedCoverageInput{Percent: 1, Branch: "refused"}

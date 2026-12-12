@@ -90,10 +90,10 @@ func (m *memoryRepo) CreateCoverageRecord(_ context.Context, projectID, userID i
 	rec := CoverageRecord{
 		ID: id, ProjectID: projectID, Percent: in.Percent, Branch: in.Branch,
 		CommitSha: in.CommitSha, Note: in.Note, Packages: packages, PackageCount: len(packages),
-		CreatedByUserID: userID, CreatedByName: m.coverageUserName(userID), CreatedAt: now,
+		CreatedByUserID: userID, CreatedAt: now,
 	}
 	m.coverageRecords[id] = rec
-	return rec, nil
+	return m.withCreatorName(rec), nil
 }
 
 func (m *memoryRepo) DeleteCoverageRecord(_ context.Context, projectID, id int64) error {
