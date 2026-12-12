@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -1259,18 +1260,26 @@ func (m *memoryRepo) GetDeletedItem(_ context.Context, id, projectID int64) (Ite
 	return c, nil
 }
 
-func (m *memoryRepo) ListLivingItems(_ context.Context) ([]Item, error) {
+func (m *memoryRepo) ListLivingItemsAfter(_ context.Context, afterID int64, limit int) ([]Item, error) {
 	if m.listLivingFail != nil {
 		return nil, m.listLivingFail
 	}
+	if limit <= 0 {
+		return nil, errors.New("limit must be positive")
+	}
 	out := []Item{}
 	for _, c := range m.cards {
-		if m.living(c) && c.ArchivedAt == nil {
+		if m.living(c) && c.ArchivedAt == nil && c.ID > afterID {
 			out = append(out, c)
 		}
 	}
+	slices.SortFunc(out, func(a, b Item) int { return cmp.Compare(a.ID, b.ID) })
+	if len(out) > limit {
+		out = out[:limit]
+	}
 	return out, nil
 }
+
 func TestGetItemByNumberProjectDistinguishesDuplicateNumbers(t *testing.T) {
 	repo := fresh()
 	repo.projects = append(repo.projects, Project{ID: 2, Name: "Other", Position: 1})

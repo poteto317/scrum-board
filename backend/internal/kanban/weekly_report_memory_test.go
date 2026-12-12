@@ -39,7 +39,7 @@ func (m *memoryRepo) PutWeeklyReport(_ context.Context, userID int64, weekStart 
 
 func (m *memoryRepo) ListWeeklyReportSuggestions(ctx context.Context, user User, weekStart time.Time) ([]WeeklyReportSuggestion, error) {
 	weekEnd := weeklyReportWeekEnd(weekStart)
-	items, err := m.ListLivingItems(ctx)
+	items, err := m.listAllLiving(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -58,4 +58,21 @@ func (m *memoryRepo) ListWeeklyReportSuggestions(ctx context.Context, user User,
 		finishedInWeek = append(finishedInWeek, it)
 	}
 	return buildWeeklyReportSuggestions(ctx, m, user, weekStart, weekEnd, finishedInWeek)
+}
+
+// listAllLiving collects every living item by paging through ListLivingItemsAfter.
+func (m *memoryRepo) listAllLiving(ctx context.Context) ([]Item, error) {
+	var all []Item
+	var afterID int64
+	for {
+		page, err := m.ListLivingItemsAfter(ctx, afterID, 100)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, page...)
+		if len(page) < 100 {
+			return all, nil
+		}
+		afterID = page[len(page)-1].ID
+	}
 }

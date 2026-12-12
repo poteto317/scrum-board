@@ -24,7 +24,10 @@ paths:
       description: >-
         管理者のみ。生存アイテムの description / solution が rune 列でちょうど half+half のとき
         半分に畳む。本番適用前に必ず `dryRun: true` で対象を確認する。
-        一覧取得失敗のみ 5xx。個別 Update 失敗は 200 と failedItemIds で部分成功を返す。
+        アイテムは id 順に 200 件ずつ読む。ページの読み取りが失敗したときだけ 5xx で、レスポンスに部分結果は含まれない。
+        前のページは書き換え済みのことがあるので、5xx のあとはもう一度実行する（畳める本文は畳み終えれば変わらず、
+        上限に達した本文は警告つきでさらに畳まれる）。書いた件数と失敗した件数、それぞれの id の先頭 50 件がサーバーログに残る。
+        個別 Update 失敗は 200 と failedItemIds で部分成功を返す。
         警告件数は warnings 配列の要素数。
       security:
       - cookieAuth: []
@@ -67,7 +70,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '500':
-          description: 一覧取得など走査開始前の失敗
+          description: ページの読み取りの失敗。前のページは書き換え済みのことがある
           content:
             application/json:
               schema:
