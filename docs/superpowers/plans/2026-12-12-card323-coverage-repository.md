@@ -8,18 +8,18 @@
 
 - [ ] 本番コードを変える前に、`go test ./... -count=1 -p 1 -timeout 40m` の全ログを保存し、打ち切りが無いことと全パッケージの結果行があることを確かめてから、失敗テスト名を並べ替えて保存する。
 
-## Task 1: 突き合わせテストと memoryRepo の修正
-
-- [ ] `coverage_repository_contract_test.go`（新規）: `checkCoverageRepositoryContract(t, repo CoverageRepository, f coverageContractFixture)`（`f` はプロジェクト 2 つの ID、利用者の ID と表示名、存在しないプロジェクトと利用者の ID、改名の関数）。検査の内容は設計書の決めたこと 3 のすべて。`TestCoverageRepositoryContractMemory` と `TestCoverageRepositoryContractMySQL`。
-- [ ] この時点では `CoverageRepository` が無いので、Task 2 の定義（インターフェースと埋め込み）を先に入れる。
-- [ ] 実行して、memory が失敗する（存在しない利用者、改名後の表示名）こと、MySQL が通ることを確かめる。
-- [ ] `coverage_memory_test.go` の `CreateCoverageRecord` を、利用者が無ければ `ErrNotFound` にする。Get と List は作成者名を読むときに `users` から取る。
-- [ ] コミット: `test(kanban): カバレッジの保存先の振る舞いを memoryRepo と MySQL で突き合わせる`。
-
-## Task 2: インターフェースの分離
+## Task 1: インターフェースの分離
 
 - [ ] `coverage.go` に `type CoverageRepository interface { ... 4 メソッド }`。`model.go` の `Repository` から 4 行を消し、`CoverageRepository` を埋め込む。
-- [ ] コミット: `refactor(kanban): カバレッジの保存先を CoverageRepository に分ける`（Task 1 のコミットより先に作る）。
+- [ ] コミット: `refactor(kanban): カバレッジの保存先を CoverageRepository に分ける`。
+
+## Task 2: 突き合わせテストと memoryRepo の修正
+
+- [ ] `coverage_repository_contract_test.go`（新規）: `checkCoverageRepositoryContract(t, repo CoverageRepository, f coverageContractFixture)`（`f` はプロジェクト 2 つと記録の無いプロジェクトの ID、利用者の ID と表示名、存在しないプロジェクトと利用者の ID、改名の関数）。検査の内容は設計書の決めたこと 3 のすべて。`TestCoverageRepositoryContractMemory` と `TestCoverageRepositoryContractMySQL`。
+- [ ] 値の照合は `t.Errorf` で続け、差を調べる項目は `t.Run` で分ける。存在しないプロジェクト・利用者への作成の検査は、後ろの件数の検査に影響しない最後に置く。
+- [ ] `KANBAN_TEST_DSN='scrum:scrum_dev@tcp(127.0.0.1:3399)/scrumboard_numbering_test?parseTime=true' go test ./internal/kanban -run CoverageRepositoryContract -count=1 -v` を実行し、memory が失敗する（存在しない利用者、改名後の表示名）こと、MySQL が SKIP ではなく PASS することを確かめる。
+- [ ] `coverage_memory_test.go` の `CreateCoverageRecord` を、利用者が無ければ `ErrNotFound` にする。Get と List は作成者名を読むときに `users` から取る。
+- [ ] コミット: `test(kanban): カバレッジの保存先の振る舞いを memoryRepo と MySQL で突き合わせる`。
 
 ## Task 3: ハンドラの分離
 
