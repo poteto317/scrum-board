@@ -7,12 +7,28 @@ import { describe, it } from 'node:test';
 import { pathToFileURL } from 'node:url';
 
 describe('upload-coverage-record', () => {
+  it('allows import when node -e receives a non-file argument', () => {
+    const ran = spawnSync(process.execPath, [
+      '--input-type=module', '-e', "import './scripts/upload-coverage-record.mjs'", 'missing-entry.mjs',
+    ], { encoding: 'utf8' });
+    assert.deepEqual([ran.status, ran.stdout, ran.stderr], [0, '', '']);
+  });
+
   it('does nothing when imported', () => {
     // In a child process: without the guard, main() would exit the test process.
     const importer = join(mkdtempSync(join(tmpdir(), 'cov-import-')), 'importer.mjs');
     const url = pathToFileURL(realpathSync('scripts/upload-coverage-record.mjs')).href;
     writeFileSync(importer, `await import(${JSON.stringify(url)});\n`);
     const ran = spawnSync(process.execPath, [importer], { encoding: 'utf8' });
+    assert.deepEqual([ran.status, ran.stdout, ran.stderr], [0, '', '']);
+  });
+
+  it('can be imported when argv[1] is not a file', () => {
+    const url = pathToFileURL(realpathSync('scripts/upload-coverage-record.mjs')).href;
+    const code = `await import(${JSON.stringify(url)});`;
+    const ran = spawnSync(process.execPath, ['--input-type=module', '-e', code, 'missing-entry.mjs'], {
+      encoding: 'utf8',
+    });
     assert.deepEqual([ran.status, ran.stdout, ran.stderr], [0, '', '']);
   });
 

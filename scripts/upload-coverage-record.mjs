@@ -117,6 +117,17 @@ async function main() {
 
 // Importing must not upload. realpath: import.meta.url has symlinks resolved but argv[1] does not,
 // and a mismatch would exit 0 without uploading.
-if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
+function isDirectRun(entry) {
+  if (!entry) return false;
+  try {
+    return import.meta.url === pathToFileURL(realpathSync(entry)).href;
+  } catch (error) {
+    // With node -e the first argument can be arbitrary data instead of a script path.
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return false;
+    throw error;
+  }
+}
+
+if (isDirectRun(process.argv[1])) {
   main().catch((err) => die(err?.stack || String(err)));
 }
