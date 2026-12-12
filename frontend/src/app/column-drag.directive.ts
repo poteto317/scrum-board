@@ -1,4 +1,12 @@
-import { Directive, ElementRef, inject, input, output, WritableSignal } from '@angular/core';
+import {
+  Directive,
+  ElementRef,
+  inject,
+  input,
+  output,
+  Signal,
+  WritableSignal,
+} from '@angular/core';
 import { computeAutoScrollDelta, computeDropSlot, targetColumnIndex } from './column-order';
 import { Column } from './models';
 
@@ -20,8 +28,9 @@ export type ColumnMove = { fromIndex: number; toIndex: number; focusColumnId?: n
   },
 })
 export class ColumnDragDirective {
-  readonly columns = input.required<readonly Column[]>({ alias: 'appColumnDrag' });
-  readonly canReorder = input.required<boolean>();
+  /** The signals themselves: an event between a change and its rendering reads the current value. */
+  readonly columns = input.required<Signal<readonly Column[]>>({ alias: 'appColumnDrag' });
+  readonly canReorder = input.required<Signal<boolean>>();
   readonly draggingColumnId = input.required<WritableSignal<number | null>>();
   readonly dropSlot = input.required<WritableSignal<number | null>>();
   readonly moved = output<ColumnMove>();
@@ -30,7 +39,7 @@ export class ColumnDragDirective {
 
   start(event: DragEvent, column: Column, columnEl: HTMLElement) {
     const target = event.target instanceof Element ? event.target : null;
-    if (!this.canReorder() || !target || target.closest('.icon-button')) {
+    if (!this.canReorder()() || !target || target.closest('.icon-button')) {
       event.preventDefault();
       return;
     }
@@ -54,8 +63,8 @@ export class ColumnDragDirective {
 
   keydown(event: KeyboardEvent, columnIndex: number) {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-    const columns = this.columns();
-    if (!this.canReorder() || columnIndex < 0 || columnIndex >= columns.length) return;
+    const columns = this.columns()();
+    if (!this.canReorder()() || columnIndex < 0 || columnIndex >= columns.length) return;
     const toIndex = event.key === 'ArrowLeft' ? columnIndex - 1 : columnIndex + 1;
     if (toIndex < 0 || toIndex >= columns.length) return;
     event.preventDefault();
@@ -74,7 +83,7 @@ export class ColumnDragDirective {
     if (delta !== 0) this.host.scrollLeft += delta;
     const slot = this.slotAt(event.clientX);
     if (slot === null) return;
-    const columns = this.columns();
+    const columns = this.columns()();
     const fromIndex = columns.findIndex((c) => c.id === draggingId);
     const targetIndex = targetColumnIndex(fromIndex, slot, columns.length);
     this.dropSlot().set(targetIndex === null ? null : slot);
@@ -92,8 +101,8 @@ export class ColumnDragDirective {
     event.preventDefault();
     const slot = this.dropSlot()() ?? this.slotAt(event.clientX);
     this.reset();
-    if (slot === null || !this.canReorder()) return;
-    const columns = this.columns();
+    if (slot === null || !this.canReorder()()) return;
+    const columns = this.columns()();
     const fromIndex = columns.findIndex((c) => c.id === draggingId);
     const toIndex = targetColumnIndex(fromIndex, slot, columns.length);
     if (toIndex !== null) {

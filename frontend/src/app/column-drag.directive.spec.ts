@@ -19,8 +19,8 @@ const columns = [
   ></div>`,
 })
 class Host {
-  columns = columns;
-  canReorder = true;
+  readonly columns = signal(columns);
+  readonly canReorder = signal(true);
   readonly draggingColumnId = signal<number | null>(null);
   readonly dropSlot = signal<number | null>(null);
   moves: ColumnMove[] = [];
@@ -28,7 +28,7 @@ class Host {
 
 function setup(canReorder = true) {
   const f = TestBed.createComponent(Host);
-  f.componentInstance.canReorder = canReorder;
+  f.componentInstance.canReorder.set(canReorder);
   f.detectChanges();
   const drag = f.debugElement.children[0].injector.get(ColumnDragDirective);
   return { host: f.componentInstance, drag };
@@ -44,6 +44,13 @@ describe('ColumnDragDirective', () => {
     drag.start({ target: el, preventDefault } as unknown as DragEvent, columns[0], el);
     expect(preventDefault).toHaveBeenCalled();
     expect(host.draggingColumnId()).toBeNull();
+  });
+
+  it('reads the value at the time of the event, before the view is rendered again', () => {
+    const { host, drag } = setup();
+    host.canReorder.set(false);
+    drag.keydown(key('ArrowRight'), 0);
+    expect(host.moves).toEqual([]);
   });
 
   it('asks to move a column with the arrow keys', () => {
