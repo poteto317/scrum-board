@@ -2,6 +2,7 @@ package kanban
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"time"
 )
@@ -24,6 +25,12 @@ func (m *memoryRepo) coverageUserName(userID int64) string {
 	return ""
 }
 
+// read resolves the creator's name at read time, like the JOIN of the MySQL store.
+func (m *memoryRepo) readCoverage(rec CoverageRecord) CoverageRecord {
+	rec.CreatedByName = m.coverageUserName(rec.CreatedByUserID)
+	return rec
+}
+
 func coverageListView(rec CoverageRecord) CoverageRecord {
 	out := rec
 	out.PackageCount = len(rec.Packages)
@@ -36,7 +43,7 @@ func (m *memoryRepo) ListCoverageRecords(_ context.Context, projectID int64) ([]
 	out := []CoverageRecord{}
 	for _, rec := range m.coverageRecords {
 		if rec.ProjectID == projectID {
-			out = append(out, coverageListView(rec))
+			out = append(out, coverageListView(m.readCoverage(rec)))
 		}
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -57,7 +64,7 @@ func (m *memoryRepo) GetCoverageRecord(_ context.Context, projectID, id int64) (
 	if !ok || rec.ProjectID != projectID {
 		return CoverageRecord{}, ErrNotFound
 	}
-	out := rec
+	out := m.readCoverage(rec)
 	if out.Packages == nil {
 		out.Packages = []CoveragePackage{}
 	}
@@ -68,6 +75,9 @@ func (m *memoryRepo) GetCoverageRecord(_ context.Context, projectID, id int64) (
 func (m *memoryRepo) CreateCoverageRecord(_ context.Context, projectID, userID int64, in PreparedCoverageInput) (CoverageRecord, error) {
 	m.ensureCoverage()
 	if projectID <= 0 || !m.validProject(projectID) {
+		return CoverageRecord{}, ErrNotFound
+	}
+	if !slices.ContainsFunc(m.users, func(u User) bool { return u.ID == userID }) {
 		return CoverageRecord{}, ErrNotFound
 	}
 	now := time.Now().UTC()
