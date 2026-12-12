@@ -2,7 +2,7 @@
 
 ## 目的
 
-`frontend/src/app/api.ts`（約 1000 行）は、約 130 のメソッドと型を 1 つのファイルに持つ。
+`frontend/src/app/api.ts`（約 1000 行）は、113 のメソッドと型を 1 つのファイルに持つ。
 projectId のクエリの組み立てが約 40 か所に書かれていて、扱いを変えるときに直し漏れる。
 
 ## 決めたこと
@@ -14,9 +14,13 @@ projectId のクエリの組み立てが約 40 か所に書かれていて、扱
 2. 今の 2 つの扱いは変えない。
    - 省略できる引数のメソッドは `projectQuery`（0 や未指定ならクエリを付けない）。
    - 引数が必須のメソッドは `{ params: projectParams(projectId) }`（0 でもそのまま送る）。
+   - `history`・`listComments`・`listArchivedItems` は、ほかのキー（`before`・`limit`）と同じ params に入れる。
+     `{ ...projectQuery(projectId).params }` を展開して合成し、今のキーの順を保つ（`history` は `before` の後、ほかは projectId が先）。
 3. `conditional-get.ts` も `projectQuery` を使う。
-4. `board.ts`・`item-detail.ts`・`backlog.ts`・`item-solution.ts` の「正の数ならその値、そうでなければ `undefined`」は `scopedProjectId` に置き換える。
-   画面の URL の `project=` パラメータ、`card.projectId > 0 ? card.projectId : 別の値` は、形が違うので変えない。
+4. api.ts の外の「`X > 0 ? X : undefined`」（`X && X > 0`、`X != null && X > 0`、`card.projectId`・`current.projectId` の形を含む）は
+   `scopedProjectId(X)` に置き換える（`null` になりうる値は `?? undefined` を付けて渡す）。
+   対象は `board.ts`・`item-detail.ts`・`backlog.ts`・`item-solution.ts`・`item-commands-session.ts`・`item-comments.ts`・`item-history.ts`。
+   次は形が違うので変えない: 落ちる先が `undefined` 以外（`: null`、`: 0`、`: 別の値`）、画面の URL の `project=` パラメータ、`if` の条件。
 5. メソッドと型は業務ごとのファイルに分ける。各ファイルは `export function xxxApi(http: HttpClient)` でメソッドの組を返す。
    `this` は使わない。
 
@@ -39,8 +43,10 @@ projectId のクエリの組み立てが約 40 か所に書かれていて、扱
 ## テスト
 
 1. 分ける前に `api-requests.spec.ts` を足す。`Api` の全メソッドを呼び、送るリクエスト（メソッド、クエリを含む URL、本文、`responseType`）を期待値と照合する。
-   省略できる `projectId` を持つメソッドは、値あり・0・未指定を呼ぶ。分ける前に緑にし、分けた後も期待値を変えずに緑であること。
-   呼び忘れを防ぐため、`Api` のメソッド名の一覧と、呼んだ名前の一覧が一致することも確かめる。
+   条件付き GET は etag を渡し、`If-None-Match` も照合する。`postProjectAIChatStream` は `fetch` を使うので、`fetch` を差し替えて URL・メソッド・本文を照合する。
+   `projectId` を持つメソッドは値ありと 0 を、省略できるものは未指定も呼ぶ（必須の引数は 0 でもそのまま送る）。分ける前に緑にし、分けた後も期待値を変えずに緑であること。
+   呼び忘れを防ぐため、`Api` のメソッド名の一覧と、呼んだ名前の一覧が一致することも確かめる。一覧は、分ける前後で同じになるように、
+   プロトタイプの関数（`constructor` を除く）と、インスタンス自身の関数のプロパティの和集合にする。
 2. `api-query.spec.ts` で 3 つの関数の境界（正の数、0、負の数、未指定）を確かめる。
 3. 既存のテスト（`api.spec.ts` を含む）が通る。
 
