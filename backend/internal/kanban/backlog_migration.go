@@ -38,7 +38,39 @@ SELECT COUNT(*) FROM information_schema.STATISTICS
 	return nil
 }
 
+const backlogPositionCountSQL = "SELECT COUNT(*), COUNT(DISTINCT backlog_position) FROM items"
+
+// backlogPositionsNeedBackfill reports whether every card shares one backlog_position. That is only true right
+// after the column was added with DEFAULT 0 (or when cards of different projects each hold 0), and only then the
+// positions are renumbered by (created_at, id).
+func backlogPositionsNeedBackfill(n, distinct int) bool {
+	return n >= 2 && distinct == 1
+}
+
+// backlogRowQuerier is what both *sql.DB (the lock-free first look) and *sql.Tx (the look after locking) offer.
+type backlogRowQuerier interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+// backlogNeedsBackfill reads the card count and the number of distinct positions through q and decides.
+func backlogNeedsBackfill(ctx context.Context, q backlogRowQuerier) (bool, error) {
+	var n, distinct int
+	if err := q.QueryRowContext(ctx, backlogPositionCountSQL).Scan(&n, &distinct); err != nil {
+		return false, err
+	}
+	return backlogPositionsNeedBackfill(n, distinct), nil
+}
+
+// backfillIdenticalBacklogPositions renumbers the backlog only when every card shares one position. Almost every
+// startup finds nothing to do, so the decision is made twice: first outside any transaction by a plain read, which
+// takes no row locks and blocks no writer, and only when that says "needed" again after every row is locked.
+// The second read must stay the first plain SELECT after lockAllCards: REPEATABLE READ takes its snapshot at the
+// first plain read, so reading after the lock wait sees what another instance committed meanwhile. Do not carry the
+// first read's numbers over.
 func backfillIdenticalBacklogPositions(ctx context.Context, db *sql.DB) error {
+	if need, err := backlogNeedsBackfill(ctx, db); err != nil || !need {
+		return err
+	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -48,12 +80,10 @@ func backfillIdenticalBacklogPositions(ctx context.Context, db *sql.DB) error {
 	if _, err = lockAllCards(ctx, tx); err != nil {
 		return err
 	}
-	var n, distinct int
-	err = tx.QueryRowContext(ctx, "SELECT COUNT(*), COUNT(DISTINCT backlog_position) FROM items").Scan(&n, &distinct)
-	if err != nil {
-		return err
-	}
-	if n < 2 || distinct != 1 {
+	if need, err := backlogNeedsBackfill(ctx, tx); err != nil || !need {
+		if err != nil {
+			return err
+		}
 		return tx.Commit()
 	}
 	rows, err := tx.QueryContext(ctx, "SELECT id FROM items ORDER BY created_at,id")
