@@ -128,7 +128,9 @@ Goの環境変数（ホストで`go run`する場合、ルートの`.env`は自�
 ```text
 frontend/src/app/
   models.ts            JSONの型
-  api.ts               HttpClientによるAPIアクセス
+  api.ts               API呼び出しの窓口（各api-*.tsへ委譲）
+  api-*.ts             業務ごとのHttpClient呼び出し（auth・board・item・ai・sprint・record・template・workspace）
+  api-query.ts         projectIdのクエリの組み立て
   api-error.ts         通信失敗の表示文言
   form-validation.ts   Unicode対応のフォーム入力検証
   board.ts/html/css     ボード・列追加・アイテム追加
@@ -164,7 +166,7 @@ backend/
 
 1. `models.ts`と`model.go`で画面とAPIの共通データを読む。
 2. `board.ts`のSignalsと`computed`で一覧表示の状態を追う。
-3. `item-detail.ts`のReactive Formsと`api.ts`で、入力→HTTP→画面更新を追う。
+3. `item-detail.ts`のReactive Formsと`api-item.ts`で、入力→HTTP→画面更新を追う。
 4. `handler.go`→`Repository`→`repository.go`でGo側の処理を追う。
 5. SQLの外部キー・一意制約とGoのエラー応答の関係を見る。
 
