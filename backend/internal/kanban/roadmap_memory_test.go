@@ -438,6 +438,14 @@ func (m *memoryRepo) ListItemACLByIDs(_ context.Context, ids []int64) (map[int64
 	out := make(map[int64]Item, len(ids))
 	for _, id := range ids {
 		if c, ok := m.cards[id]; ok && c.DeletedAt == nil {
+			// Like the MySQL read: only the CanView columns, with an empty access reading as open.
+			c.ACL = nil
+			if c.ViewAccess == "" {
+				c.ViewAccess = ViewAccessOpen
+			}
+			if c.EditAccess == "" {
+				c.EditAccess = EditAccessOpen
+			}
 			out[id] = c
 		}
 	}
