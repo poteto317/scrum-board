@@ -10,7 +10,7 @@
 
 ## タスク 1: 配線を固定する（分割前）
 
-- [ ] `frontend/src/app/board-split-wiring.spec.ts` を足し、今のコードで緑にする（14 件。`board`・`backlog` のメニューの計算後の `position: fixed` とインラインの座標を含む）。以後このファイルは変えない。
+- [ ] `frontend/src/app/board-split-wiring.spec.ts` を足し、今のコードで緑にする（14 件。`board`・`backlog` のメニューの計算後の `position: fixed` とインラインの座標を含む）。以後、既にある照合は変えない（レビューで足す照合は、分ける前のコードでも緑であることを確かめる）。
 - [ ] コミット: `test(frontend): ボードの追加フォームとコマンドメニューの配線を固定する`
 
 ## タスク 2: コマンドメニュー
