@@ -17,28 +17,39 @@ projectId のクエリの組み立てが約 40 か所に書かれていて、扱
    - `history`・`listComments`・`listArchivedItems` は、ほかのキー（`before`・`limit`）と同じ params に入れる。
      `{ ...projectQuery(projectId).params }` を展開して合成し、今のキーの順を保つ（`history` は `before` の後、ほかは projectId が先）。
 3. `conditional-get.ts` も `projectQuery` を使う。
-4. api.ts の外の「`X > 0 ? X : undefined`」（`X && X > 0`、`X != null && X > 0`、`card.projectId`・`current.projectId` の形を含む）は
+4. カードが挙げる画面側の箇所（`board.ts`・`item-detail.ts`・`backlog.ts`・`item-solution.ts`）は、クエリそのものではなく「送る ID の決め方」なので、`scopedProjectId` を使う。
+   api.ts の外の「`X > 0 ? X : undefined`」（`X && X > 0`、`X != null && X > 0`、`card.projectId`・`current.projectId` の形を含む）は
    `scopedProjectId(X)` に置き換える（`null` になりうる値は `?? undefined` を付けて渡す）。
    対象は `board.ts`・`item-detail.ts`・`backlog.ts`・`item-solution.ts`・`item-commands-session.ts`・`item-comments.ts`・`item-history.ts`。
    次は形が違うので変えない: 落ちる先が `undefined` 以外（`: null`、`: 0`、`: 別の値`）、画面の URL の `project=` パラメータ、`if` の条件。
 5. メソッドと型は業務ごとのファイルに分ける。各ファイルは `export function xxxApi(http: HttpClient)` でメソッドの組を返す。
    `this` は使わない。
 
-   | ファイル | 内容 |
-   | --- | --- |
-   | `api-auth.ts` | 公開設定、ログイン、API キー、利用者、監査の記録 |
-   | `api-board.ts` | ボード、ボード設定、プロジェクト、列、並べ替え、バックログ |
-   | `api-item.ts` | アイテム、履歴、コメント、添付、権限、担当者、リンクの情報、アーカイブ、ゴミ箱 |
-   | `api-ai.ts` | AI チャット、提案、使用量、クレジット |
-   | `api-sprint.ts` | スプリント、週次ルール |
-   | `api-record.ts` | カバレッジ、性能の記録 |
-   | `api-template.ts` | コマンドテンプレート、アイテムテンプレート |
-   | `api-workspace.ts` | 定期作成、一覧の絞り込み、ラベル、ヘッダーメニュー、週次レポート、ロードマップ |
+   | ファイル | メソッド | 型 |
+   | --- | --- | --- |
+   | `api-auth.ts` | `publicConfig`、`me`、`login`、`firebaseLogin`、`listAPIKeys`、`createAPIKey`、`revokeAPIKey`、`logout`、`logoutAll`、`changePassword`、`listUsers`、`createUser`、`patchUser`、`getSecurityAudit` | `FirebasePublicConfig`、`PublicConfig`、`APIKeyPublic`、`APIKeyCreated` |
+   | `api-board.ts` | `board`、`boardConditional`、`boardMeta`、`boardMetaConditional`、`patchBoardSettings`、`listProjects`、`createProject`、`patchProject`、`deleteProject`、`reorderProjects`、`createColumn`、`reorderColumns`、`reorderItems`、`backlog`、`backlogConditional`、`reorderBacklog` | `BoardSettingsPatchResponse` |
+   | `api-item.ts` | `itemByNumber`、`itemByNumberConditional`、`history`、`listComments`、`createComment`、`updateComment`、`deleteComment`、`listAttachments`、`attachmentsFromAIChatImages`、`uploadAttachment`、`deleteAttachment`、`prTitles`、`linkPreviews`、`createItem`、`updateItem`、`patchItemAcl`、`updateAssigneeByNumber`、`deleteItem`、`listArchivedItems`、`restoreArchivedItem`、`listTrash`、`restoreItem`、`hardDeleteTrashItem`、`purgeTrash` | `TrashItem`、`ItemAttachment` |
+   | `api-ai.ts` | `getLatestProjectAIChat`、`listProjectAIConversations`、`getProjectAIConversation`、`deleteProjectAIConversation`、`updateProjectAIProposal`、`postProjectAIChat`、`postProjectAIChatStream`、`uploadProjectAIChatImage`、`getProjectAIChatImageContent`、`getAIUsage`、`getAICredits`、`putAICredits` | `ProjectAIConversation`、`ProjectAIChatImageRef`、`ProjectAIChatImage`、`ProjectAIMessage`、`ProjectAIProposalKind`、`ProjectAIProposalState`、`ProjectAIProposal`、`ProjectAIProposalUpdate`、`ConversationRef`、`ProjectAIChatView`、`ProjectAIConversationView`、`ProjectAIChatPostResponse`、`AIUsage`、`AICredits` |
+   | `api-sprint.ts` | `listSprints`、`createSprint`、`listSprintWeeklyRules`、`disableSprintWeeklyRule`、`getSprint`、`patchSprint`、`deleteSprint`、`replaceSprintItems`、`activateSprint`、`completeSprint` | なし |
+   | `api-record.ts` | `getCoverageRecord`、`listCoverageRecords`、`deleteCoverageRecord`、`listPerfRecords`、`getPerfRecord`、`deletePerfRecord` | `CoveragePackageKind`、`CoveragePackage`、`CoverageRecord`、`PerfSample`、`PerfRecord` |
+   | `api-template.ts` | `listCommandTemplates`、`createCommandTemplate`、`updateCommandTemplate`、`deleteCommandTemplate`、`listItemTemplates`、`createItemTemplate`、`updateItemTemplate`、`deleteItemTemplate`、`reorderItemTemplates`、`listItemCommandTemplatesByNumber`、`replaceItemCommandTemplatesByNumber`、`listCommandTemplateDefaults`、`replaceCommandTemplateDefaults`、`applyCommandTemplatesToAllItems` | なし |
+   | `api-workspace.ts` | `listRecurringRules`、`createRecurringRule`、`patchRecurringRule`、`deleteRecurringRule`、`listFilter`、`putListFilter`、`listLabels`、`createLabel`、`updateLabel`、`deleteLabel`、`headerMenu`、`putHeaderMenu`、`getWeeklyReport`、`putWeeklyReport`、`listWeeklyReportSuggestions`、`getRoadmapEmbed`、`downloadRoadmapExport` | `RecurringRule`、`RecurringRuleInput`、`RecurringRulePatch`、`WeeklyReportFields`、`WeeklyReport`、`WeeklyReportSuggestion` |
 
 6. `Api` クラスは同じ名前と型のまま、各組のメソッドを 1 行ずつ持つ（`readonly listSprints = this.sprint.listSprints;`）。
    型は `api.ts` から引き続き import できるように再輸出する。呼び出し側は変えない。
    - メソッドはプロトタイプではなくインスタンスのフィールドになる。`Api.prototype` を使うコードは無い（確認済み）。テストの `spyOn(インスタンス, …)` と `useValue` の差し替えはそのまま使える。
    - 組のフィールドは、それを参照する委譲のフィールドより先に宣言する（フィールドは宣言順に初期化される）。
+
+7. `README.md` の構成一覧に `api-query.ts` と `api-*.ts` を足し、`api.ts` を読む順の案内を分割後の形に直す。
+
+## 作業の順
+
+1. 今のコードに `api-requests.spec.ts` を足して緑にする。
+2. `api-query.ts` を足して置き換える。
+3. ファイルを分ける。
+
+2 と 3 では期待値を変えない。
 
 ## テスト
 
