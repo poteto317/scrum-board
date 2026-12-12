@@ -6,22 +6,22 @@ import (
 	"errors"
 )
 
-// Running the tools of the project chat: which tool a call means, and the repository reads
-// each one needs. What may be viewed (ai_project_tool_view.go) and how much result text is
+// Running the tools of the project chat: taking a call to its row in the tool table
+// (ai_project_tool_table.go), and the repository reads each tool needs. What may be viewed (ai_project_tool_view.go) and how much result text is
 // left (ai_project_tool_budget.go) are decided without I/O.
 
 // projectToolExecutor runs the tools of one user message for one user in one project.
 // It is used by one request only, one call at a time.
 type projectToolExecutor struct {
-	repo             Repository
-	projectID        int64
-	user             *User
-	columns          []Column
-	labels           []Label
-	crossProject     bool
-	projectNames     map[int64]string
-	budget           toolResultBudget
-	failed           error // first failure that must stop the loop
+	repo                 Repository
+	projectID            int64
+	user                 *User
+	columns              []Column
+	labels               []Label
+	crossProject         bool
+	projectNames         map[int64]string
+	budget               toolResultBudget
+	failed               error // first failure that must stop the loop
 	proposals            []ProjectAIProposalDraft
 	readDescriptions     map[int64]string
 	recurringRulesListed bool
@@ -58,18 +58,13 @@ func (e *projectToolExecutor) Run(ctx context.Context, call ToolCall) (string, e
 		result string
 		err    error
 	)
-	switch call.Name {
-	case toolSearchItems:
-		result, err = e.searchItems(ctx, call.Input, min(maxSearchItemsResultChars, room))
-	case toolGetItem:
-		result, err = e.getItem(ctx, call.Input, min(maxGetItemResultChars, room))
-	case toolProposeStatusChange, toolProposeDescriptionEdit, toolProposeItemCreate,
-		toolProposeRecurringCreate, toolProposeRecurringSetEn, toolProposeRecurringDelete:
-		result, err = e.propose(ctx, call.Name, call.Input)
-	case toolListRecurringRules:
-		result, err = e.listRecurringRules(ctx)
-	default:
+	switch tool, ok := projectToolByName(call.Name); {
+	case !ok:
 		result = toolErrorResult(toolErrUnknownTool)
+	case tool.draft != nil:
+		result, err = e.propose(ctx, call.Name, call.Input)
+	default:
+		result, err = tool.run(e, ctx, call.Input, room)
 	}
 	if err != nil {
 		e.failed = err
