@@ -12,7 +12,7 @@ func (h handler) enrichRoadmapNodes(ctx context.Context, records []RoadmapNodeRe
 		nodeIDs[i] = rec.ID
 	}
 	var linksByNode map[int64][]RoadmapItemLink
-	if len(nodeIDs) > 0 {
+	if len(nodeIDs) > 0 { // no nodes, no read (the repository would return an empty map anyway)
 		var err error
 		if linksByNode, err = h.repo.ListRoadmapItemLinksForNodes(ctx, nodeIDs); err != nil {
 			return nil, err
