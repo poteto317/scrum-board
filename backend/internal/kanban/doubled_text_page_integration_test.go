@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 )
@@ -87,11 +86,8 @@ func TestMySQLListLivingItemsAfterPlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, afterID := range []int64{0, minID + 5000} {
+		t.Logf("afterID %d", afterID)
 		plan := explainSearch(t, r.DB, livingItemsAfterSQL, []any{afterID, doubledTextPageSize})
-		for _, row := range plan {
-			if strings.Contains(row["Extra"], "filesort") || strings.Contains(row["Extra"], "Using temporary") {
-				t.Fatalf("afterID %d: the plan sorts or uses a temporary table: %v", afterID, plan)
-			}
-		}
+		requirePlanReadsInOrder(t, plan, "PRIMARY")
 	}
 }

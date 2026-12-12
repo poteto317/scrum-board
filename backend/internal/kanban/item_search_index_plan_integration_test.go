@@ -142,7 +142,7 @@ func requirePlanReadsInOrder(t *testing.T, plan []explainRow, wantKey string) {
 		}
 	}
 	if !sawItems {
-		t.Fatalf("no row for the items table (alias c in projectItemSearchSQL; was the alias renamed?) in the plan: %v", plan)
+		t.Fatalf("no row for the items table (alias c; was the alias renamed?) in the plan: %v", plan)
 	}
 }
 
