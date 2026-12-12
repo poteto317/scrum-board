@@ -156,6 +156,8 @@ func (h handler) prepareReplaceSprintItems(
 			invalid(w, "スプリントと同じプロジェクトのアイテムのみ追加できます。")
 			return nil, false
 		}
+		// Not requireActiveEdit: members that were archived are submitted again and kept, and adding
+		// an archived item is refused by the store (checkSprintMemberEligible).
 		if _, ok := h.requireEdit(w, r, item); !ok {
 			return nil, false
 		}
