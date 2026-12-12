@@ -120,23 +120,31 @@ SELECT id, project_id, column_id, done_at FROM items
 	return card, tx.Commit()
 }
 
-// restoreIntoColumnTx puts a trashed item back into its column, or into Todo when that column is
-// gone, and settles its done_at for that move. A row that keeps both values is not rewritten.
-func restoreIntoColumnTx(ctx context.Context, tx *sql.Tx, id, columnID int64, doneAt sql.NullTime, cols []Column) error {
+// planRestore settles where a trashed item returns to (its column, or Todo when that column is
+// gone) and the done_at it has there.
+func planRestore(columnID int64, doneAt *time.Time, cols []Column, now time.Time) (int64, *time.Time, error) {
 	targetID := columnID
 	if !columnIDExists(cols, columnID) {
 		todoID, err := todoColumnIDFromColumns(cols)
 		if err != nil {
-			return err
+			return 0, nil, err
 		}
 		targetID = todoID
 	}
+	return targetID, transitionDoneAt(doneAt, columnFinishedByID(cols, columnID), columnFinishedByID(cols, targetID), now), nil
+}
+
+// restoreIntoColumnTx writes the result of planRestore. A row that keeps both values is not rewritten.
+func restoreIntoColumnTx(ctx context.Context, tx *sql.Tx, id, columnID int64, doneAt sql.NullTime, cols []Column) error {
 	var previous *time.Time
 	if doneAt.Valid {
 		previous = &doneAt.Time
 	}
-	next := transitionDoneAt(previous, columnFinishedByID(cols, columnID), columnFinishedByID(cols, targetID), time.Now().UTC())
-	_, err := tx.ExecContext(ctx, "UPDATE items SET column_id=?,done_at=? WHERE id=?", targetID, next, id)
+	targetID, next, err := planRestore(columnID, previous, cols, time.Now().UTC())
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, "UPDATE items SET column_id=?,done_at=? WHERE id=?", targetID, next, id)
 	return err
 }
 
