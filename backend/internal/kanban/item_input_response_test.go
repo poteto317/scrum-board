@@ -4,6 +4,7 @@ package kanban
 
 import (
 	"encoding/json"
+	"net/http/httptest"
 	"strconv"
 	"strings"
 	"testing"
@@ -203,4 +204,10 @@ func TestItemChangesCheckPermissionBeforeTheFields(t *testing.T) {
 		w := requestWithCookie(h, "PATCH", tt.path, tt.body, sess.ID)
 		requireMessage(t, tt.path+" "+tt.body, w.Code, w.Body.String(), 403, msgViewForbidden)
 	}
+}
+
+func TestRelatedItemErrorFromTheStoreKeepsItsMessage(t *testing.T) {
+	w := httptest.NewRecorder()
+	fail(w, ErrRelatedItem)
+	requireMessage(t, "ErrRelatedItem", w.Code, w.Body.String(), 400, wantRelated)
 }
