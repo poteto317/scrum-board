@@ -132,9 +132,10 @@ export class Backlog implements OnInit {
     api: this.api,
     appOrigin: this.appOrigin,
     commandCopy: this.commandCopy,
-    zone: inject(NgZone),
-    injector: inject(Injector),
+    zone: this.zone,
+    injector: this.injector,
   });
+  /** An alias of commandMenu.openItemId that backlog.spec reads. */
   readonly openCommandItemId = this.commandMenu.openItemId;
   readonly listFilter = inject(ListFilterSession);
   readonly labelsSession = inject(LabelsSession);
@@ -188,7 +189,7 @@ export class Backlog implements OnInit {
   });
   /** AC5: filter / live refresh で開中行が一覧から消えたらメニューを閉じ generation を進める */
   private readonly closeCommandMenuWhenRowHidden = effect(() => {
-    const openId = this.openCommandItemId();
+    const openId = this.commandMenu.openItemId();
     if (openId === null) return;
     if (!this.filteredItems().some((card) => card.id === openId)) {
       this.commandMenu.close();
