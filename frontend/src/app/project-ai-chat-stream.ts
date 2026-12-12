@@ -1,4 +1,4 @@
-import { ProjectAIChatPostResponse } from './api';
+import type { ProjectAIChatPostResponse } from './api-ai';
 import { errorMessage } from './api-error';
 
 /** Negative ids for in-flight turn placeholders (match server unstored ids). */
