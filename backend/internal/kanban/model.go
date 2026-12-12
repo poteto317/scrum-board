@@ -314,6 +314,9 @@ type Repository interface {
 	UpdateRoadmapNode(context.Context, int64, int64, RoadmapNodePatch) (RoadmapNodeRecord, error)
 	DeleteRoadmapNode(context.Context, int64, int64) error
 	ListRoadmapItemLinks(context.Context, int64) ([]RoadmapItemLink, error)
+	// ListRoadmapItemLinksForNodes is ListRoadmapItemLinks for many nodes, keyed by node id. A node without links
+	// has no key; each node's links are ordered by item number. Chunked at relatedPeerBatchSize.
+	ListRoadmapItemLinksForNodes(context.Context, []int64) (map[int64][]RoadmapItemLink, error)
 	ReplaceRoadmapNodeItems(context.Context, int64, int64, []int64) error
 	SetRoadmapNodeVerified(context.Context, int64, int64) (RoadmapNodeRecord, error)
 	ClearRoadmapNodeVerified(context.Context, int64, int64) (RoadmapNodeRecord, error)
@@ -425,6 +428,9 @@ type Repository interface {
 	UserByAPIKeyHash(ctx context.Context, keyHash string) (User, APIKey, error)
 	TouchAPIKeyLastUsed(ctx context.Context, keyID int64, now time.Time) error
 	ListACLEntriesForItems(context.Context, []int64) (map[int64]ItemACL, error)
+	// ListItemACLByIDs returns the CanView columns of living items keyed by id. Trashed and unknown ids are absent;
+	// archived items are returned. Chunked at relatedPeerBatchSize.
+	ListItemACLByIDs(context.Context, []int64) (map[int64]Item, error)
 	// ListRelatedPeersForView loads the columns needed for CanView, keyed by (project, number).
 	// Missing and deleted peers are absent. Chunked; does not load description or nested relations.
 	ListRelatedPeersForView(context.Context, []RelatedPeerKey) (map[RelatedPeerKey]Item, error)

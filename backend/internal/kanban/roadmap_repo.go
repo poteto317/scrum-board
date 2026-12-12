@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -603,4 +604,51 @@ func validateRoadmapEdgeInputs(inputs []RoadmapEdgeInput, nodeIDs map[int64]stru
 		seen[key] = struct{}{}
 	}
 	return nil
+}
+
+// ListRoadmapItemLinksForNodes is ListRoadmapItemLinks for many nodes at once, keyed by node id.
+// Node ids are de-duplicated and read relatedPeerBatchSize at a time; a node without links has no key.
+// Each node's links keep ListRoadmapItemLinks' order (item_number ascending).
+func (r MySQLRepository) ListRoadmapItemLinksForNodes(ctx context.Context, nodeIDs []int64) (map[int64][]RoadmapItemLink, error) {
+	out := make(map[int64][]RoadmapItemLink)
+	ids := sortedUniqueIDs(nodeIDs)
+	for start := 0; start < len(ids); start += relatedPeerBatchSize {
+		end := min(start+relatedPeerBatchSize, len(ids))
+		if err := r.readRoadmapItemLinkChunk(ctx, ids[start:end], out); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// readRoadmapItemLinkChunk reads one chunk to the end and closes its rows before the caller starts the next one.
+func (r MySQLRepository) readRoadmapItemLinkChunk(ctx context.Context, nodeIDs []int64, out map[int64][]RoadmapItemLink) error {
+	placeholders := make([]string, len(nodeIDs))
+	args := make([]any, len(nodeIDs))
+	for i, id := range nodeIDs {
+		placeholders[i] = "?"
+		args[i] = id
+	}
+	rows, err := r.DB.QueryContext(ctx, `
+SELECT rni.node_id, i.id, n.item_number, i.title, col.name, i.project_id,
+       i.deleted_at IS NOT NULL, i.archived_at IS NOT NULL
+FROM roadmap_node_items rni
+JOIN items i ON i.id = rni.item_id
+JOIN item_numbers n ON n.item_id = i.id AND n.project_id = i.project_id
+JOIN board_columns col ON col.id = i.column_id
+WHERE rni.node_id IN (`+strings.Join(placeholders, ",")+`)
+ORDER BY n.item_number ASC`, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var nodeID int64
+		var l RoadmapItemLink
+		if err = rows.Scan(&nodeID, &l.ItemID, &l.Number, &l.Title, &l.ColumnName, &l.ProjectID, &l.Deleted, &l.Archived); err != nil {
+			return err
+		}
+		out[nodeID] = append(out[nodeID], l)
+	}
+	return rows.Err()
 }
