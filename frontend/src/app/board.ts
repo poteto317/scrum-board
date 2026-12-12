@@ -292,6 +292,7 @@ export class Board implements OnInit {
   readonly canToggleCardLayout = computed(
     () => this.layoutToggleGate().allowed && !this.projectSession.switching(),
   );
+  readonly columns = computed(() => this.data().columns);
   readonly dropListIds = computed(() => this.visibleColumns().map((c) => this.dropListId(c.id)));
   readonly columnForm = new FormGroup({
     name: new FormControl('', { nonNullable: true, validators: [textLimit(60, true)] }),
