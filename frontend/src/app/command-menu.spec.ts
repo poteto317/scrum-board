@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Injector, NgZone } from '@angular/core';
 import { of, Subject } from 'rxjs';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CommandMenu, commandMenuPosition, isInsideCommandMenu } from './command-menu';
 import { CommandMenuList } from './command-menu-list';
 
@@ -41,16 +41,17 @@ describe('CommandMenu', () => {
   ];
 
   function setup(list = vi.fn(() => of({ templates: two }) as unknown)) {
+    const announce = vi.fn();
     const menu = new CommandMenu({
       api: { listItemCommandTemplatesByNumber: list } as never,
       appOrigin: { resolve: async () => 'https://example.test' } as never,
-      commandCopy: { announce: vi.fn(), copyResolved: vi.fn() } as never,
+      commandCopy: { announce, copyResolved: vi.fn() } as never,
       zone: TestBed.inject(NgZone),
       injector: TestBed.inject(Injector),
     });
     const button = document.createElement('button');
     const event = { preventDefault() {}, stopPropagation() {}, currentTarget: button } as never;
-    return { menu, list, open: () => menu.toggle(10, 5, 1, event) };
+    return { menu, list, announce, open: () => menu.toggle(10, 5, 1, event) };
   }
 
   it('opens for a card and closes on the second toggle', async () => {
@@ -96,6 +97,53 @@ describe('CommandMenu', () => {
     menu.style.set({ top: '1px' });
     menu.closeIfOpen();
     expect(menu.style()).toEqual({ top: '1px' });
+  });
+
+  describe('with a clipboard that takes a pending text', () => {
+    let settle: { resolve: () => void; reject: () => void };
+
+    beforeEach(() => {
+      vi.stubGlobal(
+        'ClipboardItem',
+        class {
+          constructor(items: Record<string, Promise<string>>) {
+            void items['text/plain'].catch(() => {});
+          }
+        },
+      );
+      const write = () => new Promise<void>((resolve, reject) => (settle = { resolve, reject }));
+      vi.stubGlobal('navigator', { clipboard: { write } });
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    const flush = () => new Promise((resolve) => setTimeout(resolve));
+
+    it('opens the menu when the write fails', async () => {
+      const { menu, open } = setup();
+      open();
+      settle.reject();
+      await flush();
+      expect(menu.openItemId()).toBe(10);
+      expect(menu.templates()).toEqual(two);
+    });
+
+    it('does not open for a write that fails after close', async () => {
+      const { menu, open } = setup();
+      open();
+      menu.close();
+      settle.reject();
+      await flush();
+      expect(menu.openItemId()).toBeNull();
+    });
+
+    it('does not announce a write that succeeds after close', async () => {
+      const { menu, open, announce } = setup();
+      open();
+      menu.close();
+      settle.resolve();
+      await flush();
+      expect(announce).not.toHaveBeenCalled();
+    });
   });
 });
 

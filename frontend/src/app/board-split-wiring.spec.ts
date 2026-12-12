@@ -1,3 +1,4 @@
+import { WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { of, Subject, throwError } from 'rxjs';
@@ -120,6 +121,41 @@ describe('Board split wiring (#326)', () => {
     await submit();
     expect(q('.modal .form-error').textContent).toContain('列名を1〜60文字で入力してください。');
     expect(api.createColumn).not.toHaveBeenCalled();
+  });
+
+  it('shows the title error, the save in progress and the failure of the item form', async () => {
+    const pending = new Subject<never>();
+    api.createItem.mockReturnValue(pending);
+    await render();
+    await openItemForm();
+    await submit();
+    expect(q('.modal .form-error').textContent).toContain(
+      'タイトルを1〜200文字で入力してください。',
+    );
+    await type('#card-title', 'T');
+    await submit();
+    const button = q<HTMLButtonElement>('.modal .form-actions button');
+    expect(button.disabled).toBe(true);
+    expect(button.textContent).toContain('追加中…');
+    pending.error({ error: { message: '失敗しました' } });
+    await settle();
+    expect(q('.modal [role="alert"]').textContent).toContain('失敗しました');
+    expect(button.disabled).toBe(false);
+  });
+
+  it('disables the attachment controls while a file is read and shows the hint', async () => {
+    await render();
+    await openItemForm();
+    const pending = f.componentInstance.createPending as unknown as {
+      _pendingBusy: WritableSignal<boolean>;
+      _pendingHint: WritableSignal<string>;
+    };
+    pending._pendingBusy.set(true);
+    pending._pendingHint.set('読み込めません');
+    await settle();
+    expect(q<HTMLInputElement>('.create-pending-attach input').disabled).toBe(true);
+    expect(q<HTMLButtonElement>('.modal .form-actions button').disabled).toBe(true);
+    expect(q('.pending-hint').textContent).toContain('読み込めません');
   });
 
   it('queues pasted and selected files and removes them', async () => {
