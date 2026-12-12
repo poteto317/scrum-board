@@ -15,6 +15,8 @@
 - `Run` は表を名前で引く。無ければ今と同じ `toolErrUnknownTool`。`run` を持つ項目は `run` を呼ぶ。`draft` を持つ項目は今と同じく `e.propose(ctx, call.Name, call.Input)` を呼ぶ（`draft` を呼ぶのは `proposalDraft` だけ。提案の上限の確認と追加は `propose` に残る）。
 - `proposalDraft` は表を名前で引く。無い、または `draft` を持たない名前は `toolErrUnknownTool` を返し、提案は増やさない。
 - 説明の文字列、入力スキーマ、エラー文、提案の上限の確認の順序は変えない。ツール名の定数は今のファイルに残す。
+- `spec` の関数は `ai_project_tools.go` に残し、表のファイルは `{name, spec, run, draft}` の対応だけを持つ。今の `projectChatTools` の中の `str` と `proposeScope` はパッケージの関数にして共有する（各 `spec` へ写さない）。
+- `ai_project_tools.go`・`ai_project_tool_executor.go`・`ai_project_tool_table.go` の冒頭コメントを、分けた後の役割に合わせる。
 
 ## テスト
 
