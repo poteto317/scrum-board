@@ -4,12 +4,17 @@
 
 方針: HTTP の応答を変えない。先に今のコードで通る特性テストをコミットし、そのあと置き換える。すべて `backend/internal/kanban`。検証は `backend/` で行う。
 
+## Task 0: 基準線
+
+- [ ] 本番コードを変える前に、`KANBAN_TEST_DSN='scrum:scrum_dev@tcp(127.0.0.1:3399)/scrumboard_numbering_test?parseTime=true'`（使い捨てのテスト DB） を指定して `go test ./... -count=1 -p 1` を流し、`^--- FAIL` の行のテスト名を並べ替えて保存する。
+
 ## Task 1: 特性テスト
 
-- [ ] `item_input_response_test.go`（作成済み）が変更前のコードで PASS することを確かめてコミットする: `test(kanban): アイテムの作成・更新の応答と判定の順を特性テストで固定する`。
+- [x] `item_input_response_test.go`（作成済み）が変更前のコードで PASS することを確かめてコミットする: `test(kanban): アイテムの作成・更新の応答と判定の順を特性テストで固定する`。
 
 ## Task 2: 文言の定数
 
+- [ ] 置き換える前に、`fail(w, ErrRelatedItem)` が 400 と関連の文言を返すテストを特性テストに足し、今のコードで通ることを確かめる（この経路はどのテストも文言を見ていない）。
 - [ ] `item_input_messages.go`（新規）: `msgInvalidRelated`・`msgInvalidAssignee`・`msgInvalidCloseReason`・`msgInvalidFavorite`・`msgInvalidDueAt`・`msgNoChange`・`msgInvalidPRURL`・`msgInvalidTitle`・`msgInvalidDescription`・`msgInvalidSolution`・`msgInvalidColumn`・`msgInvalidProject`・`msgInvalidNewItem`。値は今の文言をそのまま写す。
 - [ ] `createItem`・`updateItem`・`changeAssigneeByNumber`・`fail` の `ErrRelatedItem` が使う。
 - [ ] コミット: `refactor(kanban): アイテムの入力の文言を定数にまとめる`。
@@ -32,6 +37,7 @@
 - [ ] `item_by_number_mutation.go`（新規）: `func (h handler) mutateItemByNumber(w, r, number int64, patch func() (ItemPatch, error))`。`resolveByNumberProjectID` → `GetItemByNumber` → `requireActiveEdit` → `patch()` → `UpdateItem` → `enrichItemForReply` → 200。
 - [ ] `changeAssigneeByNumber`・`changeStatusByNumber` が使う。status の `patch` は `GetColumnByName` を呼ぶ。
 - [ ] コミット: `refactor(kanban): by-number の変更の手順を 1 つにまとめる`。
+- [ ] コミット: `refactor(kanban): by-number の変更の手順を 1 つにまとめる`。
 
 ## Task 5: スプリントのコメント
 
@@ -39,5 +45,5 @@
 
 ## Task 6: 検証
 
-- [ ] `gofmt -l <変えたファイル>`、`go vet ./...`、`go test ./... -count=1 -p 1`（実 MySQL。基準線と名前で比べて新規 0）。
+- [ ] `gofmt -l <変えたファイル>`、`go vet ./...`、`KANBAN_TEST_DSN='scrum:scrum_dev@tcp(127.0.0.1:3399)/scrumboard_numbering_test?parseTime=true'`（使い捨てのテスト DB） を指定した `go test ./... -count=1 -p 1`（基準線と名前で比べて新規 0）。実 MySQL のテストが skip されていないことを、`go test ./internal/kanban -run MySQL -v` の出力に `KANBAN_TEST_DSN is not set` が無いことで確かめる。
 - [ ] 変異（コミットの後、1 件ずつ、戻して `git status` が空になることを確かめる）: ① `parseItemPatch` の `closeReason` の null を失敗にする ② `relatedItems` の権限の判定を `msg` の後に移す ③ `parseItemPatch` を `requireActiveEdit` の前に呼んで文言を返す ④ `mutateItemByNumber` で `patch()` を `requireActiveEdit` の前に呼ぶ ⑤ `favorite` の検査を `assignee` より前に移す ⑥ `p == (ItemPatch{})` の判定を外す。いずれもテストが赤になること。
