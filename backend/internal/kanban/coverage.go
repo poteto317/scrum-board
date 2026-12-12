@@ -39,7 +39,8 @@ type CoverageRecordInput struct {
 	Packages  []CoveragePackageInput `json:"packages"`
 }
 
-// CoverageRepository stores coverage records. The coverage handlers need nothing else from the store.
+// CoverageRepository stores coverage records. The coverage handlers use it for the records; the
+// project check is passed to them separately.
 type CoverageRepository interface {
 	ListCoverageRecords(ctx context.Context, projectID int64) ([]CoverageRecord, error)
 	GetCoverageRecord(ctx context.Context, projectID, id int64) (CoverageRecord, error)
