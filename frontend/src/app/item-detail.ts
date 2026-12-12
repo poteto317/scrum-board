@@ -60,7 +60,6 @@ import { ItemPrLinks } from './item-pr-links';
 import { ItemRelatedItems } from './item-related-items';
 import { displayLabel } from './related-item';
 import { prDisplayLabel } from './pr-display';
-import { COMMAND_ITEM_MENU_EMPTY } from './command-template';
 import { ItemCommandsSession } from './item-commands-session';
 import { CommandTemplatesSession } from './command-templates-session';
 import { AppOrigin } from './app-origin';
@@ -82,10 +81,13 @@ import { LabelManagerDialog } from './label-manager-dialog';
 import { LabelsSession } from './labels-session';
 import { ItemLabels } from './item-labels';
 import { scopedProjectId } from './api-query';
+import { isInsideCommandMenu } from './command-menu';
+import { CommandMenuList } from './command-menu-list';
 
 @Component({
   selector: 'app-item-detail',
   imports: [
+    CommandMenuList,
     ReactiveFormsModule,
     RouterLink,
     DatePipe,
@@ -212,7 +214,6 @@ export class ItemDetail implements OnInit {
   readonly copyCommandFeedback = this.commandCopy.message;
   readonly copyFeedback = this.copyStatus.message;
   readonly copyFeedbackKind = this.copyStatus.kind;
-  readonly commandMenuEmpty = COMMAND_ITEM_MENU_EMPTY;
   readonly commandUrlHelp = '{{url}} はこのアイテムのリンクに置き換わります。';
   readonly commandMenuOpen = signal(false);
   readonly managingCommands = signal(false);
@@ -885,8 +886,7 @@ export class ItemDetail implements OnInit {
 
   @HostListener('document:click', ['$event'])
   closeCommandMenuFromPointer(event: Event) {
-    const target = event.target;
-    if (target instanceof Element && target.closest('.copy-command')) return;
+    if (isInsideCommandMenu(event.target)) return;
     this.commandMenuOpen.set(false);
   }
 
