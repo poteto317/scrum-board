@@ -10,9 +10,9 @@
   - `spec(crossProject)`: モデルに渡す説明と入力スキーマ（`Name` は持たない。表の `name` を入れる）。
   - `run`: 読み取りのツールの実行。結果の文字数の残り（`room`）を受ける。
   - `draft`: 提案のツールの確認。`run` と `draft` はどちらか一方だけを持つ。
-- 表は変数ではなく関数 `projectToolTable()` が返す。`run`・`draft` の中のメソッドが表を引くと、パッケージ変数では初期化の循環になる。
+- 表はパッケージ変数 `projectTools`。`run`・`draft` になるメソッドとその呼び先は表を引かないので、初期化の循環は起きない。表を引くのは `projectChatTools`、`Run`、`proposalDraft` だけにする。
 - `projectChatTools` は表を順に読んで作る。順序は今と同じ（search_items、get_item、propose_status_change、propose_description_edit、propose_item_create、list_recurring_rules、propose_recurring_create、propose_recurring_set_enabled、propose_recurring_delete）。
-- `Run` は表を名前で引く。無ければ今と同じ `toolErrUnknownTool`。
+- `Run` は表を名前で引く。無ければ今と同じ `toolErrUnknownTool`。`run` を持つ項目は `run` を呼ぶ。`draft` を持つ項目は今と同じく `e.propose(ctx, call.Name, call.Input)` を呼ぶ（`draft` を呼ぶのは `proposalDraft` だけ。提案の上限の確認と追加は `propose` に残る）。
 - `proposalDraft` は表を名前で引く。無い、または `draft` を持たない名前は `toolErrUnknownTool` を返し、提案は増やさない。
 - 説明の文字列、入力スキーマ、エラー文、提案の上限の確認の順序は変えない。ツール名の定数は今のファイルに残す。
 
