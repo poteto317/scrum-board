@@ -29,3 +29,17 @@ func TestEveryDefinedProjectToolRuns(t *testing.T) {
 		}
 	}
 }
+
+// Only the two proposals about an existing item tell the model that a cross-project chat still
+// proposes for the URL project.
+func TestProjectChatToolsNoteTheProposalScope(t *testing.T) {
+	note := proposeScopeNote(true)
+	for _, cross := range []bool{false, true} {
+		for _, tool := range projectChatTools(cross) {
+			want := cross && (tool.Name == toolProposeStatusChange || tool.Name == toolProposeDescriptionEdit)
+			if got := strings.Contains(tool.Description, note); got != want {
+				t.Fatalf("cross=%v %s: scope note=%v, want %v", cross, tool.Name, got, want)
+			}
+		}
+	}
+}
