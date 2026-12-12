@@ -39,8 +39,9 @@ type CoverageRecordInput struct {
 	Packages  []CoveragePackageInput `json:"packages"`
 }
 
-// CoverageRepository stores coverage records. The coverage handlers use it for the records; the
-// project check is passed to them separately.
+// CoverageRepository stores coverage records. List returns at most coverageListLimit records, newest
+// first, without packages. Create returns ErrNotFound for a missing project or user; Get and Delete
+// for a missing record or another project's. CreatedByName is the display name at read time.
 type CoverageRepository interface {
 	ListCoverageRecords(ctx context.Context, projectID int64) ([]CoverageRecord, error)
 	GetCoverageRecord(ctx context.Context, projectID, id int64) (CoverageRecord, error)
