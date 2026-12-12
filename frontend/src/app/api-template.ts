@@ -1,5 +1,5 @@
-import { projectParams, projectQuery } from './api-query';
 import type { HttpClient } from '@angular/common/http';
+import { projectParams, projectQuery } from './api-query';
 import { CommandTemplate } from './command-template';
 import { ItemTemplate } from './item-template';
 

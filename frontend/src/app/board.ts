@@ -499,10 +499,7 @@ export class Board implements OnInit {
           throw new Error('not-single');
         }
         const origin = await this.appOrigin.resolve();
-        return resolveCommand(
-          templates[0].template,
-          itemDetailUrl(origin, itemNumber, scopedId),
-        );
+        return resolveCommand(templates[0].template, itemDetailUrl(origin, itemNumber, scopedId));
       });
       void navigator.clipboard
         .write([new ClipboardItem({ 'text/plain': textPromise })])
@@ -529,14 +526,7 @@ export class Board implements OnInit {
       return;
     }
 
-    this.openCommandMenuAfterList(
-      itemId,
-      itemNumber,
-      scopedId,
-      button,
-      generation,
-      listPromise,
-    );
+    this.openCommandMenuAfterList(itemId, itemNumber, scopedId, button, generation, listPromise);
   }
 
   private openCommandMenuAfterList(

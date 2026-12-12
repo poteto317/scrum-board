@@ -193,7 +193,7 @@ export class ItemComments implements OnChanges {
     }
     const generation = this.generation;
     const number = this.number;
-    const projectId = this.scopedProjectId();
+    const projectId = this.commentProjectId();
     this.posting.set(true);
     this.actionError.set('');
     this.mutationRequest?.unsubscribe();
@@ -235,7 +235,7 @@ export class ItemComments implements OnChanges {
     }
     const generation = this.generation;
     const number = this.number;
-    const projectId = this.scopedProjectId();
+    const projectId = this.commentProjectId();
     const previous = c;
     this.savingId.set(c.id);
     this.actionError.set('');
@@ -263,7 +263,7 @@ export class ItemComments implements OnChanges {
     if (!window.confirm('このコメントを削除しますか？')) return;
     const generation = this.generation;
     const number = this.number;
-    const projectId = this.scopedProjectId();
+    const projectId = this.commentProjectId();
     this.deletingId.set(c.id);
     this.actionError.set('');
     this.mutationRequest?.unsubscribe();
@@ -412,7 +412,7 @@ export class ItemComments implements OnChanges {
     const bodyAtStart = this.draftBody();
     let caret = at ?? { start: bodyAtStart.length, end: bodyAtStart.length };
     const number = this.number;
-    const projectId = this.scopedProjectId();
+    const projectId = this.commentProjectId();
     const generation = this.generation;
     const plan = await prepareAttachmentUploads(files);
     if (!plan.accepted.length) {
@@ -475,7 +475,7 @@ export class ItemComments implements OnChanges {
     if (next === c.body) return;
     const generation = this.generation;
     const number = this.number;
-    const projectId = this.scopedProjectId();
+    const projectId = this.commentProjectId();
     const previous = c;
     const optimistic = { ...c, body: next };
     this.comments.update((list) => replaceComment(list, optimistic));
@@ -526,7 +526,7 @@ export class ItemComments implements OnChanges {
     this.imageBusy.set(true);
     const generation = this.generation;
     const number = this.number;
-    const projectId = this.scopedProjectId();
+    const projectId = this.commentProjectId();
     this.api.deleteAttachment(number, id, projectId).subscribe({
       next: () => {
         if (!this.stillCurrent(generation, number, projectId)) return;
@@ -606,7 +606,7 @@ export class ItemComments implements OnChanges {
     if (!before || this.loading() || this.loadingOlder()) return;
     const generation = this.generation;
     const number = this.number;
-    const projectId = this.scopedProjectId();
+    const projectId = this.commentProjectId();
     this.loadingOlder.set(true);
     this.listRequest?.unsubscribe();
     this.listRequest = this.api.listComments(number, projectId, before).subscribe({
@@ -629,7 +629,7 @@ export class ItemComments implements OnChanges {
     this.listRequest?.unsubscribe();
     const generation = ++this.generation;
     const number = this.number;
-    const projectId = this.scopedProjectId();
+    const projectId = this.commentProjectId();
     this.loading.set(true);
     this.loadingOlder.set(false);
     this.nextBefore.set(0);
@@ -651,14 +651,14 @@ export class ItemComments implements OnChanges {
     });
   }
 
-  private scopedProjectId() {
+  private commentProjectId() {
     return scopedProjectId(this.projectId);
   }
 
   private stillCurrent(generation: number, number: number, projectId: number | undefined) {
     if (generation !== this.generation) return false;
     if (this.number !== number) return false;
-    const current = this.scopedProjectId();
+    const current = this.commentProjectId();
     return current === projectId;
   }
 

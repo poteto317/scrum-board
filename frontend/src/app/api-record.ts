@@ -1,5 +1,5 @@
-import { projectParams } from './api-query';
 import type { HttpClient } from '@angular/common/http';
+import { projectParams } from './api-query';
 
 export type CoveragePackageKind = 'directory' | 'file' | 'component';
 
