@@ -124,8 +124,12 @@ func TestSeedAdminStepReadsTheGivenEnvironment(t *testing.T) {
 	var asked []string
 	getenv := func(key string) string { asked = append(asked, key); return "" }
 	steps := migrationSteps(kanban.MySQLRepository{DB: db}, getenv)
+	i := slices.IndexFunc(steps, func(s migrationStep) bool { return s.name == "SeedAdminFromEnv" })
+	if i < 0 {
+		t.Fatal("no SeedAdminFromEnv step")
+	}
 	// With nothing set the seed refuses before it writes; only the lookups matter here.
-	if err := steps[len(steps)-1].run(t.Context()); err == nil {
+	if err := steps[i].run(t.Context()); err == nil {
 		t.Fatal("seeding without credentials succeeded")
 	}
 	for _, key := range []string{"AUTH_USER", "ADMIN_INITIAL_PASSWORD"} {
