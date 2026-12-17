@@ -5,7 +5,7 @@
 #   export SCHEDULER_JOB_TOKEN=...   # do not put the token on the command line
 #   GCP_PROJECT=... PUBLIC_ORIGIN=https://....run.app ./scripts/ensure-trash-purge-scheduler.sh
 #
-# Required: GCP_PROJECT, SCHEDULER_JOB_TOKEN, PUBLIC_ORIGIN
+# Required: GCP_PROJECT, SCHEDULER_JOB_TOKEN (32 bytes or more, no whitespace; openssl rand -hex 32), PUBLIC_ORIGIN
 # Optional overrides:
 #   GCP_REGION (default: asia-northeast1)
 #   SCHEDULER_JOB_NAME (default: scrum-board-trash-purge)
@@ -32,6 +32,12 @@ require GCP_PROJECT
 require GCP_REGION
 require SCHEDULER_JOB_TOKEN
 require PUBLIC_ORIGIN
+
+# A token under 32 bytes is refused by the server at startup; reject it before any gcloud call (#337).
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib/scheduler-token.sh
+source "$SCRIPT_DIR/lib/scheduler-token.sh"
+require_scheduler_token_strength
 
 echo "==> Ensuring Cloud Scheduler API is enabled"
 gcloud services enable cloudscheduler.googleapis.com --project="$GCP_PROJECT"

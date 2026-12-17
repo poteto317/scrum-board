@@ -6,7 +6,8 @@
 # Non-secret config still uses --env-vars-file (avoids comma/= parsing issues in --set-env-vars).
 #
 # Required: GCP_PROJECT, CLOUDSQL_INSTANCE, DB_USER, DB_PASSWORD, DB_NAME,
-#   AUTH_USER, AUTH_PASSWORD, ADMIN_INITIAL_PASSWORD, SCHEDULER_JOB_TOKEN
+#   AUTH_USER, AUTH_PASSWORD, ADMIN_INITIAL_PASSWORD, SCHEDULER_JOB_TOKEN (32 bytes or more, no whitespace;
+#   e.g. openssl rand -hex 32 — the server refuses to start with a shorter one)
 # Optional: GCP_REGION (default asia-northeast1), AR_REPO, SERVICE_NAME, PUBLIC_ORIGIN,
 #   ANTHROPIC_API_KEY (non-empty → SM mount; empty → omit from --set-secrets, clears prior mount),
 #   SECRET_ID_*,
@@ -66,6 +67,12 @@ require AUTH_USER
 require AUTH_PASSWORD
 require ADMIN_INITIAL_PASSWORD
 require SCHEDULER_JOB_TOKEN
+
+# The server refuses to start with a token under 32 bytes. Reject it before docker build/push and before
+# anything is written to Secret Manager, so a weak value never becomes the `latest` secret version (#337).
+# shellcheck source=lib/scheduler-token.sh
+source "$ROOT/scripts/lib/scheduler-token.sh"
+require_scheduler_token_strength
 
 # Always enforce (even when users already exist and Go seed is a no-op): a shared
 # Basic/admin secret in env is a footgun for the next empty-DB rebuild.
