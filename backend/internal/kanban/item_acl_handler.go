@@ -452,25 +452,44 @@ func (h handler) requireEditOnLoadedItems(w http.ResponseWriter, userPtr *User, 
 	return true
 }
 
-func (h handler) expandBacklogWithHidden(ctx context.Context, visible []int64, user *User) ([]int64, []int64, error) {
-	cards, err := h.repo.Backlog(ctx)
+// expandBacklogWithHidden merges the cards the user cannot see into the submitted (visible) order. It reads the
+// light BacklogOrder (id + ACL columns) and loads allowlist entries only for cards whose view or edit access is
+// restricted. byID carries the ACL state of every backlog card for requireEditOnLoadedItems; ids missing from it
+// are skipped there, and ReorderBacklog answers 409 for them.
+func (h handler) expandBacklogWithHidden(ctx context.Context, visible []int64, user *User) ([]int64, map[int64]Item, error) {
+	cards, err := h.repo.BacklogOrder(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
-	entries, err := h.repo.ListACLEntriesForItems(ctx, itemIDsOf(cards))
-	if err != nil {
-		return nil, nil, err
+	var entries map[int64]ItemACL
+	if ids := aclRestrictedIDs(cards); len(ids) > 0 {
+		if entries, err = h.repo.ListACLEntriesForItems(ctx, ids); err != nil {
+			return nil, nil, err
+		}
 	}
 	attachACLState(cards, entries)
 	old := make([]int64, 0, len(cards))
+	byID := make(map[int64]Item, len(cards))
 	hidden := map[int64]struct{}{}
 	for _, it := range cards {
 		old = append(old, it.ID)
+		byID[it.ID] = it
 		if !CanView(aclStateFromItem(it), user) {
 			hidden[it.ID] = struct{}{}
 		}
 	}
-	return mergeHiddenIntoOrder(old, visible, hidden), visible, nil
+	return mergeHiddenIntoOrder(old, visible, hidden), byID, nil
+}
+
+// aclRestrictedIDs lists the cards whose view or edit decision needs an allowlist entry.
+func aclRestrictedIDs(items []Item) []int64 {
+	var ids []int64
+	for _, it := range items {
+		if it.ViewAccess == ViewAccessRestricted || it.EditAccess == EditAccessRestricted {
+			ids = append(ids, it.ID)
+		}
+	}
+	return ids
 }
 
 func (h handler) requireEditOnItemIDs(w http.ResponseWriter, r *http.Request, ids []int64) bool {

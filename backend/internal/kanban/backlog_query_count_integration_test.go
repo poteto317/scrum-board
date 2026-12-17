@@ -63,9 +63,17 @@ func TestReorderBacklogQueryCountNearConstantMySQL(t *testing.T) {
 	count80 := countBacklogReorderMeasured(t, r, reversed80)
 	assertMeasuredSQLNearConstant(t, count20, count80)
 
-	// Same order again: CASE Exec skipped → measured count drops by 1 (no batch hook).
+	// A reorder that moves cards runs 5 measured statements: all-columns lock, active project, plain position
+	// SELECT, CASE UPDATE, changed-cards read. The row-lock reads of the whole project are gone (card #316).
+	const wantChanged = 5
+	if count80 != wantChanged || count20 != wantChanged {
+		t.Fatalf("changed reorder measured count20=%d count80=%d want %d each", count20, count80, wantChanged)
+	}
+
+	// Same order again: nothing to UPDATE and nothing to read back, so only the first 3 statements run.
+	const wantNoop = 3
 	countSame := countBacklogReorderMeasured(t, r, reversed80)
-	if countSame != count80-1 {
-		t.Fatalf("noop reorder measured=%d want %d (count80 without CASE)", countSame, count80-1)
+	if countSame != wantNoop {
+		t.Fatalf("noop reorder measured=%d want %d (lock, active project, positions)", countSame, wantNoop)
 	}
 }

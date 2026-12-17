@@ -6,8 +6,9 @@ package kanban
 //
 // reorder: lock → batch UPDATE statements inside ReorderItems (not listOrderedCards / history).
 // compact: SELECT ids + CASE inside compactColumnPositions only (not UpdateItem body / history / response reads).
-// backlog: lockColumnRows → resolvedActive → lockProjectCards → current-value SELECT → CASE
-// (listBacklogCards excluded).
+// backlog (ReorderBacklog): lockColumnRows → resolvedActive → plain position SELECT → CASE UPDATE → changed-cards read.
+// A reorder that changes nothing stops after the position SELECT (3 statements); one that changes something runs 5.
+// The attach* queries inside the changed-cards read are not counted separately.
 type sqlMeasure struct {
 	reorder, compact, backlog func()
 }

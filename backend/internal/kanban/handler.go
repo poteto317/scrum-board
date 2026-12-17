@@ -346,14 +346,15 @@ func (h handler) reorderBacklog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	userPtr := requestUserPtr(r)
-	expanded, submitted, err := h.expandBacklogWithHidden(r.Context(), in.ItemIDs, userPtr)
+	expanded, byID, err := h.expandBacklogWithHidden(r.Context(), in.ItemIDs, userPtr)
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	if !h.requireEditOnItemIDs(w, r, submitted) {
+	if !h.requireEditOnLoadedItems(w, userPtr, byID, in.ItemIDs) {
 		return
 	}
+	// The repository returns only the cards whose position changed; the client merges them into its list.
 	cards, err := h.repo.ReorderBacklog(r.Context(), expanded)
 	if err != nil {
 		fail(w, err)

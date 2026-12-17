@@ -204,9 +204,16 @@ func TestMySQLBacklogReorderPreservesUpdatedAt(t *testing.T) {
 		updated[c.ID] = c.UpdatedAt
 	}
 	slices.Reverse(order)
-	after, err := r.ReorderBacklog(ctx, order)
+	if _, err = r.ReorderBacklog(ctx, order); err != nil {
+		t.Fatal(err)
+	}
+	// ReorderBacklog returns only the moved cards; read everything back so unmoved cards are checked too.
+	after, err := r.Backlog(ctx)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if len(after) != len(before) {
+		t.Fatalf("len=%d want %d", len(after), len(before))
 	}
 	for _, c := range after {
 		if !c.UpdatedAt.Equal(updated[c.ID]) {

@@ -160,11 +160,26 @@ func TestMultiPRCardsStayWholeThroughEveryReadAndMoveMySQL(t *testing.T) {
 	for i := len(backlog) - 1; i >= 0; i-- {
 		order = append(order, backlog[i].ID)
 	}
-	backlog, err = r.ReorderBacklog(ctx, order)
+	reordered, err := r.ReorderBacklog(ctx, order)
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertLinkedCards(t, "ReorderBacklog", backlog, two, three, none)
+	// ReorderBacklog returns only the moved cards (a middle card of an odd-sized reversal stays put), so check
+	// the full list after re-reading, and that every returned card carries the same links as the re-read one.
+	backlog, err = r.Backlog(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertLinkedCards(t, "Backlog after ReorderBacklog", backlog, two, three, none)
+	byID := map[int64]Item{}
+	for _, c := range backlog {
+		byID[c.ID] = c
+	}
+	for _, c := range reordered {
+		if !reflect.DeepEqual(c.PRURLs, byID[c.ID].PRURLs) {
+			t.Fatalf("ReorderBacklog card %d prUrls = %#v, want %#v", c.ID, c.PRURLs, byID[c.ID].PRURLs)
+		}
+	}
 
 	// The links themselves are untouched, and a later edit of them diffs against the full list.
 	urls := append(append([]string(nil), two.PRURLs...), "https://github.com/o/r/pull/9")
