@@ -14,6 +14,7 @@ import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Subscription, finalize, forkJoin } from 'rxjs';
 import { Api } from './api';
+import { BoardConditionalFetcher } from './board-conditional-fetcher';
 import { errorMessage } from './api-error';
 import { AuthSession } from './auth-session';
 import { formatItemNumber } from './item-number';
@@ -43,6 +44,7 @@ export class SprintDetail implements OnInit {
   readonly goalMax = SPRINT_GOAL_MAX_SCALARS;
 
   private readonly api = inject(Api);
+  private readonly boardFetcher = inject(BoardConditionalFetcher);
   private readonly route = inject(ActivatedRoute);
   private readonly projectSession = inject(ProjectSession);
   private readonly auth = inject(AuthSession);
@@ -117,7 +119,7 @@ export class SprintDetail implements OnInit {
     const projectId = this.projectSession.activeId() ?? undefined;
     forkJoin({
       sprint: this.api.getSprint(this.routeId, projectId),
-      board: this.api.board(projectId),
+      fetched: this.boardFetcher.fetch(this.api, projectId),
     })
       .pipe(
         finalize(() => {
@@ -125,9 +127,9 @@ export class SprintDetail implements OnInit {
         }),
       )
       .subscribe({
-        next: ({ sprint, board }) => {
+        next: ({ sprint, fetched }) => {
           if (generation !== this.loadGeneration) return;
-          this.applyLoaded(sprint, board.items ?? []);
+          this.applyLoaded(sprint, fetched.board.items ?? []);
           this.projectSession.endSwitch();
         },
         error: (err) => {
@@ -162,11 +164,11 @@ export class SprintDetail implements OnInit {
     const projectId = this.projectSession.activeId() ?? undefined;
     this.projectSwitchSub = forkJoin({
       sprint: this.api.getSprint(this.routeId, projectId),
-      board: this.api.board(projectId),
+      fetched: this.boardFetcher.fetch(this.api, projectId),
     }).subscribe({
-      next: ({ sprint, board }) => {
+      next: ({ sprint, fetched }) => {
         if (generation !== this.loadGeneration) return;
-        this.applyLoaded(sprint, board.items ?? []);
+        this.applyLoaded(sprint, fetched.board.items ?? []);
         this.loading.set(false);
         this.projectSession.endSwitch();
       },
@@ -221,14 +223,14 @@ export class SprintDetail implements OnInit {
     const projectId = this.projectSession.activeId() ?? undefined;
     forkJoin({
       sprint: this.api.getSprint(this.routeId, projectId),
-      board: this.api.board(projectId),
+      fetched: this.boardFetcher.fetch(this.api, projectId),
     }).subscribe({
-      next: ({ sprint, board }) => {
+      next: ({ sprint, fetched }) => {
         if (generation !== this.actionGeneration) {
           onDone?.();
           return;
         }
-        this.applyLoaded(sprint, board.items ?? []);
+        this.applyLoaded(sprint, fetched.board.items ?? []);
         onDone?.();
       },
       error: (err) => {
