@@ -28,7 +28,7 @@ func (r MySQLRepository) RunRecurring(ctx context.Context) (created, skipped, fa
 func listEnabledRecurringRules(ctx context.Context, db *sql.DB) ([]RecurringRule, error) {
 	rows, err := db.QueryContext(ctx, `
 SELECT id, project_id, name, title, description, cron, timezone, column_id, enabled,
-       last_fired_at, created_at, updated_at
+       last_fired_at, created_at, updated_at, interval_weeks, interval_start
 FROM recurring_rules WHERE enabled=1
 ORDER BY id ASC`)
 	if err != nil {
@@ -66,7 +66,7 @@ func (r MySQLRepository) runOneRecurringRule(ctx context.Context, id int64, now 
 		return 0, 0, 0
 	}
 
-	fire, err := shouldFire(rule.Cron, rule.Timezone, rule.LastFiredAt, rule.CreatedAt, now)
+	fire, err := shouldFire(rule.Cron, rule.Timezone, rule.LastFiredAt, rule.CreatedAt, now, rule.IntervalWeeks, rule.IntervalStart)
 	if err != nil {
 		slog.Error("recurring run schedule", "ruleId", id, "error", err)
 		return 0, 0, 1

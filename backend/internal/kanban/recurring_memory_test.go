@@ -46,6 +46,7 @@ func (m *memoryRepo) CreateRecurringRule(_ context.Context, projectID int64, in 
 		ID: id, ProjectID: projectID, Name: fields.Name, Title: fields.Title, Description: fields.Description,
 		Cron: fields.Cron, Timezone: fields.Timezone, ColumnID: fields.ColumnID,
 		Enabled: *fields.Enabled, CreatedAt: now, UpdatedAt: now,
+		IntervalWeeks: fields.IntervalWeeks, IntervalStart: fields.IntervalStart,
 	}
 	m.recurringRules[id] = rule
 	return rule, nil
@@ -94,7 +95,7 @@ func (m *memoryRepo) RunRecurring(ctx context.Context) (created, skipped, failed
 		if !ok || !rule.Enabled {
 			continue
 		}
-		fire, fireErr := shouldFire(rule.Cron, rule.Timezone, rule.LastFiredAt, rule.CreatedAt, now)
+		fire, fireErr := shouldFire(rule.Cron, rule.Timezone, rule.LastFiredAt, rule.CreatedAt, now, rule.IntervalWeeks, rule.IntervalStart)
 		if fireErr != nil {
 			failed++
 			continue

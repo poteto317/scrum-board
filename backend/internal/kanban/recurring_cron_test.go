@@ -47,13 +47,13 @@ func TestShouldFireUsesCreatedAtWhenLastFiredNil(t *testing.T) {
 	created := time.Date(2026, 11, 20, 0, 0, 0, 0, time.UTC)
 	now := time.Date(2026, 11, 21, 1, 0, 0, 0, time.UTC)
 	// Daily at 00:00 UTC: next after created is 2026-11-21 00:00 UTC <= now → fire.
-	fire, err := shouldFire("0 0 * * *", "UTC", nil, created, now)
+	fire, err := shouldFire("0 0 * * *", "UTC", nil, created, now, 1, nil)
 	if err != nil || !fire {
 		t.Fatalf("fire=%v err=%v", fire, err)
 	}
 	// Before next tick → skip.
 	early := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
-	fire, err = shouldFire("0 0 * * *", "UTC", nil, created, early)
+	fire, err = shouldFire("0 0 * * *", "UTC", nil, created, early, 1, nil)
 	if err != nil || fire {
 		t.Fatalf("expected skip: fire=%v err=%v", fire, err)
 	}
@@ -64,7 +64,7 @@ func TestShouldFireUsesLastFiredAtWhenSet(t *testing.T) {
 	last := time.Date(2026, 11, 20, 0, 0, 0, 0, time.UTC)
 	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
 	// Next after last is 2026-11-21 00:00 > now → skip.
-	fire, err := shouldFire("0 0 * * *", "UTC", &last, created, now)
+	fire, err := shouldFire("0 0 * * *", "UTC", &last, created, now, 1, nil)
 	if err != nil || fire {
 		t.Fatalf("expected skip: fire=%v err=%v", fire, err)
 	}
@@ -74,11 +74,11 @@ func TestShouldFireTimezoneDifferenceTokyoVsUTC(t *testing.T) {
 	// cron 15:00 local; T0 just before Tokyo's 15:00; now shortly after Tokyo 15:00 (=06:00 UTC).
 	t0 := time.Date(2026, 11, 21, 5, 0, 0, 0, time.UTC)
 	now := time.Date(2026, 11, 21, 6, 30, 0, 0, time.UTC)
-	tokyoFire, err := shouldFire("0 15 * * *", "Asia/Tokyo", &t0, t0, now)
+	tokyoFire, err := shouldFire("0 15 * * *", "Asia/Tokyo", &t0, t0, now, 1, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	utcFire, err := shouldFire("0 15 * * *", "UTC", &t0, t0, now)
+	utcFire, err := shouldFire("0 15 * * *", "UTC", &t0, t0, now, 1, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestShouldFireOneTickOnlyEvenAfterMultipleIntervals(t *testing.T) {
 	// Weekly Monday 09:00 UTC; created ~3 weeks ago; only one next <= now (no catch-up multi-fire).
 	created := time.Date(2026, 10, 27, 0, 0, 0, 0, time.UTC) // Monday
 	now := time.Date(2026, 11, 17, 12, 0, 0, 0, time.UTC)    // three weeks later
-	fire, err := shouldFire("0 9 * * 1", "UTC", nil, created, now)
+	fire, err := shouldFire("0 9 * * 1", "UTC", nil, created, now, 1, nil)
 	if err != nil || !fire {
 		t.Fatalf("fire=%v err=%v", fire, err)
 	}
