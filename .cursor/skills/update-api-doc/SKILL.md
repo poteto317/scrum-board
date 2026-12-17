@@ -3,7 +3,7 @@ name: update-api-doc
 description: >-
   Update the Scrum Board HTTP API contract in docs/openapi.yaml when adding,
   changing, or removing API routes or request/response shapes in this repo.
-  Use whenever backend/internal/kanban/handler.go (or related handlers) change,
+  Use whenever the route registration in backend/internal/kanban (registerXxxRoutes) or the handlers change,
   or when API docs would otherwise drift from the implementation.
 ---
 
@@ -13,14 +13,17 @@ description: >-
 
 ## いつ使うか
 
-- `backend/internal/kanban/handler.go` の `mux.HandleFunc` を追加・変更・削除したとき
+- `backend/internal/kanban/` の `registerXxxRoutes`（機能のファイルごとの経路の登録。入口は `handler.go` の `registerAllRoutes`）で `mux.HandleFunc` を追加・変更・削除したとき
 - リクエスト／応答／ステータスコード／認証要否が変わるとき
 - 既存 API の契約を直すレビュー指摘に対応するとき
 
 ## 手順
 
 1. **ルート一覧**  
-   `handler.go` の `HandleFunc("METHOD path")` を列挙する。
+   `backend/internal/kanban/*.go` の `HandleFunc("METHOD path")` を列挙する（`python3 scripts/check-openapi-routes.py` が全ファイルを読む）。経路を足す・消す・ハンドラを替えたら、経路の一覧のテストの golden も更新する:
+   ```sh
+   cd backend && UPDATE_ROUTES_GOLDEN=1 go test -run '^TestRoutes$' ./internal/kanban
+   ```
 
 2. **`docs/openapi.yaml` を更新**  
    - paths に抜け・古い path／method が無いこと  
