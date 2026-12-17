@@ -200,3 +200,10 @@ func parseOptionalFirebaseUID(raw json.RawMessage) (present bool, value *string,
 	}
 	return true, &s, true
 }
+
+// registerUserRoutes registers the user management routes.
+func registerUserRoutes(mux routeRegistrar, h handler) {
+	mux.HandleFunc("GET /api/users", h.listUsers)
+	mux.HandleFunc("POST /api/users", h.createUser)
+	mux.HandleFunc("PATCH /api/users/{id}", h.patchUser)
+}

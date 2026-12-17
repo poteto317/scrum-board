@@ -113,3 +113,12 @@ func (h handler) purgeTrash(w http.ResponseWriter, r *http.Request) {
 	}
 	reply(w, 200, map[string]int64{"purged": n})
 }
+
+// registerTrashRoutes registers the trash and scheduled purge routes.
+func registerTrashRoutes(mux routeRegistrar, h handler) {
+	mux.HandleFunc("GET /api/trash", h.listTrash)
+	mux.HandleFunc("DELETE /api/trash/{id}", h.hardDeleteTrash)
+	mux.HandleFunc("POST /api/trash/purge", h.purgeTrash)
+	mux.HandleFunc("POST /api/sessions/purge", h.purgeSessions)
+	mux.HandleFunc("POST /api/ai-chat-images/purge", h.purgeExpiredPendingAIChatImages)
+}

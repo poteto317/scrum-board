@@ -229,3 +229,12 @@ func parseRequiredCommentBody(raw map[string]json.RawMessage) (string, bool, str
 	}
 	return body, true, ""
 }
+
+// registerCommentRoutes registers the history and comment routes.
+func registerCommentRoutes(mux routeRegistrar, h handler) {
+	mux.HandleFunc("GET /api/items/by-number/{number}/history", h.history)
+	mux.HandleFunc("GET /api/items/by-number/{number}/comments", h.listComments)
+	mux.HandleFunc("POST /api/items/by-number/{number}/comments", h.createComment)
+	mux.HandleFunc("PATCH /api/items/by-number/{number}/comments/{id}", h.updateComment)
+	mux.HandleFunc("DELETE /api/items/by-number/{number}/comments/{id}", h.deleteComment)
+}

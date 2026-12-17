@@ -132,3 +132,12 @@ func (h coverageHandler) deleteCoverageRecord(w http.ResponseWriter, r *http.Req
 	}
 	w.WriteHeader(204)
 }
+
+// registerCoverageRoutes registers the coverage record routes.
+func registerCoverageRoutes(mux routeRegistrar, h handler) {
+	coverage := coverageHandler{repo: h.repo, requireProjectID: h.requireQueryProjectID}
+	mux.HandleFunc("GET /api/coverage-records", coverage.listCoverageRecords)
+	mux.HandleFunc("POST /api/coverage-records", coverage.createCoverageRecord)
+	mux.HandleFunc("GET /api/coverage-records/{id}", coverage.getCoverageRecord)
+	mux.HandleFunc("DELETE /api/coverage-records/{id}", coverage.deleteCoverageRecord)
+}

@@ -141,3 +141,11 @@ func parseItemLabelIDs(raw json.RawMessage) (ids []int64, present bool, errMsg s
 	}
 	return ids, true, ""
 }
+
+// registerLabelRoutes registers the label routes.
+func registerLabelRoutes(mux routeRegistrar, h handler) {
+	mux.HandleFunc("GET /api/labels", h.listLabels)
+	mux.HandleFunc("POST /api/labels", h.createLabel)
+	mux.HandleFunc("PATCH /api/labels/{id}", h.updateLabel)
+	mux.HandleFunc("DELETE /api/labels/{id}", h.deleteLabel)
+}

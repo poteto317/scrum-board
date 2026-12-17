@@ -107,3 +107,10 @@ func (h handler) aiUsageUnlessCreditLimitReached(w http.ResponseWriter, r *http.
 	}
 	return u, true
 }
+
+// registerAICreditRoutes registers the AI usage and credit routes.
+func registerAICreditRoutes(mux routeRegistrar, h handler) {
+	mux.HandleFunc("GET /api/ai/usage", h.getAIUsage)
+	mux.HandleFunc("GET /api/ai/credits", h.getAICredits)
+	mux.HandleFunc("PUT /api/ai/credits", h.putAICredits)
+}

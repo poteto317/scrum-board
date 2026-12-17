@@ -234,3 +234,10 @@ func (h handler) getAIUsage(w http.ResponseWriter, r *http.Request) {
 		"configured":   h.chatter != nil,
 	})
 }
+
+// registerItemAIChatRoutes registers the item AI chat routes.
+func registerItemAIChatRoutes(mux routeRegistrar, h handler) {
+	mux.HandleFunc("GET /api/items/by-number/{number}/ai-chat", h.listAIChat)
+	mux.HandleFunc("POST /api/items/by-number/{number}/ai-chat", h.postAIChat)
+	mux.HandleFunc("DELETE /api/items/by-number/{number}/ai-chat", h.clearAIChat)
+}

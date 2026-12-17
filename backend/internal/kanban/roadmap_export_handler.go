@@ -39,3 +39,9 @@ func (h handler) exportRoadmapDrawMyMap(w http.ResponseWriter, r *http.Request) 
 	w.WriteHeader(http.StatusOK)
 	_ = json.NewEncoder(w).Encode(doc)
 }
+
+// registerRoadmapRoutes registers the roadmap embed and export routes.
+func registerRoadmapRoutes(mux routeRegistrar, h handler) {
+	mux.HandleFunc("GET /api/roadmap-embed", h.getRoadmapEmbed)
+	mux.HandleFunc("GET /api/roadmap-export", h.exportRoadmapDrawMyMap)
+}

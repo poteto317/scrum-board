@@ -123,3 +123,11 @@ func (h handler) deletePerfRecord(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(204)
 }
+
+// registerPerfRoutes registers the performance record routes.
+func registerPerfRoutes(mux routeRegistrar, h handler) {
+	mux.HandleFunc("GET /api/perf-records", h.listPerfRecords)
+	mux.HandleFunc("POST /api/perf-records", h.createPerfRecord)
+	mux.HandleFunc("GET /api/perf-records/{id}", h.getPerfRecord)
+	mux.HandleFunc("DELETE /api/perf-records/{id}", h.deletePerfRecord)
+}
