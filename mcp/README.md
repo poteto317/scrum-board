@@ -22,13 +22,19 @@ npm run build
 | 変数 | 必須 | 説明 |
 |------|------|------|
 | `SCRUM_BOARD_BASE_URL` | 任意 | ボード API のベース URL。未設定時は `http://127.0.0.1:4200`。末尾スラッシュは除去される |
-| `SCRUM_BOARD_AUTH_USER` | 任意 | Basic Auth ユーザー。`SCRUM_BOARD_AUTH_PASSWORD` と両方あるときだけ `Authorization` を送る（その場合は `https:` またはループバックの `http:` 必須。下の「平文 HTTP の制約」参照） |
+| `SCRUM_BOARD_API_KEY` | 任意（本番は推奨） | ユーザーの API キー。設定すると全リクエストに `X-Api-Key` を付け、**Basic は送らない**（`SCRUM_BOARD_AUTH_*` が揃っていても無視する）。空・空白だけなら未設定。表示できる ASCII（空白なし）以外は起動時に `invalid_api_key`。詳細は下の節 |
+| `SCRUM_BOARD_AUTH_USER` | 任意 | Basic Auth ユーザー。`SCRUM_BOARD_AUTH_PASSWORD` と両方あり、`SCRUM_BOARD_API_KEY` が無いときだけ `Authorization` を送る（その場合も `https:` かループバックの `http:` 必須） |
 | `SCRUM_BOARD_AUTH_PASSWORD` | 任意 | Basic Auth パスワード。片方だけだと認証ヘッダは送らない |
 
-ローカル受け入れは認証なしで足ります。本番 nginx 向けにだけ上記を設定してください。
+**認証の選び方。** ローカル（`http://127.0.0.1:4200`）は認証なしで足ります。本番の `/api/` は、アプリの Cookie・API キー・アプリの Basic のどれかだけが有効で、**nginx のエッジの Basic（デプロイの `AUTH_USER` / `AUTH_PASSWORD`）は `/api/` を通りません**（SECURITY.md）。本番では `SCRUM_BOARD_API_KEY` を使ってください。`SCRUM_BOARD_AUTH_*` は、アプリの Basic（ユーザーの実パスワードを設定に置くことになるので非推奨）か、nginx が `/api` も守るローカルの構成向けです。エッジの資格情報を設定すると、本番の `/api/` で 401 になり、アプリの Basic の失敗カウンター（5 回で IP ごとに 15 分ロック）を消費します。
 
-**平文 HTTP の制約:** ユーザーとパスワードの両方を設定するとき、`SCRUM_BOARD_BASE_URL` は **`https:`** か、**ループバックの `http:`**（`localhost` / `127.0.0.1` / `::1`）に限ります。それ以外の `http:` では起動時に `insecure_auth_transport` で止まり、資格情報を送りません。  
-`SCRUM_BOARD_AUTH_*` は nginx のゲートウェイ Basic（デプロイの `AUTH_USER` / `AUTH_PASSWORD`）向けであり、アプリの admin ログイン用パスワードとは別です。
+**API キーの作り方。** ブラウザの設定画面で発行します（平文は発行時に 1 度だけ表示されます）。MCP からは発行も失効もできません。パスワードの変更・ユーザーの無効化・全端末ログアウトでキーは失効します。
+
+**平文 HTTP の制約。** API キー、またはユーザーとパスワードの資格情報を送るとき、`SCRUM_BOARD_BASE_URL` は **`https:`** か、**ループバックの `http:`**（`localhost` / `127.0.0.1` / `::1`）に限ります。それ以外の `http:` では起動時に `insecure_auth_transport` で止まり、資格情報を送りません。
+
+**リダイレクトは追いません。** `fetch` は `redirect: 'manual'` で呼ぶので、`SCRUM_BOARD_BASE_URL` の先が 3xx を返すと `HTTP 3xx` の失敗になります（別のホストへ `X-Api-Key` が送られるのを防ぐため）。`SCRUM_BOARD_BASE_URL` には最終の URL を書いてください。
+
+**`HTTP 401` のとき。** キーの誤り（形が違うキーも、起動時には止まらず 401 になります）、失効、連続 5 回の失敗による 15 分のロックのいずれかです。設定画面で新しいキーを発行して差し替えてください。間違ったキーのまま再起動を繰り返すと、その IP は一時的にロックされます。
 
 ## Claude Code / Codex 設定例
 
@@ -48,7 +54,16 @@ npm run build
 }
 ```
 
-Basic Auth が必要な場合は `env` に `SCRUM_BOARD_AUTH_USER` / `SCRUM_BOARD_AUTH_PASSWORD` を足します。
+本番のボードに繋ぐときは、`SCRUM_BOARD_BASE_URL` を `https:` の URL にし、`env` に `SCRUM_BOARD_API_KEY`（下の値はダミー）を足します。キーを書いた設定ファイルはコミットしないでください。
+
+```json
+"env": {
+  "SCRUM_BOARD_BASE_URL": "https://<board-host>",
+  "SCRUM_BOARD_API_KEY": "sbk_xxxxxxxxxxxxxxxx"
+}
+```
+
+アプリの Basic を使う場合は、代わりに `SCRUM_BOARD_AUTH_USER` / `SCRUM_BOARD_AUTH_PASSWORD` を足します（非推奨）。
 
 ## ツール一覧
 
