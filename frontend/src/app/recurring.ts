@@ -67,7 +67,20 @@ export class RecurringPage implements OnInit {
     }),
     columnId: new FormControl<number | null>(null, { validators: [Validators.required] }),
     enabled: new FormControl(true, { nonNullable: true }),
+    intervalWeeks: new FormControl(1, {
+      nonNullable: true,
+      validators: [Validators.required, Validators.min(1), Validators.max(52)],
+    }),
+    intervalStart: new FormControl('', { nonNullable: true }),
   });
+
+  /** 一覧の間隔表記（毎週なら null）。 */
+  intervalLabel(rule: RecurringRule): string | null {
+    const n = rule.intervalWeeks ?? 1;
+    if (n <= 1) return null;
+    const label = n === 2 ? '隔週' : `${n}週ごと`;
+    return rule.intervalStart ? `${label}（${rule.intervalStart} の週から）` : label;
+  }
 
   ngOnInit() {
     this.load();
@@ -103,6 +116,8 @@ export class RecurringPage implements OnInit {
       timezone: 'Asia/Tokyo',
       columnId: firstCol,
       enabled: true,
+      intervalWeeks: 1,
+      intervalStart: '',
     });
     this.editorOpen.set(true);
   }
@@ -119,6 +134,8 @@ export class RecurringPage implements OnInit {
       timezone: rule.timezone,
       columnId: rule.columnId,
       enabled: rule.enabled,
+      intervalWeeks: rule.intervalWeeks ?? 1,
+      intervalStart: rule.intervalStart ?? '',
     });
     this.editorOpen.set(true);
   }
@@ -153,6 +170,8 @@ export class RecurringPage implements OnInit {
       timezone: v.timezone.trim(),
       columnId,
       enabled: v.enabled,
+      intervalWeeks: Number(v.intervalWeeks),
+      intervalStart: v.intervalStart.trim() || null,
     };
     const editing = this.editing();
     const req = editing ? this.session.patch(editing.id, body) : this.session.create(body);

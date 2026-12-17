@@ -65,6 +65,9 @@
               @let cronText = cronLabel(rule.cron);
               <span class="recurring-meta"
                 ><span [attr.title]="cronText ? rule.cron : null">{{ cronText ?? rule.cron }}</span>
+                @if (intervalLabel(rule); as interval) {
+                  · {{ interval }}
+                }
                 · {{ rule.timezone }} · {{ columnName(rule.columnId) }}</span
               >
               @if (!rule.enabled) {
@@ -162,6 +165,23 @@
             placeholder="0 9 * * 1"
           />
           <p class="field-hint">例: <code>0 9 * * 1</code>（毎週月曜 9:00）</p>
+          <label for="recurring-interval-weeks">間隔（週）</label>
+          <input
+            id="recurring-interval-weeks"
+            type="number"
+            min="1"
+            max="52"
+            [formControl]="form.controls.intervalWeeks"
+          />
+          <label for="recurring-interval-start">起点の週（任意）</label>
+          <input
+            id="recurring-interval-start"
+            type="date"
+            [formControl]="form.controls.intervalStart"
+          />
+          <p class="field-hint">
+            1 は毎週、2 は隔週。起点の週（月曜始まり）から数え、起点の日より前は起票しません。空欄は作成日。
+          </p>
           <label for="recurring-timezone">タイムゾーン</label>
           <input id="recurring-timezone" [formControl]="form.controls.timezone" />
           <label for="recurring-column">起票先の列</label>

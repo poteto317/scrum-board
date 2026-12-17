@@ -20,6 +20,8 @@ function rule(partial: Partial<RecurringRule> & Pick<RecurringRule, 'id' | 'name
     lastFiredAt: null,
     createdAt: '2026-11-01T00:00:00.000Z',
     updatedAt: '2026-11-01T00:00:00.000Z',
+    intervalWeeks: 1,
+    intervalStart: null,
     ...partial,
   };
 }
@@ -238,6 +240,24 @@ describe('Recurring page', () => {
       f.destroy();
     });
 
+    it('shows the week interval after the cron label (隔週)', () => {
+      const { f } = setup({
+        listRecurringRules: vi.fn(() =>
+          of({
+            rules: [
+              rule({ id: 1, name: '隔週', cron: '0 9 * * 6', intervalWeeks: 2, intervalStart: '2026-12-21' }),
+              rule({ id: 2, name: '3週', cron: '0 9 * * 6', intervalWeeks: 3 }),
+            ],
+          }),
+        ),
+      });
+      expect(metas(f).map(text)).toEqual([
+        '毎週土曜 9:00 · 隔週（2026-12-21 の週から） · Asia/Tokyo · Todo',
+        '毎週土曜 9:00 · 3週ごと · Asia/Tokyo · Todo',
+      ]);
+      f.destroy();
+    });
+
     it('converts each row on its own', () => {
       const { f } = setup({
         listRecurringRules: vi.fn(() =>
@@ -304,6 +324,8 @@ describe('Recurring page', () => {
       timezone: 'Asia/Tokyo',
       columnId: 1,
       enabled: true,
+      intervalWeeks: 1,
+      intervalStart: '',
     });
     f.componentInstance.save();
     f.detectChanges();
@@ -471,6 +493,8 @@ describe('Recurring page', () => {
       timezone: 'Asia/Tokyo',
       columnId: 1,
       enabled: true,
+      intervalWeeks: 1,
+      intervalStart: '',
     });
     f.componentInstance.save();
     f.detectChanges();
@@ -510,15 +534,24 @@ describe('Recurring page', () => {
     ) as HTMLButtonElement;
     edit.click();
     f.detectChanges();
+    expect(f.componentInstance.form.controls.intervalWeeks.value).toBe(1);
+    expect(f.componentInstance.form.controls.intervalStart.value).toBe('');
     f.componentInstance.form.patchValue({
       name: '編集後名称',
       title: '編集後タイトル',
+      intervalWeeks: 2,
+      intervalStart: '2026-12-21',
     });
     f.componentInstance.save();
     f.detectChanges();
     expect(patchRecurringRule).toHaveBeenCalledWith(
       7,
-      expect.objectContaining({ name: '編集後名称', title: '編集後タイトル' }),
+      expect.objectContaining({
+        name: '編集後名称',
+        title: '編集後タイトル',
+        intervalWeeks: 2,
+        intervalStart: '2026-12-21',
+      }),
     );
     const text = f.nativeElement.textContent as string;
     expect(text).toContain('編集後名称');
@@ -575,6 +608,8 @@ describe('Recurring page', () => {
       timezone: 'Asia/Tokyo',
       columnId: 1,
       enabled: true,
+      intervalWeeks: 1,
+      intervalStart: '',
     });
     f.componentInstance.save();
     f.detectChanges();
