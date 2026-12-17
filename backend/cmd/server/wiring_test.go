@@ -10,6 +10,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -639,5 +641,64 @@ func TestAWriteThroughTheProductionHandlerMovesTheBoardRevision(t *testing.T) {
 	}
 	if repo.created.Load() != before+1 {
 		t.Fatal("the card was not created")
+	}
+}
+
+func TestCheckSchedulerJobToken(t *testing.T) {
+	tok31 := strings.Repeat("a", 31)
+	tok32 := strings.Repeat("a", 32)
+	cases := []struct {
+		name    string
+		env     map[string]string
+		wantErr bool
+	}{
+		{"unset means token auth is off", map[string]string{}, false},
+		{"empty", map[string]string{"SCHEDULER_JOB_TOKEN": ""}, false},
+		{"only spaces", map[string]string{"SCHEDULER_JOB_TOKEN": "   \n"}, false},
+		{"31 bytes", map[string]string{"SCHEDULER_JOB_TOKEN": tok31}, true},
+		{"32 bytes", map[string]string{"SCHEDULER_JOB_TOKEN": tok32}, false},
+		{"32 bytes with surrounding whitespace", map[string]string{"SCHEDULER_JOB_TOKEN": " " + tok32 + "\n"}, false},
+		{"31 bytes with surrounding whitespace", map[string]string{"SCHEDULER_JOB_TOKEN": "  " + tok31 + "\n"}, true},
+		// 11 runes but 33 bytes: the limit counts bytes, like the scripts do.
+		{"multibyte: fewer than 32 characters, at least 32 bytes", map[string]string{"SCHEDULER_JOB_TOKEN": strings.Repeat("あ", 11)}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := checkSchedulerJobToken(getenvFrom(tc.env))
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("err = %v, wantErr %v", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestCheckSchedulerJobTokenErrorNeverIncludesTheToken(t *testing.T) {
+	tok := "short-secret-value"
+	err := checkSchedulerJobToken(getenvFrom(map[string]string{"SCHEDULER_JOB_TOKEN": tok}))
+	if err == nil {
+		t.Fatal("a short token must be rejected")
+	}
+	if strings.Contains(err.Error(), tok) || strings.Contains(err.Error(), strconv.Itoa(len(tok))) {
+		t.Fatalf("the error must not carry the value or its length: %v", err)
+	}
+}
+
+// The check has to run before anything touches the database, so a weak token stops the process at once.
+// run() needs a live DB and cannot be called here, so the order is pinned by position in the source.
+func TestRunChecksTheSchedulerTokenFirst(t *testing.T) {
+	src, err := os.ReadFile("main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := string(src)
+	start := strings.Index(body, "func run() error {")
+	if start < 0 {
+		t.Fatal("main.go: run() not found")
+	}
+	body = body[start:]
+	check := strings.Index(body, "checkSchedulerJobToken(os.Getenv)")
+	open := strings.Index(body, "sql.Open(")
+	if check < 0 || open < 0 || check > open {
+		t.Fatalf("main.go: run() must call checkSchedulerJobToken before sql.Open (check=%d open=%d)", check, open)
 	}
 }
