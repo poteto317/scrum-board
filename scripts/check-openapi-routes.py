@@ -57,11 +57,16 @@ def kanban_go_files() -> list[Path]:
 
 
 def extract_routes(text: str) -> list[tuple[str, str]]:
-    """Routes registered as mux.HandleFunc("METHOD /path", ...) in one Go source."""
-    return re.findall(r'mux\.HandleFunc\("([A-Z]+) ([^"]+)"', text)
+    """Routes registered as mux.HandleFunc("METHOD /path", ...) in one Go source.
+
+    The registration functions must name their parameter `mux` and pass the pattern as a string
+    literal; commented-out lines are skipped. Anything else is not seen by this check.
+    """
+    code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("//"))
+    return re.findall(r'mux\.HandleFunc\("([A-Z]+) ([^"]+)"', code)
 
 
-def handler_routes() -> list[tuple[str, str]]:
+def registered_routes() -> list[tuple[str, str]]:
     routes: list[tuple[str, str]] = []
     for path in kanban_go_files():
         routes += extract_routes(path.read_text(encoding="utf-8"))
@@ -82,7 +87,7 @@ def main() -> int:
     paths = doc.get("paths") or {}
     missing = []
     security_bad = []
-    for method, path in handler_routes():
+    for method, path in registered_routes():
         op = (paths.get(path) or {}).get(method.lower())
         if not op:
             missing.append(f"{method} {path}")
@@ -111,13 +116,13 @@ def main() -> int:
             if sec != required:
                 security_bad.append(f"{method} {path}: expected cookieAuth OR basicAuth OR apiKeyAuth, got {sec!r}")
 
-    # openapi paths/methods not in handler
-    handler_set = {(m, p) for m, p in handler_routes()}
+    # openapi paths/methods not registered
+    registered_set = {(m, p) for m, p in registered_routes()}
     surplus = []
     for path, methods in paths.items():
         for method in methods:
             key = (method.upper(), path)
-            if key not in handler_set:
+            if key not in registered_set:
                 surplus.append(f"{method.upper()} {path}")
 
     if missing or security_bad or surplus:
@@ -128,7 +133,7 @@ def main() -> int:
         for line in surplus:
             print("surplus:", line)
         return 1
-    print(f"ok: {len(handler_routes())} operations match openapi + security policy")
+    print(f"ok: {len(registered_routes())} operations match openapi + security policy")
     return 0
 
 
