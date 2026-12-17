@@ -34,6 +34,18 @@ describe('attachProposalChatImages', () => {
     });
   });
 
+  it('keeps the server reason for other HTTP errors too (not only 503)', async () => {
+    const forbidden = new HttpErrorResponse({
+      status: 403,
+      error: { message: '権限がありません。' },
+    });
+    const api = apiWith(throwError(() => forbidden));
+    expect(await attachProposalChatImages(api, 1, 7, [11])).toEqual({
+      failed: 1,
+      reason: '権限がありません。',
+    });
+  });
+
   it('has no reason for a network error or a response without a message', async () => {
     const network = apiWith(throwError(() => new HttpErrorResponse({ status: 0 })));
     expect(await attachProposalChatImages(network, 1, 7, [11])).toEqual({
