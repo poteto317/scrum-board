@@ -60,7 +60,9 @@ def extract_routes(text: str) -> list[tuple[str, str]]:
     """Routes registered as mux.HandleFunc("METHOD /path", ...) in one Go source.
 
     The registration functions must name their parameter `mux` and pass the pattern as a string
-    literal; commented-out lines are skipped. Anything else is not seen by this check.
+    literal; lines starting with // are skipped (a /* */ block is not). Anything else is not seen by
+    this check. Whether a registration function is called from registerAllRoutes, and duplicate
+    routes, are checked by TestRoutes in backend/internal/kanban, not here.
     """
     code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("//"))
     return re.findall(r'mux\.HandleFunc\("([A-Z]+) ([^"]+)"', code)
