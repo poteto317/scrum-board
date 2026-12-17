@@ -30,6 +30,8 @@ type handler struct {
 	apiKeyAttempts LoginAttemptLimiter
 	// firebaseAttempts limits Firebase exchange failures (same thresholds, separate counters).
 	firebaseAttempts LoginAttemptLimiter
+	// schedulerAttempts limits X-Scheduler-Token failures per client IP (same thresholds, separate counters).
+	schedulerAttempts LoginAttemptLimiter
 	// checkPassword compares a bcrypt hash; injectable so tests can pin "always compare once" (L-085).
 	checkPassword func(hash, password string) bool
 	// credSuccessCache skips bcrypt after a recent success when the DB hash is unchanged.
@@ -153,6 +155,15 @@ func WithAPIKeyAttemptLimiter(l LoginAttemptLimiter) Option {
 	}
 }
 
+// WithSchedulerAttemptLimiter injects a custom scheduler-token failure limiter (tests). Nil keeps the current limiter.
+func WithSchedulerAttemptLimiter(l LoginAttemptLimiter) Option {
+	return func(h *handler) {
+		if l != nil {
+			h.schedulerAttempts = l
+		}
+	}
+}
+
 // WithFirebaseAttemptLimiter injects a custom Firebase-exchange failure limiter (tests).
 func WithFirebaseAttemptLimiter(l LoginAttemptLimiter) Option {
 	return func(h *handler) {
@@ -243,6 +254,7 @@ func NewHandler(repo Repository, opts ...Option) http.Handler {
 		basicAttempts:     NewMemoryLoginAttemptLimiter(),
 		apiKeyAttempts:    NewMemoryLoginAttemptLimiter(),
 		firebaseAttempts:  NewMemoryLoginAttemptLimiter(),
+		schedulerAttempts: NewMemoryLoginAttemptLimiter(),
 		checkPassword:     CheckPassword,
 		credSuccessCache:  newCredentialSuccessCache(),
 		messageMax:        maxAIChatMessageLen,

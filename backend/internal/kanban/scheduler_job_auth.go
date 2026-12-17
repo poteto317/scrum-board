@@ -6,6 +6,16 @@ import (
 	"strings"
 )
 
+const (
+	schedulerAuthMethod = "scheduler_token"
+	// schedulerLimiterKey is both the limiter key and the audit login_name (there is no per-account name).
+	schedulerLimiterKey = "scheduler"
+)
+
+// schedulerTokenOK reports whether the request carries the configured X-Scheduler-Token.
+// Order matters: nothing is counted when there is no token to guess (server token unset) or no
+// header sent; a locked IP is rejected before any comparison; only a real mismatch is a failure.
+// Failures and lock-outs are audited as auth.login; the token value is never logged.
 func (h handler) schedulerTokenOK(r *http.Request) bool {
 	want := h.schedulerJobToken
 	if want == "" {
@@ -15,7 +25,20 @@ func (h handler) schedulerTokenOK(r *http.Request) bool {
 	if got == "" {
 		return false
 	}
-	return subtle.ConstantTimeCompare([]byte(got), []byte(want)) == 1
+	ip := clientIP(r)
+	now := h.now().UTC()
+	if !h.schedulerAttempts.Allow(schedulerLimiterKey, ip, now) {
+		auditAuthLoginWarn("locked", schedulerAuthMethod, schedulerLimiterKey, ip)
+		return false
+	}
+	if subtle.ConstantTimeCompare([]byte(got), []byte(want)) != 1 {
+		h.schedulerAttempts.RecordFailure(schedulerLimiterKey, ip, now)
+		auditAuthLoginWarn("failure", schedulerAuthMethod, schedulerLimiterKey, ip)
+		return false
+	}
+	// Clears only the key+IP counter; the IP-only counter stays, so failures still accumulate across a success.
+	h.schedulerAttempts.RecordSuccess(schedulerLimiterKey, ip)
+	return true
 }
 
 // requireJobRunnerAuth guards scheduler-triggered POSTs: JSON, then token or admin session.
