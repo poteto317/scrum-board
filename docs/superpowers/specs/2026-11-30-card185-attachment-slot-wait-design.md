@@ -1,5 +1,7 @@
 # 設計: 添付スロットが満杯でも取得は短時間待つ（カード #185）
 
+> 注記（#329）: `attachmentSlotWait` のパッケージ変数は、#329 で定数 `attachmentContentSlotWait` と `handler.attachmentSlotWait`（`WithAttachmentSlotWait`）に置き換えた。以下は当時の記録。
+
 ## 背景
 
 `withAttachmentSlot` は容量 4 のチャネルでアップロードと本文取得を共有し、空きが無いとき `default` で即 503 する。画像 5 枚以上のアイテムを開くと、同時 GET の 5 件目以降が欠ける。

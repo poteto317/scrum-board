@@ -1,5 +1,7 @@
 # Batch position / backlog UPDATE Implementation Plan
 
+> 注記（#329）: ここで書いた `position_update_observe.go` とパッケージ変数の計測フックは、#329 で `card_order_observe.go` の `sqlMeasure`（`MySQLRepository.measure`）に置き換えた。以下は当時の記録。
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or executing-plans. Checkbox steps for tracking.
 
 **Goal:** `compactColumnPositions` と `ReorderBacklog` の行ごと UPDATE を定数化し、`updated_at` 不変とデッドロック規約を維持する。
