@@ -212,6 +212,20 @@ describe('Backlog shown from the cache on return (#124)', () => {
     f.destroy();
   });
 
+  it('merges a changed-only reorder response into the full list and the cache', () => {
+    const { f, answer, cache, reorderBacklog } = mountBacklog({ cachedTitles: ['A', 'B', 'C'] });
+    answer(['A', 'B', 'C']);
+    // The server moved A and B only; C is not in the response.
+    reorderBacklog.mockReturnValue(of({ items: [card(2, 'B'), card(1, 'A')] }));
+    (f.componentInstance as unknown as { applyReorder(a: number, b: number): void }).applyReorder(
+      0,
+      1,
+    );
+    expect(f.componentInstance.items().map((i) => i.title)).toEqual(['B', 'A', 'C']);
+    expect(cache.getBacklogView(1)?.items.map((i) => i.title)).toEqual(['B', 'A', 'C']);
+    f.destroy();
+  });
+
   it('keeps the cache in step with an added item, so the next return shows it', () => {
     const { f, answer, cache, createItem } = mountBacklog({ cachedTitles: ['A', 'B'] });
     answer(['A', 'B']);
