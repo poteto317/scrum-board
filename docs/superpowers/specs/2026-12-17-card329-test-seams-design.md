@@ -21,7 +21,7 @@
 - `linkPreviewLookupIP` は、`ipLookupFunc` 型を導入し、`NewLinkPreviewResolver()` が `net.DefaultResolver.LookupIP` を渡す。`newLinkPreviewResolverWithClient`、`newLinkPreviewHTTPClientWithTransport`、`validateLinkPreviewURL`、`validateLinkPreviewURLContext` は検索関数を引数に取る。リダイレクトの検査（`CheckRedirect`）と接続（`DialContext`）は、同じ検索関数を閉じ込める。
 - `MySQLRepository` は値で渡されコピーされる（`board_revision.go` の注記）。`Measure` もフィールドとしてコピーされ、各テストが自分のコピーにだけ設定する。`compactColumnPositions` と `execCompactPositionBatch` は、フックを引数で受ける。
 - フックの呼び出し回数は、移行の前後で同じにする。現行の計測テストは上限と増え方しか見ないので、移行の前に経路ごとの件数を実測し、その値と一致することを確かめるテストを足してから移行する。
-- `sqlMeasure` 型とヘルパーは `card_order_observe.go` に置く。`position_update_observe.go` は、コードが無くなり、コメントだけのファイルになるので消し、compact と backlog の計測の境界の記述（L-1084）は `sqlMeasure` の説明コメントへ移した（実装時に決めた。設計の当初の案は「統合しない」だった）。
+- `sqlMeasure` 型とヘルパーは `sql_measure.go` に置く。`position_update_observe.go` は、コードが無くなり、コメントだけのファイルになるので消し、compact と backlog の計測の境界の記述（L-1084）は `sqlMeasure` の説明コメントへ移した（実装時に決めた。設計の当初の案は「統合しない」だった）。
 - 追加するフィールドは小文字（非公開）にする。差し替えるのは同じパッケージのテストだけで、`cmd/server` から見える API を増やさない。
 - テストは、書き換えていた箇所を新しい Option やフィールドの指定に置き換え、`t.Parallel()` を付ける。付けた全テストを `-race` で実行する。
 - 計測のテスト（MySQL が要るもの）は、`KANBAN_TEST_DSN` を指定して実行する。
