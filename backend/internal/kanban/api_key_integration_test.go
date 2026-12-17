@@ -226,6 +226,11 @@ func TestMySQLTouchAPIKeyLastUsed(t *testing.T) {
 	if readAPIKeyRow(t, r, k.ID).LastUsed != nil {
 		t.Fatal("last_used_at must start NULL")
 	}
+	// A second active key of the same owner must not be touched along with k.
+	sibling, err := r.CreateAPIKey(ctx, alice.ID, "sibling")
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	// Pass a fixed non-UTC time (zero nanoseconds) so the stored instant is compared exactly. The instant is right
 	// only because the implementation's UTC() and the driver's loc=UTC conversion agree; either one alone is redundant.
@@ -240,6 +245,9 @@ func TestMySQLTouchAPIKeyLastUsed(t *testing.T) {
 	}
 	if !lu.UTC().Equal(now.UTC()) {
 		t.Fatalf("stored %v, want the same instant as %v", lu.UTC(), now.UTC())
+	}
+	if readAPIKeyRow(t, r, sibling.ID).LastUsed != nil {
+		t.Fatal("touching one key must not update another active key")
 	}
 
 	// A revoked key is not touched, and no error is returned.
