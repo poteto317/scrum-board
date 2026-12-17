@@ -17,7 +17,7 @@ func (h handler) purgeSessions(w http.ResponseWriter, r *http.Request) {
 	if !h.requireJobRunnerAuth(w, r) {
 		return
 	}
-	n, err := h.repo.PurgeExpiredSessions(r.Context(), time.Now().UTC())
+	n, err := h.repo.PurgeExpiredSessions(r.Context(), h.now().UTC())
 	if err != nil {
 		fail(w, err)
 		return

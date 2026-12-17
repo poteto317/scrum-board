@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 )
 
 const (
@@ -124,7 +123,7 @@ func (h handler) purgeExpiredPendingAIChatImages(w http.ResponseWriter, r *http.
 	if !h.requireJobRunnerAuth(w, r) {
 		return
 	}
-	cutoff := time.Now().UTC().Add(-projectAIChatImagePendingTTL)
+	cutoff := h.now().UTC().Add(-projectAIChatImagePendingTTL)
 	n, err := h.repo.PurgeExpiredPendingProjectAIChatImages(r.Context(), cutoff)
 	if err != nil {
 		fail(w, err)

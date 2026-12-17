@@ -366,7 +366,7 @@ func (h handler) loadProjectChatInput(ctx context.Context, project Project, user
 	if err != nil {
 		return projectChatInput{}, err
 	}
-	return newProjectChatInput(project.Name, time.Now(), columns, labels, focus, history, req.Message, currentImages, pastImages, h.historyTurns, cross, names), nil
+	return newProjectChatInput(project.Name, h.now(), columns, labels, focus, history, req.Message, currentImages, pastImages, h.historyTurns, cross, names), nil
 }
 
 // projectChatNameMap returns project id→name for tool results. Cross-project loads all

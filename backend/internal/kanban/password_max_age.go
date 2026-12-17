@@ -31,7 +31,7 @@ func (h handler) userPublic(ctx context.Context, u User) (UserPublic, error) {
 	if err != nil {
 		return UserPublic{}, err
 	}
-	return u.PublicWithPolicy(meta.Settings.PasswordMaxAgeDays, time.Now().UTC()), nil
+	return u.PublicWithPolicy(meta.Settings.PasswordMaxAgeDays, h.now().UTC()), nil
 }
 
 func (h handler) userPublics(ctx context.Context, users []User) ([]UserPublic, error) {
@@ -39,7 +39,7 @@ func (h handler) userPublics(ctx context.Context, users []User) ([]UserPublic, e
 	if err != nil {
 		return nil, err
 	}
-	now := time.Now().UTC()
+	now := h.now().UTC()
 	maxAge := meta.Settings.PasswordMaxAgeDays
 	out := make([]UserPublic, 0, len(users))
 	for _, u := range users {

@@ -4,7 +4,6 @@ import (
 	"crypto/subtle"
 	"net/http"
 	"strings"
-	"time"
 )
 
 func (h handler) schedulerTokenOK(r *http.Request) bool {
@@ -41,7 +40,7 @@ func (h handler) jobRunnerAdminFromSession(r *http.Request) (User, bool) {
 	if err != nil || c.Value == "" {
 		return User{}, false
 	}
-	user, err := h.repo.UserBySessionID(r.Context(), c.Value, time.Now().UTC())
+	user, err := h.repo.UserBySessionID(r.Context(), c.Value, h.now().UTC())
 	if err != nil || user.Disabled || user.Role != RoleAdmin {
 		return User{}, false
 	}
