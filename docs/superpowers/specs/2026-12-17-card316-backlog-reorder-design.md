@@ -47,9 +47,9 @@
    - 新しい `Repository` のメソッド `BacklogOrder(ctx) ([]Item, error)`: アクティブなプロジェクトのバックログ（削除・アーカイブを除く）を `backlog_position, id` の順に、`id, view_access, edit_access, created_by_user_id` だけで返す。
    - 制限つきのカード（`itemAccessRestricted`）がある場合だけ、そのカードの ACL エントリを読む。今は全カード分を無条件に読んでいるので、これは変わる点（`filterBoardItems` の判定と同じ）。
    - 送られた ID の編集権限は、読んだ行から `requireEditOnLoadedItems` で確かめる（`GetItem` は呼ばない）。行に無い ID は読み飛ばし、`ReorderBacklog` の集合の確認で 409 にする。`requireEditOnItemIDs` が他から使われなければ削除する。
-   - 配線の対象: `Repository` インターフェース（`model.go`）、`memoryRepo`、`backlogOrderFailureRepo` など `Repository` を満たすテストのフェイク。`routes` の登録は変えない。
+   - 配線の対象: `Repository` インターフェース（`model.go`）、`MySQLRepository`、`memoryRepo`（`Repository` を満たすテストのフェイクは `*memoryRepo` を埋め込んでいるので、個別の配線は要らない）。`routes` の登録は変えない。
 6. **`memoryRepo.ReorderBacklog` も変更分を返す。** 今は全件を返すので、変更分を返すように直す（ハンドラのテストが、実リポジトリと同じ形の応答で書ける）。
-7. **コメントと文書の更新（移し終える）。** 実装後に誤りになるコメントを直す: `backlog.go` の `ReorderBacklog` のロックのコメント、`sql_measure.go` の手順の説明、`backlog_migration.go` の「ReorderBacklog と同じ」の記述、`docs/verification.md` の並べ替えの応答（全件を前提にした記述）と統合前の `ReorderBacklog` の説明、`docs/openapi.yaml` の `/api/backlog/order`、`docs/api.md`。確認は `grep -rn "lockProjectCards\|lockBacklogPositions\|主キー順" backend docs` で、残りが実態と合っていること。
+7. **コメントと文書の更新（移し終える）。** 実装後に誤りになるコメントを直す: `backlog.go` の `ReorderBacklog` のロックのコメント、`sql_measure.go` の手順の説明、`backlog_migration.go` の「ReorderBacklog と同じ」の記述、`docs/verification.md` の並べ替えの応答（全件を前提にした記述）と統合前の `ReorderBacklog` の説明、`docs/openapi.yaml` の `/api/backlog/order`（`docs/api.md` に `/api/backlog/order` の記述は無い）。確認は `grep -rn "lockProjectCards\|lockBacklogPositions\|主キー順" backend docs` で、残りが実態と合っていること。
 8. **範囲外:** `GET /api/backlog`、`PUT /api/items/order`、`CreateItem` の位置の割り当て（`nextBacklogPosition`）、アクティブなプロジェクト以外の並べ替え、位置の振り直しの方式、`docs/openapi.yaml` の応答スキーマの具体化（説明文のみ直す）、並べ替えの前の読みのトランザクション化。
 
 9. **応答の意味が変わることの互換。** `PUT /api/backlog/order` を呼ぶのは、このリポジトリのフロント（`api-board.ts`）だけで、フロントとバックエンドは同じイメージで同時にデプロイされる。API キーや Basic 認証でも通る経路だが、外部の呼び出し側は知られていないので、変更分への変更は受け入れる（`docs/openapi.yaml` の説明に明記する）。古いバンドルのまま開いているタブは、応答の一部だけで一覧を置き換えて、次のライブ更新まで表示が欠けうる。これは受け入れる。フロントの差し替えは、全件が返ってきても正しく動く形（ID が一致するものを差し替えるだけ）にして、デプロイの順序に依存しないようにする。`api-board.ts` の型の隣に「変更分」と書く。
@@ -57,7 +57,7 @@
 ## 完了条件
 
 - (a) ハンドラ: 非表示のカードが応答に含まれない。位置の変わったカードだけが応答に入り、変わらなければ `{"items": []}`（`memoryRepo` が変更分を返す形で固定）。
-- (b) リポジトリ（MySQL）: `ReorderBacklog` が、位置が変わった行だけを新しい位置の昇順で返す。まったく変わらないときは空で、変更分の読みも `UPDATE` も走らない（`TestReorderBacklogQueryCountNearConstantMySQL` の期待値を、変更なし・ありの両方、具体的な件数で直す）。全件を前提にしていた既存のテスト（`backlog_integration_test.go`、`card_order_pr_links_integration_test.go`、`project_integration_test.go`、`card_lock_integration_test.go`）は、`Backlog`／`BacklogForProject` で読み直してから検査する。
+- (b) リポジトリ（MySQL）: `ReorderBacklog` が、位置が変わった行だけを新しい位置の昇順で返す。まったく変わらないときは空で、変更分の読みも `UPDATE` も走らない（`TestReorderBacklogQueryCountNearConstantMySQL` の期待値を、変更なし・ありの両方、具体的な件数で直す）。戻り値が全件であることを前提にしていた既存のテスト（`card_order_pr_links_integration_test.go:163` と `backlog_integration_test.go:207`）は、`Backlog`／`BacklogForProject` で読み直してから検査する（`card_lock_integration_test.go` と `project_integration_test.go` は戻り値を使っていないので変えない）。
 - (c) ハンドラが事前の読みで `repo.Backlog` と `repo.GetItem` を呼ばず、`BacklogOrder` を 1 回だけ呼ぶ（呼び出しを数えるフェイクで固定）。
 - (d) ロックの範囲: 別のトランザクションが、位置の変わらないカードの行を `FOR UPDATE` で持っていても、`ReorderBacklog` が `innodb_lock_wait_timeout` より十分短い時間（数秒）で完了する。`FOR UPDATE` を戻す変異で、このテストが失敗する。
 - (d2) `UpdateItem`（タイトルのみ）と並べ替えが重なっても、更新の喪失がない（MySQL、決定的）。(i) 別のトランザクションが位置の変わる行を `FOR UPDATE` で持っている間に `ReorderBacklog` を走らせ、並べ替えが待つこと、解放後に完了して位置が並べ替え後になることを確かめる。(ii) 並べ替えの `UPDATE` を未コミットで持つトランザクションがある間に `UpdateItem`（タイトルのみ）を走らせ、解放後にタイトルが新しく、位置が並べ替え後であることを確かめる。
