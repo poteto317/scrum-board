@@ -120,3 +120,9 @@ func decodeOnePageHeaderMenuPut(w http.ResponseWriter, raw json.RawMessage, labe
 	}
 	return PageHeaderMenu{HiddenIDs: ids}, true
 }
+
+// registerHeaderMenuRoutes registers the header menu routes.
+func registerHeaderMenuRoutes(mux routeRegistrar, h handler) {
+	mux.HandleFunc("GET /api/header-menu", h.getHeaderMenu)
+	mux.HandleFunc("PUT /api/header-menu", h.putHeaderMenu)
+}

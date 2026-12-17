@@ -100,3 +100,10 @@ func weeklyReportWeekStartFromQuery(w http.ResponseWriter, r *http.Request) (wee
 	}
 	return parsed, true
 }
+
+// registerWeeklyReportRoutes registers the weekly report routes.
+func registerWeeklyReportRoutes(mux routeRegistrar, h handler) {
+	mux.HandleFunc("GET /api/weekly-reports/suggestions", h.listWeeklyReportSuggestions)
+	mux.HandleFunc("GET /api/weekly-reports", h.getWeeklyReport)
+	mux.HandleFunc("PUT /api/weekly-reports", h.putWeeklyReport)
+}

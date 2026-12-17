@@ -253,3 +253,12 @@ func normalizeItemTemplateField(raw json.RawMessage, normalize func(string) (str
 	}
 	return normalize(value)
 }
+
+// registerItemTemplateRoutes registers the item template routes.
+func registerItemTemplateRoutes(mux routeRegistrar, h handler) {
+	mux.HandleFunc("GET /api/item-templates", h.listItemTemplates)
+	mux.HandleFunc("POST /api/item-templates", h.createItemTemplate)
+	mux.HandleFunc("PUT /api/item-templates/order", h.reorderItemTemplates)
+	mux.HandleFunc("PATCH /api/item-templates/{id}", h.updateItemTemplate)
+	mux.HandleFunc("DELETE /api/item-templates/{id}", h.deleteItemTemplate)
+}

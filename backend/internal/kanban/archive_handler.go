@@ -152,3 +152,11 @@ func (h handler) autoArchive(w http.ResponseWriter, r *http.Request) {
 	}
 	reply(w, http.StatusOK, map[string]int{"archived": count})
 }
+
+// registerArchiveRoutes registers the archive and doubled-text repair routes.
+func registerArchiveRoutes(mux routeRegistrar, h handler) {
+	mux.HandleFunc("GET /api/archive", h.listArchivedItems)
+	mux.HandleFunc("POST /api/archive/auto-archive", h.autoArchive)
+	mux.HandleFunc("POST /api/admin/repair-doubled-text", h.repairDoubledText)
+	mux.HandleFunc("POST /api/items/{id}/unarchive", h.restoreArchivedItem)
+}

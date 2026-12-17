@@ -315,3 +315,12 @@ func (h handler) runRecurring(w http.ResponseWriter, r *http.Request) {
 		"failed":  failed,
 	})
 }
+
+// registerRecurringRoutes registers the recurring item routes.
+func registerRecurringRoutes(mux routeRegistrar, h handler) {
+	mux.HandleFunc("GET /api/recurring-rules", h.listRecurringRules)
+	mux.HandleFunc("POST /api/recurring-rules", h.createRecurringRule)
+	mux.HandleFunc("PATCH /api/recurring-rules/{id}", h.updateRecurringRule)
+	mux.HandleFunc("DELETE /api/recurring-rules/{id}", h.deleteRecurringRule)
+	mux.HandleFunc("POST /api/recurring/run", h.runRecurring)
+}

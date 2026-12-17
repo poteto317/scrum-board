@@ -83,3 +83,9 @@ func (h handler) batchLinkPreviews(w http.ResponseWriter, r *http.Request) {
 	}
 	reply(w, 200, map[string]map[string]linkPreviewEntry{"previews": previews})
 }
+
+// registerLinkRoutes registers the PR title and link preview routes.
+func registerLinkRoutes(mux routeRegistrar, h handler) {
+	mux.HandleFunc("POST /api/pr-titles", h.batchPRTitles)
+	mux.HandleFunc("POST /api/link-previews", h.batchLinkPreviews)
+}

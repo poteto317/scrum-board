@@ -64,3 +64,10 @@ func (h handler) revokeMyAPIKey(w http.ResponseWriter, r *http.Request) {
 	auditAPIKeyRevoke(actor.ID, id, clientIP(r))
 	w.WriteHeader(204)
 }
+
+// registerAPIKeyRoutes registers the own API key routes.
+func registerAPIKeyRoutes(mux routeRegistrar, h handler) {
+	mux.HandleFunc("GET /api/users/me/api-keys", h.listMyAPIKeys)
+	mux.HandleFunc("POST /api/users/me/api-keys", h.createMyAPIKey)
+	mux.HandleFunc("DELETE /api/users/me/api-keys/{id}", h.revokeMyAPIKey)
+}

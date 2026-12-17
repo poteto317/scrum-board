@@ -29,3 +29,8 @@ func (h handler) listSecurityAudit(w http.ResponseWriter, r *http.Request) {
 	}
 	reply(w, 200, map[string]any{"events": events})
 }
+
+// registerSecurityAuditRoutes registers the security audit routes.
+func registerSecurityAuditRoutes(mux routeRegistrar, h handler) {
+	mux.HandleFunc("GET /api/security-audit", h.listSecurityAudit)
+}

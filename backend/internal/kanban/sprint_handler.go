@@ -498,3 +498,18 @@ func (h handler) invisibleSprintMemberIDs(ctx context.Context, items []SprintIte
 	}
 	return out, nil
 }
+
+// registerSprintRoutes registers the sprint and weekly sprint rule routes.
+func registerSprintRoutes(mux routeRegistrar, h handler) {
+	mux.HandleFunc("GET /api/sprints", h.listSprints)
+	mux.HandleFunc("POST /api/sprints", h.createSprint)
+	mux.HandleFunc("GET /api/sprints/{id}", h.getSprint)
+	mux.HandleFunc("PATCH /api/sprints/{id}", h.updateSprint)
+	mux.HandleFunc("DELETE /api/sprints/{id}", h.deleteSprint)
+	mux.HandleFunc("PUT /api/sprints/{id}/items", h.replaceSprintItems)
+	mux.HandleFunc("POST /api/sprints/{id}/activate", h.activateSprint)
+	mux.HandleFunc("POST /api/sprints/{id}/complete", h.completeSprint)
+	mux.HandleFunc("GET /api/sprint-weekly-rules", h.listSprintWeeklyRules)
+	mux.HandleFunc("PATCH /api/sprint-weekly-rules/{id}", h.patchSprintWeeklyRule)
+	mux.HandleFunc("POST /api/sprints/run-weekly", h.runWeeklySprints)
+}

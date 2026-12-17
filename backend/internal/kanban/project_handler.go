@@ -130,3 +130,12 @@ func (h handler) reorderProjects(w http.ResponseWriter, r *http.Request) {
 	}
 	reply(w, 200, map[string][]Project{"projects": projects})
 }
+
+// registerProjectRoutes registers the project routes.
+func registerProjectRoutes(mux routeRegistrar, h handler) {
+	mux.HandleFunc("GET /api/projects", h.listProjects)
+	mux.HandleFunc("POST /api/projects", h.createProject)
+	mux.HandleFunc("PATCH /api/projects/{id}", h.updateProject)
+	mux.HandleFunc("DELETE /api/projects/{id}", h.deleteProject)
+	mux.HandleFunc("PUT /api/projects/order", h.reorderProjects)
+}

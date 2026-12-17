@@ -128,3 +128,9 @@ func parseOneListFilter(raw json.RawMessage, label string) (ListFilter, string) 
 	}
 	return ListFilter{Query: query, StatusIDs: ids, LabelIDs: labelIDs}, ""
 }
+
+// registerListFilterRoutes registers the list filter routes.
+func registerListFilterRoutes(mux routeRegistrar, h handler) {
+	mux.HandleFunc("GET /api/list-filter", h.getListFilter)
+	mux.HandleFunc("PUT /api/list-filter", h.putListFilter)
+}

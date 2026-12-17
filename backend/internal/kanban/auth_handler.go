@@ -286,3 +286,13 @@ func (h handler) changeOwnPasswordAndReissue(w http.ResponseWriter, r *http.Requ
 	setSessionCookie(w, r, sess.ID, sess.ExpiresAt)
 	return user, true
 }
+
+// registerAuthRoutes registers the sign-in, sign-out, password change and current-user routes.
+func registerAuthRoutes(mux routeRegistrar, h handler) {
+	mux.HandleFunc("POST /api/auth/login", h.login)
+	mux.HandleFunc("POST /api/auth/firebase", h.firebaseLogin)
+	mux.HandleFunc("POST /api/auth/logout", h.logout)
+	mux.HandleFunc("POST /api/auth/logout-all", h.logoutAll)
+	mux.HandleFunc("POST /api/auth/change-password", h.changePassword)
+	mux.HandleFunc("GET /api/auth/me", h.me)
+}

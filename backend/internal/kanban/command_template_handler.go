@@ -129,3 +129,17 @@ func commandTemplateID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	}
 	return n, true
 }
+
+// registerCommandTemplateRoutes registers the command template routes.
+func registerCommandTemplateRoutes(mux routeRegistrar, h handler) {
+	mux.HandleFunc("GET /api/command-templates", h.listCommandTemplates)
+	mux.HandleFunc("POST /api/command-templates", h.createCommandTemplate)
+	mux.HandleFunc("PATCH /api/command-templates/{id}", h.updateCommandTemplate)
+	mux.HandleFunc("DELETE /api/command-templates/{id}", h.deleteCommandTemplate)
+	mux.HandleFunc("POST /api/command-templates/apply-to-all-items", h.applyCommandTemplatesToAllItems)
+	mux.HandleFunc("GET /api/command-template-defaults", h.listCommandTemplateDefaults)
+	mux.HandleFunc("PUT /api/command-template-defaults", h.replaceCommandTemplateDefaults)
+	// by-number only: GET /api/items/{id}/command-templates conflicts with GET /api/items/by-number/{number} in ServeMux.
+	mux.HandleFunc("GET /api/items/by-number/{number}/command-templates", h.listItemCommandTemplatesByNumber)
+	mux.HandleFunc("PUT /api/items/by-number/{number}/command-templates", h.replaceItemCommandTemplatesByNumber)
+}
