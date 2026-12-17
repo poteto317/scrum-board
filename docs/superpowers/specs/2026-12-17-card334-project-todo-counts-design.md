@@ -18,7 +18,7 @@
 3. 数える対象は、そのプロジェクトのスナップショットの `columns` で名前が `Todo` の列に属する `items`。ボードの応答のアイテムは、削除・アーカイブ済みを含まない（`backend/internal/kanban/repository.go` の board クエリが `deleted_at IS NULL AND archived_at IS NULL` で絞る）。数える側で `archivedAt` を重ねて見ることはしない。`Todo` 列が無いプロジェクトは 0。列は `projectStatusDots` と同じく名前の完全一致で判定する。
 4. 計算は `project-status-dots.ts` の純粋関数 `projectTodoCount(columns, items): number`。スナップショットがあるときだけ呼ぶ（列が空のスナップショットは `peekBoardSnapshot` が返さないので、関数は null を返さない）。`project-switcher.ts` は、スナップショットのあるプロジェクトだけを入れた `Map<number, number>` を持ち、テンプレートは「map に無ければバッジなし」とする。
 5. 読み上げ: バッジ自体は `aria-hidden="true"` にし、件数は `aria-label` に足す。`projectStatusAriaLabel` に省略可能な第 3 引数 `todoCount?: number` を足し、渡されたときだけ末尾に `, Todo N 件`（0 件も `Todo 0 件`）を付ける。既存の `名前, Doing` と同じカンマ区切りにそろえる。組み合わせは次の 4 通り: 状態ドットなし → `名前, Todo N 件`、ドットが Todo のみ → `名前, Todo N 件`（ドットの「Todo」は件数に含めて重複させない）、Doing または Review のドット → `名前, Doing, Todo N 件`・`名前, Review, Todo N 件`、Doing と Review → `名前, Doing と Review, Todo N 件`。件数が渡されない呼び出しは従来の文言のまま。既存の 2 引数の呼び出しとテストは変えない。状態ドットの「Todo」（Doing・Review が無いときの印）と件数は別物で、ラベルの文言は「Todo N 件」で区別する。
-6. 見た目: バッジは `min-width` と `font-variant-numeric: tabular-nums` で 3 桁の件数でも崩さず、文字は `var(--ink)`、枠は `var(--line)`（背景なし）とし、ハイライト・hover の背景（`#eef1ea`）の上でも読める。選択中（`.is-active`）に背景は無い。実ブラウザで 0・1 桁・3 桁を確かめる。
+6. 見た目: バッジは `min-width` と `font-variant-numeric: tabular-nums` で 3 桁の件数でも崩さず、文字は `var(--ink)`、枠は `#c3cabb`（背景なし。`--line` はハイライト背景と同化して見えないため直書き）とし、ハイライト・hover の背景（`#eef1ea`）の上でも読める。選択中（`.is-active`）に背景は無い。実ブラウザで 0・1 桁・3 桁を確かめる。
 7. `todoCountById` は `projectStatusById` と別の computed にする。理由: 既存の状態ドットのテストと呼び出しを変えない。重複するのは `peekBoardSnapshot`（Map の参照）とプロジェクト数分のループだけで、コストは小さい。開いたままのリストの読み上げは `aria-label` の再評価に任せる（`revision` で再計算される）。
 8. バックエンドの変更なし。
 
