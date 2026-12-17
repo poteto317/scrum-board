@@ -18,7 +18,7 @@
 - [ ] 同 spec に次を足す（既存の `putBoard(id, items, columns)` と `cacheItem` の書き方に合わせる）: キャッシュ済みのプロジェクトに `.project-todo-count` が出て件数が textContent に入る、0 件は `0`、`Todo` 列が無い（`Doing` だけの）スナップショットも `0` で aria-label が `Todo 0 件`、スナップショットが無い（アクティブでボード未訪問を含む）プロジェクトにはバッジが無い、メニューを開いたまま `putBoard` するとバッジが出る・値が変わる、バッジは `aria-hidden="true"`。
 - [ ] 実装前に `npm test -- --watch=false` で新しいケースが失敗することを確認する（赤の確認）。
 - [ ] `project-switcher.ts` に `todoCountById`（`projectBoardCache.revision()` に依存する computed。スナップショットのあるプロジェクトだけを入れた `Map<number, number>`）と `optionTodoCount(project): number | undefined` を足す。`optionAriaLabel` に件数を渡す。
-- [ ] `project-switcher.html` のプロジェクト名の右に、map に値があるときだけ `<span class="project-todo-count" aria-hidden="true">` を足し、`project-switcher.css` でバッジの見た目を足す。`min-width`・`font-variant-numeric: tabular-nums`。色は `color: var(--ink)` と、`1px solid var(--line)` の枠・背景なしとする。`.is-highlighted` と hover の背景（`#eef1ea` の直書き）の上で読める。`.is-active` に背景は無いので、確認対象は `.is-highlighted` と hover。
+- [ ] `project-switcher.html` のプロジェクト名の右に、map に値があるときだけ `<span class="project-todo-count" aria-hidden="true">` を足し、`project-switcher.css` でバッジの見た目を足す。`min-width`・`font-variant-numeric: tabular-nums`。色は `color: var(--ink)` と、`1px solid #c3cabb` の枠（`--line` はハイライト背景と同化するため直書き）・背景なしとする。`.is-highlighted` と hover の背景（`#eef1ea` の直書き）の上で読める。`.is-active` に背景は無いので、確認対象は `.is-highlighted` と hover。
 
 ## Task 3: 検証
 
