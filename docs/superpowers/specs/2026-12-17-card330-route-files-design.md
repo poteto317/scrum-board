@@ -44,7 +44,7 @@
 5. **経路を比べるテスト（カードの完了条件）**: 「メソッドとパスと、ハンドラのメソッド名」の一覧を `backend/internal/kanban/testdata/routes.golden.txt`（新規作成）に置き、テスト側の記録用ラッパーに `registerAllRoutes` を通した結果と一致することを確かめる。一覧は、移す前のコードから生成して先にコミットする（移したあとも同じ内容で通る）。ハンドラ名は `runtime.FuncForPC(reflect.ValueOf(fn).Pointer()).Name()` から取り、`-fm` で終わるメソッド値は「型.メソッド」（`handler.listUsers`、`coverageHandler.listCoverageRecords`）に、それ以外のクロージャ（health）は `inline` に正規化する。
    - **保証の範囲**: 経路の追加・欠落・重複・繋ぎ替え（メソッド名の単位）を検出する。`coverageHandler` の組み立て（`repo`、`requireProjectID` の配線）と、health のクロージャの中身の取り違えは検出しない。前者は、移す前の式をそのまま `registerCoverageRoutes` に移すことと、既存の coverage のハンドラのテストで確かめる。
    - **新しい API を足すときの手順**: 経路の一覧が変わるので、`UPDATE_ROUTES_GOLDEN=1 go test -run TestRoutes ./internal/kanban` で golden を更新する。この手順は `.cursor/skills/update-api-doc/SKILL.md` に書く。件数は固定しない（golden の内容そのものが一覧）。配線漏れ（L-060）を、`openapi.yaml` との突き合わせとは別に、ハンドラの繋ぎ先まで固定するための恒久のテストとして残す。
-6. **`scripts/check-openapi-routes.py`**: 変更箇所は、`HANDLER` 定数、`handler_routes()`、冒頭の docstring。読む対象を `handler.go` だけから `backend/internal/kanban/*.go`（`_test.go` を除く、ファイル名順）に広げる。読めるファイルが 0 件なら終了コード 2 で失敗させる。「125」の確認は `handler_routes()` の件数を指す。広げずに移すと、移した経路が見つからず突き合わせが空振りする。`.cursor/skills/update-api-doc/SKILL.md` と `README.md` の「`handler.go` に足す」という記述も、新しい置き場所に合わせて直す。
+6. **`scripts/check-openapi-routes.py`**: 変更箇所は、`HANDLER` 定数、`handler_routes()`、冒頭の docstring。読む対象を `handler.go` だけから `backend/internal/kanban/*.go`（`_test.go` を除く、ファイル名順）に広げる。読めるファイルが 0 件なら終了コード 2 で失敗させる。「125」の確認は `handler_routes()` の件数を指す。広げずに移すと、移した経路が見つからず突き合わせが空振りする。`.cursor/skills/update-api-doc/SKILL.md` の「`handler.go` に足す」という記述と、`README.md` の `handler.go` の説明（151 行）も、新しい置き場所に合わせて直す。テストの関数名は `TestRoutes`。
 7. **範囲外**: 経路の追加・削除・名前の変更、ハンドラの移動、`docs/openapi.yaml` の変更、ミドルウェア（`withSessionAuth` など）の変更。
 
 ## 完了条件
