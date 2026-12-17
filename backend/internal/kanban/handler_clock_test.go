@@ -13,7 +13,9 @@ import (
 // Every time-dependent decision of a handler method reads h.now(), so WithClock reaches all of them.
 // A behaviour test per call site would need its own fixture (login, API keys, rate limit, password
 // age, export file name, ...), so this pins the rule once for every method: a handler method must not
-// call time.Now itself. Only handler.now does, as the production fallback.
+// call time.Now itself. Only handler.now does, as the production fallback. It looks at calls inside
+// handler methods only: a time.Now passed around as a value, or time read by other types (the
+// repository layer, the Firebase verifier), is outside this rule.
 func TestHandlerMethodsDoNotReadTheWallClock(t *testing.T) {
 	t.Parallel()
 	entries, err := os.ReadDir(".")
