@@ -294,7 +294,13 @@ type Repository interface {
 	Backlog(context.Context) ([]Item, error)
 	// BacklogForProject lists living backlog items for projectID without changing active.
 	BacklogForProject(context.Context, int64) ([]Item, error)
+	// ReorderBacklog applies a full ordering of the active project's backlog and returns only the cards whose
+	// position changed (list-shaped, ascending by new position; empty when nothing changed).
 	ReorderBacklog(context.Context, []int64) ([]Item, error)
+	// BacklogOrder lists the active project's living backlog cards in backlog order, carrying only id and the
+	// ACL columns (view/edit access, creator). It is the cheap read the reorder handler needs to merge hidden
+	// cards into the submitted order and to check edit rights.
+	BacklogOrder(context.Context) ([]Item, error)
 	// ListLivingItemsAfter returns up to limit living (not deleted, not archived) items
 	// with id > afterID in ascending id order. limit <= 0 is an error.
 	ListLivingItemsAfter(ctx context.Context, afterID int64, limit int) ([]Item, error)

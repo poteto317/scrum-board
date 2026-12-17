@@ -443,6 +443,9 @@ func (r MySQLRepository) UpdateItem(ctx context.Context, id int64, p ItemPatch) 
 			return Item{}, err
 		}
 	} else {
+		// This path takes no all-columns lock yet writes every column back below, including backlog_position, from
+		// the loadCard read that follows this row lock. ReorderBacklog relies on that order (row lock first, read
+		// after): never read this row with a plain SELECT before this lock in the same transaction.
 		var lockedID int64
 		if err = tx.QueryRowContext(ctx, "SELECT id FROM items WHERE id=? AND deleted_at IS NULL AND archived_at IS NULL FOR UPDATE", id).Scan(&lockedID); err != nil {
 			return Item{}, dbError(err)

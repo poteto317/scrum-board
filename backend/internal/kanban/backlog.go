@@ -3,6 +3,7 @@ package kanban
 import (
 	"context"
 	"database/sql"
+	"sort"
 )
 
 func (r MySQLRepository) Backlog(ctx context.Context) ([]Item, error) {
@@ -42,6 +43,53 @@ func (r MySQLRepository) loadBacklog(ctx context.Context, itemProjectID int64) (
 	return cards, tx.Commit()
 }
 
+// BacklogOrder returns id + ACL columns of the active project's living backlog cards, ordered like Backlog.
+func (r MySQLRepository) BacklogOrder(ctx context.Context) ([]Item, error) {
+	tx, err := r.DB.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	active, err := resolvedActiveProjectID(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.QueryContext(ctx, "SELECT id, view_access, edit_access, created_by_user_id FROM items WHERE project_id=? AND deleted_at IS NULL AND archived_at IS NULL ORDER BY backlog_position,id", active)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Item{}
+	for rows.Next() {
+		var it Item
+		var creator sql.NullInt64
+		if err = rows.Scan(&it.ID, &it.ViewAccess, &it.EditAccess, &creator); err != nil {
+			return nil, err
+		}
+		if creator.Valid {
+			id := creator.Int64
+			it.CreatedByUserID = &id
+		}
+		out = append(out, it)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, tx.Commit()
+}
+
+// ReorderBacklog applies the full ordering and returns only the cards whose position changed.
+//
+// Lock design (card #316): the all-columns lock is taken first, as every writer of card position or
+// membership does (see lockColumnRows), so the project's card set cannot change under us. After that
+// the positions are read with a plain SELECT and only the changed rows are UPDATEd, which row-locks just
+// those rows (in ascending id order, see sortAssignmentsByID). Rows that do not move are never locked, so an
+// unrelated title/description edit or ACL change on an unmoved card does not wait for a reorder.
+//
+// The one writer that does not take the all-columns lock yet writes backlog_position is UpdateItem's
+// title/description-only path: it row-locks first and then writes back the position it read after the
+// lock. Do not add a plain SELECT of these rows before that row lock, and do not take row locks here
+// before the UPDATE: either would let a stale position overwrite this reorder.
 func (r MySQLRepository) ReorderBacklog(ctx context.Context, cardIDs []int64) ([]Item, error) {
 	if err := validateBacklogOrder(cardIDs); err != nil {
 		return nil, err
@@ -51,8 +99,6 @@ func (r MySQLRepository) ReorderBacklog(ctx context.Context, cardIDs []int64) ([
 		return nil, err
 	}
 	defer tx.Rollback()
-	// Every card writer takes the all-columns lock before touching cards (see lockColumnRows), so ReorderBacklog
-	// must too: otherwise its primary-key-order card locks invert against ReorderItems' index-order locks (deadlock).
 	if _, err = lockColumnRows(ctx, tx); err != nil {
 		return nil, err
 	}
@@ -62,26 +108,26 @@ func (r MySQLRepository) ReorderBacklog(ctx context.Context, cardIDs []int64) ([
 		return nil, err
 	}
 	noteMeasured(r.measure.backlog)
-	existing, err := lockProjectCards(ctx, tx, active)
+	current, err := readBacklogPositions(ctx, tx, active)
 	if err != nil {
 		return nil, err
 	}
 	noteMeasured(r.measure.backlog)
-	if !sameItemIDSet(existing, cardIDs) {
-		return nil, ErrBacklogMismatch
+	changed, err := planBacklogReorder(current, cardIDs)
+	if err != nil {
+		return nil, err
 	}
-	current, err := lockBacklogPositions(ctx, tx, active)
+	if len(changed) == 0 {
+		return []Item{}, tx.Commit()
+	}
+	if err = execBacklogReorderBatch(ctx, tx, changed, r.measure.backlog); err != nil {
+		return nil, err
+	}
+	cards, err := listBacklogCardsByIDs(ctx, tx, active, assignmentIDs(changed))
 	if err != nil {
 		return nil, err
 	}
 	noteMeasured(r.measure.backlog)
-	if err = execBacklogReorderBatch(ctx, tx, changedBacklogAssignments(current, cardIDs), r.measure.backlog); err != nil {
-		return nil, err
-	}
-	cards, err := listBacklogCards(ctx, tx, active)
-	if err != nil {
-		return nil, err
-	}
 	if err = tx.Commit(); err != nil {
 		return nil, err
 	}
@@ -109,8 +155,9 @@ type backlogPositionAssign struct {
 	Position int
 }
 
-func lockBacklogPositions(ctx context.Context, tx *sql.Tx, projectID int64) (map[int64]int, error) {
-	rows, err := tx.QueryContext(ctx, "SELECT id, backlog_position FROM items WHERE project_id=? AND deleted_at IS NULL AND archived_at IS NULL ORDER BY id FOR UPDATE", projectID)
+// readBacklogPositions reads id → backlog_position of the project's living cards without locking them.
+func readBacklogPositions(ctx context.Context, tx *sql.Tx, projectID int64) (map[int64]int, error) {
+	rows, err := tx.QueryContext(ctx, "SELECT id, backlog_position FROM items WHERE project_id=? AND deleted_at IS NULL AND archived_at IS NULL", projectID)
 	if err != nil {
 		return nil, err
 	}
@@ -125,6 +172,39 @@ func lockBacklogPositions(ctx context.Context, tx *sql.Tx, projectID int64) (map
 		out[id] = pos
 	}
 	return out, rows.Err()
+}
+
+// planBacklogReorder decides, from the positions just read, which cards the requested order moves. It is pure:
+// ErrBacklogMismatch when the request is not exactly the project's card set, otherwise the assignments to write,
+// ascending by id (see sortAssignmentsByID).
+func planBacklogReorder(current map[int64]int, cardIDs []int64) ([]backlogPositionAssign, error) {
+	if !sameItemIDSet(backlogPositionIDs(current), cardIDs) {
+		return nil, ErrBacklogMismatch
+	}
+	return sortAssignmentsByID(changedBacklogAssignments(current, cardIDs)), nil
+}
+
+func assignmentIDs(rows []backlogPositionAssign) []int64 {
+	ids := make([]int64, len(rows))
+	for i, row := range rows {
+		ids[i] = row.ID
+	}
+	return ids
+}
+
+func backlogPositionIDs(positions map[int64]int) []int64 {
+	ids := make([]int64, 0, len(positions))
+	for id := range positions {
+		ids = append(ids, id)
+	}
+	return ids
+}
+
+// sortAssignmentsByID orders assignments by ascending id. The reorder UPDATE row-locks its targets, and every
+// other writer that row-locks several cards does so in ascending id, so a fixed order keeps lock waits acyclic.
+func sortAssignmentsByID(rows []backlogPositionAssign) []backlogPositionAssign {
+	sort.Slice(rows, func(i, j int) bool { return rows[i].ID < rows[j].ID })
+	return rows
 }
 
 func changedBacklogAssignments(current map[int64]int, cardIDs []int64) []backlogPositionAssign {
@@ -196,7 +276,20 @@ func lockAllCards(ctx context.Context, tx *sql.Tx) ([]int64, error) {
 // listBacklogCards は一覧の形（board と同じ短い description。boardCardListFields）で返す。
 // 応答にだけ使い、書き戻しには使わない。
 func listBacklogCards(ctx context.Context, tx *sql.Tx, projectID int64) ([]Item, error) {
-	rows, err := tx.QueryContext(ctx, "SELECT "+boardCardListFields+numberedCards+" WHERE c.project_id=? AND c.deleted_at IS NULL AND c.archived_at IS NULL ORDER BY c.backlog_position,c.id", projectID)
+	return queryBacklogCards(ctx, tx, "", []any{projectID})
+}
+
+// listBacklogCardsByIDs is listBacklogCards limited to the given ids (still ordered by backlog position).
+func listBacklogCardsByIDs(ctx context.Context, tx *sql.Tx, projectID int64, ids []int64) ([]Item, error) {
+	if len(ids) == 0 {
+		return []Item{}, nil
+	}
+	args := append([]any{projectID}, int64Args(ids)...)
+	return queryBacklogCards(ctx, tx, " AND c.id IN ("+placeholders(len(ids))+")", args)
+}
+
+func queryBacklogCards(ctx context.Context, tx *sql.Tx, extraWhere string, args []any) ([]Item, error) {
+	rows, err := tx.QueryContext(ctx, "SELECT "+boardCardListFields+numberedCards+" WHERE c.project_id=? AND c.deleted_at IS NULL AND c.archived_at IS NULL"+extraWhere+" ORDER BY c.backlog_position,c.id", args...)
 	if err != nil {
 		return nil, err
 	}

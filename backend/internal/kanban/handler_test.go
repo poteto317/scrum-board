@@ -44,6 +44,7 @@ type memoryRepo struct {
 	boardForProjectCalls     atomic.Int64
 	boardMetaCalls           atomic.Int64
 	backlogCalls             atomic.Int64
+	backlogOrderCalls        atomic.Int64
 	getItemByNumberCalls     atomic.Int64
 	revisionReads            atomic.Int64
 	revisionBumps            atomic.Int64
@@ -810,29 +811,53 @@ func (m *memoryRepo) projectExists(id int64) bool {
 	return false
 }
 
+// BacklogOrder mirrors MySQLRepository.BacklogOrder: id and ACL columns only, in backlog order.
+func (m *memoryRepo) BacklogOrder(context.Context) ([]Item, error) {
+	m.backlogOrderCalls.Add(1)
+	cards, err := m.backlogForScope(0)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Item, len(cards))
+	for i, c := range cards {
+		out[i] = Item{ID: c.ID, ViewAccess: c.ViewAccess, EditAccess: c.EditAccess, CreatedByUserID: c.CreatedByUserID}
+	}
+	return out, nil
+}
+
+// ReorderBacklog validates the whole set first (nothing is written on a mismatch) and returns only the cards
+// whose position changed, ascending by new position. It never calls m.Backlog so call counters stay clean.
 func (m *memoryRepo) ReorderBacklog(_ context.Context, cardIDs []int64) ([]Item, error) {
 	if err := validateBacklogOrder(cardIDs); err != nil {
 		return nil, err
 	}
 	active := m.resolvedActive()
-	byID := map[int64]Item{}
+	living := 0
 	for _, c := range m.cards {
 		if m.living(c) && m.cardProjectID(c) == active {
-			byID[c.ID] = c
+			living++
 		}
 	}
-	if len(cardIDs) != len(byID) {
+	if len(cardIDs) != living {
 		return nil, ErrBacklogMismatch
 	}
-	for i, id := range cardIDs {
-		if _, ok := byID[id]; !ok {
+	for _, id := range cardIDs {
+		c, ok := m.cards[id]
+		if !ok || !m.living(c) || m.cardProjectID(c) != active {
 			return nil, ErrBacklogMismatch
 		}
+	}
+	changed := []Item{}
+	for i, id := range cardIDs {
 		c := m.cards[id]
+		if c.BacklogPosition == i {
+			continue
+		}
 		c.BacklogPosition = i
 		m.cards[id] = c
+		changed = append(changed, boardListShaped(c))
 	}
-	return m.Backlog(context.Background())
+	return changed, nil
 }
 func (m *memoryRepo) ListProjects(context.Context) ([]Project, error) {
 	out := slices.Clone(m.projects)
@@ -1901,7 +1926,7 @@ func TestByNumberWithoutProjectIDDoesNotReadWholeBoard(t *testing.T) {
 func TestListResponsesTrimDescriptionAndDropSolution(t *testing.T) {
 	long := strings.Repeat("あ", listDescriptionRunes+50)
 	repo := fresh()
-	repo.cards[18] = Item{ID: 18, Number: 3, ColumnID: 1, Title: "long", Description: long, Solution: "sol"}
+	repo.cards[18] = Item{ID: 18, Number: 3, ColumnID: 1, Title: "long", Description: long, Solution: "sol", BacklogPosition: 5}
 	h := NewHandler(repo)
 
 	wBoard := request(h, "GET", "/api/board", "")
@@ -1976,6 +2001,9 @@ func TestListResponsesTrimDescriptionAndDropSolution(t *testing.T) {
 		t.Fatalf("reorder: %d %s", wOrder.Code, wOrder.Body)
 	}
 	rawOrder := wOrder.Body.String()
+	if !strings.Contains(rawOrder, `"id":18`) {
+		t.Fatalf("reorder response must include the moved card 18 so the shape check is not vacuous: %s", rawOrder)
+	}
 	for _, key := range []string{`"solution"`, `"prUrls"`, `"relatedItems"`, `"prTitles"`, `"closeReason"`} {
 		if strings.Contains(rawOrder, key) {
 			t.Fatalf("reorder JSON still has empty-field key %s: %s", key, rawOrder)
