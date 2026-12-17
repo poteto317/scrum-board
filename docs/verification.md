@@ -246,3 +246,15 @@
 - 実ブラウザでの確認手順（未実施）: DevTools の Network で、パネルを開いた時点でチャット用の `chunk-*.js` が取得されること、オフラインで開くと `チャットを読み込めませんでした` が出ること。
 - 未確認: 実ブラウザでの体感、実際の転送時間（ビルドの数値だけを確かめた）。
 - 範囲外（別カードの候補）: ホバーやアイドルでの先読み、失敗時の再試行、他の常時描画のコンポーネントの遅延読み込み、`anyComponentStyle` の警告の解消。
+
+### 影響しない書き込みでボードの版を進めない（#344）
+
+- 原因: `withRevisionBump` は、除外一覧と「書き込みの前に決まる応答」（401 / 403 / 429 / 415）以外の書き込みで、版を 2 回進めていた。ヘッダーメニュー・リストの絞り込み・週報・性能とカバレッジの記録・API キーの保存や、400 / 404 / 409 で断られた要求でも、全員の 304 の近道が無効になっていた。
+- 直し: 除外一覧に 9 ルート（`PUT /api/header-menu`・`/api/list-filter`・`/api/weekly-reports`、`POST` と `DELETE` の `/api/perf-records`・`/api/coverage-records`、`POST` と `DELETE` の `/api/users/me/api-keys`）を足した。400 / 404 / 409 / 422 を `revisionRejectedStatus` として中立にした。ただしジョブの 5 ルート（`revisionBumpJobPatterns`）は、途中の失敗で前の分が残るので、4xx でも進める。`bumpingWriter` は、ジョブのルートかどうか（`partialWrites`）を持ち、`skipsBump` で中立かを決める。
+- 確かめた事実: 5 つの条件付き GET（`backlog`・`board`・`board/meta`・`getItem`・`getItemByNumber`）の応答に、除外した 9 ルートの書き込みは出ない（各データを読むのは自分の GET だけ）。実在のルートのパターンと一致する（`TestRevisionBumpExclusionsAreRealRoutes`）。
+- テスト: `TestRevisionBumpByStatus`（表）、`TestRevisionBumpJobRoutesBumpOnRejections` と `...AreRealRoutes`（ジョブ 5 ルート）、`TestRevisionBumpExcludedSettingsAndRecordsLeaveTheRevisionAlone`（9 ルートが 2xx で終わり、版が変わらない。対照として `POST /api/items` は 2 回進む）、`TestRevisionBumpSkipsRejectionsDecidedBeforeAnyWrite`（400・404・409 の各 1 例）、`TestRevisionBumpDoesNotExcludeNeighbours`（`PUT /api/command-template-defaults`・`PATCH /api/users/1`・`POST /api/users` は進める）。
+- 変異（実行した 5 件。変異ごとに `go vet` は通り、戻したあとは `cmp` で一致）: 除外から `PUT /api/header-menu` を消す → 9 ルートのテスト、`revisionRejectedStatus` から 404 を消す → `TestRevisionBumpByStatus` と 400・404・409 のテスト、除外に `PATCH /api/users/{id}` を足す → `TestRevisionBumpDoesNotExcludeNeighbours`、ジョブから `/api/sprints/run-weekly` を消す → ジョブの 2 本、`revisionNeutralStatus` に 500 を足す → `TestRevisionBumpByStatus` とジョブのテスト。
+- 数値の確認: 除外に足したルートは 9 本（リストの 4 行）、`revisionBumpJobPatterns` は 5、`tryRevisionNotModified` の呼び出しは 5 か所。
+- 既知の制約: 書き込みの後に 4xx を返す経路が将来できると、古い 304 が最大 60 秒返る（コメントで前提を残すだけで、テストでは検知しない）。コミットの後に行を読み直す経路（`ReplaceItemACL`・`CreateSprint` など）が、同時の削除で 404 になっても、削除した側が 2xx で版を進めるので古さは増えない（順序はテストで固定していない）。5xx は書き込みの後にも起きるので、進めたままにした。
+- 未確認: 実際の保存頻度、本番での 304 の割合（効果は計測していない）。
+- 範囲外（別カードの候補）: 版を 2 回進める仕組みを 1 回にする、ルートごとに版を分ける、`fail` の写しをテストで固定して前提を守る。
