@@ -14,7 +14,8 @@
 #   ATTACHMENT_GCS_BUCKET (default ${GCP_PROJECT}-attachments; created if missing; the runtime SA gets
 #   roles/storage.objectUser on that bucket only). Without it every attachment upload returns 503.
 #   The deployer needs storage.buckets.get/create/setIamPolicy (e.g. roles/storage.admin); otherwise
-#   create the private bucket and the grant by hand and pass its name in ATTACHMENT_GCS_BUCKET.
+#   create the private bucket and the grant by hand, then deploy with SKIP_ATTACHMENT_BUCKET_SETUP=1
+#   (and ATTACHMENT_GCS_BUCKET if the name differs from the default).
 #   The role is granted on the whole bucket, so pass a bucket used for attachments only.
 # Runtime SA default: ${SERVICE_NAME}-runtime@${GCP_PROJECT}.iam.gserviceaccount.com
 #   (account-id = ${SERVICE_NAME}-runtime must be 6–30 chars). Grants: cloudsql.client +
@@ -400,8 +401,12 @@ fi
 ensure_runtime_sa "$RUNTIME_SA" "$RUNTIME_SA_ALLOW_CREATE"
 
 ATTACHMENT_GCS_BUCKET="${ATTACHMENT_GCS_BUCKET:-${GCP_PROJECT}-attachments}"
-ensure_attachment_bucket "$ATTACHMENT_GCS_BUCKET"
-grant_attachment_bucket_access "$ATTACHMENT_GCS_BUCKET" "$RUNTIME_SA"
+if [[ "${SKIP_ATTACHMENT_BUCKET_SETUP:-}" == 1 ]]; then
+  echo "==> Skipping attachment bucket setup (SKIP_ATTACHMENT_BUCKET_SETUP=1); gs://${ATTACHMENT_GCS_BUCKET} must already be private and writable by ${RUNTIME_SA}"
+else
+  ensure_attachment_bucket "$ATTACHMENT_GCS_BUCKET"
+  grant_attachment_bucket_access "$ATTACHMENT_GCS_BUCKET" "$RUNTIME_SA"
+fi
 
 DB_SOCKET="/cloudsql/${CLOUDSQL_INSTANCE}"
 
