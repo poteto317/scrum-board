@@ -343,7 +343,13 @@ export class SettingsPage implements OnInit {
           this.currentPassword.set('');
           this.newPassword.set('');
           this.confirmPassword.set('');
-          this.passwordOk.set('パスワードを変更しました。他の端末のセッションは無効です。');
+          this.passwordOk.set(
+            'パスワードを変更しました。他の端末のセッションと API キーは無効です。',
+          );
+          // The server revokes every API key of this user on a password change; refresh the list.
+          // The key shown once right after creation is revoked too, so its banner must not stay on screen.
+          this.apiKeysState.dismissMintedKey();
+          this.apiKeysState.reloadAPIKeys();
         },
         error: (err) => {
           if (generation !== this.passwordGeneration) return;

@@ -1,9 +1,9 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { of, Subject, throwError } from 'rxjs';
+import { Observable, of, Subject, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Api, AICredits } from './api';
+import { Api, AICredits, APIKeyPublic } from './api';
 import { AuthSession } from './auth-session';
 import {
   AI_EXHAUSTED_MESSAGE,
@@ -69,7 +69,7 @@ function setup(opts: {
       }),
     );
   const getSecurityAudit = opts.getSecurityAudit ?? vi.fn(() => of({ events: [] }));
-  const listAPIKeys = vi.fn(() => of([]));
+  const listAPIKeys = vi.fn((): Observable<APIKeyPublic[]> => of([]));
   const createAPIKey = vi.fn(() =>
     of({
       id: 1,
@@ -120,7 +120,7 @@ function setup(opts: {
   });
   const f = TestBed.createComponent(SettingsPage);
   f.detectChanges();
-  return { f, getAIUsage, getAICredits, putAICredits, changePassword, logoutAll };
+  return { f, getAIUsage, getAICredits, putAICredits, changePassword, logoutAll, listAPIKeys };
 }
 
 describe('SettingsPage', () => {
@@ -491,6 +491,50 @@ describe('SettingsPage', () => {
     f.componentInstance.submitPasswordChange();
     expect(changePassword).toHaveBeenCalledWith('old-pass', 'new-pass12');
     expect(f.componentInstance.passwordOk()).toContain('パスワードを変更しました');
+  });
+
+  it('reloads the API key list after a password change, because the server revokes every key', () => {
+    const key = { id: 7, name: 'cli', keyPrefix: 'sbk_abcd1234', createdAt: '2026-01-01T00:00:00Z', lastUsedAt: null };
+    const { f, listAPIKeys } = setup({ isAdmin: false });
+    listAPIKeys.mockReturnValue(of([key]));
+    f.componentInstance.reloadAPIKeys();
+    expect(f.componentInstance.apiKeys()).toHaveLength(1);
+
+    listAPIKeys.mockClear();
+    listAPIKeys.mockReturnValue(of([]));
+    f.componentInstance.currentPassword.set('old-pass');
+    f.componentInstance.newPassword.set('new-pass12');
+    f.componentInstance.confirmPassword.set('new-pass12');
+    f.componentInstance.submitPasswordChange();
+
+    expect(listAPIKeys).toHaveBeenCalledTimes(1);
+    expect(f.componentInstance.apiKeys()).toEqual([]);
+    expect(f.componentInstance.passwordOk()).toBe(
+      'パスワードを変更しました。他の端末のセッションと API キーは無効です。',
+    );
+  });
+
+  it('clears the one-time API key banner after a password change, because that key is revoked', () => {
+    const { f } = setup({ isAdmin: false });
+    f.componentInstance.apiKeyName.set('cli');
+    f.componentInstance.createAPIKey();
+    expect(f.componentInstance.mintedKey()).not.toBeNull();
+    f.componentInstance.currentPassword.set('old-pass');
+    f.componentInstance.newPassword.set('new-pass12');
+    f.componentInstance.confirmPassword.set('new-pass12');
+    f.componentInstance.submitPasswordChange();
+    expect(f.componentInstance.mintedKey()).toBeNull();
+  });
+
+  it('does not reload the API key list when the password change fails', () => {
+    const changePassword = vi.fn(() => throwError(() => ({ error: { message: 'NG' } })));
+    const { f, listAPIKeys } = setup({ changePassword });
+    listAPIKeys.mockClear();
+    f.componentInstance.currentPassword.set('wrong');
+    f.componentInstance.newPassword.set('new-pass12');
+    f.componentInstance.confirmPassword.set('new-pass12');
+    f.componentInstance.submitPasswordChange();
+    expect(listAPIKeys).not.toHaveBeenCalled();
   });
 
   it('surfaces changePassword API errors', () => {
