@@ -314,6 +314,7 @@ func registerAllRoutes(mux routeRegistrar, h handler) {
 	registerHeaderMenuRoutes(mux, h)
 	registerWeeklyReportRoutes(mux, h)
 }
+
 func (h handler) backlog(w http.ResponseWriter, r *http.Request) {
 	ticket, done := h.tryRevisionNotModified(w, r)
 	if done {
