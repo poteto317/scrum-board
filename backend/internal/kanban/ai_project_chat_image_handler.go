@@ -95,28 +95,43 @@ func (h handler) getProjectAIChatImageContent(w http.ResponseWriter, r *http.Req
 	if !ok {
 		return
 	}
-	img, data, err := h.repo.GetProjectAIChatImage(r.Context(), project.ID, user.ID, imageID)
+	// The row without its bytes is read first: it must belong to the caller before a 304 (another
+	// user's or project's image is a 404), and it gives the ETag without opening the blob.
+	meta, err := h.repo.GetProjectAIChatImageMeta(r.Context(), project.ID, user.ID, imageID)
 	if err != nil {
-		if errors.Is(err, ErrNotFound) {
-			failProject(w, ErrNotFound)
-			return
-		}
-		fail(w, err)
+		failProjectAIChatImage(w, err)
 		return
 	}
-	etag := projectAIChatImageETag(img)
+	etag := projectAIChatImageETag(meta)
 	if etagMatches(r.Header.Get("If-None-Match"), etag) {
 		setAttachmentCacheHeaders(w, etag)
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
+	img, data, err := h.repo.GetProjectAIChatImage(r.Context(), project.ID, user.ID, imageID)
+	if err != nil {
+		failProjectAIChatImage(w, err)
+		return
+	}
+	// The cache headers are set only now that the bytes are in hand: a row that vanished between
+	// the two reads is a plain 404.
 	setAttachmentCacheHeaders(w, etag)
 	w.Header().Set("Content-Type", img.ContentType)
 	http.ServeContent(w, r, "", img.CreatedAt, bytes.NewReader(data))
 }
 
-func projectAIChatImageETag(img ProjectAIChatImage) string {
-	return `"` + strconv.FormatInt(img.ID, 10) + "-" + strconv.FormatInt(img.ByteSize, 10) + `"`
+func failProjectAIChatImage(w http.ResponseWriter, err error) {
+	if errors.Is(err, ErrNotFound) {
+		failProject(w, ErrNotFound)
+		return
+	}
+	fail(w, err)
+}
+
+// projectAIChatImageETag is made from the row (id and created_at in microseconds), never from the
+// bytes: an image does not change after it is stored.
+func projectAIChatImageETag(meta ProjectAIChatImageMeta) string {
+	return `"` + strconv.FormatInt(meta.ID, 10) + "-" + strconv.FormatInt(meta.CreatedAt.UnixMicro(), 10) + `"`
 }
 
 func (h handler) purgeExpiredPendingAIChatImages(w http.ResponseWriter, r *http.Request) {
