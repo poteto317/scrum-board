@@ -25,6 +25,17 @@ grep -Fq 'ensure_attachment_bucket "$ATTACHMENT_GCS_BUCKET"' "$DEPLOY" ||
 grep -Fq 'grant_attachment_bucket_access "$ATTACHMENT_GCS_BUCKET" "$RUNTIME_SA"' "$DEPLOY" ||
   fail "deploy-gcp.sh does not call grant_attachment_bucket_access"
 
+grep -Fq 'ATTACHMENT_GCS_BUCKET="${ATTACHMENT_GCS_BUCKET:-${GCP_PROJECT}-attachments}"' "$DEPLOY" ||
+  fail "deploy-gcp.sh lost the default bucket name \${GCP_PROJECT}-attachments"
+grep -Fq 'SKIP_ATTACHMENT_BUCKET_SETUP' "$DEPLOY" || fail "deploy-gcp.sh lost the SKIP_ATTACHMENT_BUCKET_SETUP switch"
+# Both calls must run before the Cloud Run deploy, and the env var file must be written before it too.
+deploy_line="$(grep -n '^gcloud run deploy' "$DEPLOY" | head -1 | cut -d: -f1)"
+[ -n "$deploy_line" ] || fail "could not find the gcloud run deploy line"
+for needle in 'ensure_attachment_bucket "$ATTACHMENT_GCS_BUCKET"' 'grant_attachment_bucket_access "$ATTACHMENT_GCS_BUCKET" "$RUNTIME_SA"' 'echo "ATTACHMENT_GCS_BUCKET: '; do
+  line="$(grep -nF "$needle" "$DEPLOY" | tail -1 | cut -d: -f1)"
+  [ "$line" -lt "$deploy_line" ] || fail "'$needle' must come before gcloud run deploy"
+done
+
 # (2) Behaviour against a stubbed gcloud. The stub texts follow what gcloud really prints
 # (checked against the production bucket and a missing bucket on 2026-12-18).
 WORK="$(mktemp -d)"
