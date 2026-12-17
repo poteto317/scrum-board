@@ -2,8 +2,10 @@ package kanban
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"reflect"
+	"regexp"
 	"runtime"
 	"sort"
 	"strings"
@@ -29,6 +31,14 @@ func routeHandlerName(fn func(http.ResponseWriter, *http.Request)) string {
 	return "inline"
 }
 
+// registeredRoutes lists what registerAllRoutes registers, as sorted "METHOD /path<TAB>handler" lines.
+func registeredRoutes() []string {
+	rec := &recordingMux{}
+	registerAllRoutes(rec, handler{repo: fresh()})
+	sort.Strings(rec.lines)
+	return rec.lines
+}
+
 const routesGolden = "testdata/routes.golden.txt"
 
 // The registered routes (method, path and handler method) are fixed by a golden list, so moving the
@@ -36,13 +46,10 @@ const routesGolden = "testdata/routes.golden.txt"
 // inside the handlers: a wrong coverageHandler wiring or another closure for health is not detected.
 // After adding or changing an API, regenerate the list:
 //
-//	UPDATE_ROUTES_GOLDEN=1 go test -run TestRoutes ./internal/kanban
+//	UPDATE_ROUTES_GOLDEN=1 go test -run '^TestRoutes$' ./internal/kanban
 func TestRoutes(t *testing.T) {
 	t.Parallel()
-	rec := &recordingMux{}
-	registerAllRoutes(rec, handler{repo: fresh()})
-	sort.Strings(rec.lines)
-	got := strings.Join(rec.lines, "\n") + "\n"
+	got := strings.Join(registeredRoutes(), "\n") + "\n"
 	if os.Getenv("UPDATE_ROUTES_GOLDEN") == "1" {
 		if err := os.MkdirAll("testdata", 0o755); err != nil {
 			t.Fatal(err)
@@ -58,6 +65,22 @@ func TestRoutes(t *testing.T) {
 	}
 	if got != string(want) {
 		t.Errorf("registered routes differ from %s (UPDATE_ROUTES_GOLDEN=1 regenerates it)\n%s", routesGolden, diffLines(string(want), got))
+	}
+}
+
+// routes must build on a real ServeMux (a conflicting pattern panics at registration) and every
+// registered pattern must be the one the mux picks for a request to it.
+func TestRoutesResolveOnRealMux(t *testing.T) {
+	t.Parallel()
+	mux := routes(handler{repo: fresh()})
+	wildcard := regexp.MustCompile(`\{[^}]+\}`)
+	for _, line := range registeredRoutes() {
+		pattern, _, _ := strings.Cut(line, "\t")
+		method, path, _ := strings.Cut(pattern, " ")
+		req := httptest.NewRequest(method, wildcard.ReplaceAllString(path, "x"), nil)
+		if _, got := mux.Handler(req); got != pattern {
+			t.Errorf("request for %q resolves to %q, want %q", pattern, got, pattern)
+		}
 	}
 }
 
