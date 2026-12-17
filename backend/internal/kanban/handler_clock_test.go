@@ -85,6 +85,25 @@ func TestHandlerClockDefaultsAndOverride(t *testing.T) {
 	}
 }
 
+func TestQuotaOrDefault(t *testing.T) {
+	t.Parallel()
+	for configured, want := range map[int64]int64{0: defaultMaxProjectAttachmentBytes, -5: defaultMaxProjectAttachmentBytes, 100: 100} {
+		if got := quotaOrDefault(configured); got != want {
+			t.Errorf("quotaOrDefault(%d) = %d, want %d", configured, got, want)
+		}
+	}
+}
+
+func TestLinkPreviewResolverRejectsMissingLookup(t *testing.T) {
+	t.Parallel()
+	defer func() {
+		if recover() == nil {
+			t.Fatal("want a panic for a nil lookup")
+		}
+	}()
+	newLinkPreviewResolverWithClient(nil, nil)
+}
+
 // The fixed clock reaches the code that stamps what is stored: a login issues a session that expires
 // SessionTTL after the handler's time, not after the wall clock.
 func TestWithClockDrivesLoginSessionExpiry(t *testing.T) {
