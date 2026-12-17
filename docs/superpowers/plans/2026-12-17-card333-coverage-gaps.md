@@ -2,29 +2,48 @@
 
 設計: `docs/superpowers/specs/2026-12-17-card333-coverage-gaps-design.md`
 
+共通: すべて `backend/internal/kanban`。テストは `mysqlTestDB(t, "")` と `mustInit`（`KANBAN_TEST_DSN` が無ければ skip）。DSN 付きのテストは同じ DB に対して並行実行しない（`-p 1`、背景の全件実行の完了を待つ）。本番コードは変えない。
+
 ## Task 0: 設計とプランのレビュー
 
-- [ ] 設計書・プランをサブエージェントでレビューする（設計 2 周、プラン 2 周）
+- [x] 設計書 2 周（記述の確かさ、範囲と知見）
+- [ ] プラン 2 周（要件との対応と実行可能性、タスクの整合と知見）
 
-## Task 1: API キーの MySQL テスト
+## Task 1: 基準の失敗集合を取る（追加前）
 
-- [ ] `backend/internal/kanban/api_key_integration_test.go` を作る。ユーザーは `CreateUser`（`UserCreateInput`）で 2 人作る。
-- [ ] `TestMySQLAPIKeyStoresOnlyTheHash`: 作成した平文が `sbk_` 始まり、`key_hash` が `hashAPIKeyPlaintext(平文)` と一致、`key_prefix` が平文の先頭 12 文字、テーブルのどの列にも平文が無い。名前の前後の空白が除かれ、空・81 文字は `ErrInvalidUserInput`。
-- [ ] `TestMySQLAPIKeyListAndRevokeAreScopedToTheOwner`: 2 人が各 2 本。`ListAPIKeys` は自分の分だけを新しい順に返す。他人のキーの失効は `ErrNotFound` でキーが残る。自分のキーを失効すると一覧から消え、二重の失効は `ErrNotFound`。
-- [ ] `TestMySQLUserByAPIKeyHash`: 平文のハッシュで持ち主とキーが返る。失効後・未知のハッシュは `ErrUnauthorized`。持ち主を `Disabled` にしても検索は返り、`User.Disabled` が真。
-- [ ] `TestMySQLTouchAPIKeyLastUsed`: 作成直後は `LastUsedAt` が nil、Touch 後に入る。失効済みのキーは更新されない。
+- [ ] `KANBAN_TEST_DSN='scrum:scrum_dev@tcp(127.0.0.1:3399)/scrumboard_numbering_test?parseTime=true' go test -p 1 ./... > base.txt` を、追加前のコードで実行し、`grep "^--- FAIL" | sed 's/ (.*//' | sort` を保存する（33 件、環境由来）。
 
-## Task 2: コメントの MySQL テスト
+## Task 2: API キーの MySQL テスト（新規 `api_key_integration_test.go`）
 
-- [ ] `backend/internal/kanban/comment_integration_test.go` を作る。アイテムは `CreateItem`、コメントは `CreateComment`。
-- [ ] `TestMySQLUpdateComment`: 本文が変わる、`nil` なら変わらない、別アイテムの ID・未知の ID は `ErrNotFound`、アーカイブ済み・削除済みのアイテムは `ErrNotFound` で本文が変わらない。
-- [ ] `TestMySQLDeleteComment`: 削除でき二度目は `ErrNotFound`、別アイテムの ID では残る、アーカイブ済みのアイテムでは残る。
-- [ ] `TestMySQLGetComment`: 取得でき、別アイテムの ID は `ErrNotFound`。
+共通の準備: ユーザーは `CreateUser(ctx, UserCreateInput{LoginName, DisplayName, Password, Role})` で作る。`Password` は `validatePasswordLength` を通る長さ（例 `"member-pass-123456"`）。管理者 1 人と member 2 人を作る。`Disabled` は `UpdateUser(ctx, memberID, UserPatch{Disabled: &true}, adminID)` で、actor を管理者、対象を member にする（本人・最後の管理者は拒否される）。
 
-## Task 3: 検証
+- [ ] `TestMySQLAPIKeyStoresOnlyTheHash`: 平文が `sbk_` 始まり。`user_api_keys` を直接 SELECT し、`key_hash` が `hashAPIKeyPlaintext(平文)`（64 文字）と一致、`key_prefix` が平文の先頭 12 文字、`name`・`key_prefix`・`key_hash` のどれにも平文全体が含まれない。名前: 前後の空白が除かれる、80 文字（rune）は成功、81 文字は `ErrInvalidUserInput`、日本語 80 文字は成功・81 文字は失敗、空・空白だけは `ErrInvalidUserInput`。
+- [ ] `TestMySQLAPIKeyListAndRevokeAreScopedToTheOwner`: 2 人が各 2 本。`ListAPIKeys` は自分の分だけを `id` の降順（`created_at` は同時刻になりうるので時刻に依存しない）で返す。他人のキーの失効は `ErrNotFound` でキーが残る（一覧と直接 SELECT で確認）。自分のキーを失効すると一覧から消え、`revoked_at` が入り、二重の失効は `ErrNotFound`。
+- [ ] `TestMySQLUserByAPIKeyHash`: 平文のハッシュで持ち主（`User.ID`）とキー（`APIKey.ID`）が返る。失効後・未知のハッシュは `ErrUnauthorized`。持ち主を `Disabled` にしても検索は返り、`User.Disabled` が真。
+- [ ] `TestMySQLTouchAPIKeyLastUsed`: 作成直後は `last_used_at` が NULL。`now`（UTC）で Touch すると入り、DB から読んだ値と `UTC()` 同士で比較して秒以内で一致する。失効済みのキーは、エラーを返さず `last_used_at` が NULL のまま（直接 SELECT で確認）。
+
+## Task 3: コメントの MySQL テスト（既存 `comment_integration_test.go` へ追記。既存のテストは変えない。必要な import だけ足す）
+
+準備: アイテムは `CreateItem(ctx, ItemInput{ColumnID: 1, Title: ...})`、コメントは `CreateComment`。削除済みは `DeleteItem`、アーカイブ済みは `UPDATE items SET archived_at=UTC_TIMESTAMP(3) WHERE id=?` の直接 UPDATE で作る（状態の設定だけ SQL。`archive_integration_test.go` に同じ作りがあれば合わせる）。
+
+- [ ] `TestMySQLUpdateComment`: 元と異なる本文で本文が変わる。別アイテムの ID・未知の ID は `ErrNotFound`。アーカイブ済み・削除済みのアイテムは `ErrNotFound` で本文が変わらない（直接 SELECT）。`body == nil` と同一本文は期待値にせず、実挙動を一時的に確かめて設計書の「見つかった不具合」へ記録する（テストには残さない）。
+- [ ] `TestMySQLDeleteComment`: 削除でき二度目は `ErrNotFound`、別アイテムの ID では `ErrNotFound` で残る、アーカイブ済みのアイテムでは `ErrNotFound` で残る。
+- [ ] `TestMySQLGetComment`: 取得でき、別アイテムの ID・未知の ID は `ErrNotFound`。
+
+## Task 4: 検証と記録
 
 - [ ] `gofmt -l`、`go vet ./...`、`go test ./...`（DSN なし）。
-- [ ] DSN 付きで追加テストを単独で実行して通す。全体の DSN 実行を基準（33 件）と比較し、新しい失敗が無いこと。
-- [ ] 変異: `revoked_at IS NULL` の除去、`user_id` の条件の除去、`ensureActiveItemForWrite` の除去（または条件の緩和）で、対応するテストが落ちること。
-- [ ] `docs/verification.md` に、追加したテストを書く。
-- [ ] カバレッジ（`-coverprofile`）で、対象関数が 0% でなくなったことを確かめる。
+- [ ] DSN 付きで追加テストを単独で実行して通す。続けて `go test -p 1 ./...` の失敗集合を Task 1 と比較し、テスト名の差分が 0 件であること。
+- [ ] 変異（1 つずつ入れて追加テストが落ちることを確かめ、`git checkout` で戻す）:
+  1. `UserByAPIKeyHash` の `revoked_at IS NULL` を外す → `TestMySQLUserByAPIKeyHash`
+  2. `RevokeAPIKey` の `revoked_at IS NULL` を外す → 二重の失効のテスト
+  3. `TouchAPIKeyLastUsed` の `revoked_at IS NULL` を外す → `TestMySQLTouchAPIKeyLastUsed`
+  4. `RevokeAPIKey` の `user_id` 条件を外す → 他人のキーの失効のテスト
+  5. `ListAPIKeys` の `user_id` 条件を外す → 一覧のテスト
+  6. `UpdateComment` の `AND item_id=?` を外す → `TestMySQLUpdateComment`
+  7. `DeleteComment` の `AND item_id=?` を外す → `TestMySQLDeleteComment`
+  8. `UpdateComment`・`DeleteComment` の `ensureActiveItemForWrite` を外す → アーカイブ済み・削除済みのテスト
+- [ ] `-coverprofile` を DSN 付きで取り直し、`go tool cover -func` で対象関数が 0% でなくなったことを確かめ、0% 関数の表（選ぶ・選ばない・理由）を設計書の該当節へ書き足す。
+- [ ] 設計書の「見つかった不具合」を実測で埋める。
+- [ ] `docs/verification.md` のバックエンドのテストの節に、追加した MySQL テストの名前を 1 行ずつ足す（既存の書式に合わせる）。
+- [ ] カード #333 へ、結果とフロントエンドのカバレッジ計測ツールを導入していない旨のコメントを、`/pr-merge` 後の手順で残す（API コメント）。
