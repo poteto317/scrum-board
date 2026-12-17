@@ -10,7 +10,12 @@
 # Optional: GCP_REGION (default asia-northeast1), AR_REPO, SERVICE_NAME, PUBLIC_ORIGIN,
 #   ANTHROPIC_API_KEY (non-empty → SM mount; empty → omit from --set-secrets, clears prior mount),
 #   SECRET_ID_*,
-#   RUNTIME_SERVICE_ACCOUNT (full email; skip create; must already exist).
+#   RUNTIME_SERVICE_ACCOUNT (full email; skip create; must already exist),
+#   ATTACHMENT_GCS_BUCKET (default ${GCP_PROJECT}-attachments; created if missing; the runtime SA gets
+#   roles/storage.objectUser on that bucket only). Without it every attachment upload returns 503.
+#   The deployer needs storage.buckets.get/create/setIamPolicy (e.g. roles/storage.admin); otherwise
+#   create the private bucket and the grant by hand and pass its name in ATTACHMENT_GCS_BUCKET.
+#   The role is granted on the whole bucket, so pass a bucket used for attachments only.
 # Runtime SA default: ${SERVICE_NAME}-runtime@${GCP_PROJECT}.iam.gserviceaccount.com
 #   (account-id = ${SERVICE_NAME}-runtime must be 6–30 chars). Grants: cloudsql.client +
 #   secretAccessor on mounted secrets. Deploy uses --service-account (not the Compute default).
@@ -200,6 +205,58 @@ ensure_runtime_sa() {
   done
 }
 
+# Ensure the attachment bucket exists and is private (uniform access + public access prevention):
+# create it when missing, stop when an existing one is not private. Args: bucket
+ensure_attachment_bucket() {
+  local bucket="$1" desc_out desc_err
+  desc_err="$(mktemp)"
+  if desc_out="$(gcloud storage buckets describe "gs://${bucket}" --project="$GCP_PROJECT" \
+    --format='yaml(uniform_bucket_level_access,public_access_prevention)' 2>"$desc_err")"; then
+    rm -f "$desc_err"
+    echo "==> Attachment bucket gs://${bucket} exists"
+    # An existing bucket (e.g. one passed in ATTACHMENT_GCS_BUCKET) must be private too.
+    if ! grep -q 'public_access_prevention: enforced' <<<"$desc_out" ||
+      ! grep -qi 'uniform_bucket_level_access: true' <<<"$desc_out"; then
+      echo "error: gs://${bucket} must have public access prevention enforced and uniform bucket-level access" >&2
+      exit 1
+    fi
+  else
+    # Create only when the bucket is really missing; any other failure (permissions, outage) stops here.
+    if ! grep -qiE 'NOT_FOUND|not found: 404|HTTPError 404' "$desc_err"; then
+      echo "error: cannot describe gs://${bucket} (needs storage.buckets.get):" >&2
+      cat "$desc_err" >&2 || true
+      rm -f "$desc_err"
+      exit 1
+    fi
+    rm -f "$desc_err"
+    echo "==> Creating attachment bucket gs://${bucket}"
+    if ! gcloud storage buckets create "gs://${bucket}" \
+      --project="$GCP_PROJECT" \
+      --location="$GCP_REGION" \
+      --uniform-bucket-level-access \
+      --public-access-prevention \
+      --quiet >/dev/null; then
+      echo "error: failed to create attachment bucket gs://${bucket}" >&2
+      exit 1
+    fi
+  fi
+}
+
+# Let the runtime SA read/write/delete objects in the attachment bucket (bucket-level, not project-wide).
+# Args: bucket sa_email
+grant_attachment_bucket_access() {
+  local bucket="$1" email="$2"
+  echo "==> Granting roles/storage.objectUser on gs://${bucket} to ${email}"
+  if ! gcloud storage buckets add-iam-policy-binding "gs://${bucket}" \
+    --project="$GCP_PROJECT" \
+    --member="serviceAccount:${email}" \
+    --role="roles/storage.objectUser" \
+    --quiet >/dev/null; then
+    echo "error: failed to grant roles/storage.objectUser on gs://${bucket} to ${email}" >&2
+    exit 1
+  fi
+}
+
 # Classify env keys in a Cloud Run env yaml (one file read).
 # Args: yaml_file key [key...]
 # Prints one line per key: KEY<TAB>secret|plain|missing
@@ -342,6 +399,10 @@ if [[ -n "${RUNTIME_SERVICE_ACCOUNT:-}" ]]; then
 fi
 ensure_runtime_sa "$RUNTIME_SA" "$RUNTIME_SA_ALLOW_CREATE"
 
+ATTACHMENT_GCS_BUCKET="${ATTACHMENT_GCS_BUCKET:-${GCP_PROJECT}-attachments}"
+ensure_attachment_bucket "$ATTACHMENT_GCS_BUCKET"
+grant_attachment_bucket_access "$ATTACHMENT_GCS_BUCKET" "$RUNTIME_SA"
+
 DB_SOCKET="/cloudsql/${CLOUDSQL_INSTANCE}"
 
 ENV_VARS_FILE="$(mktemp)"
@@ -354,6 +415,7 @@ trap 'rm -f "$ENV_VARS_FILE" "$ENV_YAML_FILE" ${KEYS_STATE_FILE:+"$KEYS_STATE_FI
   echo "DB_SOCKET: $(yaml_env_value "$DB_SOCKET")"
   echo "PUBLIC_ORIGIN: $(yaml_env_value "$PUBLIC_ORIGIN")"
   echo "AUTH_USER: $(yaml_env_value "$AUTH_USER")"
+  echo "ATTACHMENT_GCS_BUCKET: $(yaml_env_value "$ATTACHMENT_GCS_BUCKET")"
 } >"$ENV_VARS_FILE"
 
 SET_SECRETS=""
