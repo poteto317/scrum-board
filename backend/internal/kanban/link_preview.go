@@ -63,7 +63,12 @@ type LinkPreviewResolver struct {
 }
 
 func NewLinkPreviewResolver() *LinkPreviewResolver {
-	lookup := ipLookupFunc(net.DefaultResolver.LookupIP)
+	return newLinkPreviewResolver(net.DefaultResolver.LookupIP)
+}
+
+// newLinkPreviewResolver is the production assembly: one lookup serves URL validation and the HTTP
+// client's dial and redirect checks.
+func newLinkPreviewResolver(lookup ipLookupFunc) *LinkPreviewResolver {
 	return newLinkPreviewResolverWithClient(newLinkPreviewHTTPClient(lookup), lookup)
 }
 

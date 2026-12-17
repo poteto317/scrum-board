@@ -211,9 +211,22 @@ func TestLinkPreviewResolveUsesInjectedLookup(t *testing.T) {
 	}
 }
 
-func TestNewLinkPreviewResolverUsesProcessResolver(t *testing.T) {
+// The production assembly hands the same lookup to validation and to the client's dial, so a fake
+// reaches both: a private answer is refused before any request leaves.
+func TestNewLinkPreviewResolverSharesOneLookup(t *testing.T) {
 	t.Parallel()
-	if NewLinkPreviewResolver().lookupIP == nil {
-		t.Fatal("production resolver must carry a lookup")
+	var calls atomic.Int32
+	r := newLinkPreviewResolver(privateLookup(&calls))
+	if _, ok := r.Resolve(t.Context(), "https://named.example/"); ok {
+		t.Fatal("want no title for a private answer")
+	}
+	if calls.Load() != 1 {
+		t.Fatalf("validation lookup calls=%d", calls.Load())
+	}
+	if _, err := r.client.Transport.(*http.Transport).DialContext(t.Context(), "tcp", "named.example:443"); err == nil {
+		t.Fatal("want the dial to refuse a private answer")
+	}
+	if calls.Load() != 2 {
+		t.Fatalf("dial did not use the same lookup: calls=%d", calls.Load())
 	}
 }
