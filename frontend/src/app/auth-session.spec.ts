@@ -1,9 +1,11 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Column, Item } from './models';
+import { Api } from './api';
 import { AuthSession } from './auth-session';
+import { BoardConditionalFetcher } from './board-conditional-fetcher';
 import { LabelsSession } from './labels-session';
 import { ProjectBoardCache } from './project-board-cache';
 import { ProjectSession } from './project-session';
@@ -54,6 +56,26 @@ describe('AuthSession', () => {
   afterEach(() => {
     http.verify();
     TestBed.resetTestingModule();
+  });
+
+  it('clearSubject drops the board ETag: the next conditional GET carries no If-None-Match', () => {
+    const fetcher = TestBed.inject(BoardConditionalFetcher);
+    const api = TestBed.inject(Api);
+    fetcher.fetch(api, 1).subscribe();
+    http
+      .expectOne((r) => r.url === '/api/board')
+      .flush({ columns: [], items: [] }, { headers: { ETag: '"e1"' } });
+    fetcher.fetch(api, 1).subscribe();
+    const second = http.expectOne((r) => r.url === '/api/board');
+    expect(second.request.headers.get('If-None-Match')).toBe('"e1"');
+    second.flush(null, { status: 304, statusText: 'Not Modified', headers: { ETag: '"e1"' } });
+    const clearSpy = vi.spyOn(fetcher, 'clear');
+    auth.clearSubject();
+    expect(clearSpy).toHaveBeenCalledTimes(1);
+    fetcher.fetch(api, 1).subscribe();
+    const third = http.expectOne((r) => r.url === '/api/board');
+    expect(third.request.headers.has('If-None-Match')).toBe(false);
+    third.flush({ columns: [], items: [] });
   });
 
   it('clearSubject clears board cache, project session, and labels session', () => {
