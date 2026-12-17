@@ -148,7 +148,7 @@ backend/
   internal/aiformat/   Claude API（公式Go SDK）で下書きを整える
   internal/kanban/
     model.go           型とRepositoryインターフェース
-    handler.go         各エンドポイントの処理
+    handler.go         ミドルウェアの組み立てと全経路の入口（registerAllRoutes）、基本の項目の経路と処理。経路の登録は機能のファイルごとの registerXxxRoutes
     http_transport.go  JSONの受け取り・ID解析・HTTP応答
     validation.go      タイトル・説明・列名の入力検証
     status_handler.go  タスク番号と列名による状態変更（PATCH /api/items/by-number/{number}/status）
