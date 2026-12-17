@@ -4,6 +4,7 @@ import (
 	"context"
 	"html"
 	"io"
+	"net"
 	"net/http"
 	"regexp"
 	"strings"
@@ -51,25 +52,30 @@ type linkPreviewFlight struct {
 
 // LinkPreviewResolver fetches HTML titles with SSRF-safe client and in-process cache.
 type LinkPreviewResolver struct {
-	client    *http.Client
-	mu        sync.Mutex
-	cache     map[string]linkPreviewCacheEntry
-	slots     chan struct{}
-	inflight  map[string]*linkPreviewFlight
-	now       func() time.Time
-	logf      func(format string, args ...any) // optional; must not log response bodies
+	client   *http.Client
+	lookupIP ipLookupFunc
+	mu       sync.Mutex
+	cache    map[string]linkPreviewCacheEntry
+	slots    chan struct{}
+	inflight map[string]*linkPreviewFlight
+	now      func() time.Time
+	logf     func(format string, args ...any) // optional; must not log response bodies
 }
 
 func NewLinkPreviewResolver() *LinkPreviewResolver {
-	return newLinkPreviewResolverWithClient(newLinkPreviewHTTPClient())
+	lookup := ipLookupFunc(net.DefaultResolver.LookupIP)
+	return newLinkPreviewResolverWithClient(newLinkPreviewHTTPClient(lookup), lookup)
 }
 
-func newLinkPreviewResolverWithClient(c *http.Client) *LinkPreviewResolver {
+// newLinkPreviewResolverWithClient needs a lookup: it is the one the resolver validates URLs with, so
+// a missing one must fail loudly instead of falling back to the real DNS in a test.
+func newLinkPreviewResolverWithClient(c *http.Client, lookup ipLookupFunc) *LinkPreviewResolver {
 	if c == nil {
-		c = newLinkPreviewHTTPClient()
+		c = newLinkPreviewHTTPClient(lookup)
 	}
 	return &LinkPreviewResolver{
 		client:   c,
+		lookupIP: lookup,
 		cache:    make(map[string]linkPreviewCacheEntry),
 		slots:    make(chan struct{}, linkPreviewMaxConcurrent),
 		inflight: make(map[string]*linkPreviewFlight),
@@ -112,7 +118,7 @@ func contentTypeAllowsHTML(ct string) bool {
 }
 
 func (r *LinkPreviewResolver) Resolve(ctx context.Context, rawURL string) (string, bool) {
-	u, err := validateLinkPreviewURLContext(ctx, rawURL)
+	u, err := validateLinkPreviewURLContext(ctx, r.lookupIP, rawURL)
 	if err != nil {
 		return "", false
 	}

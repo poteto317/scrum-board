@@ -6,15 +6,15 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
 func TestValidateLinkPreviewURLRejects(t *testing.T) {
-	orig := linkPreviewLookupIP
-	t.Cleanup(func() { linkPreviewLookupIP = orig })
-	linkPreviewLookupIP = func(ctx context.Context, network, host string) ([]net.IP, error) {
+	t.Parallel()
+	lookup := ipLookupFunc(func(ctx context.Context, network, host string) ([]net.IP, error) {
 		return []net.IP{net.ParseIP("8.8.8.8")}, nil
-	}
+	})
 
 	cases := []string{
 		"http://example.com/",
@@ -35,36 +35,35 @@ func TestValidateLinkPreviewURLRejects(t *testing.T) {
 	cases = append(cases, long)
 
 	for _, raw := range cases {
-		if _, err := validateLinkPreviewURL(raw); err == nil {
+		if _, err := validateLinkPreviewURL(lookup, raw); err == nil {
 			t.Fatalf("expected reject for %q", raw)
 		}
 	}
 }
 
 func TestValidateLinkPreviewURLAcceptsPublic(t *testing.T) {
-	orig := linkPreviewLookupIP
-	t.Cleanup(func() { linkPreviewLookupIP = orig })
-	linkPreviewLookupIP = func(ctx context.Context, network, host string) ([]net.IP, error) {
+	t.Parallel()
+	lookup := ipLookupFunc(func(ctx context.Context, network, host string) ([]net.IP, error) {
 		return []net.IP{net.ParseIP("93.184.216.34")}, nil
-	}
-	u, err := validateLinkPreviewURL("https://example.com/path")
+	})
+	u, err := validateLinkPreviewURL(lookup, "https://example.com/path")
 	if err != nil || u.Host != "example.com" {
 		t.Fatalf("got %v %v", u, err)
 	}
 }
 
 func TestValidateLinkPreviewURLRejectsMixedDNS(t *testing.T) {
-	orig := linkPreviewLookupIP
-	t.Cleanup(func() { linkPreviewLookupIP = orig })
-	linkPreviewLookupIP = func(ctx context.Context, network, host string) ([]net.IP, error) {
+	t.Parallel()
+	lookup := ipLookupFunc(func(ctx context.Context, network, host string) ([]net.IP, error) {
 		return []net.IP{net.ParseIP("8.8.8.8"), net.ParseIP("10.0.0.2")}, nil
-	}
-	if _, err := validateLinkPreviewURL("https://evil.example/"); err == nil {
+	})
+	if _, err := validateLinkPreviewURL(lookup, "https://evil.example/"); err == nil {
 		t.Fatal("expected reject when any A/AAAA is private")
 	}
 }
 
 func TestLinkPreviewClientOmitsAuthHeaders(t *testing.T) {
+	t.Parallel()
 	var sawAuth, sawCookie bool
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "" {
@@ -80,7 +79,7 @@ func TestLinkPreviewClientOmitsAuthHeaders(t *testing.T) {
 
 	// Bypass DNS/public IP for loopback test server by using custom transport only —
 	// auth omission is what we assert here.
-	c := newLinkPreviewHTTPClientWithTransport(srv.Client().Transport)
+	c := newLinkPreviewHTTPClientWithTransport(publicLookup, srv.Client().Transport)
 	req, err := http.NewRequest(http.MethodGet, srv.URL, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -97,18 +96,17 @@ func TestLinkPreviewClientOmitsAuthHeaders(t *testing.T) {
 }
 
 func TestLinkPreviewRedirectToPrivateRejected(t *testing.T) {
-	orig := linkPreviewLookupIP
-	t.Cleanup(func() { linkPreviewLookupIP = orig })
-	linkPreviewLookupIP = func(ctx context.Context, network, host string) ([]net.IP, error) {
+	t.Parallel()
+	lookup := ipLookupFunc(func(ctx context.Context, network, host string) ([]net.IP, error) {
 		return []net.IP{net.ParseIP("8.8.8.8")}, nil
-	}
+	})
 
 	public := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "https://127.0.0.1/secret", http.StatusFound)
 	}))
 	t.Cleanup(public.Close)
 
-	c := newLinkPreviewHTTPClientWithTransport(public.Client().Transport)
+	c := newLinkPreviewHTTPClientWithTransport(lookup, public.Client().Transport)
 	req, _ := http.NewRequest(http.MethodGet, public.URL, nil)
 	_, err := c.Do(req)
 	if err == nil {
@@ -117,11 +115,12 @@ func TestLinkPreviewRedirectToPrivateRejected(t *testing.T) {
 }
 
 func TestLinkPreviewRedirectHTTPRejected(t *testing.T) {
+	t.Parallel()
 	public := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "http://example.com/", http.StatusFound)
 	}))
 	t.Cleanup(public.Close)
-	c := newLinkPreviewHTTPClientWithTransport(public.Client().Transport)
+	c := newLinkPreviewHTTPClientWithTransport(publicLookup, public.Client().Transport)
 	req, _ := http.NewRequest(http.MethodGet, public.URL, nil)
 	if _, err := c.Do(req); err == nil {
 		t.Fatal("expected http redirect reject")
@@ -129,11 +128,10 @@ func TestLinkPreviewRedirectHTTPRejected(t *testing.T) {
 }
 
 func TestFEBERejectParity(t *testing.T) {
-	orig := linkPreviewLookupIP
-	t.Cleanup(func() { linkPreviewLookupIP = orig })
-	linkPreviewLookupIP = func(ctx context.Context, network, host string) ([]net.IP, error) {
+	t.Parallel()
+	lookup := ipLookupFunc(func(ctx context.Context, network, host string) ([]net.IP, error) {
 		return []net.IP{net.ParseIP("1.1.1.1")}, nil
-	}
+	})
 	// Mirror frontend normalizeDescriptionLinkUrl rejection cases.
 	for _, raw := range []string{
 		"http://example.com",
@@ -142,8 +140,80 @@ func TestFEBERejectParity(t *testing.T) {
 		"https://example.com/a\nb",
 		"",
 	} {
-		if _, err := validateLinkPreviewURL(raw); err == nil {
+		if _, err := validateLinkPreviewURL(lookup, raw); err == nil {
 			t.Fatalf("FE/BE parity: want reject %q", raw)
 		}
+	}
+}
+
+// privateLookup counts its calls and resolves every host to a private address.
+func privateLookup(calls *atomic.Int32) ipLookupFunc {
+	return func(ctx context.Context, network, host string) ([]net.IP, error) {
+		calls.Add(1)
+		return []net.IP{net.ParseIP("10.0.0.7")}, nil
+	}
+}
+
+// Each path that resolves a host must use the lookup it was given, not the process resolver.
+func TestLinkPreviewPathsUseInjectedLookup(t *testing.T) {
+	t.Parallel()
+	t.Run("validate", func(t *testing.T) {
+		t.Parallel()
+		var calls atomic.Int32
+		if _, err := validateLinkPreviewURL(privateLookup(&calls), "https://named.example/"); err == nil {
+			t.Fatal("want reject for a private answer")
+		}
+		if calls.Load() != 1 {
+			t.Fatalf("lookup calls=%d", calls.Load())
+		}
+	})
+	t.Run("redirect", func(t *testing.T) {
+		t.Parallel()
+		var calls atomic.Int32
+		first := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, "https://redirected.example/", http.StatusFound)
+		}))
+		t.Cleanup(first.Close)
+		c := newLinkPreviewHTTPClientWithTransport(privateLookup(&calls), first.Client().Transport)
+		req, _ := http.NewRequest(http.MethodGet, first.URL, nil)
+		if _, err := c.Do(req); err == nil {
+			t.Fatal("want reject for a redirect to a host resolving privately")
+		}
+		if calls.Load() != 1 {
+			t.Fatalf("lookup calls=%d", calls.Load())
+		}
+	})
+	t.Run("dial", func(t *testing.T) {
+		t.Parallel()
+		var calls atomic.Int32
+		if _, err := dialLinkPreview(privateLookup(&calls))(t.Context(), "tcp", "named.example:443"); err == nil {
+			t.Fatal("want reject for a private answer")
+		}
+		if calls.Load() != 1 {
+			t.Fatalf("lookup calls=%d", calls.Load())
+		}
+	})
+}
+
+func TestLinkPreviewResolveUsesInjectedLookup(t *testing.T) {
+	t.Parallel()
+	var calls atomic.Int32
+	rt := linkPreviewRoundTripFunc(func(*http.Request) (*http.Response, error) {
+		t.Error("a host resolving privately must not be fetched")
+		return nil, nil
+	})
+	r := newLinkPreviewResolverWithClient(&http.Client{Transport: rt}, privateLookup(&calls))
+	if _, ok := r.Resolve(t.Context(), "https://named.example/"); ok {
+		t.Fatal("want no title for a private answer")
+	}
+	if calls.Load() != 1 {
+		t.Fatalf("lookup calls=%d", calls.Load())
+	}
+}
+
+func TestNewLinkPreviewResolverUsesProcessResolver(t *testing.T) {
+	t.Parallel()
+	if NewLinkPreviewResolver().lookupIP == nil {
+		t.Fatal("production resolver must carry a lookup")
 	}
 }

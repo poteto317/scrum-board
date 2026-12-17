@@ -17,8 +17,9 @@ const (
 	linkPreviewMaxRedirect = 3
 )
 
-// Overridable in tests.
-var linkPreviewLookupIP = net.DefaultResolver.LookupIP
+// ipLookupFunc resolves a host to IPs. The resolver owns one so tests can supply a fake DNS without
+// sharing process-wide state.
+type ipLookupFunc func(ctx context.Context, network, host string) ([]net.IP, error)
 
 var blockedLinkPreviewHostnames = map[string]struct{}{
 	"localhost":                {},
@@ -92,7 +93,7 @@ func parseLinkPreviewURL(raw string) (*url.URL, error) {
 }
 
 // ensureLinkPreviewHostPublic performs DNS / IP public checks (I/O).
-func ensureLinkPreviewHostPublic(ctx context.Context, u *url.URL) error {
+func ensureLinkPreviewHostPublic(ctx context.Context, lookup ipLookupFunc, u *url.URL) error {
 	host := u.Hostname()
 	if blockedLinkPreviewHostname(host) {
 		return fmt.Errorf("blocked host")
@@ -103,7 +104,7 @@ func ensureLinkPreviewHostPublic(ctx context.Context, u *url.URL) error {
 		}
 		return nil
 	}
-	ips, err := linkPreviewLookupIP(ctx, "ip", host)
+	ips, err := lookup(ctx, "ip", host)
 	if err != nil || len(ips) == 0 {
 		return fmt.Errorf("dns lookup failed")
 	}
@@ -116,29 +117,36 @@ func ensureLinkPreviewHostPublic(ctx context.Context, u *url.URL) error {
 }
 
 // validateLinkPreviewURL parses then ensures the host resolves only to public IPs.
-func validateLinkPreviewURL(raw string) (*url.URL, error) {
-	return validateLinkPreviewURLContext(context.Background(), raw)
+func validateLinkPreviewURL(lookup ipLookupFunc, raw string) (*url.URL, error) {
+	return validateLinkPreviewURLContext(context.Background(), lookup, raw)
 }
 
-func validateLinkPreviewURLContext(ctx context.Context, raw string) (*url.URL, error) {
+func validateLinkPreviewURLContext(ctx context.Context, lookup ipLookupFunc, raw string) (*url.URL, error) {
 	u, err := parseLinkPreviewURL(raw)
 	if err != nil {
 		return nil, err
 	}
-	if err := ensureLinkPreviewHostPublic(ctx, u); err != nil {
+	if err := ensureLinkPreviewHostPublic(ctx, lookup, u); err != nil {
 		return nil, err
 	}
 	return u, nil
 }
 
-func dialLinkPreview(ctx context.Context, network, addr string) (net.Conn, error) {
+// dialLinkPreview returns a dialer that connects only to public IPs resolved through lookup.
+func dialLinkPreview(lookup ipLookupFunc) func(ctx context.Context, network, addr string) (net.Conn, error) {
+	return func(ctx context.Context, network, addr string) (net.Conn, error) {
+		return dialPublicLinkPreview(ctx, lookup, network, addr)
+	}
+}
+
+func dialPublicLinkPreview(ctx context.Context, lookup ipLookupFunc, network, addr string) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
 		return nil, err
 	}
 	ip := net.ParseIP(host)
 	if ip == nil {
-		ips, err := linkPreviewLookupIP(ctx, "ip", host)
+		ips, err := lookup(ctx, "ip", host)
 		if err != nil || len(ips) == 0 {
 			return nil, fmt.Errorf("dns lookup failed")
 		}
@@ -155,14 +163,14 @@ func dialLinkPreview(ctx context.Context, network, addr string) (net.Conn, error
 	return d.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
 }
 
-func newLinkPreviewHTTPClient() *http.Client {
-	return newLinkPreviewHTTPClientWithTransport(nil)
+func newLinkPreviewHTTPClient(lookup ipLookupFunc) *http.Client {
+	return newLinkPreviewHTTPClientWithTransport(lookup, nil)
 }
 
-func newLinkPreviewHTTPClientWithTransport(rt http.RoundTripper) *http.Client {
+func newLinkPreviewHTTPClientWithTransport(lookup ipLookupFunc, rt http.RoundTripper) *http.Client {
 	base := &http.Transport{
 		Proxy:                 nil,
-		DialContext:           dialLinkPreview,
+		DialContext:           dialLinkPreview(lookup),
 		ForceAttemptHTTP2:     true,
 		MaxIdleConns:          16,
 		IdleConnTimeout:       30 * time.Second,
@@ -181,7 +189,7 @@ func newLinkPreviewHTTPClientWithTransport(rt http.RoundTripper) *http.Client {
 			if len(via) >= linkPreviewMaxRedirect {
 				return fmt.Errorf("too many redirects")
 			}
-			if _, err := validateLinkPreviewURLContext(req.Context(), req.URL.String()); err != nil {
+			if _, err := validateLinkPreviewURLContext(req.Context(), lookup, req.URL.String()); err != nil {
 				return err
 			}
 			// Never forward auth from our app (we never set it); strip just in case.
