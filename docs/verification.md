@@ -132,6 +132,20 @@
 - 単体テスト: `project-status-dots.spec.ts`（件数の計算と読み上げの文言）、`project-switcher.spec.ts`（バッジの有無・0 件・開いたままの更新・アクティブのバッジなし）。
 - 実ブラウザでの目視で確認すること: 3 桁の件数の見え方、ハイライト時のバッジの枠の見え方。
 
+### 添付ストレージの設定（#335）
+
+- 原因: 本番の Cloud Run に `ATTACHMENT_GCS_BUCKET` が無く、添付の保存・取得が 503（「添付ストレージが設定されていません。」）だった。AI チャットからの起票後の画像添付は「すべて失敗」と表示されていた。
+- 2026-12-18 に、ユーザーの承認のもと手で実施した本番の変更（`--project scrum-board-prod`）:
+  - `gcloud storage buckets create gs://scrum-board-prod-attachments --location=asia-northeast1 --uniform-bucket-level-access --public-access-prevention`
+  - `gcloud storage buckets add-iam-policy-binding gs://scrum-board-prod-attachments --member=serviceAccount:scrum-board-runtime@scrum-board-prod.iam.gserviceaccount.com --role=roles/storage.objectUser`
+  - `gcloud run services update scrum-board --region asia-northeast1 --update-env-vars ATTACHMENT_GCS_BUCKET=scrum-board-prod-attachments`
+- 本番の現状の確認（読み取りだけ）: `gcloud storage buckets describe gs://scrum-board-prod-attachments --format='yaml(uniform_bucket_level_access,public_access_prevention)'` が `enforced` と `true`。`gcloud storage buckets get-iam-policy` に実行 SA の `roles/storage.objectUser` がある。`gcloud run services describe scrum-board --region asia-northeast1` の環境変数に `ATTACHMENT_GCS_BUCKET` がある。
+- 動作の確認: 1×1 の PNG を作業中のカードに添付 → 201、内容の取得 → 200、削除 → 204（添付は残していない）。
+- `deploy-gcp.sh` は `--env-vars-file` で環境変数を全部置き換えるので、`ATTACHMENT_GCS_BUCKET` もそこに書く。`scripts/check-deploy-attachment-bucket.sh`（CI の `deploy-guards` でも実行）が、書き出し・関数の呼び出しと、`gcloud` をスタブにしたバケット関数の分岐（既存で準拠 → 作成しない、既存で非準拠・権限不足 → 停止、見つからない → 作成）を確かめる。
+- デプロイを実行する人に要る権限と、無いときの手順は、`scripts/deploy-gcp.sh` の冒頭のコメントを参照する。
+- 画面: 添付 API が HTTP エラーで本文に `message` を返したとき、「チャット画像の添付にすべて失敗しました。」の前にその文言が付く（`project-ai-proposal-card.spec.ts`、`project-ai-proposal-chat-images.spec.ts`、`api-error.spec.ts`）。
+- 未対応（別カード）: 古い添付の削除・孤児オブジェクトの扱い・保存期間。
+
 ### 開発用画面（web-dev / 自動反映）
 
 - `./scripts/dev-web.sh`（または `stop web` + `--profile dev up -d web-dev`）で `:4200` に `ng serve` が起動すること
