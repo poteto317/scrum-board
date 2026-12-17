@@ -458,7 +458,7 @@ describe('createToolHandlers with createHttpClient', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
 
-    const client = createHttpClient({ baseUrl: 'http://127.0.0.1:4200', authHeader: null });
+    const client = createHttpClient({ baseUrl: 'http://127.0.0.1:4200', authHeader: null, apiKey: null });
     const result = await createToolHandlers(client).create_item({
       title: 'New',
       description: 'desc',
@@ -470,6 +470,38 @@ describe('createToolHandlers with createHttpClient', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(fetchMock.mock.calls[0]![0]).toBe('http://127.0.0.1:4200/api/board/meta');
     expect(fetchMock.mock.calls[1]![0]).toBe('http://127.0.0.1:4200/api/items');
+  });
+
+  it('create_item calls /api with X-Api-Key and no Authorization when an API key is configured', async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      const pathname = new URL(url).pathname;
+      if (pathname === '/api/board/meta') {
+        return new Response(
+          JSON.stringify({
+            columns: [{ id: 2, name: 'Doing', position: 1 }],
+            settings: { cardLayout: 'pack', mobileBoardColumnId: 1, activeProjectId: 1 },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      return new Response(JSON.stringify({ id: 10, number: 3, title: 'New', columnId: 2 }), {
+        status: 201,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const client = createHttpClient({ baseUrl: 'http://127.0.0.1:4200', authHeader: null, apiKey: 'test-key-value' });
+    const result = await createToolHandlers(client).create_item({ title: 'New', description: 'd', column: 'Doing' });
+
+    expect(result.isError).toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    for (const call of fetchMock.mock.calls) {
+      const headers = (call[1] as RequestInit).headers as Record<string, string>;
+      expect(headers['X-Api-Key']).toBe('test-key-value');
+      expect(Object.keys(headers).map((k) => k.toLowerCase())).not.toContain('authorization');
+    }
+    expect(JSON.stringify(result)).not.toContain('test-key-value');
   });
 });
 
