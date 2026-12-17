@@ -10,9 +10,7 @@ import (
 func countReorderMeasured(t *testing.T, r MySQLRepository, orders []ItemColumnOrder) int {
 	t.Helper()
 	n := 0
-	prev := noteReorderMeasuredSQL
-	noteReorderMeasuredSQL = func() { n++ }
-	t.Cleanup(func() { noteReorderMeasuredSQL = prev })
+	r.measure.reorder = func() { n++ } // r is this helper's own copy
 	if _, err := r.ReorderItems(context.Background(), orders); err != nil {
 		t.Fatal(err)
 	}

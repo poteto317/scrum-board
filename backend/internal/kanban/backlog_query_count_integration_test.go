@@ -9,9 +9,7 @@ import (
 func countBacklogReorderMeasured(t *testing.T, r MySQLRepository, order []int64) int {
 	t.Helper()
 	n := 0
-	prev := noteBacklogReorderMeasuredSQL
-	noteBacklogReorderMeasuredSQL = func() { n++ }
-	t.Cleanup(func() { noteBacklogReorderMeasuredSQL = prev })
+	r.measure.backlog = func() { n++ } // r is this helper's own copy
 	if _, err := r.ReorderBacklog(context.Background(), order); err != nil {
 		t.Fatal(err)
 	}

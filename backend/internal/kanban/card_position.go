@@ -208,7 +208,7 @@ SELECT id FROM items WHERE column_id=? AND project_id=? AND deleted_at IS NULL A
 	return nil
 }
 
-func compactColumnPositions(ctx context.Context, tx *sql.Tx, columnID, projectID int64) error {
+func compactColumnPositions(ctx context.Context, tx *sql.Tx, columnID, projectID int64, measure func()) error {
 	rows, err := tx.QueryContext(ctx, "SELECT id FROM items WHERE column_id=? AND project_id=? AND deleted_at IS NULL AND archived_at IS NULL ORDER BY position,id FOR UPDATE", columnID, projectID)
 	if err != nil {
 		return err
@@ -227,12 +227,12 @@ func compactColumnPositions(ctx context.Context, tx *sql.Tx, columnID, projectID
 		return err
 	}
 	rows.Close()
-	countCompactMeasuredSQL()
+	noteMeasured(measure)
 	// Closing a gap is not an edit of the remaining cards, so their updated_at stays as it was.
-	return execCompactPositionBatch(ctx, tx, ids)
+	return execCompactPositionBatch(ctx, tx, ids, measure)
 }
 
-func execCompactPositionBatch(ctx context.Context, tx *sql.Tx, ids []int64) error {
+func execCompactPositionBatch(ctx context.Context, tx *sql.Tx, ids []int64, measure func()) error {
 	if len(ids) == 0 {
 		return nil
 	}
@@ -240,7 +240,7 @@ func execCompactPositionBatch(ctx context.Context, tx *sql.Tx, ids []int64) erro
 	if _, err := tx.ExecContext(ctx, query, args...); err != nil {
 		return err
 	}
-	countCompactMeasuredSQL()
+	noteMeasured(measure)
 	return nil
 }
 

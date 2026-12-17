@@ -10,9 +10,7 @@ import (
 func countCompactMeasured(t *testing.T, r MySQLRepository, moveID int64, toColumn int64) int {
 	t.Helper()
 	n := 0
-	prev := noteCompactMeasuredSQL
-	noteCompactMeasuredSQL = func() { n++ }
-	t.Cleanup(func() { noteCompactMeasuredSQL = prev })
+	r.measure.compact = func() { n++ } // r is this helper's own copy
 	if _, err := r.UpdateItem(context.Background(), moveID, ItemPatch{ColumnID: &toColumn}); err != nil {
 		t.Fatal(err)
 	}

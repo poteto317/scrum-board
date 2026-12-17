@@ -56,17 +56,17 @@ func (r MySQLRepository) ReorderBacklog(ctx context.Context, cardIDs []int64) ([
 	if _, err = lockColumnRows(ctx, tx); err != nil {
 		return nil, err
 	}
-	countBacklogReorderMeasuredSQL()
+	noteMeasured(r.measure.backlog)
 	active, err := resolvedActiveProjectID(ctx, tx)
 	if err != nil {
 		return nil, err
 	}
-	countBacklogReorderMeasuredSQL()
+	noteMeasured(r.measure.backlog)
 	existing, err := lockProjectCards(ctx, tx, active)
 	if err != nil {
 		return nil, err
 	}
-	countBacklogReorderMeasuredSQL()
+	noteMeasured(r.measure.backlog)
 	if !sameItemIDSet(existing, cardIDs) {
 		return nil, ErrBacklogMismatch
 	}
@@ -74,8 +74,8 @@ func (r MySQLRepository) ReorderBacklog(ctx context.Context, cardIDs []int64) ([
 	if err != nil {
 		return nil, err
 	}
-	countBacklogReorderMeasuredSQL()
-	if err = execBacklogReorderBatch(ctx, tx, changedBacklogAssignments(current, cardIDs)); err != nil {
+	noteMeasured(r.measure.backlog)
+	if err = execBacklogReorderBatch(ctx, tx, changedBacklogAssignments(current, cardIDs), r.measure.backlog); err != nil {
 		return nil, err
 	}
 	cards, err := listBacklogCards(ctx, tx, active)
@@ -147,7 +147,7 @@ func buildBacklogReorderBatchSQL(rows []backlogPositionAssign) (string, []any) {
 	return buildIntCaseColumnUpdateSQL("backlog_position", ids, values)
 }
 
-func execBacklogReorderBatch(ctx context.Context, tx *sql.Tx, rows []backlogPositionAssign) error {
+func execBacklogReorderBatch(ctx context.Context, tx *sql.Tx, rows []backlogPositionAssign, measure func()) error {
 	if len(rows) == 0 {
 		return nil
 	}
@@ -155,7 +155,7 @@ func execBacklogReorderBatch(ctx context.Context, tx *sql.Tx, rows []backlogPosi
 	if _, err := tx.ExecContext(ctx, query, args...); err != nil {
 		return err
 	}
-	countBacklogReorderMeasuredSQL()
+	noteMeasured(measure)
 	return nil
 }
 
