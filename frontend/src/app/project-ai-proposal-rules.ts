@@ -210,12 +210,13 @@ export function createdUnrecordedMessage(number: number): string {
 }
 
 /** item_create 成功後のチャット画像添付失敗（L-001: 作成成功と分離） */
-export function attachImagesFailureMessage(failed: number, total: number): string {
+export function attachImagesFailureMessage(failed: number, total: number, reason?: string): string {
   if (failed <= 0 || total <= 0) return '';
+  const prefix = reason ? `${reason} ` : '';
   if (failed === total) {
-    return 'チャット画像の添付にすべて失敗しました。アイテムは作成済みです。';
+    return `${prefix}チャット画像の添付にすべて失敗しました。アイテムは作成済みです。`;
   }
-  return `チャット画像の添付に ${failed} 件失敗しました。アイテムは作成済みです。`;
+  return `${prefix}チャット画像の添付に ${failed} 件失敗しました。アイテムは作成済みです。`;
 }
 
 /** messages の中の同じ ID の提案を置き換えた新しい配列（無ければそのまま） */

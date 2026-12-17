@@ -2,6 +2,7 @@ import { signal } from '@angular/core';
 import { ProjectSession } from './project-session';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Observable, of, Subject, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Api, ProjectAIProposal } from './api';
@@ -586,6 +587,19 @@ describe('ProjectAiProposalCard', () => {
     expect(api.createItem).toHaveBeenCalled();
     expect(c.failure()).toBe(attachImagesFailureMessage(1, 1));
     expect(c.status()).not.toContain('失敗');
+  });
+
+  it('shows the server reason when the whole attach request is rejected', async () => {
+    const proposal: ProjectAIProposal = { ...create, sourceImageIds: [11] };
+    const rejected = new HttpErrorResponse({ status: 503, error: { message: '添付ストレージが設定されていません。' } });
+    const { c, f } = setup(proposal, {
+      attachmentsFromAIChatImages: vi.fn(() => throwError(() => rejected)),
+    });
+    await c.apply();
+    f.detectChanges();
+    expect(c.failure()).toBe(
+      '添付ストレージが設定されていません。 チャット画像の添付にすべて失敗しました。アイテムは作成済みです。',
+    );
   });
 
   it('applyFromAuto uses the same chat image server-copy path', async () => {

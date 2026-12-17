@@ -335,13 +335,13 @@ export class ProjectAiProposalCard {
     if (p.kind === 'item_create' && created) {
       const total = p.sourceImageIds?.length ?? 0;
       if (total > 0) {
-        const failed = await attachProposalChatImages(
+        const { failed, reason } = await attachProposalChatImages(
           this.api,
           scope.projectId,
           created.number,
           p.sourceImageIds,
         );
-        const attachMsg = attachImagesFailureMessage(failed, total);
+        const attachMsg = attachImagesFailureMessage(failed, total, reason);
         if (attachMsg) this.failure.set(attachMsg);
         this.ensureCurrent(scope);
       }

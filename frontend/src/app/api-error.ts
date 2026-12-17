@@ -11,10 +11,15 @@ export function conflictBody<T>(error: unknown): T | null {
   return response?.status === 409 && response.error ? (response.error as T) : null;
 }
 
+/** The message body the server sent with an error response, or undefined when there is none. */
+export function serverErrorMessage(error: unknown): string | undefined {
+  const server = (error as HttpErrorResponse | null)?.error?.message;
+  return typeof server === 'string' && server.length > 0 ? server : undefined;
+}
+
 export function errorMessage(error: unknown, fallback?: string): string {
-  const response = error as HttpErrorResponse;
-  const server = response?.error?.message;
-  if (typeof server === 'string' && server.length > 0) return server;
+  const server = serverErrorMessage(error);
+  if (server) return server;
   // Plain Error (e.g. Firebase sign-in) — not HttpErrorResponse's generic status text.
   if (error instanceof Error && !(error instanceof HttpErrorResponse) && error.message) {
     return error.message;

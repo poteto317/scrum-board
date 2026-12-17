@@ -3,6 +3,7 @@ import type { ProjectAIMessage, ProjectAIProposal } from './api';
 import type { Item } from './models';
 import {
   applyLabel,
+  attachImagesFailureMessage,
   checkBlockReason,
   createdSuffix,
   createdUnrecordedMessage,
@@ -24,6 +25,20 @@ const status: ProjectAIProposal = { ...base, kind: 'status_change', itemNumber: 
 const edit: ProjectAIProposal = { ...base, kind: 'description_edit', itemNumber: 7, itemTitle: 'ログイン', description: '新', baseDescription: '' };
 const create: ProjectAIProposal = { ...base, kind: 'item_create', title: '作る', columnId: 1, columnName: 'Todo', description: '' };
 const item = (over: Partial<Item> = {}) => ({ id: 70, number: 7, description: '', canEdit: true, ...over }) as Item;
+
+describe('attachImagesFailureMessage', () => {
+  it('keeps the old wording without a reason', () => {
+    expect(attachImagesFailureMessage(2, 2)).toBe('チャット画像の添付にすべて失敗しました。アイテムは作成済みです。');
+    expect(attachImagesFailureMessage(1, 3)).toBe('チャット画像の添付に 1 件失敗しました。アイテムは作成済みです。');
+    expect(attachImagesFailureMessage(0, 3)).toBe('');
+  });
+
+  it('puts the server reason in front when there is one', () => {
+    expect(attachImagesFailureMessage(2, 2, '添付ストレージが設定されていません。')).toBe(
+      '添付ストレージが設定されていません。 チャット画像の添付にすべて失敗しました。アイテムは作成済みです。',
+    );
+  });
+});
 
 describe('project-ai-proposal-rules', () => {
   it('names the target in headings and button labels', () => {
