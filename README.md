@@ -495,6 +495,12 @@ gcloud projects get-iam-policy "$GCP_PROJECT" \
 
 アーカイブ・ゴミ箱 purge・セッション purge・recurring run の Cloud Scheduler ジョブは、デプロイ時には作成・実行されません。ゴミ箱 purge のジョブは、ゴミ箱の一覧が削除をしないため、実質必須です（#130）。セッション purge（`POST /api/sessions/purge`、ensure-sessions-purge-scheduler.sh、既定 03:20 Asia/Tokyo）はログイン時の機会削除もあるため必須ではありませんが、ログインが稀な環境では推奨です。 AIチャット未リンク画像 purge（`POST /api/ai-chat-images/purge`、ensure-ai-chat-images-purge-scheduler.sh、既定 03:40 Asia/Tokyo、TTL 24h）はログイン時掃除が無いため推奨です。ほかのジョブは必要なものだけ、デプロイ後に同じ `GCP_PROJECT` / `GCP_REGION` と Cloud Run の `SCHEDULER_JOB_TOKEN`、`PUBLIC_ORIGIN` を設定して個別スクリプトを実行してください（各 ensure スクリプト先頭でも `cloudscheduler.googleapis.com` を enable します。§1 の一覧は初回セットアップ用）。アーカイブは毎日 03:30（Asia/Tokyo）です。ゴミ箱 purge のジョブが無い環境では、保持期間（30 日）を過ぎた行は一覧に出なくなりますが、DB と添付の実体には残ります（ゴミ箱の一覧は読み取りだけで、削除しません）。
 
+`SCHEDULER_JOB_TOKEN` は **32 バイト以上**（空白なし）が必須です。`openssl rand -hex 32` で作れます。短い値だとサーバーが起動に失敗し、`deploy-gcp.sh` と ensure スクリプトは gcloud を呼ぶ前に止まります（#337）。既存の Secret Manager の値が短くないかは、値を表示せずに長さだけで確かめます（32 より小さければ新しい版を作ってから再デプロイ）。
+
+```sh
+gcloud secrets versions access latest --secret="${SECRET_ID_SCHEDULER_JOB_TOKEN:-scrum-board-scheduler-job-token}" --project="$GCP_PROJECT" | tr -d '\n' | wc -c
+```
+
 ```sh
 # トークンはコマンド行に直書きしない
 export GCP_PROJECT=...
