@@ -17,6 +17,10 @@ export type RecurringRule = {
   lastFiredAt: string | null;
   createdAt: string;
   updatedAt: string;
+  /** cron に合う週のうち、N 週ごとにだけ起票する（1 = 毎週）。 */
+  intervalWeeks: number;
+  /** 間隔の起点の週に含まれる日（YYYY-MM-DD）。null は作成日。 */
+  intervalStart: string | null;
 };
 
 export type RecurringRuleInput = {
@@ -27,6 +31,8 @@ export type RecurringRuleInput = {
   timezone?: string;
   columnId: number;
   enabled?: boolean;
+  intervalWeeks?: number;
+  intervalStart?: string | null;
   /** Must match the active project when set (same contract as item create). */
   projectId?: number;
 };
@@ -39,6 +45,8 @@ export type RecurringRulePatch = {
   timezone?: string;
   columnId?: number;
   enabled?: boolean;
+  intervalWeeks?: number;
+  intervalStart?: string | null;
 };
 
 export type WeeklyReportFields = {

@@ -22,6 +22,8 @@ const sampleRule = {
   lastFiredAt: null,
   createdAt: '2026-11-01T00:00:00.000Z',
   updatedAt: '2026-11-01T00:00:00.000Z',
+  intervalWeeks: 1,
+  intervalStart: null,
 };
 
 describe('recurring list merge helpers', () => {
