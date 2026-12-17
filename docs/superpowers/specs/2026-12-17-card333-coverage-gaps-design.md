@@ -22,7 +22,7 @@
    - 最終使用: `TouchAPIKeyLastUsed` で `last_used_at` が入る。失効済みのキーにはエラーを返さず、`last_used_at` は NULL のまま（`ListAPIKeys` は失効分を返さないので、`user_api_keys` を直接 SELECT して確かめる）。
 3. コメントで固定する挙動:
    - 更新: 元と異なる本文を渡すと本文が変わる。`body == nil` または同じ本文の場合、`ApplyStandardDriverFlags` は `clientFoundRows` を立てておらず `RowsAffected` が 0 になるため、`ErrNotFound` を返す疑いが強い。この挙動はテストで固定しない（不具合なら固定してはいけない）。実挙動を実装時に確かめ、「見つかった不具合」節に記録して報告する。別のアイテムの ID では `ErrNotFound`。アーカイブ済み・削除済みのアイテムでは `ErrNotFound`（`ensureActiveItemForWrite`）。
-   - 削除: 削除でき、二度目は `ErrNotFound`。別のアイテムの ID では `ErrNotFound` でコメントが残る。アーカイブ済みのアイテムでは `ErrNotFound` で残る。
+   - 削除: 削除でき、二度目は `ErrNotFound`。別のアイテムの ID では `ErrNotFound` でコメントが残る。アーカイブ済み・削除済みのアイテムでは `ErrNotFound` で残る。
    - 取得: 存在するコメントを返し、別のアイテムの ID は `ErrNotFound`。
 4. 本番コードは変えない。テストが本番の不具合を見つけた場合は、このカードでは直さず、失敗するテストを残さずに設計書へ記録して報告する（別カードの起票はこのカードでは行わない）。
 5. 検証: `KANBAN_TEST_DSN` 付きで追加したテストが通ること、DSN なしでは skip されて全体が通ること、既存の失敗が増えないこと（`KANBAN_TEST_DSN` 付きで `go test -p 1 ./...` を追加前に流した失敗テスト名の集合（33 件、環境由来）と、追加後の集合を比較する）。変異で追加したテストが落ちること: `revoked_at IS NULL` を外す（`UserByAPIKeyHash`・`RevokeAPIKey`・`TouchAPIKeyLastUsed` の各々）、`user_id` の条件を外す、コメントの `item_id` 条件を外す、`ensureActiveItemForWrite` を無効化する。失敗集合の比較は、テスト名の差分が 0 件であることを合格条件にする。
@@ -30,7 +30,7 @@
 ## テストの作法（反映した知見）
 
 - 順序: 複数キーは `created_at` が同時刻になりうるので、新しい順の期待値は `id` の降順にする（時刻に依存しない）。
-- 時刻: `last_used_at` は UTC で渡し、DB から読んだ値と `UTC()` 同士で比較する。タイムゾーンを固定して緑にしない（L-7620）。
+- 時刻: `last_used_at` は非 UTC のロケーションの時刻で渡し（実装の `UTC()` 変換を検証する）、DB から読んだ値と `UTC()` 同士で比較する。タイムゾーンを固定して緑にしない（L-7620）。
 - 挙動の固定: 疑わしい挙動（同一本文の更新）は期待値にしない。
 
 ## 0% 関数の一覧と選択
