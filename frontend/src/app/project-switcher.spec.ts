@@ -431,7 +431,7 @@ describe('ProjectSwitcher', () => {
     cache.putBoard(2, [cacheItem(10, 2, 2), cacheItem(11, 2, 9)], statusColumns);
     openProjectMenu(f);
     const option = f.nativeElement.querySelector('#project-option-2') as HTMLElement;
-    expect(option.getAttribute('aria-label')).toBe('次, Doing と Review');
+    expect(option.getAttribute('aria-label')).toBe('次, Doing と Review, Todo 0 件');
     expect(option.querySelector('.doing .status-dot')).toBeTruthy();
     expect(option.querySelector('.review .status-dot')).toBeTruthy();
     const cold = f.nativeElement.querySelector('#project-option-1') as HTMLElement;
@@ -446,7 +446,7 @@ describe('ProjectSwitcher', () => {
     expect(option.querySelector('.status-dot')).toBeNull();
     TestBed.inject(ProjectBoardCache).putBoard(2, [cacheItem(10, 2, 2)], statusColumns);
     f.detectChanges();
-    expect(option.getAttribute('aria-label')).toBe('次, Doing');
+    expect(option.getAttribute('aria-label')).toBe('次, Doing, Todo 0 件');
     expect(option.querySelector('.doing .status-dot')).toBeTruthy();
   });
 
@@ -459,7 +459,7 @@ describe('ProjectSwitcher', () => {
     api.board.mockClear();
     openProjectMenu(f);
     const option = f.nativeElement.querySelector('#project-option-2') as HTMLElement;
-    expect(option.getAttribute('aria-label')).toBe('次, Doing');
+    expect(option.getAttribute('aria-label')).toBe('次, Doing, Todo 0 件');
     expect(option.querySelector('.doing .status-dot')).toBeTruthy();
     expect(api.board).toHaveBeenCalledWith(2);
     held.next({
@@ -469,8 +469,62 @@ describe('ProjectSwitcher', () => {
     });
     held.complete();
     f.detectChanges();
-    expect(option.getAttribute('aria-label')).toBe('次, Review');
+    expect(option.getAttribute('aria-label')).toBe('次, Review, Todo 0 件');
     expect(option.querySelector('.review .status-dot')).toBeTruthy();
+  });
+
+  it('shows the Todo count badge for cached projects and none for cold ones', () => {
+    const { f } = setup();
+    TestBed.inject(ProjectBoardCache).putBoard(
+      2,
+      [cacheItem(10, 2, 1), cacheItem(11, 2, 1), cacheItem(12, 2, 2)],
+      statusColumns,
+    );
+    openProjectMenu(f);
+    const option = f.nativeElement.querySelector('#project-option-2') as HTMLElement;
+    const badge = option.querySelector('.project-todo-count') as HTMLElement;
+    expect(badge.textContent?.trim()).toBe('2');
+    expect(badge.getAttribute('aria-hidden')).toBe('true');
+    expect(option.getAttribute('aria-label')).toBe('次, Doing, Todo 2 件');
+    const cold = f.nativeElement.querySelector('#project-option-1') as HTMLElement;
+    expect(cold.querySelector('.project-todo-count')).toBeNull();
+  });
+
+  it('shows no badge for the active project until its board snapshot exists', () => {
+    const { f, session } = setup();
+    expect(session.activeId()).toBe(1);
+    openProjectMenu(f);
+    const active = f.nativeElement.querySelector('#project-option-1') as HTMLElement;
+    expect(active.getAttribute('aria-selected')).toBe('true');
+    expect(active.querySelector('.project-todo-count')).toBeNull();
+    expect(active.getAttribute('aria-label')).toBe('メイン');
+    TestBed.inject(ProjectBoardCache).putBoard(1, [cacheItem(10, 1, 1)], statusColumns);
+    f.detectChanges();
+    expect(active.querySelector('.project-todo-count')?.textContent?.trim()).toBe('1');
+    expect(active.getAttribute('aria-label')).toBe('メイン, Todo 1 件');
+  });
+
+  it('shows 0 for a cached project without a Todo column', () => {
+    const { f } = setup();
+    TestBed.inject(ProjectBoardCache).putBoard(2, [cacheItem(10, 2, 2)], statusColumns.filter((c) => c.name === 'Doing'));
+    openProjectMenu(f);
+    const option = f.nativeElement.querySelector('#project-option-2') as HTMLElement;
+    expect(option.querySelector('.project-todo-count')?.textContent?.trim()).toBe('0');
+    expect(option.getAttribute('aria-label')).toBe('次, Doing, Todo 0 件');
+  });
+
+  it('updates the Todo count badge while the menu stays open', () => {
+    const { f } = setup();
+    const cache = TestBed.inject(ProjectBoardCache);
+    openProjectMenu(f);
+    const option = f.nativeElement.querySelector('#project-option-2') as HTMLElement;
+    expect(option.querySelector('.project-todo-count')).toBeNull();
+    cache.putBoard(2, [cacheItem(10, 2, 1)], statusColumns);
+    f.detectChanges();
+    expect(option.querySelector('.project-todo-count')?.textContent?.trim()).toBe('1');
+    cache.putBoard(2, [cacheItem(10, 2, 1), cacheItem(11, 2, 1)], statusColumns);
+    f.detectChanges();
+    expect(option.querySelector('.project-todo-count')?.textContent?.trim()).toBe('2');
   });
 
   it('soft-prefetches backlog for other projects on backlog route', async () => {
@@ -495,7 +549,7 @@ describe('ProjectSwitcher', () => {
     TestBed.inject(ProjectBoardCache).putBoard(2, [cacheItem(10, 2, 1)], statusColumns);
     openProjectMenu(f);
     const option = f.nativeElement.querySelector('#project-option-2') as HTMLElement;
-    expect(option.getAttribute('aria-label')).toBe('次, Todo');
+    expect(option.getAttribute('aria-label')).toBe('次, Todo 1 件');
     expect(option.querySelector('.todo')).toBeNull();
     expect(option.querySelector('.project-status-dots > .status-dot')).toBeTruthy();
   });

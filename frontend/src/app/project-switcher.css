@@ -80,6 +80,21 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.project-select-list .project-todo-count {
+  flex-shrink: 0;
+  min-width: 2ch;
+  margin-left: auto;
+  padding: 0 6px;
+  /* Hard-coded: --line is nearly the same as the highlighted row background (#eef1ea) and would vanish. */
+  border: 1px solid #c3cabb;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 20px;
+  text-align: center;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
 .project-select-list [role='option'].is-highlighted,
 .project-select-list [role='option']:hover {
   background: #eef1ea;
