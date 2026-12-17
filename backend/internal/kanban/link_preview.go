@@ -68,8 +68,11 @@ func NewLinkPreviewResolver() *LinkPreviewResolver {
 }
 
 // newLinkPreviewResolverWithClient needs a lookup: it is the one the resolver validates URLs with, so
-// a missing one must fail loudly instead of falling back to the real DNS in a test.
+// a missing one panics at construction instead of falling back to the real DNS in a test.
 func newLinkPreviewResolverWithClient(c *http.Client, lookup ipLookupFunc) *LinkPreviewResolver {
+	if lookup == nil {
+		panic("kanban: link preview resolver needs a lookup")
+	}
 	if c == nil {
 		c = newLinkPreviewHTTPClient(lookup)
 	}
