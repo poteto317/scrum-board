@@ -19,6 +19,17 @@ type ProjectAIChatImage struct {
 	CreatedAt   time.Time `json:"createdAt"`
 }
 
+// ProjectAIChatImageMeta is the row of an image without its bytes. It carries no ByteSize on
+// purpose: the size is not read, and a zero in its place would look like a real value.
+type ProjectAIChatImageMeta struct {
+	ID          int64
+	ProjectID   int64
+	UserID      int64
+	ContentType string
+	MessageID   *int64
+	CreatedAt   time.Time
+}
+
 // ProjectAIChatImageRef is the public slice on a user chat message.
 type ProjectAIChatImageRef struct {
 	ID          int64  `json:"id"`

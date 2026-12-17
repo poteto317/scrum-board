@@ -81,6 +81,35 @@ WHERE id = ? AND project_id = ? AND user_id = ?`, imageID, projectID, userID).Sc
 	return img, data, nil
 }
 
+// GetProjectAIChatImageMeta reads the row without selecting bytes (see Repository).
+func (r MySQLRepository) GetProjectAIChatImageMeta(
+	ctx context.Context,
+	projectID, userID, imageID int64,
+) (ProjectAIChatImageMeta, error) {
+	if projectID <= 0 || userID <= 0 || imageID <= 0 {
+		return ProjectAIChatImageMeta{}, ErrNotFound
+	}
+	var meta ProjectAIChatImageMeta
+	var messageID sql.NullInt64
+	err := r.DB.QueryRowContext(ctx, `
+SELECT id, project_id, user_id, content_type, message_id, created_at
+FROM project_ai_chat_images
+WHERE id = ? AND project_id = ? AND user_id = ?`, imageID, projectID, userID).Scan(
+		&meta.ID, &meta.ProjectID, &meta.UserID, &meta.ContentType, &messageID, &meta.CreatedAt,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ProjectAIChatImageMeta{}, ErrNotFound
+	}
+	if err != nil {
+		return ProjectAIChatImageMeta{}, err
+	}
+	if messageID.Valid {
+		id := messageID.Int64
+		meta.MessageID = &id
+	}
+	return meta, nil
+}
+
 // AssertProjectAIChatImagesPending ensures every id is a pending image of this project×user.
 func (r MySQLRepository) AssertProjectAIChatImagesPending(ctx context.Context, projectID, userID int64, ids []int64) error {
 	if len(ids) == 0 {

@@ -67,6 +67,21 @@ func (m *memoryRepo) GetProjectAIChatImage(
 	return out, append([]byte(nil), row.data...), nil
 }
 
+func (m *memoryRepo) GetProjectAIChatImageMeta(
+	_ context.Context,
+	projectID, userID, imageID int64,
+) (ProjectAIChatImageMeta, error) {
+	m.ensureProjectAIChatImages()
+	row, ok := m.projectAIChatImages[imageID]
+	if !ok || row.meta.ProjectID != projectID || row.meta.UserID != userID {
+		return ProjectAIChatImageMeta{}, ErrNotFound
+	}
+	return ProjectAIChatImageMeta{
+		ID: row.meta.ID, ProjectID: row.meta.ProjectID, UserID: row.meta.UserID,
+		ContentType: row.meta.ContentType, MessageID: row.meta.MessageID, CreatedAt: row.meta.CreatedAt,
+	}, nil
+}
+
 func (m *memoryRepo) AssertProjectAIChatImagesPending(_ context.Context, projectID, userID int64, ids []int64) error {
 	m.ensureProjectAIChatImages()
 	for _, id := range ids {

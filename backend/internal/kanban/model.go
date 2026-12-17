@@ -383,6 +383,11 @@ type Repository interface {
 	PurgeExpiredPendingProjectAIChatImages(ctx context.Context, cutoff time.Time) (int64, error)
 	// GetProjectAIChatImage returns the row when it belongs to projectID×userID; else ErrNotFound.
 	GetProjectAIChatImage(ctx context.Context, projectID, userID, imageID int64) (ProjectAIChatImage, []byte, error)
+	// GetProjectAIChatImageMeta returns the row without its bytes when it belongs to projectID×userID;
+	// else ErrNotFound. The content route builds its ETag from it and answers 304 without reading
+	// the bytes. That is valid only because the image never changes after the insert (no UPDATE
+	// writes bytes, content_type or created_at; a test pins it): keep it so, or change the ETag.
+	GetProjectAIChatImageMeta(ctx context.Context, projectID, userID, imageID int64) (ProjectAIChatImageMeta, error)
 	// AssertProjectAIChatImagesPending ensures ids are pending (message_id NULL) for the owner.
 	AssertProjectAIChatImagesPending(ctx context.Context, projectID, userID int64, ids []int64) error
 	// ListProjectAIChatImagesByMessageIDs returns image bytes keyed by message_id (ordered by image id).
