@@ -265,10 +265,22 @@ func NewHandler(repo Repository, opts ...Option) http.Handler {
 	})
 }
 
-// routes registers every API route. It is separate from NewHandler so a test can ask the
-// real router which pattern a request matches.
+// routeRegistrar is what the route registration needs from a mux. Production passes the real
+// *http.ServeMux; a test passes a recorder to list the registered routes.
+type routeRegistrar interface {
+	HandleFunc(pattern string, handler func(http.ResponseWriter, *http.Request))
+}
+
+// routes returns the ServeMux with every API route registered. It is separate from NewHandler so a
+// test can ask the real router which pattern a request matches.
 func routes(h handler) *http.ServeMux {
 	mux := http.NewServeMux()
+	registerAllRoutes(mux, h)
+	return mux
+}
+
+// registerAllRoutes registers every API route on mux.
+func registerAllRoutes(mux routeRegistrar, h handler) {
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) { reply(w, 200, map[string]string{"status": "ok"}) })
 	mux.HandleFunc("GET /api/public-config", h.publicConfig)
 	mux.HandleFunc("POST /api/auth/login", h.login)
@@ -396,7 +408,6 @@ func routes(h handler) *http.ServeMux {
 	mux.HandleFunc("GET /api/weekly-reports/suggestions", h.listWeeklyReportSuggestions)
 	mux.HandleFunc("GET /api/weekly-reports", h.getWeeklyReport)
 	mux.HandleFunc("PUT /api/weekly-reports", h.putWeeklyReport)
-	return mux
 }
 func (h handler) backlog(w http.ResponseWriter, r *http.Request) {
 	ticket, done := h.tryRevisionNotModified(w, r)
