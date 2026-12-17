@@ -582,6 +582,12 @@ func TestWithRouteTimeoutsPicksTheLimitByRoute(t *testing.T) {
 		{http.MethodDelete, "/api/items/1/attachments/2", 60 * time.Second},
 		{http.MethodPost, "/api/projects/1/ai-chat-images", 60 * time.Second},
 		{http.MethodGet, "/api/board", kanban.RequestTimeout},
+		// #340: ここで見るのは期限だけ（ストリームが TimeoutHandler を通らないことは
+		// TestWithRouteTimeoutsDoesNotBufferTheProjectChatStream）。他の経路の stream=1 は何も変えない。
+		{http.MethodPost, "/api/projects/1/ai-chat?stream=1", kanban.ProjectChatRequestTimeout},
+		{http.MethodPost, "/api/projects/1/ai-chat-images?stream=1", 60 * time.Second},
+		{http.MethodPost, "/api/items/by-number/1/ai-chat?stream=1", kanban.RequestTimeout},
+		{http.MethodGet, "/api/projects/1/ai-chat?stream=1", kanban.RequestTimeout},
 	}
 	for _, tc := range cases {
 		w := httptest.NewRecorder()
@@ -700,5 +706,71 @@ func TestRunChecksTheSchedulerTokenFirst(t *testing.T) {
 	open := strings.Index(body, "sql.Open(")
 	if check < 0 || open < 0 || check > open {
 		t.Fatalf("main.go: run() must call checkSchedulerJobToken before sql.Open (check=%d open=%d)", check, open)
+	}
+}
+
+func TestIsProjectAIChatStreamPost(t *testing.T) {
+	accept := func(r *http.Request) *http.Request { r.Header.Set("Accept", "text/event-stream"); return r }
+	for _, tc := range []struct {
+		name string
+		r    *http.Request
+		want bool
+	}{
+		{"stream=1", httptest.NewRequest(http.MethodPost, "/api/projects/1/ai-chat?stream=1", nil), true},
+		{"Accept", accept(httptest.NewRequest(http.MethodPost, "/api/projects/1/ai-chat", nil)), true},
+		{"Accept with several values", func() *http.Request {
+			r := httptest.NewRequest(http.MethodPost, "/api/projects/1/ai-chat", nil)
+			r.Header.Set("Accept", "application/json, text/event-stream")
+			return r
+		}(), true},
+		{"plain POST", httptest.NewRequest(http.MethodPost, "/api/projects/1/ai-chat", nil), false},
+		{"GET with stream=1", httptest.NewRequest(http.MethodGet, "/api/projects/1/ai-chat?stream=1", nil), false},
+		{"item chat with stream=1", httptest.NewRequest(http.MethodPost, "/api/items/by-number/1/ai-chat?stream=1", nil), false},
+		{"images with Accept", accept(httptest.NewRequest(http.MethodPost, "/api/projects/1/ai-chat-images", nil)), false},
+	} {
+		if got := isProjectAIChatStreamPost(tc.r); got != tc.want {
+			t.Errorf("%s: got %v want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// flushCounter is a client-side writer that can flush. TimeoutHandler hands the handler its own
+// buffering writer instead, so which writer reaches the handler tells the two apart.
+type flushCounter struct {
+	*httptest.ResponseRecorder
+	flushes int
+}
+
+func (f *flushCounter) FlushError() error { f.flushes++; return nil }
+
+// The stream gets the very writer the server gave (so Flush reaches the client); a plain POST
+// still goes through TimeoutHandler's buffering writer.
+func TestWithRouteTimeoutsDoesNotBufferTheProjectChatStream(t *testing.T) {
+	var got http.ResponseWriter
+	h := withRouteTimeouts(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		got = w
+		_ = http.NewResponseController(w).Flush()
+	}))
+	for _, tc := range []struct {
+		name, target, accept string
+		direct               bool
+	}{
+		{"stream=1", "/api/projects/1/ai-chat?stream=1", "", true},
+		{"Accept", "/api/projects/1/ai-chat", "text/event-stream", true},
+		{"plain POST", "/api/projects/1/ai-chat", "", false},
+	} {
+		w := &flushCounter{ResponseRecorder: httptest.NewRecorder()}
+		r := httptest.NewRequest(http.MethodPost, tc.target, nil)
+		if tc.accept != "" {
+			r.Header.Set("Accept", tc.accept)
+		}
+		got = nil
+		h.ServeHTTP(w, r)
+		if direct := got == http.ResponseWriter(w); direct != tc.direct {
+			t.Errorf("%s: handler got the server's own writer = %v, want %v", tc.name, direct, tc.direct)
+		}
+		if (w.flushes > 0) != tc.direct {
+			t.Errorf("%s: flushes=%d, a stream flushes through to the client and a buffered POST does not", tc.name, w.flushes)
+		}
 	}
 }
