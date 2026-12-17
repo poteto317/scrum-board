@@ -1,7 +1,9 @@
-import { of, Subject, throwError } from 'rxjs';
-import { describe, expect, it, vi } from 'vitest';
+import { Observable, of, Subject, throwError } from 'rxjs';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Api } from './api';
-import { Column, Item } from './models';
+import { BoardConditionalFetcher } from './board-conditional-fetcher';
+import { ConditionalGetResult } from './conditional-get';
+import { BoardData, Column, Item } from './models';
 import { ProjectBoardCache } from './project-board-cache';
 
 function item(id: number, projectId: number, columnId = 1): Item {
@@ -33,6 +35,12 @@ const cols: Column[] = [
 ];
 
 describe('ProjectBoardCache', () => {
+  let fetcher: BoardConditionalFetcher;
+
+  beforeEach(() => {
+    fetcher = new BoardConditionalFetcher();
+  });
+
   it('putIfAbsent does not clobber existing board cache', () => {
     const cache = new ProjectBoardCache();
     cache.putBoard(2, [item(1, 2)], cols);
@@ -174,7 +182,7 @@ describe('ProjectBoardCache', () => {
     const cache = new ProjectBoardCache();
     cache.putBoard(2, [item(1, 2)], cols);
     const board = vi.fn(() => of({ items: [item(9, 2, 2)], columns: cols }));
-    cache.refreshOthers({ board } as unknown as Api, 1, [1, 2]);
+    cache.refreshOthers({ board } as unknown as Api, fetcher, 1, [1, 2]);
     expect(board).toHaveBeenCalledTimes(1);
     expect(board).toHaveBeenCalledWith(2);
     expect(cache.getBoard(2)?.map((i) => i.id)).toEqual([9]);
@@ -183,7 +191,7 @@ describe('ProjectBoardCache', () => {
   it('refreshOthers skips active and non-positive ids', () => {
     const cache = new ProjectBoardCache();
     const board = vi.fn(() => of({ items: [item(1, 3)], columns: cols }));
-    cache.refreshOthers({ board } as unknown as Api, 1, [1, 0, -2, Number.NaN, 3]);
+    cache.refreshOthers({ board } as unknown as Api, fetcher, 1, [1, 0, -2, Number.NaN, 3]);
     expect(board).toHaveBeenCalledTimes(1);
     expect(board).toHaveBeenCalledWith(3);
   });
@@ -193,7 +201,7 @@ describe('ProjectBoardCache', () => {
     cache.putBoard(2, [item(1, 2)], cols);
     const held = new Subject<{ items: Item[]; columns: Column[] }>();
     const board = vi.fn(() => held.asObservable());
-    cache.refreshOthers({ board } as unknown as Api, 1, [2]);
+    cache.refreshOthers({ board } as unknown as Api, fetcher, 1, [2]);
     expect(cache.getBoard(2)?.map((i) => i.id)).toEqual([1]);
     held.next({ items: [item(9, 2)], columns: cols });
     held.complete();
@@ -205,7 +213,7 @@ describe('ProjectBoardCache', () => {
     cache.putBoard(2, [item(1, 2)], cols);
     const held = new Subject<{ items: Item[]; columns: Column[] }>();
     const board = vi.fn(() => held.asObservable());
-    cache.refreshOthers({ board } as unknown as Api, 1, [2]);
+    cache.refreshOthers({ board } as unknown as Api, fetcher, 1, [2]);
     cache.putBoard(2, [item(5, 2)], cols);
     held.next({ items: [item(9, 2)], columns: cols });
     held.complete();
@@ -216,7 +224,7 @@ describe('ProjectBoardCache', () => {
     const cache = new ProjectBoardCache();
     cache.putBoard(2, [item(1, 2)], cols);
     const board = vi.fn(() => throwError(() => new Error('fail')));
-    cache.refreshOthers({ board } as unknown as Api, 1, [2]);
+    cache.refreshOthers({ board } as unknown as Api, fetcher, 1, [2]);
     expect(board).toHaveBeenCalledWith(2);
     expect(cache.getBoard(2)?.map((i) => i.id)).toEqual([1]);
   });
@@ -227,8 +235,8 @@ describe('ProjectBoardCache', () => {
     const held = new Subject<{ items: Item[]; columns: Column[] }>();
     const board = vi.fn(() => held.asObservable());
     const api = { board } as unknown as Api;
-    cache.refreshOthers(api, 1, [2]);
-    cache.refreshOthers(api, 1, [2]);
+    cache.refreshOthers(api, fetcher, 1, [2]);
+    cache.refreshOthers(api, fetcher, 1, [2]);
     expect(board).toHaveBeenCalledTimes(1);
     held.next({ items: [item(9, 2)], columns: cols });
     held.complete();
@@ -243,9 +251,9 @@ describe('ProjectBoardCache', () => {
       .mockReturnValueOnce(throwError(() => new Error('fail')))
       .mockReturnValueOnce(of({ items: [item(9, 2)], columns: cols }));
     const api = { board } as unknown as Api;
-    cache.refreshOthers(api, 1, [2]);
+    cache.refreshOthers(api, fetcher, 1, [2]);
     expect(cache.getBoard(2)?.map((i) => i.id)).toEqual([1]);
-    cache.refreshOthers(api, 1, [2]);
+    cache.refreshOthers(api, fetcher, 1, [2]);
     expect(board).toHaveBeenCalledTimes(2);
     expect(cache.getBoard(2)?.map((i) => i.id)).toEqual([9]);
   });
@@ -257,11 +265,11 @@ describe('ProjectBoardCache', () => {
     const api = { board } as unknown as Api;
     cache.prefetchBoard(api, 2);
     expect(board).toHaveBeenCalledTimes(1);
-    cache.refreshOthers(api, 1, [2]);
+    cache.refreshOthers(api, fetcher, 1, [2]);
     expect(board).toHaveBeenCalledTimes(1);
     held.next({ items: [item(1, 2)], columns: cols });
     held.complete();
-    cache.refreshOthers(api, 1, [2]);
+    cache.refreshOthers(api, fetcher, 1, [2]);
     expect(board).toHaveBeenCalledTimes(2);
   });
 
@@ -270,7 +278,7 @@ describe('ProjectBoardCache', () => {
     cache.putBoard(2, [item(1, 2)], cols);
     const before = cache.revision();
     const board = vi.fn(() => of({ items: [item(9, 2)], columns: [] }));
-    cache.refreshOthers({ board } as unknown as Api, 1, [2]);
+    cache.refreshOthers({ board } as unknown as Api, fetcher, 1, [2]);
     expect(cache.getBoard(2)?.map((i) => i.id)).toEqual([1]);
     expect(cache.revision()).toBe(before);
   });
@@ -376,5 +384,92 @@ describe('ProjectBoardCache', () => {
     cache.pruneDeletedLabel(10);
     expect(cache.getBoard(2)?.[0].labels).toEqual([{ id: 20, name: 'API', color: '#3b82f6' }]);
     expect(cache.getBacklog(2)?.[0].labels).toEqual([{ id: 20, name: 'API', color: '#3b82f6' }]);
+  });
+
+  describe('refreshOthers with a conditional GET', () => {
+    type Cond = (projectId?: number, etag?: string | null) => Observable<ConditionalGetResult<BoardData>>;
+    const body = (id: number): BoardData =>
+      ({ items: [item(id, 2)], columns: cols, settings: { cardLayout: 'pack' } }) as unknown as BoardData;
+    const okWithItem = (etag: string, id: number): ConditionalGetResult<BoardData> => ({ status: 'ok', etag, body: body(id) });
+    const notModified = (etag: string): ConditionalGetResult<BoardData> => ({ status: 'notModified', etag });
+    const apiOf = (boardConditional: ReturnType<typeof vi.fn<Cond>>) =>
+      ({ board: vi.fn(), boardConditional }) as unknown as Api;
+
+    it('sends the stored ETag the second time and keeps the snapshot and revision on a matching 304', () => {
+      const cache = new ProjectBoardCache();
+      const bc = vi.fn<Cond>().mockReturnValueOnce(of(okWithItem('"e1"', 9))).mockReturnValueOnce(of(notModified('"e1"')));
+      const api = apiOf(bc);
+      cache.refreshOthers(api, fetcher, 1, [2]);
+      const rev = cache.revision();
+      cache.refreshOthers(api, fetcher, 1, [2]);
+      expect(bc).toHaveBeenNthCalledWith(2, 2, '"e1"');
+      expect(cache.getBoard(2)?.map((i) => i.id)).toEqual([9]);
+      expect(cache.revision()).toBe(rev);
+    });
+
+    it('rewrites a snapshot that is older than the fetcher pair (another path advanced the pair)', () => {
+      const cache = new ProjectBoardCache();
+      const bc = vi.fn<Cond>().mockReturnValueOnce(of(okWithItem('"e1"', 9))).mockReturnValueOnce(of(notModified('"e2"')));
+      const api = apiOf(bc);
+      cache.refreshOthers(api, fetcher, 1, [2]);
+      // Another caller (sprint detail, with its own Api) moves the shared fetcher pair to e2 with a newer body.
+      fetcher.fetch(apiOf(vi.fn<Cond>().mockReturnValue(of(okWithItem('"e2"', 10)))), 2).subscribe();
+      const rev = cache.revision();
+      cache.refreshOthers(api, fetcher, 1, [2]);
+      expect(cache.getBoard(2)?.map((i) => i.id)).toEqual([10]);
+      expect(cache.revision()).toBeGreaterThan(rev);
+    });
+
+    it('drops the recorded ETag when another writer replaces the snapshot, so the next 304 rewrites it', () => {
+      const cache = new ProjectBoardCache();
+      const bc = vi.fn<Cond>().mockReturnValueOnce(of(okWithItem('"e1"', 9))).mockReturnValueOnce(of(notModified('"e1"')));
+      const api = apiOf(bc);
+      cache.refreshOthers(api, fetcher, 1, [2]);
+      cache.putBoard(2, [item(5, 2)], cols);
+      cache.refreshOthers(api, fetcher, 1, [2]);
+      expect(cache.getBoard(2)?.map((i) => i.id)).toEqual([9]);
+    });
+
+    it('drops the recorded ETag when a label change rewrites the snapshot items', () => {
+      const cache = new ProjectBoardCache();
+      const label = { id: 7, name: 'old', color: '#fff' };
+      const withLabel = { ...body(9), items: [{ ...item(9, 2), labels: [label] }] } as unknown as BoardData;
+      const bc = vi
+        .fn<Cond>()
+        .mockReturnValueOnce(of({ status: 'ok', etag: '"e1"', body: withLabel }))
+        .mockReturnValueOnce(of(notModified('"e1"')));
+      const api = apiOf(bc);
+      cache.refreshOthers(api, fetcher, 1, [2]);
+      cache.syncUpdatedLabel({ ...label, name: 'new' } as never);
+      expect(cache.getBoard(2)?.[0].labels?.[0].name).toBe('new');
+      cache.refreshOthers(api, fetcher, 1, [2]);
+      expect(cache.getBoard(2)?.[0].labels?.[0].name).toBe('old');
+    });
+
+    it('rewrites after a prefetch snapshot (no recorded ETag) on a 304', () => {
+      const cache = new ProjectBoardCache();
+      const bc = vi.fn<Cond>().mockReturnValueOnce(of(okWithItem('"e1"', 9))).mockReturnValueOnce(of(notModified('"e1"')));
+      const api = apiOf(bc);
+      cache.refreshOthers(api, fetcher, 1, [2]);
+      cache.clear();
+      cache.putBoardIfAbsent(2, [item(5, 2)], cols);
+      cache.refreshOthers(api, fetcher, 1, [2]);
+      expect(cache.getBoard(2)?.map((i) => i.id)).toEqual([9]);
+    });
+
+    it('does not touch the snapshot or revision when a put advances the generation during a 304', () => {
+      const cache = new ProjectBoardCache();
+      const held = new Subject<ConditionalGetResult<BoardData>>();
+      const bc = vi.fn<Cond>().mockReturnValueOnce(of(okWithItem('"e1"', 9))).mockReturnValueOnce(held);
+      const api = apiOf(bc);
+      cache.refreshOthers(api, fetcher, 1, [2]);
+      cache.refreshOthers(api, fetcher, 1, [2]);
+      cache.putBoard(2, [item(5, 2)], cols);
+      const rev = cache.revision();
+      held.next(notModified('"e1"'));
+      held.complete();
+      expect(cache.getBoard(2)?.map((i) => i.id)).toEqual([5]);
+      expect(cache.revision()).toBe(rev);
+    });
   });
 });
