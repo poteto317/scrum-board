@@ -10,8 +10,8 @@
 - [ ] 変異: 1 本の登録を消す、2 本のハンドラを入れ替える、で失敗することを確かめる。
 
 ## タスク 2: 登録を機能ごとのファイルへ移す
-- [ ] 設計書の表のとおり、各ファイルに `registerXxxRoutes(mux *routeMux, h handler)` を作り、`routes` の該当行をそのまま（順序も保って）移す。`routes` は呼ぶだけにする。`coverageHandler` の組み立ては `registerCoverageRoutes` の中へ。衝突の注意書きは `registerCommandTemplateRoutes` に。
-- [ ] 数の確認: 移した行数の合計が 125。`go test -run Routes` が golden と一致。
+- [ ] 設計書の表（25 関数・125 本）のとおり、各ファイルに `registerXxxRoutes(mux *routeMux, h handler)` を作り、`routes` の該当行をそのまま（順序も保って）移す。`routes` は呼ぶだけにする。`coverageHandler` の組み立ては `registerCoverageRoutes` の中へ。衝突の注意書きは `registerCommandTemplateRoutes` に。
+- [ ] 数の確認: 移した行数の合計が 125（`handler_routes()` の件数）。`go test -run Routes` が golden と一致。
 - [ ] 機能のファイルごとに 1 コミットにはせず、層が同じなので 2 つにする（`refactor(kanban): 経路の登録を機能ごとのファイルに移す`、`refactor(scripts): check-openapi-routes を全ファイルから経路を読むようにする`）。ただし、各コミットの時点でテストが通る順にする（スクリプトの変更を先に入れても、`handler.go` に経路が残っていれば通る）。
 
 ## タスク 3: `check-openapi-routes.py`
@@ -19,7 +19,7 @@
 - [ ] 移す前に 125 で通ること、移したあとも 125 で通ることを確かめる。ある経路を消して `missing:` / `surplus:` が出ることを確かめる。
 
 ## タスク 4: 全体の検証
-- [ ] `grep -n 'mux.HandleFunc' backend/internal/kanban/handler.go` に `routes` 内の登録が残らない（`registerCoreRoutes` を除く）。
+- [ ] `routes` 関数の本体に `HandleFunc` が残らない（`awk` で `func routes` の範囲だけを数える）。
 - [ ] `go vet ./...`、`go test ./...`（DSN なしと、`KANBAN_TEST_DSN` あり）。`python3 scripts/check-openapi-routes.py`。
-- [ ] 変異（各登録関数で 1 本消す・入れ替える）で golden のテストが失敗する。
-- [ ] `.cursor/skills/update-api-doc/SKILL.md` など、経路を `handler.go` に足すと書いた文書があれば直す（`grep -rn "handler.go" .cursor docs/*.md README.md`）。
+- [ ] 変異: 25 の登録関数それぞれで 1 本消す・別のハンドラに入れ替える変異を一時的に行うスクリプトを `.claude/dev-flow/script-candidates/` に書き、golden のテストがすべて失敗することを確かめる。
+- [ ] `.cursor/skills/update-api-doc/SKILL.md`（6・16・23 行）と `README.md`（151 行付近）の「経路は `handler.go`」の記述を、新しい置き場所（機能のファイルの `registerXxxRoutes`）に直す。
