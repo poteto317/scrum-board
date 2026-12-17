@@ -253,3 +253,44 @@ func TestMySQLUpdateItemTitleOnlyKeepsReorderedPosition(t *testing.T) {
 		t.Fatalf("stored title=%q pos=%d want %q pos=%d (a stale position overwrote the reorder)", got.Title, got.BacklogPosition, newTitle, moved)
 	}
 }
+
+// BacklogOrder feeds the reorder handler's hidden-card and edit-right decisions, so its SQL is pinned here: the
+// ACL columns come through (NULL creator is nil), only the active project's living cards are listed, and they
+// come in backlog order.
+func TestMySQLBacklogOrderReadsAclColumnsOfLivingActiveCards(t *testing.T) {
+	r := MySQLRepository{DB: mysqlTestDB(t, "")}
+	ctx := context.Background()
+	mustInit(t, r)
+	ids := seedReorderCards(t, r, 5)
+	other, err := r.CreateProject(ctx, fmt.Sprintf("backlog-order-%d", time.Now().UnixNano()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := r.DB.ExecContext(ctx, q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec("UPDATE items SET deleted_at=NOW() WHERE id=?", ids[1])
+	exec("UPDATE items SET archived_at=NOW() WHERE id=?", ids[2])
+	exec("UPDATE items SET project_id=? WHERE id=?", other.ID, ids[3])
+	exec("UPDATE items SET view_access=?, edit_access=?, created_by_user_id=NULL WHERE id=?", ViewAccessRestricted, EditAccessRestricted, ids[4])
+	// Positions are given out of id order so the ordering is by backlog_position, not by id.
+	exec("UPDATE items SET backlog_position=9 WHERE id=?", ids[0])
+	exec("UPDATE items SET backlog_position=1 WHERE id=?", ids[4])
+
+	got, err := r.BacklogOrder(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].ID != ids[4] || got[1].ID != ids[0] {
+		t.Fatalf("want living active cards [%d %d] in backlog order; got %+v", ids[4], ids[0], got)
+	}
+	if got[0].ViewAccess != ViewAccessRestricted || got[0].EditAccess != EditAccessRestricted || got[0].CreatedByUserID != nil {
+		t.Fatalf("ACL columns not read: %+v", got[0])
+	}
+	if got[1].ViewAccess == "" || got[1].EditAccess == "" {
+		t.Fatalf("open card must carry its access values: %+v", got[1])
+	}
+}
