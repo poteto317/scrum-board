@@ -198,7 +198,7 @@ func (h handler) logoutAll(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.repo.DeleteSessionsForUser(r.Context(), actor.ID); err != nil {
+	if err := h.repo.RevokeSessionsAndAPIKeysForUser(r.Context(), actor.ID); err != nil {
 		fail(w, err)
 		return
 	}
