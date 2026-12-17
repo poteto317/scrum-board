@@ -1438,6 +1438,9 @@ describe('ProjectAiChat', () => {
       ) as HTMLImageElement[];
       expect(thumbs).toHaveLength(1);
       expect(thumbs[0].src).toContain('/api/projects/1/ai-chat-images/7/content');
+      // A long history must not fetch every image at once, nor decode them on the main thread.
+      expect(thumbs[0].getAttribute('loading')).toBe('lazy');
+      expect(thumbs[0].getAttribute('decoding')).toBe('async');
     });
 
     it('clears draft on accept and shows server message on 503 (L-001)', () => {
