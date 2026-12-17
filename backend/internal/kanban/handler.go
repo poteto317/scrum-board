@@ -39,10 +39,13 @@ type handler struct {
 	historyTurns      int
 	schedulerJobToken string
 	attachmentSlots   chan struct{}
-	// attachmentSlotWait is how long GET content may wait for a slot; 0 is the default (see contentSlotWait).
-	attachmentSlotWait time.Duration
-	// clock returns the current time for every time-dependent decision of the handler (sessions, expiry,
-	// password age, rate limits, file names). nil is the production clock, time.Now (see now).
+	// attachmentSlotWait is how long GET content may wait for a slot when attachmentSlotWaitSet; unset
+	// (the zero value) means the default (see contentSlotWait).
+	attachmentSlotWait    time.Duration
+	attachmentSlotWaitSet bool
+	// clock returns the current time for the decisions made in handler methods (sessions, expiry,
+	// password age, rate limits, file names). Repository-layer and Firebase-verifier times are not
+	// covered. nil is the production clock, time.Now (see now).
 	clock func() time.Time
 
 	// chatMaxOutputTokens is the most output of one chat model call (AI_CHAT_MAX_OUTPUT_TOKENS).
@@ -206,14 +209,12 @@ func WithAttachmentConcurrency(n int) Option {
 // d <= 0 means do not wait: respond 503 at once when every slot is busy.
 func WithAttachmentSlotWait(d time.Duration) Option {
 	return func(h *handler) {
-		if d <= 0 {
-			d = -1
-		}
-		h.attachmentSlotWait = d
+		h.attachmentSlotWait, h.attachmentSlotWaitSet = d, true
 	}
 }
 
-// WithClock replaces the handler's clock (tests). A nil clock is ignored and keeps time.Now.
+// WithClock replaces the clock used by handler methods (tests). The repository layer keeps its own
+// time. A nil clock is ignored and keeps time.Now.
 func WithClock(clock func() time.Time) Option {
 	return func(h *handler) {
 		if clock != nil {
