@@ -4398,6 +4398,14 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RecurringRuleList'
+      parameters:
+      - name: projectId
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+        description: 対象プロジェクト（省略時はアクティブプロジェクト）
       security:
       - cookieAuth: []
       - basicAuth: []
@@ -4463,6 +4471,13 @@ paths:
         required: true
         schema:
           type: integer
+      - name: projectId
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+        description: 対象プロジェクト（省略時はアクティブプロジェクト）
       security:
       - cookieAuth: []
       - basicAuth: []
@@ -6088,6 +6103,8 @@ components:
       - enabled
       - createdAt
       - updatedAt
+      - intervalWeeks
+      - intervalStart
       properties:
         id:
           type: integer
@@ -6111,6 +6128,16 @@ components:
           type: string
           format: date-time
           nullable: true
+        intervalWeeks:
+          type: integer
+          minimum: 1
+          maximum: 52
+          description: cron に合う週のうち N 週ごとにだけ起票する（1 = 毎週、2 = 隔週）。週は月曜始まり（ルールのタイムゾーン）
+        intervalStart:
+          type: string
+          format: date
+          nullable: true
+          description: 間隔の起点の週に含まれる日（YYYY-MM-DD）。この日より前は起票しない。null は作成日
         createdAt:
           type: string
           format: date-time
@@ -6480,6 +6507,16 @@ components:
           type: integer
           format: int64
           description: 指定時はアクティブプロジェクトと一致必須（省略時はアクティブ）
+        intervalWeeks:
+          type: integer
+          minimum: 1
+          maximum: 52
+          description: cron に合う週のうち N 週ごとにだけ起票する（1 = 毎週、2 = 隔週）。週は月曜始まり（ルールのタイムゾーン）
+        intervalStart:
+          type: string
+          format: date
+          nullable: true
+          description: 間隔の起点の週に含まれる日（YYYY-MM-DD）。この日より前は起票しない。null は作成日
       additionalProperties: false
     RecurringRulePatch:
       type: object
@@ -6498,6 +6535,16 @@ components:
           type: integer
         enabled:
           type: boolean
+        intervalWeeks:
+          type: integer
+          minimum: 1
+          maximum: 52
+          description: cron に合う週のうち N 週ごとにだけ起票する（1 = 毎週、2 = 隔週）。週は月曜始まり（ルールのタイムゾーン）
+        intervalStart:
+          type: string
+          format: date
+          nullable: true
+          description: 間隔の起点の週に含まれる日（YYYY-MM-DD）。この日より前は起票しない。null は作成日
       additionalProperties: false
     ItemComment:
       type: object
