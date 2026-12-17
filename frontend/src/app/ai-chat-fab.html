@@ -37,15 +37,23 @@
         </header>
         @if (projectId(); as chatProjectId) {
           <div class="ai-chat-fab-body">
-            <app-project-ai-chat
-              [projectId]="chatProjectId"
-              [focusItem]="focusItem()"
-              [layout]="'dock'"
-              (conversationChange)="onConversationChange($event)"
-              (sendingChange)="chatSending.set($event)"
-              (descriptionApplied)="onDescriptionApplied($event)"
-              (commentApplied)="onCommentApplied()"
-            />
+            @defer (on immediate) {
+              <app-project-ai-chat
+                [projectId]="chatProjectId"
+                [focusItem]="focusItem()"
+                [layout]="'dock'"
+                (conversationChange)="onConversationChange($event)"
+                (sendingChange)="chatSending.set($event)"
+                (descriptionApplied)="onDescriptionApplied($event)"
+                (commentApplied)="onCommentApplied()"
+              />
+            } @loading {
+              <p class="ai-chat-fab-status" role="status">読み込み中…</p>
+            } @error {
+              <p class="ai-chat-fab-status ai-chat-fab-status--error" role="alert">
+                チャットを読み込めませんでした。ページを再読み込みしてください。
+              </p>
+            }
           </div>
         }
       </div>

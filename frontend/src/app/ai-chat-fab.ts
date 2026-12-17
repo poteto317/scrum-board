@@ -27,6 +27,8 @@ import {
 } from './ai-chat-target';
 import { AuthSession } from './auth-session';
 import { Item } from './models';
+// Only `imports` and the @defer block may use ProjectAiChat; any other value reference keeps
+// the chat in the initial bundle.
 import { ProjectAiChat } from './project-ai-chat';
 import type { ConversationRef } from './api';
 import { ProjectSession } from './project-session';

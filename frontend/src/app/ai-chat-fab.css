@@ -123,3 +123,13 @@
   height: 100%;
   overflow: hidden;
 }
+
+/* Same colors as .ai-chat-status / .ai-chat-error in project-ai-chat.css */
+.ai-chat-fab-status {
+  color: var(--muted);
+  margin: 0;
+  padding: 0.75rem;
+}
+.ai-chat-fab-status--error {
+  color: var(--danger, #b00020);
+}
