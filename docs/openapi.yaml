@@ -206,6 +206,7 @@ paths:
         セッション Cookie 必須（COOKIE_ONLY）。API キー・Basic のみでは不可。
         呼び出し端末を含む当該ユーザーの全セッションを削除し、
         Cookie をクリアする。新しいセッションは発行しない（再ログイン必須）。
+        同じトランザクションで、当該ユーザーの有効な API キーもすべて失効する（取り消せない。キーは作り直す）。
   /api/auth/change-password:
     post:
       summary: 本人のパスワード変更（Cookie セッション必須）
@@ -241,6 +242,7 @@ paths:
         セッション Cookie 必須（COOKIE_ONLY）。API キー・Basic のみでは不可。
         `Content-Type: application/json` 必須。
         成功時は当該ユーザーの全セッションを削除し、新しい Cookie を発行する。
+        同じトランザクションで、当該ユーザーの有効な API キーもすべて失効する（取り消せない。キーは作り直す）。
         現パスワード失敗の試行はログイン用レート制限とキー規則を共有する。
       requestBody:
         required: true
@@ -5636,9 +5638,9 @@ paths:
       description: >-
         パスワード変更時は 8 文字以上（短い場合は 400 の一般メッセージ）。
         AUTH_PASSWORD と同値の場合は 400 で「入口の Basic 認証と同じパスワードは使えません。」（実装 const msgPasswordEqualsEdgeBasic と一致させる）。
-        本人が自分のパスワードを変える場合は `currentPassword` 必須（無い／空／誤りはいずれも 401・同一文言。POST change-password の空入力 400 とは区別）。成功時は全セッション削除＋新 Cookie。password のみ（他フィールド混在は 400）。
+        本人が自分のパスワードを変える場合は `currentPassword` 必須（無い／空／誤りはいずれも 401・同一文言。POST change-password の空入力 400 とは区別）。成功時は全セッション削除＋新 Cookie。当該ユーザーの有効な API キーもすべて失効する（API キーで認証した呼び出しなら、使ったキー自身も含む）。password のみ（他フィールド混在は 400）。
         管理者は `firebaseUid` で Firebase 紐付けを更新できる。
-        管理者が他ユーザーのパスワードを変える場合は `currentPassword` 不要でセッション削除のみ（Cookie 再発行なし）。
+        管理者が他ユーザーのパスワードを変える場合は `currentPassword` 不要でセッションの削除と有効な API キーの失効のみ（Cookie 再発行なし）。ユーザーを無効化（disabled を true）したときも、セッションと API キーを失効する（再び有効にしてもキーは戻らない）。
         member は users PATCH 自体が管理者限定のため、自己 password も 403（変更は POST /api/auth/change-password）。
         本人のパスワード変更失敗はログイン用レート制限を共有し、ロック時は 429。
 components:

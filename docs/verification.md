@@ -146,6 +146,17 @@
 - 画面: 添付 API が HTTP エラーで本文に `message` を返したとき、「チャット画像の添付にすべて失敗しました。」の前にその文言が付く（`project-ai-proposal-card.spec.ts`、`project-ai-proposal-chat-images.spec.ts`、`api-error.spec.ts`）。
 - 未対応（別カード）: 古い添付の削除・孤児オブジェクトの扱い・保存期間。
 
+### 資格情報の変更で API キーも失効する（#336）
+
+- 失効する操作: 本人のパスワード変更（`POST /api/auth/change-password`、本人の `PATCH /api/users/{id}`。管理者が自分自身を変える場合も）、管理者による他人のパスワードの再設定、ユーザーの無効化、`POST /api/auth/logout-all`。そのユーザーの有効な API キーがすべて `revoked_at` つきで失効し、そのキーでの認証は 401 になる。別のユーザーのキーは失効しない。
+- 失効しない操作: 表示名・ロール・Firebase 紐付けの変更、有効なユーザーを「有効」にする更新。無効化のあと再び有効にしても、失効したキーは戻らない（キーを作り直す）。
+- 既に失効したキーの `revoked_at` は書き換わらない。キーが 0 件のユーザーでも、これらの操作は成功する。
+- API キーで認証した本人の `PATCH`（`currentPassword` つき）は 200 を返し、使ったキー自身も失効する。
+- 画面: 設定画面でパスワードを変更すると、作成直後に 1 度だけ表示した新規キーのバナーが閉じ、API キーの一覧が再取得されて空になり、文言は「パスワードを変更しました。他の端末のセッションと API キーは無効です。」になる。
+- 既知の制約: 失効のトランザクションのあとに、処理中の別のリクエストが作ったキーは有効のまま残る（窓は 1 リクエスト分。同じ操作をもう一度行えば閉じる）。
+- テスト: `TestMySQLAPIKeys…`・`TestMySQLRevokeSessionsAndAPIKeysForUser`・`TestMySQLCredentialChangesSucceedForAUserWithoutKeys`（`KANBAN_TEST_DSN` つき。`credential_revocation_integration_test.go`）、`credentialChangeFixture` を使う HTTP のテスト（`api_key_auth_test.go`）、`settings.spec.ts`。
+- 原子性: 別の接続でキーの行ロックを握り、失効の UPDATE を期限つき ctx で失敗させると、パスワード変更・全端末ログアウトのどちらも全体がロールバックされる（`TestMySQLCredentialChangeRollsBackWhenKeyRevocationFails`、`credential_revocation_integration_test.go`）。
+
 ### 開発用画面（web-dev / 自動反映）
 
 - `./scripts/dev-web.sh`（または `stop web` + `--profile dev up -d web-dev`）で `:4200` に `ng serve` が起動すること
