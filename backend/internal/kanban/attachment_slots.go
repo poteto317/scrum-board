@@ -16,11 +16,10 @@ const (
 	attachmentSlotCancelMsg = "リクエストがキャンセルされました。"
 )
 
-// contentSlotWait is how long GET content may wait for a free slot. The zero value of the field is
-// the default; a negative value (what WithAttachmentSlotWait stores for d <= 0) means do not wait,
-// which is attachmentSlotNoWait's meaning, not this field's 0.
+// contentSlotWait is how long GET content may wait for a free slot: the default unless a test set
+// one with WithAttachmentSlotWait. A set value <= 0 means do not wait (withAttachmentSlot's rule).
 func (h handler) contentSlotWait() time.Duration {
-	if h.attachmentSlotWait == 0 {
+	if !h.attachmentSlotWaitSet {
 		return attachmentContentSlotWait
 	}
 	return h.attachmentSlotWait
