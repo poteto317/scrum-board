@@ -103,11 +103,19 @@ func firebasePublicFromEnv(getenv func(string) string) *kanban.FirebasePublicCon
 // streams without buffering (card #188); the handler sets ResponseController deadlines instead.
 // The project chat calls the model several times with tool runs in between; other routes keep
 // the AI-safe RequestTimeout.
+//
+// The project chat as a stream (SSE) skips TimeoutHandler too (card #340): its writer buffers the
+// whole response and has no Flush, so every delta would arrive together with done. The same
+// ProjectChatRequestTimeout is kept as a context deadline instead, so the chat budget
+// (projectChatContext: deadline minus the reserve, at most 40s) is the one TimeoutHandler gave.
+// What TimeoutHandler added besides the buffer was the 503 body; a stream reports a failure
+// after its first write as an error event, and one before it as the handler's own JSON status.
 func withRouteTimeouts(inner http.Handler) http.Handler {
 	const timeoutMsg = `{"message":"処理がタイムアウトしました。"}`
 	defaultTO := http.TimeoutHandler(inner, kanban.RequestTimeout, timeoutMsg)
 	attachmentTO := http.TimeoutHandler(inner, 60*time.Second, timeoutMsg)
 	projectChatTO := http.TimeoutHandler(inner, kanban.ProjectChatRequestTimeout, timeoutMsg)
+	projectChatStreamTO := withContextDeadline(inner, kanban.ProjectChatRequestTimeout)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case isAttachmentContentGET(r), isProjectAIChatImageContentGET(r):
@@ -115,11 +123,24 @@ func withRouteTimeouts(inner http.Handler) http.Handler {
 			inner.ServeHTTP(w, r)
 		case isAttachmentHeavyPath(r), isProjectAIChatImageUploadPOST(r):
 			attachmentTO.ServeHTTP(w, r)
+		case isProjectAIChatStreamPost(r):
+			projectChatStreamTO.ServeHTTP(w, r)
 		case isProjectAIChatPost(r):
 			projectChatTO.ServeHTTP(w, r)
 		default:
 			defaultTO.ServeHTTP(w, r)
 		}
+	})
+}
+
+// withContextDeadline gives each request a context deadline and nothing else. Unlike
+// http.TimeoutHandler it passes the ResponseWriter on as it is (it does not buffer or wrap it),
+// so Flush and the ResponseController reach the client; it writes no timeout response either.
+func withContextDeadline(next http.Handler, d time.Duration) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), d)
+		defer cancel()
+		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 
@@ -160,6 +181,12 @@ func isAttachmentHeavyPath(r *http.Request) bool {
 		return false
 	}
 	return r.Method == http.MethodPost || r.Method == http.MethodGet || r.Method == http.MethodDelete
+}
+
+// isProjectAIChatStreamPost is the project chat POST that asks for SSE. What "asks for SSE"
+// means is kanban's rule (ProjectChatWantsStream), the one the handler answers by.
+func isProjectAIChatStreamPost(r *http.Request) bool {
+	return isProjectAIChatPost(r) && kanban.ProjectChatWantsStream(r)
 }
 
 // isProjectAIChatPost matches POST /api/projects/{id}/ai-chat only: reading and clearing the
