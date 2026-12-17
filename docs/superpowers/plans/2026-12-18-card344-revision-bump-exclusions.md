@@ -1,0 +1,34 @@
+# カード 344 実装プラン: ボードの版を上げなくてよい書き込みを広げる
+
+設計書: `docs/superpowers/specs/2026-12-18-card344-revision-bump-exclusions-design.md`。気をつける知見: 除外は「ボード・バックログ・アイテム詳細の応答に出るもの」を巻き込まない（広げすぎると 304 が古い内容を返す）、中立のステータスは「書き込みの前に決まる」前提をコードに書く、除外の網羅は実在のルートで確かめる、変異で落ちることを確かめる、文書の決まりを実装と同時に直す。
+
+検証コマンド（`backend/` で実行。パッケージは `./internal/kanban`）: `go vet ./... && go test ./...`。事前に、コンテナ `scrum-queue-mysql` が起動していること（`docker ps`）。MySQL を使うテストは、使い捨ての MySQL（コンテナ `scrum-queue-mysql`、`KANBAN_TEST_DSN='scrum:scrum_dev@tcp(127.0.0.1:3399)/scrumboard_numbering_test?parseTime=true'`、`-p 1`）で走らせる。今回の変更は MySQL に触れないので、対象は `go test ./internal/kanban -run 'RevisionBump|BumpingWriter|BumpBoardRevision|BoardRevision' -count=1` と、全体の比較（失敗する既知の 33 件が同じ名前であること）。
+
+変更するファイル: `backend/internal/kanban/revision_bump.go`、`revision_bump_test.go`、新規 `revision_bump_routes_test.go`、`docs/api.md`、`docs/verification.md`、設計書、このプラン。`gofmt` は自分のファイルだけ。
+
+## Task 0: ベースライン
+
+- [ ] 変更前の `go vet ./...` と `go test ./... -count=1 -p 1`（DSN つき）の失敗するテスト名を控える（既知の 33 件）。`go test ./internal/kanban -run 'RevisionBump|BumpingWriter|BumpBoardRevision|BoardRevision' -count=1` が通ること。
+
+## Task 1: 失敗するテストを先に書く（赤）
+
+- [ ] 先にスタブを足して、テストがコンパイルできるようにする: 空の `revisionBumpJobPatterns` と、常に false の `isRevisionBumpJob`、常に false の `revisionRejectedStatus`、`bumpingWriter` の `partialWrites` フィールド。除外の判定は共通の `newPatternMatcher`（パターン一覧から専用の ServeMux を作る）で作る。この状態で `go vet ./internal/kanban` が通り、既存のテストが緑のままであること。
+
+- [ ] `revision_bump_test.go`: `TestRevisionBumpByStatus` を新しい決まりに直す（400・404・409・422・401・403・429・415 は 0 回、200・201・204・500・503 は 2 回）。`TestRevisionBumpJobRoutesBumpOnRejections`: ジョブ 5 経路で、400・404・409 でも 2 回進み、401・403・429・415 は 0 回であること（本番の一覧が縮んでも落ちるよう、テストに 5 パターンをリテラルで持つ。非ジョブの 400 が 0 回であることは `TestRevisionBumpByStatus` が固定する）。`TestRevisionBumpJobRoutesAreRealRoutes`: `revisionBumpJobPatterns` の各パターンが実在のルートであること（`TestRevisionBumpExclusionsAreRealRoutes` と同じ形）。`TestRevisionBumpDoesNotExcludeNeighbours` から `PUT /api/list-filter` を外し、`PUT /api/command-template-defaults`、`PATCH /api/users/1`、`POST /api/users`、を足す（実在するルートだけ。実在しないパスは除外の空振りを検出できない）。表の正は `TestRevisionBumpByStatus`（`revisionNeutralStatus` と `revisionRejectedStatus` を `withRevisionBump` 越しに確かめる）。
+- [ ] `revision_bump_routes_test.go`（新規）: `TestRevisionBumpExcludedSettingsAndRecordsLeaveTheRevisionAlone`。`h := NewHandler(repo)`（`repo := fresh()`）に、`request` で次を順に送り、各成功の応答の後に `repo.revisionBumps.Load()` が 0 のままであること: `PUT /api/header-menu`（本文は `{"board":{"hiddenIds":["open_item_templates"]},"backlog":{"hiddenIds":[]},"itemDetail":{"hiddenIds":["open_item_templates"]}}`）、`PUT /api/list-filter`（`{"board":{"query":"q","statusIds":[1]},"backlog":{"query":"","statusIds":[]}}`）、`PUT /api/weekly-reports?weekStart=2026-11-29`（`{"fields":{"accomplishments":"ship","nextWeek":"more","blockers":""}}`）、`POST /api/perf-records?projectId=1`（`{"label":"run-a","samples":[{"path":"/api/board","medianMs":120,"p95Ms":0}]}`）とその `DELETE /api/perf-records/{id}?projectId=1`、`POST /api/coverage-records?projectId=1`（`{"percent":88.5,"branch":"main","commitSha":"abc","note":"ok"}`）とその `DELETE /api/coverage-records/{id}?projectId=1`、`POST /api/users/me/api-keys`（`{"name":"k"}`）とその `DELETE /api/users/me/api-keys/{id}`。各リクエストの成功のステータス（200・201・204）も確かめ（`DELETE` の ID は、作成の応答の JSON から `id` を読み、`strconv` でパスに入れる。`api_key_auth_test.go` と同じ形）、ルートごとに `t.Errorf` で書いて（`t.Fatalf` で最初のルートで止めない）全ルートの赤を一度に確認できるようにし、、リクエストが実際に書き込みまで進んだことを固定する。比較対象: 同じ `h` で `POST /api/items`（本文 `{"title":"c","description":"d","columnId":1}`）が版を 2 進め、版の読み取りの値も進むこと。
+- [ ] 同じファイルに `TestRevisionBumpSkipsRejectionsDecidedBeforeAnyWrite`: `POST /api/items` に不正な本文（`{`）→ 400、存在しないアイテムへの `PATCH /api/items/999999`（本文 `{"title":"x"}`。本文が不正だと 400 になり意味が変わる）→ 404、既にある列名への `POST /api/columns`（本文 `{"name":"Todo"}`）→ 409 で、各リクエストの前後で版が変わらないこと。
+- [ ] `cd backend && go test ./internal/kanban -run 'RevisionBump|BumpingWriter' -count=1` で赤を確認する。期待する落ち方（赤になるもの）: `TestRevisionBumpExcludedSettingsAndRecordsLeaveTheRevisionAlone`（9 ルートで版が 2 進む）、`TestRevisionBumpByStatus` の 400・404・409・422 の行（2 回進む）、`TestRevisionBumpSkipsRejectionsDecidedBeforeAnyWrite`（400・404・409 で 2 進む）、`TestRevisionBumpDoesNotExcludeNeighbours`（外した行は緑のまま）。スタブの時点で緑のまま通るもの: `TestRevisionBumpJobRoutesBumpOnRejections`（現状の挙動と同じ）と `TestRevisionBumpJobRoutesAreRealRoutes`（一覧が空）。この 2 つは Task 3 の変異（`revisionBumpJobPatterns` から経路を消す、`revisionRejectedStatus` がジョブ経路にも効くようにする）で落ちることだけを根拠にする。
+
+## Task 2: 実装（緑）
+
+- [ ] `revision_bump.go`（1/4）`revisionBumpExclusions` に 9 ルートを、機能ごとの行で足す（コメントも直す）。
+- [ ] （2/4）新しい `revisionRejectedStatus`（400・404・409・422）を足し、コメントに「書き込みの後に 400/404/409/422 を返さない。書き込みの後の失敗は 5xx にする。複数件を非トランザクションで書くジョブ経路は `revisionBumpJobPatterns` に足す」という前提と、コミット後に行を読み直して消えていたときの 404 は、消した側が 2xx で版を進めるので古さは増えない、という理由を書く。ジョブの 5 経路（`POST /api/trash/purge`、`/api/recurring/run`、`/api/sprints/run-weekly`、`/api/archive/auto-archive`、`/api/admin/repair-doubled-text`）の別の一覧 `revisionBumpJobPatterns` を、`revisionBumpExcluded` と同じ作り方（専用の ServeMux）で持つ。
+- [ ] （3/4）構造の変更（設計書の決めたこと 6）: `bumpingWriter` に、ジョブ経路かどうか（`partialWrites`、`isRevisionBumpJob` の結果）を持たせ、`skipsBump` が使い分ける（ジョブ経路は `revisionNeutralStatus` だけ、それ以外は `revisionNeutralStatus` か `revisionRejectedStatus`）。`settle` と終了時の `defer` の 2 か所が `skipsBump` を使う。`bumpingWriter` を直接組み立てている既存のテストは、フィールドを足しただけで変えずに通る。
+- [ ] （4/4）`revisionNeutralStatus` の既存のコメント（「何も書き込む前に決まる応答」）を、新しい分け方に合わせて直す。同じコマンドで緑にする。
+
+## Task 3: 確かめる
+
+- [ ] 変異は、`revision_bump.go` を変異の前に一時ファイルへコピーしておき（`revisionBumpJobPatterns` から 1 経路を消す変異も含める）、各変異のあとに戻し、そのたびに `cmp` と `git diff --stat` で戻ったことを確かめ（最後だけにしない）、変異ごとに、落ちたテストの名前と失敗の文言（コンパイルエラーではなく、期待どおりの失敗であること。変異のたびに `go vet` が通ることも確かめる）を `docs/verification.md` に書く。変異ごとに落ちるテスト: `revisionBumpJobPatterns` から `/api/sprints/run-weekly` を消す → ジョブ経路のテスト、除外から `PUT /api/header-menu` を消す → 結合のテスト、`revisionRejectedStatus` から `StatusNotFound` を消す → `TestRevisionBumpByStatus` と 404 のテスト、除外に `PATCH /api/users/{id}` を足す → 隣のルートのテスト（`TestRevisionBumpDoesNotExcludeNeighbours`）、`revisionNeutralStatus` に `StatusInternalServerError` を足す → `TestRevisionBumpByStatus`。戻したあとに `cmp` で一致し、コマンドが再び緑であること。
+- [ ] `docs/api.md` の「ボードの版」の段落を箇条書きに分け、中立のステータス（401 / 403 / 429 / 415 / 400 / 404 / 409 / 422）、除外の考え方、ジョブ経路は 4xx でも進めること、を書く（ルートの一覧は `revision_bump.go` を参照させ、重複して書かない）。`docs/verification.md` に、仕組み・変異の結果・既知の制約（コミット後に読み直して消えていた 404 の競合、5xx は進めること）・未確認（実際の保存頻度、本番での 304 の割合）・別カードの候補（版を 2 回進める仕組みの見直し、ルートごとの版）を書く。
+- [ ] 文書の数値の確認: 足した除外のルートが 9 本（リストの 4 行に並ぶ）、`revisionBumpJobPatterns` が 5 本、`tryRevisionNotModified` の呼び出しが 5 か所であること。設計書と `docs/verification.md` の数値（9・5・5）が一致すること。`TestBumpingWriterFlushErrorReachesTheResponseController` が新しい形で通ること。
+- [ ] `go vet ./... && go test ./... -count=1 -p 1`（DSN つき。コンテナ起動が前提で、DSN が無いと失敗する件数が変わる）の失敗名が Task 0 と同じ 33 件であること。`gofmt -l internal/kanban/revision_bump.go internal/kanban/revision_bump_test.go internal/kanban/revision_bump_routes_test.go` に何も出ないこと。`git status --short` が上の「変更するファイル」だけ（設計書とプランは既に未追跡で存在する）。
