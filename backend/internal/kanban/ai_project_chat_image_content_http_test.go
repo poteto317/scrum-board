@@ -76,6 +76,29 @@ func checkProjectAIChatImageContentHTTP(t *testing.T, s imageHTTPSetup) {
 			}
 		})
 	}
+	t.Run("range and If-Modified-Since are served by ServeContent with the cache headers", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/api/projects/1/ai-chat-images/"+strconv.FormatInt(id, 10)+"/content", nil)
+		req.AddCookie(&http.Cookie{Name: SessionCookieName, Value: s.ownerSession})
+		req.Header.Set("Range", "bytes=0-3")
+		rec := httptest.NewRecorder()
+		s.h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusPartialContent || rec.Body.Len() != 4 || rec.Header().Get("ETag") != etag ||
+			rec.Header().Get("Cache-Control") != attachmentCacheControl {
+			t.Fatalf("range: %d headers=%v body=%d", rec.Code, rec.Header(), rec.Body.Len())
+		}
+		lastModified := ok.Header().Get("Last-Modified")
+		if lastModified == "" {
+			t.Fatal("200 has no Last-Modified")
+		}
+		req = httptest.NewRequest(http.MethodGet, "/api/projects/1/ai-chat-images/"+strconv.FormatInt(id, 10)+"/content", nil)
+		req.AddCookie(&http.Cookie{Name: SessionCookieName, Value: s.ownerSession})
+		req.Header.Set("If-Modified-Since", lastModified)
+		rec = httptest.NewRecorder()
+		s.h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusNotModified || rec.Body.Len() != 0 || rec.Header().Get("Cache-Control") != attachmentCacheControl {
+			t.Fatalf("If-Modified-Since: %d headers=%v body=%d", rec.Code, rec.Header(), rec.Body.Len())
+		}
+	})
 	t.Run("e: the old <id>-<size> ETag does not revalidate", func(t *testing.T) {
 		old := `"` + strconv.FormatInt(id, 10) + "-" + strconv.Itoa(len(pngBytes())) + `"`
 		if rec := getProjectAIChatImageContent(s.h, 1, id, old, s.ownerSession); rec.Code != http.StatusOK {
