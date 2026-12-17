@@ -6,8 +6,8 @@
 カードは `NewHandler`（約 150 行、`handler.go:190-346`）と書いているが、記述が古い。現在の登録は `routes`（`handler.go:270-395`、125 本）にある。`NewHandler` は `routes(h)` を呼ぶだけで、この構成は変えない。
 
 ## 決めたこと
-1. **登録関数の形**: `func registerXxxRoutes(mux *routeMux, h handler)`。引数名は `mux` のままにする（`scripts/check-openapi-routes.py` が `mux.HandleFunc("METHOD /path"` を読むため）。
-2. **`routeMux`**: `*http.ServeMux` を埋め込み、`HandleFunc(pattern, fn)` を上書きして、パターンと「ハンドラの名前」を記録してから、元の `ServeMux.HandleFunc` を呼ぶ。`routes(h)` は今までどおり `*http.ServeMux` を返す（`revision_bump_test.go` が使う）。記録を読むテスト用に、`routeMux` を返す `buildRoutes(h)` を足す。
+1. **登録関数の形**: `func registerXxxRoutes(mux routeRegistrar, h handler)`。`routeRegistrar` は `interface{ HandleFunc(pattern string, handler func(http.ResponseWriter, *http.Request)) }` で、本番は `*http.ServeMux` をそのまま渡す（本番のコードに記録用の型は入れない）。引数名は `mux` のままにする（`scripts/check-openapi-routes.py` が `mux.HandleFunc("METHOD /path"` を読むため）。
+2. **全登録の入口**: `registerAllRoutes(mux routeRegistrar, h handler)` が 25 関数を呼ぶ。`routes(h)` は `mux := http.NewServeMux()` に `registerAllRoutes` を呼んで返すだけにし、戻り値の型（`*http.ServeMux`）と呼び出し元（`NewHandler`、`revision_bump_test.go`）は変えない。記録用のラッパーは `_test.go` にだけ置き、記録先は各インスタンスのフィールドにする（パッケージ変数・共有状態は使わない。並列のテストを壊さないため）。
 3. **登録関数と経路の割り当て**: 登録だけを集約する。ハンドラのメソッドは今のファイルのまま動かさない（範囲外）。登録関数は機能の代表ファイルに置くので、ハンドラが別のファイルにあっても構わない（例: `getRoadmapEmbed` は `roadmap_embed_handler.go`、登録は `roadmap_export_handler.go`）。割り当ては次の表のとおりで、25 関数・125 本。`PATCH /items/{id}/acl`、`status`、`assignee`、`refined` は `registerCoreRoutes` に残し、`POST /items/{id}/unarchive` は `registerArchiveRoutes` に置く。`registerCoverageRoutes` は `coverageHandler` の組み立ても受け持つ。
 
 | 関数 | 置くファイル | 本数 | 経路 |
@@ -39,15 +39,18 @@
 | `registerWeeklyReportRoutes` | `weekly_report_handler.go` | 3 | `GET /weekly-reports/suggestions`、`GET /weekly-reports`、`PUT /weekly-reports` |
 | 合計 | | 125 | |
 
-`routes` は `mux := newRouteMux()` のあと、この 25 関数を呼ぶだけにする。
+`registerAllRoutes` は、この 25 関数を呼ぶだけにする。
 4. **順序**: `ServeMux` は登録の順に依存しない。衝突の注意（`GET /api/items/{id}/command-templates` は `by-number` と衝突する）は、該当の経路と同じ登録関数に残す。
-5. **経路を比べるテスト（完了条件）**: 「メソッドとパスと、ハンドラの名前」の一覧を `testdata/routes.golden.txt` に置き、`buildRoutes` の記録と一致することを確かめる。一覧（`backend/internal/kanban/testdata/routes.golden.txt`、新規作成）は、移す前のコードから生成して先にコミットする（移したあとも同じ内容で通る）。ハンドラの名前は `runtime.FuncForPC(reflect.ValueOf(fn).Pointer()).Name()` から取り、`-fm` で終わるメソッド値は「型.メソッド」（`handler.listUsers`、`coverageHandler.listCoverageRecords`）に、それ以外のクロージャ（health）は `inline` に正規化する。一覧の行数が 125 であることも固定する。パターンが同じでも別のハンドラに繋ぎ替えた場合に、このテストが失敗する。
+5. **経路を比べるテスト（カードの完了条件）**: 「メソッドとパスと、ハンドラのメソッド名」の一覧を `backend/internal/kanban/testdata/routes.golden.txt`（新規作成）に置き、テスト側の記録用ラッパーに `registerAllRoutes` を通した結果と一致することを確かめる。一覧は、移す前のコードから生成して先にコミットする（移したあとも同じ内容で通る）。ハンドラ名は `runtime.FuncForPC(reflect.ValueOf(fn).Pointer()).Name()` から取り、`-fm` で終わるメソッド値は「型.メソッド」（`handler.listUsers`、`coverageHandler.listCoverageRecords`）に、それ以外のクロージャ（health）は `inline` に正規化する。
+   - **保証の範囲**: 経路の追加・欠落・重複・繋ぎ替え（メソッド名の単位）を検出する。`coverageHandler` の組み立て（`repo`、`requireProjectID` の配線）と、health のクロージャの中身の取り違えは検出しない。前者は、移す前の式をそのまま `registerCoverageRoutes` に移すことと、既存の coverage のハンドラのテストで確かめる。
+   - **新しい API を足すときの手順**: 経路の一覧が変わるので、`UPDATE_ROUTES_GOLDEN=1 go test -run TestRoutes ./internal/kanban` で golden を更新する。この手順は `.cursor/skills/update-api-doc/SKILL.md` に書く。件数は固定しない（golden の内容そのものが一覧）。配線漏れ（L-060）を、`openapi.yaml` との突き合わせとは別に、ハンドラの繋ぎ先まで固定するための恒久のテストとして残す。
 6. **`scripts/check-openapi-routes.py`**: 変更箇所は、`HANDLER` 定数、`handler_routes()`、冒頭の docstring。読む対象を `handler.go` だけから `backend/internal/kanban/*.go`（`_test.go` を除く、ファイル名順）に広げる。読めるファイルが 0 件なら終了コード 2 で失敗させる。「125」の確認は `handler_routes()` の件数を指す。広げずに移すと、移した経路が見つからず突き合わせが空振りする。`.cursor/skills/update-api-doc/SKILL.md` と `README.md` の「`handler.go` に足す」という記述も、新しい置き場所に合わせて直す。
 7. **範囲外**: 経路の追加・削除・名前の変更、ハンドラの移動、`docs/openapi.yaml` の変更、ミドルウェア（`withSessionAuth` など）の変更。
 
 ## 完了条件
 - 経路の一覧（メソッド・パス・ハンドラ名）が、移す前と一致する（上のテスト）。
 - `python3 scripts/check-openapi-routes.py` が通り、数が 125 のまま。
-- `routes` 関数の本体に `HandleFunc` が直接残らない（`registerCoreRoutes` には残る）。
+- `routes` と `registerAllRoutes` の本体に `HandleFunc` が直接残らない（各 `registerXxxRoutes` には残る）。
 - `go vet ./...`、`go test ./...` が通る。
-- 25 の登録関数それぞれについて、実装時に 1 度、1 本を消す変異とハンドラを入れ替える変異を一時的に行い（コミットしない）、golden のテストが失敗することを確かめる。
+- 比べるテストが、変異（1 本の削除、2 本のハンドラの入れ替え、`registerXxx` の呼び忘れ）で失敗する。25 関数すべてへの変異は、一時のスクリプトで自動化して 1 度流し、結果を PR 本文に載せる（スクリプトはコミットしない）。
+- `coverageHandler` の組み立てが移す前と同じ式である（差分で確認）。
