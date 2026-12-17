@@ -39,7 +39,7 @@
 ## タスク 4: SQL 計測のフック
 
 - [ ] **移行の前に**、現行のコード（旧変数のまま）で、経路ごとの件数を実測する: 列内の入れ替え、列変更（`execCardReorderBatch` が 2 回）、列変更後の詰め直し（`compactColumnPositions`）、バックログ。実測値を `want` にして、各経路で `count == want` を確かめるテストを既存の計測テストに足し、移行前のコードで通ることを確かめてからコミットする（`test(kanban): SQL 計測の件数を経路ごとに固定する`）。
-- [x] `card_order_observe.go`: `type sqlMeasure struct{ reorder, compact, backlog func() }`（非公開）と、nil を許す `noteMeasured(counter func())` を置く。コードの無くなる `position_update_observe.go` は消し、計測の境界の記述（L-1084）は `sqlMeasure` の説明コメントへ移す（実装時の決定。設計書も直した）。3 つの `var note…` と旧 `count…MeasuredSQL` を消す。`MySQLRepository` に `measure sqlMeasure` を足す。
+- [x] `sql_measure.go`: `type sqlMeasure struct{ reorder, compact, backlog func() }`（非公開）と、nil を許す `noteMeasured(counter func())` を置く。コードの無くなる `position_update_observe.go` は消し、計測の境界の記述（L-1084）は `sqlMeasure` の説明コメントへ移す（実装時の決定。設計書も直した）。3 つの `var note…` と旧 `count…MeasuredSQL` を消す。`MySQLRepository` に `measure sqlMeasure` を足す。
 - [ ] 呼び出し元（フックを呼ぶのは 7 つの関数）: `card_order.go` の `ReorderItems`（メソッド内の 2 か所は `r.measure.reorder()`）。`execCardReorderBatch`（`ReorderItems` が 2 回呼ぶので両方に `r.measure.reorder` を渡す）と `lockCardsInColumns` は末尾に `measure func()` 引数を足し、`measure != nil` のときに呼ぶ。`backlog.go` の `ReorderBacklog` は 4 か所（59・64・69・77 行）を `r.measure.backlog()` にし、`execBacklogReorderBatch` は引数で受ける。`card_position.go` の `compactColumnPositions` と `execCompactPositionBatch` は引数で受け、呼び出し元の `UpdateItem`（`func (r MySQLRepository)`）は `r.measure.compact` を渡す。旧シグネチャを直接呼ぶテストは無いが、`go vet` で確かめる。
 - [ ] テスト: 3 つの計測テストは、`r.measure = sqlMeasure{reorder: func() { n++ }}` のように自分のコピーに設定する。零値のとき（フックが nil）に呼び出しが落ちないこと。
 - [ ] 変異: 7 つの関数のフックの呼び出しを 1 つずつ消して、件数を固定した計測テスト（`KANBAN_TEST_DSN` を指定）が失敗することを確かめる。
