@@ -3584,8 +3584,9 @@ paths:
       description: |
         ログインが必要。画像行の所有者（user_id）かつ同一プロジェクトのみ 200。
         未ログインは 401。他人・不存在は 404。
-        ETag / `private, no-cache` / `Vary: Cookie, Authorization` で再検証する（HTTP ヘッダは添付 content と同型。
-        304 時も所有者確認のため画像行を読む。添付のようにストレージ blob だけ省略する経路ではない）。
+        ETag / `private, no-cache` / `Vary: Cookie, Authorization` で再検証する（HTTP ヘッダは添付 content と同型）。
+        画像行のメタ（bytes を除く列）だけを先に読んで所有者を確かめ、ETag が一致すれば bytes を読まずに 304 を返す。
+        ETag は `"<画像ID>-<作成時刻（UnixMicro）>"`。画像は保存後に変わらない前提。
       parameters:
       - name: id
         in: path

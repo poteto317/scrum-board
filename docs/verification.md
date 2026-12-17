@@ -223,3 +223,14 @@
 - 既知の制約: 組は最大でプロジェクト数分の本文を、`ProjectBoardCache` の snapshot と二重に、ログアウトまで持つ（上限なし）。304 が古い答えになるのは、revision の更新の失敗（ログだけ）と DB の直接編集のときで、`etag_memo.go` の TTL（60 秒）までは古いままになり得る。ボード画面のポーリングと同じ許容。200 のときの転送量は今までと同じ。
 - 未確認: 実プロジェクトの件数・JSON サイズ・転送量（計測していない）。実ブラウザでの 304 の発生。
 - 範囲外（別カードの候補）: ボード画面と favorites が同じ時刻に出す GET の 1 本化、favorites の `activeId` の明示（deep link で表示中のプロジェクトのお気に入りにする）、列ごとの件数だけを返す軽い API、`prefetch` の条件付き取得。
+
+### AI チャットの添付画像が 304 で BLOB を読まない（#342）
+
+- 原因: `GET /api/projects/{id}/ai-chat-images/{iid}/content` が、`If-None-Match` を照合する前に `bytes`（最大 5MiB）を読んでいた。ETag は `id` と本文の大きさだったので、304 のときも画像全体を MySQL から読んでいた。履歴のサムネイルも `loading="lazy"` が無く、会話を開くと全画像を一斉に取りに行った。
+- 直し: `GetProjectAIChatImageMeta`（`bytes` を選ばない。戻り値は `ByteSize` を持たない `ProjectAIChatImageMeta`）で行を先に読み、所有を確かめて ETag を作る（`"<id>-<created_at の UnixMicro>"`）。一致すれば本文を読まずに 304。一致しなければ本文を読んで配信する。キャッシュ用ヘッダーは、304 または本文を読めた後にだけ付ける。履歴のサムネイルに `loading="lazy"` と `decoding="async"` を付けた。スキーマは変えていない（`byte_size` 列は足さない）。
+- 前提: ETag が行の値から作られるのは、`bytes` が保存後に変わらないから。`UPDATE project_ai_chat_images` が `bytes`・`content_type`・`created_at` を書かないこと、`REPLACE` や upsert が無いことを、ソースを読むテスト（`TestProjectAIChatImageRowIsFrozenAfterInsert`）で固定した。`Repository` のコメントにも書いた。
+- デプロイ時: ETag の形が変わるので、ブラウザの持つ ETag は一致せず 200 で取り直される。ローリングデプロイ中は旧 revision と新 revision が同時に応答するので、200 が複数回出ることがある（304 が 200 になるだけで、整合性は壊れない）。旧形式の ETag では 304 にならないことをテストで固定した。
+- テスト（MySQL）: 実 MySQL への SQL を記録するコネクタ（`recordingConnector`）で、200 では `bytes` を選ぶ SQL が出る（記録が効いている）、304 の間は `bytes` を選ぶ SQL が 0 回（画像行を読む SQL は 1 回出る）、`GetProjectAIChatImageMeta` 単体の読みも `bytes` を選ばないことを固定した。MySQL のステータス変数（`Innodb_rows_read` など）は、メタも本文も主キーで 1 行を読むので値が同じで、代替にならない。別ユーザー・別プロジェクトは、所有者の正しい ETag を付けても 404 でキャッシュ用ヘッダーが付かない。未ログインは 401。MySQL とメモリの両方の実装で確かめた（メタの後に本文が消える場合だけメモリ）。
+- 変異（実行した 12 件）: すべてテストが落ちる（304 でも本文を読む、ETag を `id` だけ・ミリ秒・旧形式にする、メタが `bytes` を選ぶ、メタの所有の絞り込みを外す、304 のキャッシュ用ヘッダーを外す、キャッシュ用ヘッダーを本文より前に付ける、SQL の記録を無効にする、`bytes` を書く `UPDATE` を足す、`loading="lazy"` を外す、`decoding="async"` を外す）。
+- 未確認: 実際の画像サイズの分布と、本番での DB の読み出し量・応答時間の変化（計測していない）。実ブラウザでの 304。
+- 範囲外（別カードの候補）: 縮小サムネイル（保存時の小さい派生画像と配信 API。表示は 4.5rem 角だが実体は原寸）、`byte_size` 列の追加、画像サイズの分布の計測。
