@@ -67,15 +67,9 @@ func (h handler) clearProjectAIChat(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// registerProjectAIRoutes registers the project AI chat, image, conversation and proposal routes.
-func registerProjectAIRoutes(mux routeRegistrar, h handler) {
+// registerProjectAIChatRoutes registers the project AI chat routes.
+func registerProjectAIChatRoutes(mux routeRegistrar, h handler) {
 	mux.HandleFunc("GET /api/projects/{id}/ai-chat", h.latestProjectAIChat)
 	mux.HandleFunc("POST /api/projects/{id}/ai-chat", h.postProjectAIChat)
 	mux.HandleFunc("DELETE /api/projects/{id}/ai-chat", h.clearProjectAIChat)
-	mux.HandleFunc("POST /api/projects/{id}/ai-chat-images", h.createProjectAIChatImage)
-	mux.HandleFunc("GET /api/projects/{id}/ai-chat-images/{iid}/content", h.getProjectAIChatImageContent)
-	mux.HandleFunc("GET /api/projects/{id}/ai-conversations", h.listProjectAIConversations)
-	mux.HandleFunc("GET /api/projects/{id}/ai-conversations/{cid}", h.getProjectAIConversation)
-	mux.HandleFunc("DELETE /api/projects/{id}/ai-conversations/{cid}", h.deleteProjectAIConversation)
-	mux.HandleFunc("PATCH /api/projects/{id}/ai-proposals/{pid}", h.updateProjectAIProposal)
 }

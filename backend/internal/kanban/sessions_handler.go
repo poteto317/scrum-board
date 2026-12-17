@@ -24,3 +24,8 @@ func (h handler) purgeSessions(w http.ResponseWriter, r *http.Request) {
 	}
 	reply(w, 200, map[string]int64{"purged": n})
 }
+
+// registerSessionRoutes registers the expired-session purge routes.
+func registerSessionRoutes(mux routeRegistrar, h handler) {
+	mux.HandleFunc("POST /api/sessions/purge", h.purgeSessions)
+}

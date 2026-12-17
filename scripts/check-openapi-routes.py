@@ -51,19 +51,27 @@ COOKIE_ONLY = {
 }
 
 
+def kanban_go_files() -> list[Path]:
+    """Non-test Go files of the kanban package, in file name order."""
+    return sorted(p for p in KANBAN_DIR.glob("*.go") if not p.name.endswith("_test.go"))
+
+
+def extract_routes(text: str) -> list[tuple[str, str]]:
+    """Routes registered as mux.HandleFunc("METHOD /path", ...) in one Go source."""
+    return re.findall(r'mux\.HandleFunc\("([A-Z]+) ([^"]+)"', text)
+
+
 def handler_routes() -> list[tuple[str, str]]:
-    """Routes registered with mux.HandleFunc("METHOD /path", ...) in any non-test file of the package."""
-    files = sorted(p for p in KANBAN_DIR.glob("*.go") if not p.name.endswith("_test.go"))
-    if not files:
-        print(f"no Go files found in {KANBAN_DIR}", file=sys.stderr)
-        raise SystemExit(2)
     routes: list[tuple[str, str]] = []
-    for path in files:
-        routes += re.findall(r'mux\.HandleFunc\("([A-Z]+) ([^"]+)"', path.read_text(encoding="utf-8"))
+    for path in kanban_go_files():
+        routes += extract_routes(path.read_text(encoding="utf-8"))
     return routes
 
 
 def main() -> int:
+    if not kanban_go_files():
+        print(f"no Go files found in {KANBAN_DIR}", file=sys.stderr)
+        return 2
     try:
         import yaml  # type: ignore
     except ImportError:

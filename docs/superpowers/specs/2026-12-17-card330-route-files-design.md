@@ -54,3 +54,12 @@
 - `go vet ./...`、`go test ./...` が通る。
 - 比べるテストが、変異（1 本の削除、2 本のハンドラの入れ替え、`registerXxx` の呼び忘れ）で失敗する。25 関数すべてへの変異は、一時のスクリプトで自動化して 1 度流し、結果を PR 本文に載せる（スクリプトはコミットしない）。
 - `coverageHandler` の組み立てが移す前と同じ式である（差分で確認）。
+
+## 実装中に変えたこと（SRP リファクタリング第 1 周）
+
+登録関数を、ハンドラの所在と変更理由に揃えて 25 から 32 に分けた。経路は 125 本のまま、golden も変わらない。
+
+- `registerCoreRoutes` を `registerSystemRoutes`（health・public-config）、`registerBoardRoutes`（board・backlog・columns）、`registerItemRoutes`（items）に分けた。
+- `POST /api/sessions/purge` は `registerSessionRoutes`（`sessions_handler.go`）へ、`POST /api/ai-chat-images/purge` は `registerProjectAIImageRoutes`（`ai_project_chat_image_handler.go`）へ移した。
+- `registerProjectAIRoutes` を `registerProjectAIChatRoutes`、`registerProjectAIImageRoutes`、`registerProjectAIConversationRoutes`、`registerProjectAIProposalRoutes` に分け、それぞれのハンドラのファイルに置いた。
+- `POST .../attachments/from-ai-chat-images` は `registerAttachmentFromAIChatRoutes`（`attachment_from_ai_chat.go`）へ移した。
