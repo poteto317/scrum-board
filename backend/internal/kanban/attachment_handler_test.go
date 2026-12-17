@@ -615,11 +615,7 @@ func TestAttachmentConcurrentSlotsBusy(t *testing.T) {
 	}
 	block := make(chan struct{})
 	slow := &slowBlobStorage{inner: blobs, block: block}
-	hSlow := NewHandler(repo, WithBlobStorage(slow), WithAttachmentConcurrency(1))
-
-	prevWait := attachmentSlotWait
-	attachmentSlotWait = 20 * time.Millisecond
-	t.Cleanup(func() { attachmentSlotWait = prevWait })
+	hSlow := NewHandler(repo, WithBlobStorage(slow), WithAttachmentConcurrency(1), WithAttachmentSlotWait(20*time.Millisecond))
 
 	done := make(chan int)
 	go func() {
@@ -633,9 +629,14 @@ func TestAttachmentConcurrentSlotsBusy(t *testing.T) {
 	req2 := httptest.NewRequest("GET", "/api/items/by-number/"+strconv.FormatInt(card.Number, 10)+"/attachments/"+strconv.FormatInt(att.ID, 10)+"/content", nil)
 	req2.AddCookie(&http.Cookie{Name: SessionCookieName, Value: HandlerTestSessionID})
 	rec2 := httptest.NewRecorder()
+	started := time.Now()
 	hSlow.ServeHTTP(rec2, req2)
 	if rec2.Code != 503 {
 		t.Fatalf("second concurrent=%d want 503 after wait", rec2.Code)
+	}
+	// The option's 20ms must apply, not the 3s default.
+	if waited := time.Since(started); waited > time.Second {
+		t.Fatalf("waited %v, want the option's short wait", waited)
 	}
 	if !strings.Contains(rec2.Body.String(), "混雑") {
 		t.Fatalf("busy message=%s", rec2.Body.String())
@@ -663,11 +664,7 @@ func TestAttachmentConcurrentSlotsWaitThenOK(t *testing.T) {
 	}
 	block := make(chan struct{})
 	slow := &slowBlobStorage{inner: blobs, block: block}
-	hSlow := NewHandler(repo, WithBlobStorage(slow), WithAttachmentConcurrency(1))
-
-	prevWait := attachmentSlotWait
-	attachmentSlotWait = 2 * time.Second
-	t.Cleanup(func() { attachmentSlotWait = prevWait })
+	hSlow := NewHandler(repo, WithBlobStorage(slow), WithAttachmentConcurrency(1), WithAttachmentSlotWait(2*time.Second))
 
 	done := make(chan int)
 	go func() {
@@ -755,4 +752,23 @@ func (s *slowBlobStorage) Get(ctx context.Context, key string) (io.ReadCloser, s
 		return nil, "", ctx.Err()
 	}
 	return s.inner.Get(ctx, key)
+}
+
+func TestAttachmentContentSlotWaitDefaultsAndNoWait(t *testing.T) {
+	t.Parallel()
+	if got := (handler{}).contentSlotWait(); got != 3*time.Second {
+		t.Fatalf("zero handler waits %v, want 3s", got)
+	}
+	var h handler
+	WithAttachmentSlotWait(2 * time.Second)(&h)
+	if got := h.contentSlotWait(); got != 2*time.Second {
+		t.Fatalf("option wait %v", got)
+	}
+	for _, d := range []time.Duration{0, -time.Second} {
+		var h handler
+		WithAttachmentSlotWait(d)(&h)
+		if got := h.contentSlotWait(); got > 0 {
+			t.Fatalf("d=%v must not wait, got %v", d, got)
+		}
+	}
 }
