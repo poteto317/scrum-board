@@ -1,11 +1,11 @@
 import { ApplicationRef, signal } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter, Router } from '@angular/router';
 import { isObservable, of, Subject } from 'rxjs';
 import type { ConversationRef, ProjectAIChatPostResponse } from './api';
 import type { ProjectAIChatStreamHandlers } from './project-ai-chat-stream';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AiChatContext } from './ai-chat-context';
 import { AiChatFab } from './ai-chat-fab';
 import type { AiChatFocusItem } from './ai-chat-target';
@@ -92,6 +92,8 @@ function setup(opts: {
   activeId?: number | null;
   getAICredits?: ReturnType<typeof vi.fn>;
   getLatestProjectAIChat?: ReturnType<typeof vi.fn>;
+  /** Hold the chat's @defer block until the test renders a state by hand. */
+  deferManual?: boolean;
 } = {}) {
   const auth = opts.auth ?? authStub();
   const activeId = signal<number | null>(opts.activeId === undefined ? 1 : opts.activeId);
@@ -144,6 +146,7 @@ function setup(opts: {
       handlers.onDone(result as ProjectAIChatPostResponse);
     });
   TestBed.configureTestingModule({
+    deferBlockBehavior: opts.deferManual ? DeferBlockBehavior.Manual : DeferBlockBehavior.Playthrough,
     imports: [AiChatFab],
     providers: [
       provideRouter([{ path: '**', children: [] }]),
@@ -190,8 +193,13 @@ const applyButtonEls = (f: Fab) =>
     (f.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('.ai-chat-actions button'),
   );
 const applyButtons = (f: Fab) => applyButtonEls(f).map((b) => b.textContent?.trim());
-function openPanel(f: Fab) {
+/** Opens the panel and waits for the lazy chat chunk (a @defer block) to render. */
+async function openPanel(f: Fab) {
   entry(f)!.click();
+  f.detectChanges();
+  // The fake timers also hold back the deferred block's load: let the pending ones run first.
+  await vi.advanceTimersByTimeAsync(0);
+  await f.whenStable();
   f.detectChanges();
 }
 const chatPanel = (f: Fab) =>
@@ -229,6 +237,13 @@ function expectOpenedAiChat(
 }
 
 describe('AiChatFab', () => {
+  // The chat is a @defer block, i.e. a dynamic import. Load the module once before the fake timers
+  // start: a module fetch that waits on a faked timer never resolves. Even though the module is
+  // imported statically above, dropping this makes the first panel open time out.
+  beforeAll(async () => {
+    await import('./project-ai-chat');
+  });
+
   function useLatestReopen() {
     setAiChatReopenModeReadOverrideForTests('latest');
   }
@@ -335,22 +350,22 @@ describe('AiChatFab', () => {
       expect(api.getAICredits).not.toHaveBeenCalled();
     });
 
-    it('keeps entry openable when credits are exhausted', () => {
+    it('keeps entry openable when credits are exhausted', async () => {
       const { f, ctx } = setup({ getAICredits: vi.fn(() => of(exhaustedCredits)) });
       ctx.setBoard();
       f.detectChanges();
       expect(entry(f)!.disabled).toBe(false);
-      openPanel(f);
+      await openPanel(f);
       expect(chat(f)).toBeTruthy();
     });
   });
 
   describe('board and backlog', () => {
-    it('asks about the active project without picking an item on board', () => {
+    it('asks about the active project without picking an item on board', async () => {
       const { f, ctx, api } = setup({ activeId: 4 });
       ctx.setBoard();
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       expect(f.nativeElement.querySelector('select')).toBeNull();
       expect(chat(f)).toBeTruthy();
       expect(api.getLatestProjectAIChat).not.toHaveBeenCalled();
@@ -358,45 +373,45 @@ describe('AiChatFab', () => {
       expect(api.postProjectAIChat).toHaveBeenCalledWith(4, '期限が近いものは', 'new', undefined, undefined, false);
     });
 
-    it('asks about the active project without picking an item on backlog', () => {
+    it('asks about the active project without picking an item on backlog', async () => {
       const { f, ctx, api } = setup({ url: '/backlog', activeId: 4 });
       ctx.setBacklog();
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       expect(f.nativeElement.querySelector('select')).toBeNull();
       expect(api.getLatestProjectAIChat).not.toHaveBeenCalled();
       ask(f, 'Doing は');
       expect(api.postProjectAIChat).toHaveBeenCalledWith(4, 'Doing は', 'new', undefined, undefined, false);
     });
 
-    it('shows no apply buttons on board', () => {
+    it('shows no apply buttons on board', async () => {
       useLatestReopen();
       const { f, ctx } = setup();
       ctx.setBoard();
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       expect(f.nativeElement.querySelector('.ai-chat-msg[data-role="assistant"]')).toBeTruthy();
       expect(applyButtons(f)).toEqual([]);
     });
   });
 
   describe('item detail', () => {
-    it('uses the item project (not the active one) and sends the open item number', () => {
+    it('uses the item project (not the active one) and sends the open item number', async () => {
       const { f, ctx, api } = setup({ url: '/items/3', activeId: 1 });
       ctx.setDetail(detailTarget({ projectId: 7 }), handlers);
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       expect(api.getLatestProjectAIChat).not.toHaveBeenCalled();
       ask(f, '要約して');
       expect(api.postProjectAIChat).toHaveBeenCalledWith(7, '要約して', 'new', 3, undefined, false);
     });
 
-    it('shows apply buttons only when the open item is editable', () => {
+    it('shows apply buttons only when the open item is editable', async () => {
       useLatestReopen();
       const { f, ctx } = setup({ url: '/items/3' });
       ctx.setDetail(detailTarget(), handlers);
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       expect(applyButtons(f)).toEqual(['説明に反映', 'コメント追加']);
       ctx.setDetail(detailTarget({ canEdit: false }), handlers);
       f.detectChanges();
@@ -404,13 +419,13 @@ describe('AiChatFab', () => {
       expect(chat(f)).toBeTruthy();
     });
 
-    it('confirms apply with the number and title of the open item', () => {
+    it('confirms apply with the number and title of the open item', async () => {
       useLatestReopen();
       const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
       const { f, ctx } = setup({ url: '/items/3' });
       ctx.setDetail(detailTarget(), handlers);
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       const [toDescription, toComment] = applyButtonEls(f);
       toDescription.click();
       toComment.click();
@@ -418,12 +433,12 @@ describe('AiChatFab', () => {
       expect(confirm.mock.calls[1][0]).toContain('#3 ログインの修正 に');
     });
 
-    it('keeps the same chat (no reload) when moving to another item of the same project', () => {
+    it('keeps the same chat (no reload) when moving to another item of the same project', async () => {
       useLatestReopen();
       const { f, ctx, api } = setup({ url: '/items/3' });
       ctx.setDetail(detailTarget(), handlers);
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       const first = chat(f);
       ctx.setDetail(detailTarget({ number: 4, itemId: 40, title: '別' }), handlers);
       f.detectChanges();
@@ -433,12 +448,12 @@ describe('AiChatFab', () => {
       expect(api.postProjectAIChat).toHaveBeenCalledWith(1, 'これは', 5, 4, undefined, false);
     });
 
-    it('keeps the chat and shows the in-flight answer when moving from one item detail to another', () => {
+    it('keeps the chat and shows the in-flight answer when moving from one item detail to another', async () => {
       useLatestReopen();
       const { f, ctx, api } = setup({ url: '/items/3' });
       ctx.setDetail(detailTarget(), handlers);
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       const firstEl = chat(f);
       const firstInstance = f.debugElement.query(By.directive(ProjectAiChat)).componentInstance;
       const pending = new Subject<{
@@ -468,11 +483,11 @@ describe('AiChatFab', () => {
       expect(api.getLatestProjectAIChat).toHaveBeenCalledTimes(1);
     });
 
-    it('starts empty when the next item detail belongs to another project', () => {
+    it('starts empty when the next item detail belongs to another project', async () => {
       const { f, ctx, api } = setup({ url: '/items/3' });
       ctx.setDetail(detailTarget(), handlers);
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       ctx.releaseDetailItem();
       f.detectChanges();
       ctx.setDetail(detailTarget({ number: 4, itemId: 40, projectId: 7 }), handlers);
@@ -481,12 +496,12 @@ describe('AiChatFab', () => {
       expect(api.getLatestProjectAIChat).not.toHaveBeenCalled();
     });
 
-    it('reloads the history when the next item detail belongs to another project (latest reopen)', () => {
+    it('reloads the history when the next item detail belongs to another project (latest reopen)', async () => {
       useLatestReopen();
       const { f, ctx, api } = setup({ url: '/items/3' });
       ctx.setDetail(detailTarget(), handlers);
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       ctx.releaseDetailItem();
       f.detectChanges();
       ctx.setDetail(detailTarget({ number: 4, itemId: 40, projectId: 7 }), handlers);
@@ -509,7 +524,7 @@ describe('AiChatFab', () => {
   });
 
   describe('project switch', () => {
-    it('closes the panel, then shows the history of the new project when reopened', () => {
+    it('closes the panel, then shows the history of the new project when reopened', async () => {
       useLatestReopen();
       const other = { ...answer, id: 9, projectId: 2, body: '別のプロジェクトの回答' };
       const getLatestProjectAIChat = vi.fn((projectId: number) =>
@@ -518,27 +533,27 @@ describe('AiChatFab', () => {
       const { f, ctx, activeId } = setup({ getLatestProjectAIChat });
       ctx.setBoard();
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       expect(f.nativeElement.textContent).toContain('回答');
       activeId.set(2);
       f.detectChanges();
       expect(f.componentInstance.open()).toBe(false);
       expect(chat(f)).toBeNull();
-      openPanel(f);
+      await openPanel(f);
       expect(getLatestProjectAIChat).toHaveBeenLastCalledWith(2);
       expect(f.nativeElement.textContent).toContain('別のプロジェクトの回答');
       expect(f.nativeElement.querySelectorAll('.ai-chat-msg')).toHaveLength(1);
     });
 
-    it('reopens an empty new conversation after project switch when prefs are new', () => {
+    it('reopens an empty new conversation after project switch when prefs are new', async () => {
       const { f, ctx, activeId, api } = setup();
       ctx.setBoard();
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       expect(api.getLatestProjectAIChat).not.toHaveBeenCalled();
       activeId.set(2);
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       expect(api.getLatestProjectAIChat).not.toHaveBeenCalled();
       expect(chatPanel(f).conversationId()).toBeNull();
       expect(f.nativeElement.textContent).toContain('このプロジェクトについて質問できます。');
@@ -546,7 +561,7 @@ describe('AiChatFab', () => {
   });
 
   describe('user switch', () => {
-    it('shows the history of the new user, not the previous one', () => {
+    it('shows the history of the new user, not the previous one', async () => {
       useLatestReopen();
       const mine = { ...answer, id: 9, body: '次のユーザーの回答' };
       const getLatestProjectAIChat = vi
@@ -556,7 +571,7 @@ describe('AiChatFab', () => {
       const { f, ctx, auth } = setup({ getLatestProjectAIChat });
       ctx.setBoard();
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       auth.user.set({ id: 2, loginName: 'v', displayName: 'V', role: 'member', disabled: false });
       f.detectChanges();
       f.detectChanges();
@@ -567,11 +582,11 @@ describe('AiChatFab', () => {
       expect(bodies).toEqual(['次のユーザーの回答']);
     });
 
-    it('does not load latest after user switch when prefs are new', () => {
+    it('does not load latest after user switch when prefs are new', async () => {
       const { f, ctx, auth, api } = setup();
       ctx.setBoard();
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       expect(api.getLatestProjectAIChat).not.toHaveBeenCalled();
       auth.user.set({ id: 2, loginName: 'v', displayName: 'V', role: 'member', disabled: false });
       f.detectChanges();
@@ -581,25 +596,111 @@ describe('AiChatFab', () => {
     });
   });
 
+  describe('lazy chat chunk', () => {
+    const statusText = (f: Fab) =>
+      f.nativeElement.querySelector('.ai-chat-fab-body .ai-chat-fab-status')?.textContent?.trim() ?? null;
+
+    it('keeps the chat out of the panel until its chunk has loaded, then shows it', async () => {
+      const { f, ctx } = setup({ deferManual: true });
+      ctx.setBoard();
+      f.detectChanges();
+      entry(f)!.click();
+      f.detectChanges();
+      // The panel itself (header, close button) is there; the chat is not.
+      expect(f.nativeElement.querySelector('.ai-chat-fab-panel')).toBeTruthy();
+      expect(chat(f)).toBeNull();
+      const [block] = await f.getDeferBlocks();
+      await block.render(DeferBlockState.Loading);
+      expect(statusText(f)).toBe('読み込み中…');
+      expect(chat(f)).toBeNull();
+      await block.render(DeferBlockState.Complete);
+      expect(chat(f)).toBeTruthy();
+      expect(statusText(f)).toBeNull();
+    });
+
+    it('closes while the chunk is loading and shows one chat after reopening', async () => {
+      const { f, ctx } = setup({ deferManual: true });
+      ctx.setBoard();
+      f.detectChanges();
+      entry(f)!.click();
+      f.detectChanges();
+      // Close while the chat is not there yet.
+      f.nativeElement.querySelector('.ai-chat-fab-close').click();
+      f.detectChanges();
+      expect(f.nativeElement.querySelector('.ai-chat-fab-panel')).toBeNull();
+      expect(entry(f)).toBeTruthy();
+      entry(f)!.click();
+      f.detectChanges();
+      const blocks = await f.getDeferBlocks();
+      expect(blocks.length).toBe(1);
+      await blocks[0].render(DeferBlockState.Complete);
+      expect(f.nativeElement.querySelectorAll('app-project-ai-chat').length).toBe(1);
+    });
+
+    it('opens the full page without a conversation while the chunk is still loading', async () => {
+      const { f, ctx } = setup({ deferManual: true });
+      ctx.setBoard();
+      f.detectChanges();
+      entry(f)!.click();
+      f.detectChanges();
+      const [block] = await f.getDeferBlocks();
+      await block.render(DeferBlockState.Loading);
+      const open = spyWindowOpen();
+      f.nativeElement.querySelector('.ai-chat-fab-expand').click();
+      f.detectChanges();
+      expect(open).toHaveBeenCalledTimes(1);
+      const href = String(open.mock.calls[0]![0]);
+      expect(href).toContain('/ai-chat');
+      expect(href).toContain('project=1');
+      expect(href).not.toContain('conversation=8');
+    });
+
+    it('tells the user to reload when the chunk cannot be loaded', async () => {
+      const { f, ctx } = setup({ deferManual: true });
+      ctx.setBoard();
+      f.detectChanges();
+      entry(f)!.click();
+      f.detectChanges();
+      const [block] = await f.getDeferBlocks();
+      await block.render(DeferBlockState.Error);
+      expect(statusText(f)).toContain('再読み込み');
+      expect(chat(f)).toBeNull();
+    });
+
+    it('can still close the panel after the load failed', async () => {
+      const { f, ctx } = setup({ deferManual: true });
+      ctx.setBoard();
+      f.detectChanges();
+      entry(f)!.click();
+      f.detectChanges();
+      const [block] = await f.getDeferBlocks();
+      await block.render(DeferBlockState.Error);
+      f.nativeElement.querySelector('.ai-chat-fab-close').click();
+      f.detectChanges();
+      expect(f.nativeElement.querySelector('.ai-chat-fab-panel')).toBeNull();
+      expect(entry(f)).toBeTruthy();
+    });
+  });
+
   describe('open and close', () => {
-    it('reopens an empty new conversation after close when prefs are new', () => {
+    it('reopens an empty new conversation after close when prefs are new', async () => {
       const { f, ctx, api } = setup();
       ctx.setBoard();
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       expect(api.getLatestProjectAIChat).not.toHaveBeenCalled();
       f.componentInstance.closePanel({ restoreFocus: false });
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       expect(api.getLatestProjectAIChat).not.toHaveBeenCalled();
       expect(chatPanel(f).conversationId()).toBeNull();
     });
 
-    it('closes panel when navigating off ai-chat routes', () => {
+    it('closes panel when navigating off ai-chat routes', async () => {
       const { f, ctx } = setup();
       ctx.setBoard();
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       expect(f.componentInstance.open()).toBe(true);
       // simulate routeUrl update that onNavigation reads
       (f.componentInstance as unknown as { routeUrl: { set: (u: string) => void } }).routeUrl.set(
@@ -610,11 +711,11 @@ describe('AiChatFab', () => {
       expect(f.componentInstance.open()).toBe(false);
     });
 
-    it('keeps panel open when navigating to another chrome route', () => {
+    it('keeps panel open when navigating to another chrome route', async () => {
       const { f, ctx } = setup();
       ctx.setBoard();
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       (f.componentInstance as unknown as { routeUrl: { set: (u: string) => void } }).routeUrl.set(
         '/settings',
       );
@@ -623,11 +724,11 @@ describe('AiChatFab', () => {
       expect(f.componentInstance.open()).toBe(true);
     });
 
-    it('does not close on Esc while a dialog is open', () => {
+    it('does not close on Esc while a dialog is open', async () => {
       const { f, ctx } = setup();
       ctx.setBoard();
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       vi.advanceTimersByTime(300);
       const dialog = document.createElement('dialog');
       dialog.setAttribute('open', '');
@@ -638,12 +739,12 @@ describe('AiChatFab', () => {
       dialog.remove();
     });
 
-    it('hides the entry button while the panel is open and shows it again after close', () => {
+    it('hides the entry button while the panel is open and shows it again after close', async () => {
       const { f, ctx } = setup();
       ctx.setBoard();
       f.detectChanges();
       expect(entry(f)).toBeTruthy();
-      openPanel(f);
+      await openPanel(f);
       expect(f.componentInstance.open()).toBe(true);
       expect(entry(f)).toBeNull();
       f.componentInstance.closePanel({ restoreFocus: false });
@@ -652,11 +753,11 @@ describe('AiChatFab', () => {
       expect(entry(f)).toBeTruthy();
     });
 
-    it('closes on Esc after open guard and restores focus to entry', () => {
+    it('closes on Esc after open guard and restores focus to entry', async () => {
       const { f, ctx } = setup();
       ctx.setBoard();
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       flushRender();
       expect(f.componentInstance.open()).toBe(true);
       expect(entry(f)).toBeNull();
@@ -672,11 +773,11 @@ describe('AiChatFab', () => {
       expect(document.activeElement).toBe(btn);
     });
 
-    it('ignores Esc while composing or keyCode 229', () => {
+    it('ignores Esc while composing or keyCode 229', async () => {
       const { f, ctx } = setup();
       ctx.setBoard();
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       vi.advanceTimersByTime(300);
       document.dispatchEvent(
         new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, isComposing: true }),
@@ -690,11 +791,11 @@ describe('AiChatFab', () => {
       expect(f.componentInstance.open()).toBe(true);
     });
 
-    it('ignores Esc repeat', () => {
+    it('ignores Esc repeat', async () => {
       const { f, ctx } = setup();
       ctx.setBoard();
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       vi.advanceTimersByTime(300);
       document.dispatchEvent(
         new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, repeat: true }),
@@ -703,11 +804,11 @@ describe('AiChatFab', () => {
       expect(f.componentInstance.open()).toBe(true);
     });
 
-    it('skips focus restore when a dialog is open', () => {
+    it('skips focus restore when a dialog is open', async () => {
       const { f, ctx } = setup();
       ctx.setBoard();
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       flushRender();
       vi.advanceTimersByTime(300);
       const dialog = document.createElement('dialog');
@@ -721,22 +822,22 @@ describe('AiChatFab', () => {
       dialog.remove();
     });
 
-    it('renders a full-height dock panel with expand control', () => {
+    it('renders a full-height dock panel with expand control', async () => {
       const { f, ctx } = setup();
       ctx.setBoard();
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       const panel = f.nativeElement.querySelector('#ai-chat-fab-panel') as HTMLElement;
       expect(panel).toBeTruthy();
       expect(panel.querySelector('.ai-chat-fab-expand')).toBeTruthy();
       expect(panel.querySelector('.ai-chat--dock')).toBeTruthy();
     });
 
-    it('does not close on Esc while a textarea is focused (L-522)', () => {
+    it('does not close on Esc while a textarea is focused (L-522)', async () => {
       const { f, ctx } = setup();
       ctx.setBoard();
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       vi.advanceTimersByTime(300);
       const ta = f.nativeElement.querySelector('textarea') as HTMLTextAreaElement;
       expect(ta).toBeTruthy();
@@ -746,21 +847,21 @@ describe('AiChatFab', () => {
       expect(f.componentInstance.open()).toBe(true);
     });
 
-    it('labels the expand control as opening in a new tab', () => {
+    it('labels the expand control as opening in a new tab', async () => {
       const { f, ctx } = setup();
       ctx.setBoard();
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       const btn = expandButton(f);
       expect(btn.textContent?.trim()).toBe('新しいタブ');
       expect(btn.getAttribute('aria-label')).toBe('AIチャットを新しいタブで開く');
     });
 
-    it('closes the dock only after a successful window.open to /ai-chat', () => {
+    it('closes the dock only after a successful window.open to /ai-chat', async () => {
       const { f, ctx, router } = setup();
       ctx.setBoard();
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       const nav = vi.spyOn(router, 'navigate');
       const prepare = vi.spyOn(
         (f.componentInstance as unknown as { location: { prepareExternalUrl: (u: string) => string } })
@@ -777,11 +878,11 @@ describe('AiChatFab', () => {
       expect(f.componentInstance.expanding()).toBe(false);
     });
 
-    it('hands the conversation picked in the dock over to the page', () => {
+    it('hands the conversation picked in the dock over to the page', async () => {
       const { f, ctx, router, api } = setup();
       ctx.setBoard();
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       const picked = { ...conversation, id: 8 };
       api.getProjectAIConversation.mockReturnValue(of({ conversation: picked, messages: [] }));
       chatPanel(f).selectConversation(8);
@@ -792,11 +893,11 @@ describe('AiChatFab', () => {
       expect(nav).not.toHaveBeenCalled();
     });
 
-    it('hands an unsaved new conversation over as conversation=new', () => {
+    it('hands an unsaved new conversation over as conversation=new', async () => {
       const { f, ctx, router } = setup();
       ctx.setBoard();
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       chatPanel(f).startNew();
       const nav = vi.spyOn(router, 'navigate');
       const open = spyWindowOpen();
@@ -805,12 +906,12 @@ describe('AiChatFab', () => {
       expect(nav).not.toHaveBeenCalled();
     });
 
-    it('opens the page without a conversation while the dock has not settled one yet', () => {
+    it('opens the page without a conversation while the dock has not settled one yet', async () => {
       useLatestReopen();
       const { f, ctx, router } = setup({ getLatestProjectAIChat: vi.fn(() => new Subject()) });
       ctx.setBoard();
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       const nav = vi.spyOn(router, 'navigate');
       const open = spyWindowOpen();
       f.componentInstance.expandToPage();
@@ -819,16 +920,16 @@ describe('AiChatFab', () => {
       expect(nav).not.toHaveBeenCalled();
     });
 
-    it('does not carry the conversation of a closed dock over to the next one', () => {
+    it('does not carry the conversation of a closed dock over to the next one', async () => {
       useLatestReopen();
       const { f, ctx, router, api } = setup();
       ctx.setBoard();
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       f.componentInstance.closePanel({ restoreFocus: false });
       f.detectChanges();
       api.getLatestProjectAIChat.mockReturnValue(new Subject());
-      openPanel(f);
+      await openPanel(f);
       const nav = vi.spyOn(router, 'navigate');
       const open = spyWindowOpen();
       f.componentInstance.expandToPage();
@@ -837,12 +938,12 @@ describe('AiChatFab', () => {
       expect(nav).not.toHaveBeenCalled();
     });
 
-    it('cannot expand while the dock is sending, and can again after the answer', () => {
+    it('cannot expand while the dock is sending, and can again after the answer', async () => {
       useLatestReopen();
       const { f, ctx, router, api } = setup();
       ctx.setBoard();
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       const pending = new Subject<unknown>();
       api.postProjectAIChat.mockReturnValue(pending as never);
       const nav = vi.spyOn(router, 'navigate');
@@ -860,26 +961,26 @@ describe('AiChatFab', () => {
       expect(open).toHaveBeenCalledTimes(1);
     });
 
-    it('can expand after a dock that was closed while sending is opened again', () => {
+    it('can expand after a dock that was closed while sending is opened again', async () => {
       const { f, ctx, api } = setup();
       ctx.setBoard();
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       api.postProjectAIChat.mockReturnValue(new Subject() as never);
       ask(f, '長い質問');
       expect(expandButton(f).disabled).toBe(true);
       f.componentInstance.closePanel({ restoreFocus: false });
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       expect(expandButton(f).disabled).toBe(false);
     });
 
-    it('keeps sending (expand disabled) after moving from the board to an item detail while sending', () => {
+    it('keeps sending (expand disabled) after moving from the board to an item detail while sending', async () => {
       useLatestReopen();
       const { f, ctx, router, api } = setup();
       ctx.setBoard();
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       api.postProjectAIChat.mockReturnValue(new Subject() as never);
       ask(f, '長い質問');
       expect(expandButton(f).disabled).toBe(true);
@@ -895,12 +996,12 @@ describe('AiChatFab', () => {
       expect(expandButton(f).disabled).toBe(true);
     });
 
-    it('does not hand the conversation of the previous project over while the next one is loading', () => {
+    it('does not hand the conversation of the previous project over while the next one is loading', async () => {
       useLatestReopen();
       const { f, ctx, router, api } = setup({ url: '/items/3' });
       ctx.setDetail(detailTarget(), handlers);
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       ctx.releaseDetailItem();
       f.detectChanges();
       api.getLatestProjectAIChat.mockReturnValue(new Subject());
@@ -913,11 +1014,11 @@ describe('AiChatFab', () => {
       expect(nav).not.toHaveBeenCalled();
     });
 
-    it('keeps the conversation the new chat reports right after it is made again', () => {
+    it('keeps the conversation the new chat reports right after it is made again', async () => {
       const { f, ctx, router } = setup();
       ctx.setBoard();
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       ctx.clear();
       f.detectChanges();
       ctx.setDetail(detailTarget(), handlers);
@@ -929,12 +1030,12 @@ describe('AiChatFab', () => {
       expect(nav).not.toHaveBeenCalled();
     });
 
-    it('passes the detail project id when it differs from activeId', () => {
+    it('passes the detail project id when it differs from activeId', async () => {
       const { f, ctx, router, activeId } = setup({ activeId: 1 });
       activeId.set(1);
       ctx.setDetail(detailTarget({ projectId: 7 }), handlers);
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       const nav = vi.spyOn(router, 'navigate');
       const open = spyWindowOpen();
       f.componentInstance.expandToPage();
@@ -942,11 +1043,11 @@ describe('AiChatFab', () => {
       expect(nav).not.toHaveBeenCalled();
     });
 
-    it('keeps the dock open when window.open is blocked', () => {
+    it('keeps the dock open when window.open is blocked', async () => {
       const { f, ctx, router } = setup();
       ctx.setBoard();
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       const nav = vi.spyOn(router, 'navigate');
       spyWindowOpen(null);
       f.componentInstance.expandToPage();
@@ -956,11 +1057,11 @@ describe('AiChatFab', () => {
       expect(f.componentInstance.expanding()).toBe(false);
     });
 
-    it('keeps the dock open when createUrlTree throws', () => {
+    it('keeps the dock open when createUrlTree throws', async () => {
       const { f, ctx, router } = setup();
       ctx.setBoard();
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       const nav = vi.spyOn(router, 'navigate');
       const open = spyWindowOpen();
       vi.spyOn(router, 'createUrlTree').mockImplementation(() => {
@@ -987,23 +1088,23 @@ describe('AiChatFab', () => {
       );
     }
 
-    it('shows a left-edge resize handle when the panel is open', () => {
+    it('shows a left-edge resize handle when the panel is open', async () => {
       stubDesktopMatchMedia();
       const { f, ctx } = setup();
       ctx.setBoard();
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       const handle = f.nativeElement.querySelector('.ai-chat-fab-resize-handle') as HTMLElement;
       expect(handle).toBeTruthy();
       expect(handle.getAttribute('aria-hidden')).toBe('true');
     });
 
-    it('updates the dock CSS variable while dragging and persists on pointer up', () => {
+    it('updates the dock CSS variable while dragging and persists on pointer up', async () => {
       stubDesktopMatchMedia();
       const { f, ctx } = setup();
       ctx.setBoard();
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       const panel = f.nativeElement.querySelector('#ai-chat-fab-panel') as HTMLElement;
       const handle = f.nativeElement.querySelector('.ai-chat-fab-resize-handle') as HTMLElement;
       vi.spyOn(panel, 'getBoundingClientRect').mockReturnValue({
@@ -1033,13 +1134,13 @@ describe('AiChatFab', () => {
       expect(localStorage.getItem(AI_CHAT_DOCK_WIDTH_PX_KEY)).toBe('480');
     });
 
-    it('does not persist width when pointer up without a drag', () => {
+    it('does not persist width when pointer up without a drag', async () => {
       stubDesktopMatchMedia();
       localStorage.removeItem(AI_CHAT_DOCK_WIDTH_PX_KEY);
       const { f, ctx } = setup();
       ctx.setBoard();
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       const panel = f.nativeElement.querySelector('#ai-chat-fab-panel') as HTMLElement;
       const handle = f.nativeElement.querySelector('.ai-chat-fab-resize-handle') as HTMLElement;
       vi.spyOn(panel, 'getBoundingClientRect').mockReturnValue({
@@ -1063,7 +1164,7 @@ describe('AiChatFab', () => {
       expect(localStorage.getItem(AI_CHAT_DOCK_WIDTH_PX_KEY)).toBeNull();
     });
 
-    it('does not start resize on mobile viewport', () => {
+    it('does not start resize on mobile viewport', async () => {
       vi.stubGlobal(
         'matchMedia',
         vi.fn((q: string) => ({
@@ -1075,7 +1176,7 @@ describe('AiChatFab', () => {
       const { f, ctx } = setup();
       ctx.setBoard();
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       const handle = f.nativeElement.querySelector('.ai-chat-fab-resize-handle') as HTMLElement;
       handle.dispatchEvent(
         new PointerEvent('pointerdown', { bubbles: true, clientX: 500, pointerId: 2 }),
@@ -1085,7 +1186,7 @@ describe('AiChatFab', () => {
   });
 
   describe('dock layout', () => {
-    it('contracts fab-body > app-project-ai-chat height chain for long dock history', () => {
+    it('contracts fab-body > app-project-ai-chat height chain for long dock history', async () => {
       useLatestReopen();
       const longMessages = Array.from({ length: 40 }, (_, i) => ({
         id: i + 1,
@@ -1100,7 +1201,7 @@ describe('AiChatFab', () => {
       });
       ctx.setBoard();
       f.detectChanges();
-      openPanel(f);
+      await openPanel(f);
       flushRender();
 
       const panel = f.nativeElement.querySelector('#ai-chat-fab-panel') as HTMLElement;
