@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"strings"
-	"time"
 )
 
 func (h handler) listUsers(w http.ResponseWriter, r *http.Request) {
@@ -118,7 +117,7 @@ func (h handler) patchUser(w http.ResponseWriter, r *http.Request) {
 			reply(w, 401, map[string]string{"message": msgCurrentPassword})
 			return
 		}
-		user, ok := h.changeOwnPasswordAndReissue(w, r, actor, *in.CurrentPassword, *in.Password, time.Now().UTC())
+		user, ok := h.changeOwnPasswordAndReissue(w, r, actor, *in.CurrentPassword, *in.Password, h.now().UTC())
 		if !ok {
 			return
 		}

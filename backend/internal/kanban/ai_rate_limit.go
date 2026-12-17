@@ -102,7 +102,7 @@ func (h handler) reserveAIRateLimit(r *http.Request) (userID int64, at time.Time
 	if !ok {
 		return 0, time.Time{}, false, false
 	}
-	at = time.Now()
+	at = h.now()
 	if !h.rateLimiter.Try(u.ID, at) {
 		return u.ID, at, false, true
 	}

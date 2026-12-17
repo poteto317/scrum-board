@@ -3,7 +3,6 @@ package kanban
 import (
 	"encoding/json"
 	"net/http"
-	"time"
 )
 
 func (h handler) exportRoadmapDrawMyMap(w http.ResponseWriter, r *http.Request) {
@@ -34,7 +33,7 @@ func (h handler) exportRoadmapDrawMyMap(w http.ResponseWriter, r *http.Request) 
 		edges = []RoadmapNodeEdge{}
 	}
 	doc := BuildDrawMyMapDocument(nodes, edges)
-	name := roadmapExportFilename(p.ID, time.Now())
+	name := roadmapExportFilename(p.ID, h.now())
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Content-Disposition", contentDispositionAttachment(name, "application/json"))
 	w.WriteHeader(http.StatusOK)

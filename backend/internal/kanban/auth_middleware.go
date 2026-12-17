@@ -105,7 +105,7 @@ func (h handler) userFromBasicAuth(r *http.Request) (User, bool) {
 		return User{}, false
 	}
 	// Locked and rejected both fall back to anonymous (sessionOptional), never 429.
-	user, result := h.verifyCredentials(r, h.basicAttempts, loginName, pass, "basic", time.Now().UTC())
+	user, result := h.verifyCredentials(r, h.basicAttempts, loginName, pass, "basic", h.now().UTC())
 	return user, result == credentialAccepted
 }
 
@@ -135,7 +135,7 @@ func (h handler) userFromAPIKey(r *http.Request) (User, int64, bool) {
 	if !ok {
 		return User{}, 0, false
 	}
-	now := time.Now().UTC()
+	now := h.now().UTC()
 	ip := clientIP(r)
 	prefix := plaintext
 	if len(prefix) > apiKeyPrefixLen {
@@ -183,7 +183,7 @@ func (h handler) requireCookieUser(w http.ResponseWriter, r *http.Request) (User
 		reply(w, 401, map[string]string{"message": msgLoginRequired})
 		return User{}, false
 	}
-	actor, err := h.repo.UserBySessionID(r.Context(), c.Value, time.Now().UTC())
+	actor, err := h.repo.UserBySessionID(r.Context(), c.Value, h.now().UTC())
 	if err != nil {
 		reply(w, 401, map[string]string{"message": msgLoginRequired})
 		return User{}, false
@@ -199,14 +199,14 @@ func (h handler) withSessionAuth(next http.Handler) http.Handler {
 		}
 		c, err := r.Cookie(SessionCookieName)
 		if err == nil && c.Value != "" {
-			user, err := h.repo.UserBySessionID(r.Context(), c.Value, time.Now().UTC())
+			user, err := h.repo.UserBySessionID(r.Context(), c.Value, h.now().UTC())
 			if err == nil {
 				next.ServeHTTP(w, r.WithContext(withUser(r.Context(), user)))
 				return
 			}
 		}
 		if user, keyID, ok := h.userFromAPIKey(r); ok {
-			h.recordAPIKeyUse(r.Context(), keyID, time.Now().UTC())
+			h.recordAPIKeyUse(r.Context(), keyID, h.now().UTC())
 			next.ServeHTTP(w, r.WithContext(withUser(r.Context(), user)))
 			return
 		}

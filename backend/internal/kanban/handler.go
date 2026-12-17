@@ -41,6 +41,9 @@ type handler struct {
 	attachmentSlots   chan struct{}
 	// attachmentSlotWait is how long GET content may wait for a slot; 0 is the default (see contentSlotWait).
 	attachmentSlotWait time.Duration
+	// clock returns the current time for every time-dependent decision of the handler (sessions, expiry,
+	// password age, rate limits, file names). nil is the production clock, time.Now (see now).
+	clock func() time.Time
 
 	// chatMaxOutputTokens is the most output of one chat model call (AI_CHAT_MAX_OUTPUT_TOKENS).
 	chatMaxOutputTokens int64
@@ -208,6 +211,24 @@ func WithAttachmentSlotWait(d time.Duration) Option {
 		}
 		h.attachmentSlotWait = d
 	}
+}
+
+// WithClock replaces the handler's clock (tests). A nil clock is ignored and keeps time.Now.
+func WithClock(clock func() time.Time) Option {
+	return func(h *handler) {
+		if clock != nil {
+			h.clock = clock
+		}
+	}
+}
+
+// now is the handler's current time. The zero value of clock is time.Now, so a handler built
+// directly (handler{repo: repo}) behaves like production.
+func (h handler) now() time.Time {
+	if h.clock == nil {
+		return time.Now()
+	}
+	return h.clock()
 }
 
 func NewHandler(repo Repository, opts ...Option) http.Handler {

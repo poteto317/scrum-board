@@ -24,7 +24,7 @@ func (h handler) login(w http.ResponseWriter, r *http.Request) {
 		reply(w, 401, map[string]string{"message": msgLoginFailed})
 		return
 	}
-	now := time.Now().UTC()
+	now := h.now().UTC()
 	// verifyCredentials clears login-key failures once credentials are accepted (before session I/O),
 	// so a transient CreateSession failure does not push a valid user toward 429.
 	user, result := h.verifyCredentials(r, h.loginAttempts, loginName, in.Password, "login", now)
@@ -51,7 +51,7 @@ func (h handler) firebaseLogin(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	now := time.Now().UTC()
+	now := h.now().UTC()
 	user, ok := h.verifyFirebaseExchange(w, r, in.IDToken, now)
 	if !ok {
 		return
@@ -238,7 +238,7 @@ func (h handler) changePassword(w http.ResponseWriter, r *http.Request) {
 		invalid(w, msgUserInvalid)
 		return
 	}
-	now := time.Now().UTC()
+	now := h.now().UTC()
 	user, ok := h.changeOwnPasswordAndReissue(w, r, actor, in.CurrentPassword, in.NewPassword, now)
 	if !ok {
 		return
