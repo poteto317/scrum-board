@@ -8,6 +8,11 @@ import (
 	"strings"
 )
 
+const (
+	msgRecurringIntervalWeeks = "intervalWeeks は1〜52の整数で指定してください。"
+	msgRecurringIntervalStart = "intervalStart は YYYY-MM-DD 形式の日付か null で指定してください。"
+)
+
 func failRecurring(w http.ResponseWriter, err error) {
 	if errors.Is(err, ErrNotFound) {
 		reply(w, 404, map[string]string{"message": "繰り返しルールが見つかりません。"})
@@ -31,7 +36,7 @@ func recurringPathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 }
 
 func (h handler) listRecurringRules(w http.ResponseWriter, r *http.Request) {
-	projectID, err := h.activeProjectForByNumber(r.Context())
+	projectID, err := h.resolveByNumberProjectID(r)
 	if err != nil {
 		fail(w, err)
 		return
@@ -46,14 +51,16 @@ func (h handler) listRecurringRules(w http.ResponseWriter, r *http.Request) {
 
 func (h handler) createRecurringRule(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Name        string          `json:"name"`
-		Title       string          `json:"title"`
-		Description *string         `json:"description"`
-		Cron        string          `json:"cron"`
-		Timezone    json.RawMessage `json:"timezone"`
-		ColumnID    int64           `json:"columnId"`
-		Enabled     *bool           `json:"enabled"`
-		ProjectID   json.RawMessage `json:"projectId"`
+		Name          string          `json:"name"`
+		Title         string          `json:"title"`
+		Description   *string         `json:"description"`
+		Cron          string          `json:"cron"`
+		Timezone      json.RawMessage `json:"timezone"`
+		ColumnID      int64           `json:"columnId"`
+		Enabled       *bool           `json:"enabled"`
+		ProjectID     json.RawMessage `json:"projectId"`
+		IntervalWeeks *int            `json:"intervalWeeks"`
+		IntervalStart *string         `json:"intervalStart"`
 	}
 	if !decode(w, r, &body) {
 		return
@@ -86,6 +93,18 @@ func (h handler) createRecurringRule(w http.ResponseWriter, r *http.Request) {
 		invalid(w, "列を選んでください。")
 		return
 	}
+	interval := 1
+	if body.IntervalWeeks != nil {
+		interval = *body.IntervalWeeks
+		if !validRecurringIntervalWeeks(interval) {
+			invalid(w, msgRecurringIntervalWeeks)
+			return
+		}
+	}
+	if _, err := normalizeRecurringIntervalStart(body.IntervalStart); err != nil {
+		invalid(w, msgRecurringIntervalStart)
+		return
+	}
 	projectID, err := h.resolveCreateRecurringProjectID(r, body.ProjectID)
 	if err != nil {
 		if errors.Is(err, ErrProject) {
@@ -96,13 +115,15 @@ func (h handler) createRecurringRule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	created, err := h.repo.CreateRecurringRule(r.Context(), projectID, RecurringRuleInput{
-		Name:        body.Name,
-		Title:       body.Title,
-		Description: desc,
-		Cron:        body.Cron,
-		Timezone:    tz,
-		ColumnID:    body.ColumnID,
-		Enabled:     body.Enabled,
+		Name:          body.Name,
+		Title:         body.Title,
+		Description:   desc,
+		Cron:          body.Cron,
+		Timezone:      tz,
+		ColumnID:      body.ColumnID,
+		Enabled:       body.Enabled,
+		IntervalWeeks: interval,
+		IntervalStart: body.IntervalStart,
 	})
 	if err != nil {
 		failRecurring(w, err)
@@ -159,13 +180,15 @@ func (h handler) updateRecurringRule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Name        json.RawMessage `json:"name"`
-		Title       json.RawMessage `json:"title"`
-		Description json.RawMessage `json:"description"`
-		Cron        json.RawMessage `json:"cron"`
-		Timezone    json.RawMessage `json:"timezone"`
-		ColumnID    json.RawMessage `json:"columnId"`
-		Enabled     json.RawMessage `json:"enabled"`
+		Name          json.RawMessage `json:"name"`
+		Title         json.RawMessage `json:"title"`
+		Description   json.RawMessage `json:"description"`
+		Cron          json.RawMessage `json:"cron"`
+		Timezone      json.RawMessage `json:"timezone"`
+		ColumnID      json.RawMessage `json:"columnId"`
+		Enabled       json.RawMessage `json:"enabled"`
+		IntervalWeeks json.RawMessage `json:"intervalWeeks"`
+		IntervalStart json.RawMessage `json:"intervalStart"`
 	}
 	if !decode(w, r, &body) {
 		return
@@ -252,12 +275,36 @@ func (h handler) updateRecurringRule(w http.ResponseWriter, r *http.Request) {
 		}
 		patch.Enabled = &enabled
 	}
+	if len(body.IntervalWeeks) > 0 {
+		var n int
+		if string(body.IntervalWeeks) == "null" || json.Unmarshal(body.IntervalWeeks, &n) != nil || !validRecurringIntervalWeeks(n) {
+			invalid(w, msgRecurringIntervalWeeks)
+			return
+		}
+		patch.IntervalWeeks = &n
+	}
+	if len(body.IntervalStart) > 0 {
+		patch.IntervalStartSet = true
+		if string(body.IntervalStart) != "null" {
+			var s string
+			if json.Unmarshal(body.IntervalStart, &s) != nil {
+				invalid(w, msgRecurringIntervalStart)
+				return
+			}
+			if _, err := normalizeRecurringIntervalStart(&s); err != nil {
+				invalid(w, msgRecurringIntervalStart)
+				return
+			}
+			patch.IntervalStart = &s
+		}
+	}
 	if patch.Name == nil && patch.Title == nil && patch.Description == nil &&
-		patch.Cron == nil && patch.Timezone == nil && patch.ColumnID == nil && patch.Enabled == nil {
+		patch.Cron == nil && patch.Timezone == nil && patch.ColumnID == nil && patch.Enabled == nil &&
+		patch.IntervalWeeks == nil && !patch.IntervalStartSet {
 		invalid(w, "更新する項目を指定してください。")
 		return
 	}
-	projectID, err := h.activeProjectForByNumber(r.Context())
+	projectID, err := h.resolveByNumberProjectID(r)
 	if err != nil {
 		fail(w, err)
 		return

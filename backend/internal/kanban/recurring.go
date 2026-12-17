@@ -11,6 +11,7 @@ import (
 const (
 	maxRecurringNameLen  = 80
 	defaultRecurringTZ   = "Asia/Tokyo"
+	maxRecurringInterval = 52
 )
 
 // RecurringRule is the API shape for a recurring create rule.
@@ -27,6 +28,10 @@ type RecurringRule struct {
 	LastFiredAt *time.Time `json:"lastFiredAt"`
 	CreatedAt   time.Time  `json:"createdAt"`
 	UpdatedAt   time.Time  `json:"updatedAt"`
+	// IntervalWeeks runs the cron only every N weeks (1 = every matching week).
+	IntervalWeeks int `json:"intervalWeeks"`
+	// IntervalStart is the first week's date (YYYY-MM-DD, rule timezone). Nil = createdAt's date.
+	IntervalStart *string `json:"intervalStart"`
 }
 
 // RecurringRuleInput is the create payload (handler applies defaults before calling).
@@ -38,17 +43,24 @@ type RecurringRuleInput struct {
 	Timezone    string
 	ColumnID    int64
 	Enabled     *bool
+	// IntervalWeeks 0 means the default (1).
+	IntervalWeeks int
+	IntervalStart *string
 }
 
 // RecurringRulePatch is a partial update (omitted fields unchanged; L-002).
 type RecurringRulePatch struct {
-	Name        *string
-	Title       *string
-	Description *string
-	Cron        *string
-	Timezone    *string
-	ColumnID    *int64
-	Enabled     *bool
+	Name          *string
+	Title         *string
+	Description   *string
+	Cron          *string
+	Timezone      *string
+	ColumnID      *int64
+	Enabled       *bool
+	IntervalWeeks *int
+	// IntervalStartSet distinguishes "set to null" from "omitted".
+	IntervalStartSet bool
+	IntervalStart    *string
 }
 
 func normalizeRecurringName(name string) (string, error) {
@@ -65,6 +77,24 @@ func normalizeRecurringTitle(title string) (string, error) {
 		return "", ErrRecurring
 	}
 	return title, nil
+}
+
+// validRecurringIntervalWeeks reports whether n is an allowed interval (1..52).
+func validRecurringIntervalWeeks(n int) bool {
+	return n >= 1 && n <= maxRecurringInterval
+}
+
+// normalizeRecurringIntervalStart accepts nil or a YYYY-MM-DD calendar date.
+func normalizeRecurringIntervalStart(s *string) (*string, error) {
+	if s == nil {
+		return nil, nil
+	}
+	v := strings.TrimSpace(*s)
+	d, err := time.Parse(time.DateOnly, v)
+	if err != nil || d.Format(time.DateOnly) != v {
+		return nil, ErrRecurring
+	}
+	return &v, nil
 }
 
 func normalizeRecurringDescription(desc string) (string, error) {
@@ -99,19 +129,32 @@ func prepareRecurringCreate(in RecurringRuleInput) (RecurringRuleInput, error) {
 	if in.ColumnID <= 0 {
 		return RecurringRuleInput{}, ErrColumn
 	}
+	interval := in.IntervalWeeks
+	if interval == 0 {
+		interval = 1
+	}
+	if !validRecurringIntervalWeeks(interval) {
+		return RecurringRuleInput{}, ErrRecurring
+	}
+	start, err := normalizeRecurringIntervalStart(in.IntervalStart)
+	if err != nil {
+		return RecurringRuleInput{}, err
+	}
 	enabled := true
 	if in.Enabled != nil {
 		enabled = *in.Enabled
 	}
 	en := enabled
 	return RecurringRuleInput{
-		Name:        name,
-		Title:       title,
-		Description: desc,
-		Cron:        cronSpec,
-		Timezone:    tz,
-		ColumnID:    in.ColumnID,
-		Enabled:     &en,
+		Name:          name,
+		Title:         title,
+		Description:   desc,
+		Cron:          cronSpec,
+		Timezone:      tz,
+		ColumnID:      in.ColumnID,
+		Enabled:       &en,
+		IntervalWeeks: interval,
+		IntervalStart: start,
 	}, nil
 }
 
@@ -163,13 +206,26 @@ func applyRecurringRulePatch(rule RecurringRule, p RecurringRulePatch) (Recurrin
 	if p.Enabled != nil {
 		rule.Enabled = *p.Enabled
 	}
+	if p.IntervalWeeks != nil {
+		if !validRecurringIntervalWeeks(*p.IntervalWeeks) {
+			return RecurringRule{}, ErrRecurring
+		}
+		rule.IntervalWeeks = *p.IntervalWeeks
+	}
+	if p.IntervalStartSet {
+		start, err := normalizeRecurringIntervalStart(p.IntervalStart)
+		if err != nil {
+			return RecurringRule{}, err
+		}
+		rule.IntervalStart = start
+	}
 	return rule, nil
 }
 
 func (r MySQLRepository) ListRecurringRules(ctx context.Context, projectID int64) ([]RecurringRule, error) {
 	rows, err := r.DB.QueryContext(ctx, `
 SELECT id, project_id, name, title, description, cron, timezone, column_id, enabled,
-       last_fired_at, created_at, updated_at
+       last_fired_at, created_at, updated_at, interval_weeks, interval_start
 FROM recurring_rules WHERE project_id=?
 ORDER BY id ASC`, projectID)
 	if err != nil {
@@ -210,8 +266,9 @@ func (r MySQLRepository) CreateRecurringRule(ctx context.Context, projectID int6
 		return RecurringRule{}, err
 	}
 	res, err := r.DB.ExecContext(ctx, `
-INSERT INTO recurring_rules(project_id, name, title, description, cron, timezone, column_id, enabled)
-VALUES(?,?,?,?,?,?,?,?)`, projectID, fields.Name, fields.Title, fields.Description, fields.Cron, fields.Timezone, fields.ColumnID, *fields.Enabled)
+INSERT INTO recurring_rules(project_id, name, title, description, cron, timezone, column_id, enabled, interval_weeks, interval_start)
+VALUES(?,?,?,?,?,?,?,?,?,?)`, projectID, fields.Name, fields.Title, fields.Description, fields.Cron, fields.Timezone, fields.ColumnID, *fields.Enabled,
+		fields.IntervalWeeks, fields.IntervalStart)
 	if err != nil {
 		return RecurringRule{}, dbError(err)
 	}
@@ -250,9 +307,10 @@ func (r MySQLRepository) UpdateRecurringRule(ctx context.Context, projectID, id 
 	}
 	if _, err = tx.ExecContext(ctx, `
 UPDATE recurring_rules
-SET name=?, title=?, description=?, cron=?, timezone=?, column_id=?, enabled=?
+SET name=?, title=?, description=?, cron=?, timezone=?, column_id=?, enabled=?, interval_weeks=?, interval_start=?
 WHERE id=? AND project_id=?`,
-		rule.Name, rule.Title, rule.Description, rule.Cron, rule.Timezone, rule.ColumnID, rule.Enabled, id, projectID); err != nil {
+		rule.Name, rule.Title, rule.Description, rule.Cron, rule.Timezone, rule.ColumnID, rule.Enabled,
+		rule.IntervalWeeks, rule.IntervalStart, id, projectID); err != nil {
 		return RecurringRule{}, err
 	}
 	if err = tx.Commit(); err != nil {
@@ -281,7 +339,7 @@ func loadRecurringRule(ctx context.Context, db interface {
 }, id int64) (RecurringRule, error) {
 	row := db.QueryRowContext(ctx, `
 SELECT id, project_id, name, title, description, cron, timezone, column_id, enabled,
-       last_fired_at, created_at, updated_at
+       last_fired_at, created_at, updated_at, interval_weeks, interval_start
 FROM recurring_rules WHERE id=?`, id)
 	rule, err := scanRecurringRule(row)
 	if err == sql.ErrNoRows {
@@ -293,7 +351,7 @@ FROM recurring_rules WHERE id=?`, id)
 func loadRecurringRuleForUpdate(ctx context.Context, tx *sql.Tx, id int64) (RecurringRule, error) {
 	row := tx.QueryRowContext(ctx, `
 SELECT id, project_id, name, title, description, cron, timezone, column_id, enabled,
-       last_fired_at, created_at, updated_at
+       last_fired_at, created_at, updated_at, interval_weeks, interval_start
 FROM recurring_rules WHERE id=? FOR UPDATE`, id)
 	rule, err := scanRecurringRule(row)
 	if err == sql.ErrNoRows {
@@ -310,15 +368,24 @@ func scanRecurringRule(s recurringScanner) (RecurringRule, error) {
 	var rule RecurringRule
 	var lastFired sql.NullTime
 	var enabled int
+	var intervalStart sql.NullString
 	err := s.Scan(
 		&rule.ID, &rule.ProjectID, &rule.Name, &rule.Title, &rule.Description,
 		&rule.Cron, &rule.Timezone, &rule.ColumnID, &enabled, &lastFired,
-		&rule.CreatedAt, &rule.UpdatedAt,
+		&rule.CreatedAt, &rule.UpdatedAt, &rule.IntervalWeeks, &intervalStart,
 	)
 	if err != nil {
 		return RecurringRule{}, err
 	}
 	rule.Enabled = enabled != 0
+	if intervalStart.Valid {
+		// DATE may scan as "YYYY-MM-DD" or a full timestamp depending on parseTime; keep the date part.
+		v := intervalStart.String
+		if len(v) > len(time.DateOnly) {
+			v = v[:len(time.DateOnly)]
+		}
+		rule.IntervalStart = &v
+	}
 	if lastFired.Valid {
 		t := lastFired.Time.UTC()
 		rule.LastFiredAt = &t

@@ -58,3 +58,42 @@ func TestInitializeRecurringRulesIdempotentAndKeepsItemIdentity(t *testing.T) {
 		}
 	}
 }
+
+func TestInitializeRecurringRulesAddsIntervalColumnsToOldTable(t *testing.T) {
+	db := mysqlTestDB(t, "")
+	ctx := context.Background()
+	r := MySQLRepository{DB: db}
+	if _, err := db.Exec(`DELETE FROM recurring_rules`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`ALTER TABLE recurring_rules DROP COLUMN interval_weeks, DROP COLUMN interval_start`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO recurring_rules(project_id, name, title, description, cron, timezone, column_id)
+VALUES(1,'old','old','','0 9 * * 6','Asia/Tokyo',1)`); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		if err := r.InitializeRecurringRules(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list, err := r.ListRecurringRules(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 || list[0].IntervalWeeks != 1 || list[0].IntervalStart != nil {
+		t.Fatalf("list=%+v", list)
+	}
+	start := "2026-12-21"
+	weeks := 2
+	updated, err := r.UpdateRecurringRule(ctx, 1, list[0].ID, RecurringRulePatch{
+		IntervalWeeks: &weeks, IntervalStartSet: true, IntervalStart: &start,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.IntervalWeeks != 2 || updated.IntervalStart == nil || *updated.IntervalStart != start {
+		t.Fatalf("updated=%+v", updated)
+	}
+}
