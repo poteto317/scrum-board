@@ -16,6 +16,7 @@ import { NavigationStart, Router } from '@angular/router';
 import { filter } from 'rxjs';
 import { Api } from './api';
 import { Project } from './models';
+import { BoardConditionalFetcher } from './board-conditional-fetcher';
 import { ProjectBoardCache } from './project-board-cache';
 import { shouldSyncProjectQuery, urlPathOf, withProjectQueryParam } from './project-query';
 import { projectsForSelectDisplay } from './project-select-display';
@@ -47,6 +48,7 @@ export class ProjectSwitcher {
   readonly projectSession = inject(ProjectSession);
   private readonly api = inject(Api);
   private readonly projectBoardCache = inject(ProjectBoardCache);
+  private readonly boardFetcher = inject(BoardConditionalFetcher);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly projectSwitcherRef = viewChild<ElementRef<HTMLElement>>('projectSwitcher');
@@ -299,6 +301,7 @@ export class ProjectSwitcher {
     if (activeId == null || activeId <= 0) return;
     this.projectBoardCache.refreshOthers(
       this.api,
+      this.boardFetcher,
       activeId,
       this.projectSession.projects().map((p) => p.id),
     );

@@ -1,6 +1,7 @@
 import { Injectable, signal } from '@angular/core';
 import { finalize } from 'rxjs';
 import { Api } from './api';
+import { BoardConditionalFetcher, FetchedBoard } from './board-conditional-fetcher';
 import { Label, LabelCatalogChange, applyLabelCatalogChangeToItems } from './label';
 import { BoardSettings, Column, Item } from './models';
 
@@ -26,6 +27,12 @@ export class ProjectBoardCache {
   /** Columns seen with the backlog, so the backlog can be shown at once (items alone are not enough). */
   private readonly backlogColumns = new Map<number, Column[]>();
   private readonly boardWriteGen = new Map<number, number>();
+  /**
+   * ETag of the body behind each board snapshot. writeBoardSnapshot is the only place that sets a snapshot,
+   * and only refreshOthers passes an ETag; any other writer drops it, so a 304 never leaves a snapshot that
+   * came from somewhere else (or from an older body) in place.
+   */
+  private readonly snapshotEtag = new Map<number, string>();
   private readonly inFlight = new Set<string>();
   private running = 0;
   private readonly queue: Array<() => void> = [];
@@ -43,6 +50,7 @@ export class ProjectBoardCache {
     this.backlogItems.clear();
     this.backlogColumns.clear();
     this.boardWriteGen.clear();
+    this.snapshotEtag.clear();
     this.inFlight.clear();
     this.queue.length = 0;
     this.running = 0;
@@ -61,10 +69,11 @@ export class ProjectBoardCache {
 
   private applyCatalogLabelChange(change: LabelCatalogChange): void {
     let changed = false;
-    for (const snap of this.boardSnapshots.values()) {
+    for (const [projectId, snap] of this.boardSnapshots.entries()) {
       const res = applyLabelCatalogChangeToItems(snap.items, change);
       if (res.changed) {
         snap.items = res.items;
+        this.dropSnapshotEtag(projectId);
         changed = true;
       }
     }
@@ -162,17 +171,23 @@ export class ProjectBoardCache {
   }
 
   /**
-   * Force-refresh board snapshots for listbox status dots (even when warm).
+   * Refresh board snapshots for listbox status dots (even when warm), with a conditional GET:
+   * a 304 whose ETag matches the one behind the snapshot leaves it (and the revision) alone.
    * Does not touch backlog. Skips activeId (active board is already live).
    */
-  refreshOthers(api: Api, activeId: number, projectIds: number[]): void {
+  refreshOthers(
+    api: Api,
+    fetcher: BoardConditionalFetcher,
+    activeId: number,
+    projectIds: number[],
+  ): void {
     for (const id of projectIds) {
       if (!Number.isFinite(id) || id <= 0 || id === activeId) continue;
-      this.enqueueBoardRefresh(api, id);
+      this.enqueueBoardRefresh(api, fetcher, id);
     }
   }
 
-  private enqueueBoardRefresh(api: Api, projectId: number): void {
+  private enqueueBoardRefresh(api: Api, fetcher: BoardConditionalFetcher, projectId: number): void {
     if (!Number.isFinite(projectId) || projectId <= 0) return;
     const key = `board:${projectId}`;
     if (this.inFlight.has(key)) return;
@@ -181,8 +196,8 @@ export class ProjectBoardCache {
     const run = () => {
       const epoch = this.epoch;
       this.running++;
-      api
-        .board(projectId)
+      fetcher
+        .fetch(api, projectId)
         .pipe(
           finalize(() => {
             this.inFlight.delete(key);
@@ -191,11 +206,12 @@ export class ProjectBoardCache {
           }),
         )
         .subscribe({
-          next: (res) => {
+          next: (fetched) => {
             if (epoch !== this.epoch) return;
             if ((this.boardWriteGen.get(projectId) ?? 0) !== gen) return;
-            const { items, columns, settings } = extractBoard(res);
-            this.writeBoardSnapshot(projectId, items, columns, settings);
+            if (this.isSnapshotCurrent(projectId, fetched)) return;
+            const { items, columns, settings } = extractBoard(fetched.board);
+            this.writeBoardSnapshot(projectId, items, columns, settings, fetched.etag);
           },
           error: () => undefined,
         });
@@ -256,6 +272,16 @@ export class ProjectBoardCache {
     return snap;
   }
 
+  /** A 304 whose ETag is the one behind the warm snapshot: nothing to rewrite, no revision bump. */
+  private isSnapshotCurrent(projectId: number, fetched: FetchedBoard): boolean {
+    return (
+      fetched.notModified &&
+      fetched.etag !== '' &&
+      this.snapshotEtag.get(projectId) === fetched.etag &&
+      this.isBoardWarm(projectId)
+    );
+  }
+
   private isBoardWarm(projectId: number): boolean {
     return this.getWarmBoard(projectId) != null;
   }
@@ -269,10 +295,18 @@ export class ProjectBoardCache {
     items: Item[],
     columns: Column[],
     settings?: BoardSettings,
+    etag?: string,
   ): void {
     if (!this.isValidBoardPut(projectId, columns)) return;
     this.boardSnapshots.set(projectId, cloneSnapshot(items, columns, settings));
+    if (etag) this.snapshotEtag.set(projectId, etag);
+    else this.dropSnapshotEtag(projectId);
     this.bumpRevision();
+  }
+
+  /** Direct edits of a snapshot's items (label catalog) must call this: the snapshot no longer matches its ETag. */
+  private dropSnapshotEtag(projectId: number): void {
+    this.snapshotEtag.delete(projectId);
   }
 
   private bumpBoardWriteGen(projectId: number): number {
