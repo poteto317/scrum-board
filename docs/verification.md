@@ -164,3 +164,14 @@
 - 既定の `docker compose`（profile なし）では `web-dev` が含まれないこと
 - `frontend` の CSS 変更で `web-dev` が再ビルドし、クライアントへ反映されること
 - `npm test -- --watch=false` と `npm run build` が通ること
+
+### Scheduler トークンの強度の検証と、失敗の制限・記録（#337）
+
+- 起動: `SCHEDULER_JOB_TOKEN` が 32 バイト未満（前後の空白を除く）だとサーバーが起動に失敗する。32 バイトなら起動する。未設定・空はトークン認証なし（管理者セッションだけ）で起動する。エラーにトークンの値と長さは出ない。日本語など多バイトの値は、バイト数で数える。
+- スクリプト: `deploy-gcp.sh` と `ensure-*-scheduler.sh` 5 本は、31 バイトまたは空白を含むトークンで、gcloud・docker・openssl を呼ぶ前に止まる。相対パス・別のディレクトリから起動しても同じ。`scripts/check-scheduler-token-strength.sh`（CI の `deploy-guards`）が確かめる。
+- 制限: 誤ったトークンを同じ IP から 5 回送ると、6 回目は正しいトークンでも 403。別の IP・別の /64 は影響を受けない。ジョブ 6 経路すべてで同じ。管理者セッションは、ロック中も通る。ヘッダーなし・空白だけ・Content-Type 不正・サーバーのトークンが空、は数えない。成功を挟んでも、15 分以内の失敗の累計 5 回でロックされる。ログインの制限とは別に数える。
+- 記録: 失敗は `auth.login` / `failure`、ロック中の拒否は `auth.login` / `locked`（`auth_method=scheduler_token`、`login_name=scheduler`、`client_ip`）。ログにトークンの値は出ない。
+- 本番に反映する前: Secret Manager の `scrum-board-scheduler-job-token`（`SECRET_ID_SCHEDULER_JOB_TOKEN` で変えていればその名前）の長さを、README の手順（`| tr -d '\n' | wc -c`）で確かめる。32 より小さいと、新しいリビジョンが起動に失敗する（旧リビジョンは動き続ける）。
+- ローテーション: Secret Manager に新しい版 → ジョブ 6 本（週次スプリントは手動）をまとめて更新 → 6 本とも 2xx を確認。更新の途中の失敗は、15 分で解ける。
+- 既知の制約: Cloud Scheduler のジョブ設定にトークンが平文で残る（`cloudscheduler.jobs.get` で読める）。OIDC への移行は別カード。失敗の数はプロセスごと（複数インスタンスでは各自）。共有の送信元 IP では、古いトークンのジョブが他のジョブを最大 15 分止めうる。
+- テスト: `scheduler_job_auth_test.go`、`cmd/server/wiring_test.go`（`TestCheckSchedulerJobToken…`・`TestRunChecksTheSchedulerTokenFirst`）、`scripts/check-scheduler-token-strength.sh`。

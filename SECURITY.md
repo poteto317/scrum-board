@@ -68,6 +68,17 @@ Privilege-related actions emit structured `slog` events (`msg` = `security audit
 
 `client_ip` uses the same `clientIP` helper as the login/Basic rate limiters (#170/#176). Logs must never include passwords, request bodies, or other secrets. Failures on user/ACL/credits HTTP paths do not emit audit events; brute-force is covered by `auth.login` failure/locked.
 
+### Scheduler job token (`X-Scheduler-Token`, #337)
+
+Cloud Scheduler calls six session-exempt routes (`/api/trash/purge`, `/api/sessions/purge`, `/api/ai-chat-images/purge`, `/api/recurring/run`, `/api/sprints/run-weekly`, `/api/archive/auto-archive`) with a shared secret. An admin session also passes.
+
+- **Strength.** `SCHEDULER_JOB_TOKEN` must be at least 32 bytes after trimming (`openssl rand -hex 32` gives 64). A shorter value makes the server refuse to start (`checkSchedulerJobToken`, the first statement of `run()`; the message carries neither the value nor its length). Unset or blank keeps token auth off, so only an admin session can run the jobs. `deploy-gcp.sh` and the five `ensure-*-scheduler.sh` scripts reject a token under 32 bytes or containing whitespace before any gcloud/docker call (`scripts/lib/scheduler-token.sh`; CI runs `scripts/check-scheduler-token-strength.sh`).
+- **Failure limit.** A wrong `X-Scheduler-Token` counts per client IP (same `clientIP` as the login limiters, IPv6 grouped by /64) with a separate limiter: 5 failures within 15 minutes lock the IP for 15 minutes. While locked, even the right token gets the same 403 as a wrong one. An admin session still passes. A missing or blank header, a wrong `Content-Type`, and a server with no token configured are not counted.
+- **Audit.** Failures and lock-outs are logged as `auth.login` (`failure` / `locked`, `auth_method=scheduler_token`, `login_name=scheduler`, `client_ip`). Successes are not logged (the jobs run on a schedule). The token is never logged.
+- **Plaintext in the job config (accepted for now).** `ensure-*-scheduler.sh` passes the token in Cloud Scheduler `--headers`, so anyone with `cloudscheduler.jobs.get` can read it. Treat that permission as sensitive. Moving to OIDC (Cloud Scheduler signs the call, no shared secret) is a separate change.
+- **Side effect of the per-IP limit.** Cloud Scheduler calls come from shared Google addresses, so a job that keeps sending an old token (for example during rotation) can lock out the other jobs behind the same address for up to 15 minutes. Counters are process-local, so with several instances each one counts on its own. The key relies on nginx setting `X-Real-IP`; if `clientIP` cannot be determined (empty), all such requests share one bucket.
+- **Rotation.** Add a new Secret Manager version, then update all six jobs in the same session (the weekly sprint job has no ensure script: use `gcloud scheduler jobs update http` by hand), deploy, and check that all six return 2xx. Failures between the secret change and the last job update clear on their own within 15 minutes.
+
 ### Known limitations of login / Basic rate limiting
 
 - If browsers resend cached edge Basic to `/api/`, the client IP can get Basic-locked for 15 minutes; CLI users behind the same IP then get 401 with correct app credentials. Workaround: `POST /api/auth/login` and send the `sb_session` cookie (`-b`). The login form is not affected (separate counters).

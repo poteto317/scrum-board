@@ -5666,7 +5666,7 @@ components:
       type: apiKey
       in: header
       name: X-Scheduler-Token
-      description: Cloud Scheduler 向け共有トークン（サーバ環境変数 SCHEDULER_JOB_TOKEN と一致）
+      description: Cloud Scheduler 向け共有トークン（サーバ環境変数 SCHEDULER_JOB_TOKEN と一致。32 バイト以上が必須で、未満だとサーバーは起動しない）。誤ったトークンは IP 単位で数え、15 分以内に 5 回で 15 分間、トークンでの認証を通さない（正しいトークンも 403。管理者セッションは通る）
   schemas:
     Error:
       type: object
