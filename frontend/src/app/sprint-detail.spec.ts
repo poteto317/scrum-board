@@ -153,6 +153,53 @@ describe('SprintDetail page', () => {
     return { f, api, session, auth, sprintSeed };
   }
 
+  it('loads the board with no ETag, then reloads after a save with the stored ETag and keeps the candidates on a 304', () => {
+    const body = {
+      columns: [{ id: 1, name: 'Todo', position: 0 }],
+      items: [
+        item({ id: 10, number: 10, title: 'Member A' }),
+        item({ id: 11, number: 11, title: 'Candidate B' }),
+      ],
+      settings: { cardLayout: 'pack', activeProjectId: 1 },
+    };
+    const boardConditional = vi
+      .fn()
+      .mockReturnValueOnce(of({ status: 'ok', etag: '"e1"', body }))
+      .mockReturnValue(of({ status: 'notModified', etag: '"e1"' }));
+    const { f, api } = setup({ boardConditional, board: vi.fn() });
+    expect(boardConditional).toHaveBeenNthCalledWith(1, 1, undefined);
+    expect(f.componentInstance.candidates().map((i) => i.id)).toEqual([10, 11]);
+    f.componentInstance.onGoalInput('更新ゴール');
+    f.componentInstance.saveMeta();
+    f.detectChanges();
+    expect(boardConditional).toHaveBeenNthCalledWith(2, 1, '"e1"');
+    expect(f.componentInstance.candidates().map((i) => i.id)).toEqual([10, 11]);
+    expect(api.board).not.toHaveBeenCalled();
+    f.destroy();
+  });
+
+  it('reloads with a 200 body after a write moved the revision (the old ETag no longer matches)', () => {
+    const column = { id: 1, name: 'Todo', position: 0 };
+    const first = { columns: [column], items: [item({ id: 10, number: 10, title: 'Member A' })], settings: { cardLayout: 'pack', activeProjectId: 1 } };
+    const second = {
+      columns: [column],
+      items: [item({ id: 10, number: 10, title: 'Member A' }), item({ id: 12, number: 12, title: 'New C' })],
+      settings: { cardLayout: 'pack', activeProjectId: 1 },
+    };
+    const boardConditional = vi
+      .fn()
+      .mockReturnValueOnce(of({ status: 'ok', etag: '"e1"', body: first }))
+      .mockReturnValueOnce(of({ status: 'ok', etag: '"e2"', body: second }));
+    const { f } = setup({ boardConditional, board: vi.fn() });
+    expect(f.componentInstance.candidates().map((i) => i.id)).toEqual([10]);
+    f.componentInstance.onGoalInput('更新ゴール');
+    f.componentInstance.saveMeta();
+    f.detectChanges();
+    expect(boardConditional).toHaveBeenNthCalledWith(2, 1, '"e1"');
+    expect(f.componentInstance.candidates().map((i) => i.id)).toEqual([10, 12]);
+    f.destroy();
+  });
+
   it('PATCHes goal/dates on blur and keeps drafts on failure (L-001)', () => {
     const pending = new Subject<Sprint>();
     const { f, api } = setup({
