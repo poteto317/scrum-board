@@ -193,6 +193,8 @@
 - 保存期間の方針はなく、`client_ip` とログイン名（一覧で結合）が残り続ける。ユーザーを削除する API はなく、直接 SQL でも監査行が残っていれば `ON DELETE RESTRICT` で失敗する。
 - API キーの一括失効（#336）は専用のイベントを出さない。パスワード変更は `auth.password_change`（DB）と `user.update`（`slog`）、実際に無効化されたときは `user.update`（`slog`）で追える。`logout-all` は監査に残らない。`api_key.revoke` は利用者が 1 本を失効したときだけ。
 - 照合: コードの読解と grep（DB に書く呼び出し元とイベント名、パスワードを変える経路、`limit` の丸めと 400 の条件、外部キー（スキーマとマイグレーションの 2 か所）、ユーザー削除の SQL の有無、`slog` のイベント名の一覧）で確かめた。「DB の監査テーブルは無い」という趣旨の記述が `SECURITY.md`・README・docs に残っていないことも確かめた。
-- 既存テストが固定している範囲: 本人の `POST /api/auth/change-password` と admin のパスワード再設定が 1 件ずつ書くこと、セッション作成に失敗しても行が残ること、一覧が admin 限定であること、`limit` の既定と上限・不正値、イベント名ごとの `slog` の出方（`go test ./internal/kanban -run SecurityAudit` が通る）。固定していることを確かめられなかった範囲: 本人が自分に対して行う `PATCH /api/users/{id}` が DB の行を 1 件だけ書くこと、書き込みに失敗したときの `security_audit.persist` の警告（テスト名と該当の呼び出しを検索したが、直接確かめるテストは見つからなかった）。
+- 既存テスト（`go test ./internal/kanban -run SecurityAudit`、通る）が固定している範囲: 本人の `POST /api/auth/change-password` と admin のパスワード再設定が、メモリ上のリポジトリに 1 件ずつ書くこと。一覧が admin 限定であること。イベント名ごとの `slog` の出方。セッション作成に失敗しても `user.update` の `slog` が出ること。一覧の `limit` の既定・上限・不正値は、メモリ上のリポジトリで確かめている。
+- 固定していることを確かめられなかった範囲: 本人が自分に対して行う `PATCH /api/users/{id}` が DB の行を 1 件だけ書くこと、書き込みに失敗したときの `security_audit.persist` の警告、セッション作成に失敗したときに `auth.password_change` の行が残ること（テストが見ているのは `slog` の `user.update` だけ）。
+- MySQL 上では、テーブルが作られること（冪等）しか確かめていない。MySQL での 200 への丸め・新しい順・ログイン名の結合・`RESTRICT` は、スキーマとコードの読解で確かめたが、実行して確かめていない。
 - 未確認: 実際の API・本番での確認（コードの読解と上のテストだけ）。
-- 範囲外（別カードの候補）: 保存期間の方針と削除ジョブ（個人情報の保持）、ユーザー削除と `RESTRICT` の関係、`logout-all` の監査イベント、DB に保存するイベントの拡大、`docs/openapi.yaml` の `limit` の説明（丸めの記述）、固定していない範囲（本人の `PATCH` の行数、書き込み失敗の警告）のテスト。
+- 範囲外（別カードの候補）: 保存期間の方針と削除ジョブ（個人情報の保持）、ユーザー削除と `RESTRICT` の関係、`logout-all` の監査イベント、DB に保存するイベントの拡大、`docs/openapi.yaml` の `limit` の説明（丸めの記述）、固定していない範囲（本人の `PATCH` の行数、書き込み失敗の警告、セッション作成に失敗したときの行、MySQL 上の一覧）のテスト。
