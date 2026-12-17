@@ -184,3 +184,15 @@
 - テスト: `mcp/src/config.test.ts`・`http.test.ts`・`tools.test.ts`（`npm test`）。変異（`X-Api-Key` の削除、`redirect` の削除、Basic の併用、平文 HTTP の検査の削除、`trim()` の削除、ASCII の範囲の緩和、エラー文言へのキーの混入、判定順序の入れ替え）で落ちることを確認した。
 - 未確認: 本番の `/api` での実際の挙動（カードの「未確認の点」）。サーバーが `X-Api-Key` を受け付けることは、バックエンドの既存のテストが固定している。
 - 範囲外: `scripts/upload-coverage-record.mjs` の `SCRUM_BOARD_AUTH_*`（別のクライアント）。
+
+### 監査ログの記述が実装と合う（#339）
+
+- `SECURITY.md` の「Security audit logging」は、DB に保存する監査イベントが `auth.password_change` の 1 種類だけであり、ほかのイベントは `slog`（Cloud Logging）だけであることを書く。`auth.password_change` は DB にだけ書かれ、`slog` には出ない（別に `user.update` が出る）。
+- パスワードを変える 3 つの経路（本人の `POST /api/auth/change-password`、本人が自分に対する `PATCH /api/users/{id}`、admin が他人に対する `PATCH /api/users/{id}`）は、成功後にそれぞれ 1 件を書く。書き込みに失敗してもパスワード変更は成功のままで、再試行せず、`security_audit.persist` / `failure`（WARN）だけが残る。
+- 一覧は admin 限定の `GET /api/security-audit`。新しい順、`limit` の既定は 50。数値でない・1 未満・複数指定は 400。200 を超える値は 400 ではなく 200 に丸める（`docs/openapi.yaml` の `maximum: 200` は契約上の上限で、挙動の説明として矛盾とはみなさない）。
+- 保存期間の方針はなく、`client_ip` とログイン名（一覧で結合）が残り続ける。ユーザーを削除する API はなく、直接 SQL でも監査行が残っていれば `ON DELETE RESTRICT` で失敗する。
+- API キーの一括失効（#336）は専用のイベントを出さない。パスワード変更は `auth.password_change`（DB）と `user.update`（`slog`）、実際に無効化されたときは `user.update`（`slog`）で追える。`logout-all` は監査に残らない。`api_key.revoke` は利用者が 1 本を失効したときだけ。
+- 照合: コードの読解と grep（DB に書く呼び出し元とイベント名、パスワードを変える経路、`limit` の丸めと 400 の条件、外部キー（スキーマとマイグレーションの 2 か所）、ユーザー削除の SQL の有無、`slog` のイベント名の一覧）で確かめた。「DB の監査テーブルは無い」という趣旨の記述が `SECURITY.md`・README・docs に残っていないことも確かめた。
+- 既存テストが固定している範囲: 本人の `POST /api/auth/change-password` と admin のパスワード再設定が 1 件ずつ書くこと、セッション作成に失敗しても行が残ること、一覧が admin 限定であること、`limit` の既定と上限・不正値、イベント名ごとの `slog` の出方（`go test ./internal/kanban -run SecurityAudit` が通る）。固定していることを確かめられなかった範囲: 本人が自分に対して行う `PATCH /api/users/{id}` が DB の行を 1 件だけ書くこと、書き込みに失敗したときの `security_audit.persist` の警告（テスト名と該当の呼び出しを検索したが、直接確かめるテストは見つからなかった）。
+- 未確認: 実際の API・本番での確認（コードの読解と上のテストだけ）。
+- 範囲外（別カードの候補）: 保存期間の方針と削除ジョブ（個人情報の保持）、ユーザー削除と `RESTRICT` の関係、`logout-all` の監査イベント、DB に保存するイベントの拡大、`docs/openapi.yaml` の `limit` の説明（丸めの記述）、固定していない範囲（本人の `PATCH` の行数、書き込み失敗の警告）のテスト。
