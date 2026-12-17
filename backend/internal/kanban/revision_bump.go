@@ -2,6 +2,7 @@ package kanban
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"time"
@@ -80,7 +81,7 @@ func (h handler) withRevisionBump(next http.Handler) http.Handler {
 }
 
 // bumpingWriter bumps the revision before the first final status leaves the server.
-// It deliberately implements only Flush and Unwrap: ReadFrom, Push and Hijack are not
+// It deliberately implements only Flush, FlushError and Unwrap: ReadFrom, Push and Hijack are not
 // offered (only non-GET requests are wrapped, and the handlers that use those are GETs),
 // and http.NewResponseController reaches the real writer through Unwrap.
 type bumpingWriter struct {
@@ -103,11 +104,18 @@ func (b *bumpingWriter) Write(p []byte) (int, error) {
 	return b.ResponseWriter.Write(p)
 }
 
-func (b *bumpingWriter) Flush() {
+func (b *bumpingWriter) Flush() { _ = b.FlushError() }
+
+// FlushError is what http.ResponseController.Flush looks for first; Flush above is a thin call
+// to it. With only Flush the controller would stop here and never see the inner writer's error
+// (the SSE chat uses it to notice a gone client).
+func (b *bumpingWriter) FlushError() error {
 	b.settle(http.StatusOK) // Flush before any header sends an implicit 200
-	if f, ok := b.ResponseWriter.(http.Flusher); ok {
-		f.Flush()
+	err := http.NewResponseController(b.ResponseWriter).Flush()
+	if errors.Is(err, http.ErrNotSupported) {
+		return nil
 	}
+	return err
 }
 
 func (b *bumpingWriter) Unwrap() http.ResponseWriter { return b.ResponseWriter }

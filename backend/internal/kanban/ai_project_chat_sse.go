@@ -2,28 +2,41 @@ package kanban
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 )
 
-// projectChatWantsStream is true when the client asked for SSE on POST /ai-chat.
-func projectChatWantsStream(r *http.Request) bool {
+// ProjectChatWantsStream is true when the client asked for SSE on POST /ai-chat. It is the one
+// rule for "this request is a stream": the handler answers with SSE by it, and the server wiring
+// keeps such a request out of http.TimeoutHandler (which buffers and cannot flush) by it.
+func ProjectChatWantsStream(r *http.Request) bool {
 	if r.URL.Query().Get("stream") == "1" {
 		return true
 	}
 	return strings.Contains(r.Header.Get("Accept"), "text/event-stream")
 }
 
+// projectChatSSE writes the events of one chat. Once a write or flush fails (the client is gone),
+// it is broken: nothing more is written and every write reports success, so the model loop and
+// the storing of the turn go on (the question is kept even when the panel was closed).
+// The server_error event: what the stream says when its own work failed.
+const (
+	sseServerErrorCode    = "server_error"
+	sseServerErrorMessage = "処理に失敗しました。時間をおいて再試行してください。"
+)
+
 type projectChatSSE struct {
 	w       http.ResponseWriter
-	flusher http.Flusher
+	rc      *http.ResponseController
 	started bool
+	broken  bool
 }
 
 func newProjectChatSSE(w http.ResponseWriter) *projectChatSSE {
-	fl, _ := w.(http.Flusher)
-	return &projectChatSSE{w: w, flusher: fl}
+	return &projectChatSSE{w: w, rc: http.NewResponseController(w)}
 }
 
 func (s *projectChatSSE) ensureStarted() {
@@ -38,19 +51,40 @@ func (s *projectChatSSE) ensureStarted() {
 	s.w.WriteHeader(http.StatusOK)
 }
 
+// writeEvent writes one event and flushes it. A client that is gone is not an error for the
+// caller (see projectChatSSE: the stream breaks and later events are dropped). A payload that
+// cannot be encoded is found before anything is sent and becomes a fixed error event, so the
+// stream never ends silently; it is reported as an error only if even that cannot be encoded.
 func (s *projectChatSSE) writeEvent(event string, data any) error {
-	s.ensureStarted()
+	if s.broken {
+		return nil
+	}
 	payload, err := json.Marshal(data)
 	if err != nil {
-		return err
+		slog.Error("project chat stream payload not encodable", "event", event, "error", err)
+		event = "error"
+		payload, err = json.Marshal(map[string]string{"code": sseServerErrorCode, "message": sseServerErrorMessage})
+		if err != nil {
+			return err
+		}
 	}
+	s.ensureStarted()
 	if _, err := fmt.Fprintf(s.w, "event: %s\ndata: %s\n\n", event, payload); err != nil {
-		return err
+		s.breakStream(err)
+		return nil
 	}
-	if s.flusher != nil {
-		s.flusher.Flush()
+	// Flush through the ResponseController so a wrapper that reports the error (FlushError) is heard;
+	// a writer that cannot flush at all (ErrNotSupported) is not a failure.
+	if err := s.rc.Flush(); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		s.breakStream(err)
 	}
 	return nil
+}
+
+// breakStream stops the stream for good and warns once (nothing is written after it).
+func (s *projectChatSSE) breakStream(err error) {
+	s.broken = true
+	slog.Warn("project chat stream write failed", "error", err)
 }
 
 func (s *projectChatSSE) writeDelta(text string) error {
@@ -73,7 +107,7 @@ func projectChatFailureSSE(failure projectChatFailure) (code, message string) {
 	case projectChatModelFailed:
 		return "ai_failed", msgAIChatFailed
 	case projectChatToolFailed:
-		return "server_error", "処理に失敗しました。時間をおいて再試行してください。"
+		return sseServerErrorCode, sseServerErrorMessage
 	default:
 		return "ai_failed", msgAIChatFailed
 	}
