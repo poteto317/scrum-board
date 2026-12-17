@@ -45,6 +45,7 @@ Password change (`POST /api/auth/change-password`, Cookie required):
 - **API keys are revoked too (#336).** A password change (self, admin reset, or admin changing their own), disabling a user, and `POST /api/auth/logout-all` revoke every active API key of that user in the same transaction as the session delete (`revoked_at` is set; rows stay). 
   - Revocation cannot be undone and enabling the user again does not bring keys back; the user mints new keys. A self `PATCH` authenticated with an API key also revokes that key. Firebase-only users (no password) lose their keys through logout-all, an admin reset, or disabling. Lock order is users → sessions → user_api_keys.
   - Known limit: a key created by a request already in flight after the revoke transaction stays valid; repeat the operation to close it. Not covered: changing the Firebase link or the role does not revoke sessions or keys.
+- Every password change also writes an `auth.password_change` row to the database (not to `slog`); see [Persisted audit events (DB)](#persisted-audit-events-db).
 - If session creation fails after the password update (same class of failure as login after credentials are accepted), the password is already changed and every prior session is gone; the client must log in again with the new password.
 
 `AUTH_USER` is also the login name for the empty-DB admin seed (Compose and Cloud Run). When `users` is empty, `AUTH_USER` and `ADMIN_INITIAL_PASSWORD` are required; when users already exist, seed is a no-op and those env vars may be omitted. **`ADMIN_INITIAL_PASSWORD` must differ from `AUTH_PASSWORD` when both are set** so shared edge Basic cannot log in as admin (L-1001). Create/Update also reject any user password equal to `AUTH_PASSWORD` (when set) with HTTP 400; seed still fails with `ErrAuthSeed`.
@@ -53,7 +54,7 @@ Session-exempt and optional routes are documented in [docs/openapi.yaml](docs/op
 
 ### Security audit logging
 
-Privilege-related actions emit structured `slog` events (`msg` = `security audit`) to stdout → Cloud Run → Cloud Logging. There is no DB audit table. Search Cloud Logging with `jsonPayload.event="auth.login"` (also `user.create`, `user.update`, `api_key.create`, `api_key.revoke`, `item.acl.update`, `ai.credits.update`).
+Privilege-related actions emit structured `slog` events (`msg` = `security audit`) to stdout → Cloud Run → Cloud Logging. Only one event, `auth.password_change`, is also stored in the database (`security_audit_events`; see [Persisted audit events (DB)](#persisted-audit-events-db)); every other event is `slog` only. Search Cloud Logging with `jsonPayload.event="auth.login"` (also `user.create`, `user.update`, `api_key.create`, `api_key.revoke`, `item.acl.update`, `ai.credits.update`, and the WARN `security_audit.persist`).
 
 | event | outcome | When |
 | --- | --- | --- |
@@ -65,8 +66,26 @@ Privilege-related actions emit structured `slog` events (`msg` = `security audit
 | `api_key.revoke` | `success` | User revokes an API key (`api_key_id`; **no plaintext**) |
 | `item.acl.update` | `success` | Item ACL replaced |
 | `ai.credits.update` | `success` | AI credit limit set or cleared |
+| `security_audit.persist` | `failure` | Writing an `auth.password_change` row to the database failed (WARN, `error` attribute). |
 
-`client_ip` uses the same `clientIP` helper as the login/Basic rate limiters (#170/#176). Logs must never include passwords, request bodies, or other secrets. Failures on user/ACL/credits HTTP paths do not emit audit events; brute-force is covered by `auth.login` failure/locked.
+**API keys and the audit trail.** Revoking API keys in bulk (#336) has no audit event of its own. A password change leaves `auth.password_change` (DB) and `user.update` (`slog`); disabling a user leaves `user.update` (`slog`) only when the user was actually disabled; `POST /api/auth/logout-all` leaves no audit record. `api_key.revoke` is emitted only when a user revokes a single key.
+
+`client_ip` uses the same `clientIP` helper as the login/Basic rate limiters (#170/#176). Logs must never include passwords, request bodies, or other secrets. Failures on user/ACL/credits HTTP paths do not emit audit events; brute-force is covered by `auth.login` failure/locked. (`security_audit.persist` warns about a failed database write, so it is not an exception to the HTTP-failure rule.) The same rule applies to the `detail` and `client_ip` columns of the database table below.
+
+#### Persisted audit events (DB)
+
+`auth.password_change` (`outcome=success`) is written only to the `security_audit_events` table, not to `slog`. The `user.update` line is a separate `slog` event. One row is written after each successful password change, whichever way it was made:
+
+- the user's own `POST /api/auth/change-password`;
+- the user's own `PATCH /api/users/{id}` on themself;
+- an admin resetting another user's password with `PATCH /api/users/{id}`.
+
+A failed write does not fail the password change and is not retried: `security_audit.persist` (WARN) is then the only sign that a row is missing, and `user.update` is the only record of the change.
+
+- Columns: `id`, `created_at`, `event`, `outcome`, `actor_user_id`, `target_user_id`, `client_ip`, `detail` (JSON; no secrets).
+- `actor_user_id` and `target_user_id` reference `users(id)` with `ON DELETE RESTRICT`. There is no API to delete a user, and deleting one directly in SQL fails while audit rows reference it.
+- Read it with `GET /api/security-audit` (admin only): newest first, `limit` defaults to 50, a value above 200 is clamped to 200, and a non-numeric, below-1, or repeated `limit` is a 400. Each event includes `actorLoginName`, `targetLoginName` (looked up from `users`; omitted when the user row is not found) and `clientIp`.
+- **Retention: there is none.** Rows are never deleted or expired, so `client_ip` and login names (personal data) stay in the database indefinitely.
 
 ### Scheduler job token (`X-Scheduler-Token`, #337)
 
