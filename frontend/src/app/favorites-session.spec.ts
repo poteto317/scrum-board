@@ -1,5 +1,7 @@
 import { TestBed } from '@angular/core/testing';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { of, Subject } from 'rxjs';
 import { Api } from './api';
 import {
@@ -90,6 +92,26 @@ describe('FavoritesSession', () => {
     expect(session.items().map((i) => i.number)).toEqual([1]);
   });
 
+  it('asks with the stored ETag the second time, without a projectId, and keeps the favorites on a 304', () => {
+    const board = {
+      columns: [],
+      items: [{ id: 1, number: 1, title: 'keep', projectId: 1, favorite: true, columnId: 1 }],
+      settings: { cardLayout: 'pack', activeProjectId: 1 },
+    };
+    const boardConditional = vi
+      .fn()
+      .mockReturnValueOnce(of({ status: 'ok', etag: '"e1"', body: board }))
+      .mockReturnValueOnce(of({ status: 'notModified', etag: '"e1"' }));
+    (api as unknown as { boardConditional: unknown }).boardConditional = boardConditional;
+    session.loadForActiveProject();
+    session.items.set([]);
+    session.loadForActiveProject();
+    expect(boardConditional).toHaveBeenNthCalledWith(1, undefined, undefined);
+    expect(boardConditional).toHaveBeenNthCalledWith(2, undefined, '"e1"');
+    expect(session.items().map((i) => i.number)).toEqual([1]);
+    expect(api.board).not.toHaveBeenCalled();
+  });
+
   it('applyToggle adds and removes; revertToggle restores', () => {
     session.items.set([{ id: 1, number: 1, title: 'a', projectId: 1, favorite: true }]);
     const snap = session.items().map((i) => ({ ...i }));
@@ -128,5 +150,36 @@ describe('FavoritesSession', () => {
     });
     const next = TestBed.inject(FavoritesSession);
     expect(next.items()).toEqual([]);
+  });
+});
+
+describe('FavoritesSession over real HTTP', () => {
+  afterEach(() => {
+    TestBed.resetTestingModule();
+  });
+
+  it('sends If-None-Match on the second load and keeps the favorites on a 304', () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const projectSession = TestBed.inject(ProjectSession);
+    projectSession.activeId.set(1);
+    const http = TestBed.inject(HttpTestingController);
+    const session = TestBed.inject(FavoritesSession);
+    const board = {
+      columns: [],
+      items: [{ id: 1, number: 1, title: 'keep', projectId: 1, favorite: true, columnId: 1 }],
+      settings: { cardLayout: 'pack', activeProjectId: 1 },
+    };
+    session.loadForActiveProject();
+    const first = http.expectOne((r) => r.url === '/api/board');
+    expect(first.request.headers.has('If-None-Match')).toBe(false);
+    expect(first.request.params.has('projectId')).toBe(false);
+    first.flush(board, { headers: { ETag: '"e1"' } });
+    session.items.set([]);
+    session.loadForActiveProject();
+    const second = http.expectOne((r) => r.url === '/api/board');
+    expect(second.request.headers.get('If-None-Match')).toBe('"e1"');
+    second.flush(null, { status: 304, statusText: 'Not Modified', headers: { ETag: '"e1"' } });
+    http.verify();
+    expect(session.items().map((i) => i.number)).toEqual([1]);
   });
 });

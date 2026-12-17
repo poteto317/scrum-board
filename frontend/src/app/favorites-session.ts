@@ -1,5 +1,6 @@
 import { Injectable, effect, inject, signal, untracked } from '@angular/core';
 import { Api } from './api';
+import { BoardConditionalFetcher } from './board-conditional-fetcher';
 import { normalizeBoardData } from './board-data';
 import { Item } from './models';
 import { ProjectSession } from './project-session';
@@ -10,6 +11,7 @@ export type FavoriteListItem = Pick<Item, 'id' | 'number' | 'title' | 'projectId
 @Injectable({ providedIn: 'root' })
 export class FavoritesSession {
   private readonly api = inject(Api);
+  private readonly boardFetcher = inject(BoardConditionalFetcher);
   private readonly projectSession = inject(ProjectSession);
   readonly items = signal<FavoriteListItem[]>([]);
   private loadGeneration = 0;
@@ -33,7 +35,7 @@ export class FavoritesSession {
   }
 
   /**
-   * Reload from board GET for the current active project.
+   * Reload from the board (conditional GET: a 304 reuses the last body) for the current active project.
    * Stale responses are dropped via generation + activeId match (L-040).
    * Does not write activeProjectId (L-860).
    */
@@ -41,8 +43,9 @@ export class FavoritesSession {
     const activeId = this.projectSession.activeId();
     if (activeId == null || this.projectSession.switching()) return;
     const generation = ++this.loadGeneration;
-    this.api.board().subscribe({
-      next: (board) => {
+    // No projectId on purpose: the server's default project, as before (a conditional GET with its own ETag key).
+    this.boardFetcher.fetch(this.api).subscribe({
+      next: ({ board }) => {
         if (generation !== this.loadGeneration) return;
         if (this.projectSession.switching()) return;
         if (this.projectSession.activeId() !== activeId) return;
