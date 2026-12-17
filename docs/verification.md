@@ -198,3 +198,15 @@
 - MySQL 上では、テーブルが作られること（冪等）しか確かめていない。MySQL での 200 への丸め・新しい順・ログイン名の結合・`RESTRICT` は、スキーマとコードの読解で確かめたが、実行して確かめていない。
 - 未確認: 実際の API・本番での確認（コードの読解と上のテストだけ）。
 - 範囲外（別カードの候補）: 保存期間の方針と削除ジョブ（個人情報の保持）、ユーザー削除と `RESTRICT` の関係、`logout-all` の監査イベント、DB に保存するイベントの拡大、`docs/openapi.yaml` の `limit` の説明（丸めの記述）、固定していない範囲（本人の `PATCH` の行数、書き込み失敗の警告、セッション作成に失敗したときの行、MySQL 上の一覧）のテスト。
+
+### プロジェクト AI チャットの SSE が本番の配線で flush される（#340）
+
+- 原因: `withRouteTimeouts` が SSE の POST も `http.TimeoutHandler` に通していた。`TimeoutHandler` は応答をためて `Flush` を持たないので、`delta` が全部 `done` と一緒に届いていた。
+- 直し: `?stream=1` または `Accept: text/event-stream` の `POST /api/projects/{id}/ai-chat` は `TimeoutHandler` を通さず、同じ 50 秒を `context` の期限として持つ（`projectChatContext` の予算は `TimeoutHandler` のときと同じ）。判定のルールは `kanban.ProjectChatWantsStream` の 1 か所。
+- 同時に直したこと: flush すると、切断後の `delta` の書き込み失敗で実チャッターがモデル呼び出しを打ち切り、質問が保存されない退行が出る。`projectChatSSE` は最初の失敗（書き込みか `Flush`）で壊れた扱いにし、以後は何も書かず成功を返す（警告は 1 回）。`bumpingWriter` に `FlushError` を足し、`ResponseController` 越しに内側の `Flush` の失敗が届くようにした。
+- 確認: `buildHandler`（`main` が `Server.Handler` に渡すものと同じ）を `httptest.NewServer` で動かし、偽の Anthropic（1 回目はツール呼び出しの JSON、2 回目は SSE でゲートが開くまで止める）に対し、最初の `delta` が `done` より前、モデルの応答の終わりより前にクライアントへ届くことを読んで確かめた（ヘッダーと各行に 5 秒の期限）。分岐を外すと 5 秒で落ちる。存在しないプロジェクトへの SSE の POST は 404 の JSON。
+- ストリームの途中の失敗: 履歴の切り詰めで保存が stale になったときは、`delta` を送った後なら `error` イベント（`code=invalid`）で終わり、JSON をストリームに混ぜない（前なら従来の JSON の 400）。`done` の本文が JSON にできないときは、固定の `server_error` の `error` イベントになる。それぞれテストで固定した。
+- 変異: 6 件（期限の付与を外す、判定から経路の条件を外す、`broken` の確認を外す、書き込み失敗を返す、`FlushError` をなくす、判定から `Accept` を外す）はすべてテストが落ちる。
+- 範囲外の観察: ツールがあるとき、実チャッターは 1 回目の呼び出しを `delta` なしの JSON で行う（`chatWithTools` の `callDelta`）。1 回目で答えが決まる質問は、画面では `done` まで何も出ない。ストリームを 1 回目にも広げるかは別カードの候補。
+- 未確認: 実ブラウザ・Cloud Run（nginx 経由）での表示のタイミング。`http.Server` の `WriteTimeout`（60 秒）が実際に書き込みを切る挙動。
+- 範囲外（別カードの候補）: 1 回目の呼び出しのストリーム、SSE の再接続とハートビート、チャットの上限時間の見直し。
