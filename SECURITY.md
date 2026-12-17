@@ -80,7 +80,7 @@ Privilege-related actions emit structured `slog` events (`msg` = `security audit
 - the user's own `PATCH /api/users/{id}` on themself;
 - an admin resetting another user's password with `PATCH /api/users/{id}`.
 
-A failed write does not fail the password change and is not retried: `security_audit.persist` (WARN) is then the only sign that a row is missing, and `user.update` is the only record of the change.
+A failed write does not fail the password change and is not retried: `security_audit.persist` (WARN) is then the only in-band sign that a row is missing, and `user.update` is the only record of the change. The password update and the audit write are separate calls, so a cancelled request or a crash between them can also leave no row and no warning: do not read the absence of the warning as proof that no row is missing.
 
 - Columns: `id`, `created_at`, `event`, `outcome`, `actor_user_id`, `target_user_id`, `client_ip`, `detail` (JSON; no secrets).
 - `actor_user_id` and `target_user_id` reference `users(id)` with `ON DELETE RESTRICT`. There is no API to delete a user, and deleting one directly in SQL fails while audit rows reference it.
