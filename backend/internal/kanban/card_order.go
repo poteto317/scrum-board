@@ -73,7 +73,7 @@ func (r MySQLRepository) ReorderItems(ctx context.Context, orders []ItemColumnOr
 	if err != nil {
 		return nil, err
 	}
-	countReorderMeasuredSQL()
+	noteMeasured(r.measure.reorder)
 	knownColumns := make(map[int64]struct{}, len(cols))
 	finishedColumns := make(map[int64]bool, len(cols))
 	for _, c := range cols {
@@ -104,8 +104,8 @@ func (r MySQLRepository) ReorderItems(ctx context.Context, orders []ItemColumnOr
 	if err != nil {
 		return nil, err
 	}
-	countReorderMeasuredSQL()
-	existing, err := lockCardsInColumns(ctx, tx, columnIDs, active)
+	noteMeasured(r.measure.reorder)
+	existing, err := lockCardsInColumns(ctx, tx, columnIDs, active, r.measure.reorder)
 	if err != nil {
 		return nil, err
 	}
@@ -143,10 +143,10 @@ func (r MySQLRepository) ReorderItems(ctx context.Context, orders []ItemColumnOr
 			}
 		}
 	}
-	if err = execCardReorderBatch(ctx, tx, sameCol, false, now); err != nil {
+	if err = execCardReorderBatch(ctx, tx, sameCol, false, now, r.measure.reorder); err != nil {
 		return nil, err
 	}
-	if err = execCardReorderBatch(ctx, tx, moved, true, now); err != nil {
+	if err = execCardReorderBatch(ctx, tx, moved, true, now, r.measure.reorder); err != nil {
 		return nil, err
 	}
 	if err = appendMovedCardHistory(ctx, tx, moved, now); err != nil {
@@ -235,7 +235,7 @@ func buildCardReorderBatchSQL(rows []appliedCardReorder, columnChanged bool, now
 	return query, args
 }
 
-func execCardReorderBatch(ctx context.Context, tx *sql.Tx, rows []appliedCardReorder, columnChanged bool, now time.Time) error {
+func execCardReorderBatch(ctx context.Context, tx *sql.Tx, rows []appliedCardReorder, columnChanged bool, now time.Time, measure func()) error {
 	if len(rows) == 0 {
 		return nil
 	}
@@ -243,14 +243,14 @@ func execCardReorderBatch(ctx context.Context, tx *sql.Tx, rows []appliedCardReo
 	if _, err := tx.ExecContext(ctx, query, args...); err != nil {
 		return err
 	}
-	countReorderMeasuredSQL()
+	noteMeasured(measure)
 	return nil
 }
 
 // lockCardsInColumns locks every card in the given columns with one SELECT … FOR UPDATE of
 // reorder/history fields only (no description/PR/related). ORDER BY id does not define InnoDB
 // lock order; callers take lockColumnRows first so concurrent writers do not deadlock.
-func lockCardsInColumns(ctx context.Context, tx *sql.Tx, columnIDs []int64, projectID int64) ([]Item, error) {
+func lockCardsInColumns(ctx context.Context, tx *sql.Tx, columnIDs []int64, projectID int64, measure func()) ([]Item, error) {
 	if len(columnIDs) == 0 {
 		return nil, ErrItemOrder
 	}
@@ -276,6 +276,6 @@ func lockCardsInColumns(ctx context.Context, tx *sql.Tx, columnIDs []int64, proj
 	if err = rows.Err(); err != nil {
 		return nil, err
 	}
-	countReorderMeasuredSQL()
+	noteMeasured(measure)
 	return cards, nil
 }

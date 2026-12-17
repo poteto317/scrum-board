@@ -17,6 +17,8 @@ type MySQLRepository struct {
 	DB *sql.DB
 	// maxProjectAttachmentBytes overrides defaultMaxProjectAttachmentBytes when > 0.
 	maxProjectAttachmentBytes int64
+	// measure counts the SQL of the reorder / compact hot paths for integration tests (see sqlMeasure).
+	measure sqlMeasure
 }
 
 func dbError(err error) error {
@@ -559,7 +561,7 @@ func (r MySQLRepository) UpdateItem(ctx context.Context, id int64, p ItemPatch) 
 		}
 	}
 	if columnChanged && !projectChanged {
-		if err = compactColumnPositions(ctx, tx, sourceColumnID, sourceProjectID); err != nil {
+		if err = compactColumnPositions(ctx, tx, sourceColumnID, sourceProjectID, r.measure.compact); err != nil {
 			return Item{}, err
 		}
 	}
