@@ -175,3 +175,12 @@
 - ローテーション: Secret Manager に新しい版 → ジョブ 6 本（週次スプリントは手動）をまとめて更新 → 6 本とも 2xx を確認。更新の途中の失敗は、15 分で解ける。
 - 既知の制約: Cloud Scheduler のジョブ設定にトークンが平文で残る（`cloudscheduler.jobs.get` で読める）。OIDC への移行は別カード。失敗の数はプロセスごと（複数インスタンスでは各自）。共有の送信元 IP では、古いトークンのジョブが他のジョブを最大 15 分止めうる。
 - テスト: `scheduler_job_auth_test.go`、`cmd/server/wiring_test.go`（`TestCheckSchedulerJobToken…`・`TestRunChecksTheSchedulerTokenFirst`）、`scripts/check-scheduler-token-strength.sh`。
+
+### MCP が API キーで /api を呼べる（#338）
+
+- 設定: `SCRUM_BOARD_API_KEY` があると、MCP は全リクエストに `X-Api-Key` を付け、`Authorization` は付けない（`SCRUM_BOARD_AUTH_*` が揃っていても）。前後の空白は除く。空・空白だけは未設定で、Basic があれば Basic が使われる。
+- 起動時の検査: 空白（内部）・改行・タブ・NUL・DEL・非 ASCII を含むキーは `invalid_api_key`。`http:` の非ループバックでは `insecure_auth_transport`。両方が成り立てば `invalid_api_key`、不正な base URL は `invalid_base_url` が先。エラーにキーの値は出ない。
+- リダイレクト: `redirect: 'manual'`。3xx は `HTTP 3xx` の失敗で、本文は返さない。実際の Node の `fetch` で、リダイレクト先に要求が届かない（`X-Api-Key` が出ない）ことを、ローカルの 2 サーバーで確認した（既定のままの `fetch` は、リダイレクト先へ `X-Api-Key` を送る）。
+- テスト: `mcp/src/config.test.ts`・`http.test.ts`・`tools.test.ts`（`npm test`）。変異（`X-Api-Key` の削除、`redirect` の削除、Basic の併用、平文 HTTP の検査の削除、`trim()` の削除、ASCII の範囲の緩和、エラー文言へのキーの混入、判定順序の入れ替え）で落ちることを確認した。
+- 未確認: 本番の `/api` での実際の挙動（カードの「未確認の点」）。サーバーが `X-Api-Key` を受け付けることは、バックエンドの既存のテストが固定している。
+- 範囲外: `scripts/upload-coverage-record.mjs` の `SCRUM_BOARD_AUTH_*`（別のクライアント）。
