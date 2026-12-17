@@ -23,8 +23,21 @@ const (
 	attachmentMaxConcurrent = 4
 )
 
-// attachmentMaxProjectBytes is the total stored bytes allowed per project (tests may adjust).
-var attachmentMaxProjectBytes int64 = 100 << 20 // 100 MiB
+// defaultMaxProjectAttachmentBytes is the total stored bytes allowed per project.
+const defaultMaxProjectAttachmentBytes int64 = 100 << 20 // 100 MiB
+
+// maxProjectBytes is the per-project attachment quota: the default unless a test lowered it.
+func (r MySQLRepository) maxProjectBytes() int64 {
+	return quotaOrDefault(r.maxProjectAttachmentBytes)
+}
+
+// quotaOrDefault maps the unset (<= 0) quota to the default.
+func quotaOrDefault(configured int64) int64 {
+	if configured > 0 {
+		return configured
+	}
+	return defaultMaxProjectAttachmentBytes
+}
 
 var (
 	ErrAttachmentLimit   = errors.New("attachment limit")
@@ -232,7 +245,7 @@ SELECT COALESCE(SUM(a.byte_size), 0)
  WHERE i.project_id = ? AND i.deleted_at IS NULL`, projectID).Scan(&projectBytes); err != nil {
 		return Attachment{}, err
 	}
-	if projectBytes+size > attachmentMaxProjectBytes {
+	if projectBytes+size > r.maxProjectBytes() {
 		return Attachment{}, ErrAttachmentQuota
 	}
 	if commentID != nil {
