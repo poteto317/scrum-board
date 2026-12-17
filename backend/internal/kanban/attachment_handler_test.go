@@ -579,11 +579,9 @@ func TestPDFAttachmentContentDispositionAndSize(t *testing.T) {
 }
 
 func TestAttachmentProjectQuota(t *testing.T) {
-	oldMax := attachmentMaxProjectBytes
-	attachmentMaxProjectBytes = 100
-	t.Cleanup(func() { attachmentMaxProjectBytes = oldMax })
-
+	t.Parallel()
 	h, repo, _ := attachmentHandler(t)
+	repo.maxProjectAttachmentBytes = 100
 	card, err := repo.CreateItem(t.Context(), ItemInput{Title: "q", ColumnID: 1})
 	if err != nil {
 		t.Fatal(err)

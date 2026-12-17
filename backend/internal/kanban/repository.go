@@ -11,7 +11,13 @@ import (
 	"github.com/go-sql-driver/mysql"
 )
 
-type MySQLRepository struct{ DB *sql.DB }
+// MySQLRepository is passed and copied by value. The unexported fields are test seams whose zero
+// value is the production behavior, so cmd/ code only ever sets DB.
+type MySQLRepository struct {
+	DB *sql.DB
+	// maxProjectAttachmentBytes overrides defaultMaxProjectAttachmentBytes when > 0.
+	maxProjectAttachmentBytes int64
+}
 
 func dbError(err error) error {
 	if errors.Is(err, sql.ErrNoRows) {

@@ -3,6 +3,7 @@ package kanban
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"testing"
 )
@@ -55,5 +56,37 @@ func TestMySQLOpenAttachmentContentPrefersTheStoredContentType(t *testing.T) {
 	// GetAttachment answers only for the attachment's own item.
 	if _, err = r.GetAttachment(ctx, item.ID+1000, att.ID); err == nil {
 		t.Fatal("GetAttachment for another item must fail")
+	}
+}
+
+// The per-project attachment quota is a setting of the repository value: a lowered one rejects the
+// upload that would pass it, and the zero value keeps the 100 MiB default.
+func TestMySQLAttachmentProjectQuota(t *testing.T) {
+	db := mysqlTestDB(t, "")
+	ctx := context.Background()
+	mustInit(t, MySQLRepository{DB: db})
+	blobs := NewMemoryBlobStorage()
+	item, err := MySQLRepository{DB: db}.CreateItem(ctx, ItemInput{ColumnID: 1, Title: "quota"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	png := pngBytes()
+	upload := func(r MySQLRepository) error {
+		_, err := r.CreateAttachment(ctx, blobs, item.ID, "description", nil, "a.png", "image/png", int64(len(png)), bytes.NewReader(png), nil)
+		return err
+	}
+	// Room for exactly one image.
+	small := MySQLRepository{DB: db, maxProjectAttachmentBytes: int64(len(png)) + 1}
+	if err = upload(small); err != nil {
+		t.Fatalf("first upload within the quota: %v", err)
+	}
+	if err = upload(small); !errors.Is(err, ErrAttachmentQuota) {
+		t.Fatalf("second upload = %v; want ErrAttachmentQuota", err)
+	}
+	if err = upload(MySQLRepository{DB: db}); err != nil {
+		t.Fatalf("the zero value must keep the default quota: %v", err)
+	}
+	if got := (MySQLRepository{}).maxProjectBytes(); got != 100<<20 {
+		t.Fatalf("default quota = %d", got)
 	}
 }

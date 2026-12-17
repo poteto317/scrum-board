@@ -97,7 +97,7 @@ func (m *memoryRepo) CreateAttachment(
 		return Attachment{}, ErrNotFound
 	}
 	projectID := m.cardProjectID(card)
-	if sumProjectAttachmentBytes(m, projectID)+int64(len(data)) > attachmentMaxProjectBytes {
+	if sumProjectAttachmentBytes(m, projectID)+int64(len(data)) > quotaOrDefault(m.maxProjectAttachmentBytes) {
 		return Attachment{}, ErrAttachmentQuota
 	}
 	if commentID != nil {
