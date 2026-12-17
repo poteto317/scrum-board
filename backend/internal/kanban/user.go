@@ -291,7 +291,7 @@ SELECT `+userSelectCols+`
 	if _, err := tx.ExecContext(ctx, `UPDATE users SET password_hash=?, password_changed_at=?, updated_at=? WHERE id=?`, newHash, now.UTC(), now.UTC(), userID); err != nil {
 		return User{}, err
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, userID); err != nil {
+	if err := revokeCredentialsForUser(ctx, tx, userID); err != nil {
 		return User{}, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -381,7 +381,8 @@ UPDATE users SET display_name=?, password_hash=?, role=?, disabled=?, password_c
 		return User{}, err
 	}
 	if (next.Disabled && !cur.Disabled) || passwordChanged {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, id); err != nil {
+		// Disabling or resetting the password revokes the keys too; enabling the user again does not bring them back.
+		if err := revokeCredentialsForUser(ctx, tx, id); err != nil {
 			return User{}, err
 		}
 	}
@@ -436,6 +437,35 @@ INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)`, sessionIDHash(
 func (r MySQLRepository) DeleteSession(ctx context.Context, id string) error {
 	_, err := r.DB.ExecContext(ctx, `DELETE FROM sessions WHERE id = ?`, sessionIDHash(id))
 	return err
+}
+
+// revokeCredentialsForUser deletes every session and revokes every active API key of the user. It is the single
+// place that knows which credentials a user has; callers pass a transaction that already locked the users row
+// (lock order: users, then sessions, then user_api_keys).
+func revokeCredentialsForUser(ctx context.Context, tx *sql.Tx, userID int64) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, userID); err != nil {
+		return err
+	}
+	return revokeAPIKeysForUser(ctx, tx, userID)
+}
+
+// RevokeSessionsAndAPIKeysForUser signs the user out everywhere: it deletes every session and revokes every active
+// API key in one transaction. The users row is locked first, the same order as ChangeOwnPassword and UpdateUser
+// (users, then sessions, then user_api_keys). A user without keys or sessions is not an error.
+func (r MySQLRepository) RevokeSessionsAndAPIKeysForUser(ctx context.Context, userID int64) error {
+	tx, err := r.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	// The row may be missing (already deleted); there is then nothing to revoke and the deletes below are no-ops.
+	if _, err := tx.ExecContext(ctx, `SELECT id FROM users WHERE id = ? FOR UPDATE`, userID); err != nil {
+		return err
+	}
+	if err := revokeCredentialsForUser(ctx, tx, userID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (r MySQLRepository) DeleteSessionsForUser(ctx context.Context, userID int64) error {

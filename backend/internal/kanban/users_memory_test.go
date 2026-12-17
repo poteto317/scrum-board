@@ -110,7 +110,7 @@ func (m *memoryRepo) ChangeOwnPassword(ctx context.Context, userID int64, curren
 	cur.PasswordChangedAt = now.UTC()
 	cur.UpdatedAt = now
 	m.users[idx] = cur
-	_ = m.DeleteSessionsForUser(ctx, userID)
+	_ = m.RevokeSessionsAndAPIKeysForUser(ctx, userID)
 	return cur, nil
 }
 
@@ -178,8 +178,8 @@ func (m *memoryRepo) UpdateUser(ctx context.Context, id int64, patch UserPatch, 
 	}
 	next.UpdatedAt = time.Now().UTC()
 	m.users[idx] = next
-	if (next.Disabled && !cur.Disabled) || (patch.Password != nil && *patch.Password != "") {
-		_ = m.DeleteSessionsForUser(ctx, id)
+	if (next.Disabled && !cur.Disabled) || patch.Password != nil {
+		_ = m.RevokeSessionsAndAPIKeysForUser(ctx, id)
 	}
 	return next, nil
 }
@@ -220,6 +220,20 @@ func (m *memoryRepo) DeleteSessionsForUser(_ context.Context, userID int64) erro
 	for id, s := range m.sessions {
 		if s.UserID == userID {
 			delete(m.sessions, id)
+		}
+	}
+	return nil
+}
+
+// RevokeSessionsAndAPIKeysForUser mirrors the MySQL repository: sessions are deleted and active keys get revoked_at;
+// the time differs (UTC_TIMESTAMP(3) there), so tests must not assert the value.
+func (m *memoryRepo) RevokeSessionsAndAPIKeysForUser(ctx context.Context, userID int64) error {
+	_ = m.DeleteSessionsForUser(ctx, userID)
+	now := time.Now().UTC()
+	for id, k := range m.apiKeys {
+		if k.UserID == userID && k.RevokedAt == nil {
+			k.RevokedAt = &now
+			m.apiKeys[id] = k
 		}
 	}
 	return nil

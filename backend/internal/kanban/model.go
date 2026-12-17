@@ -427,7 +427,11 @@ type Repository interface {
 	CountEnabledAdmins(context.Context) (int64, error)
 	CreateSession(context.Context, int64, time.Time) (Session, error)
 	DeleteSession(context.Context, string) error
+	// DeleteSessionsForUser deletes only the sessions. Do not use it to invalidate credentials: use
+	// RevokeSessionsAndAPIKeysForUser, which also revokes the API keys.
 	DeleteSessionsForUser(context.Context, int64) error
+	// RevokeSessionsAndAPIKeysForUser deletes every session and revokes every active API key of the user in one transaction.
+	RevokeSessionsAndAPIKeysForUser(ctx context.Context, userID int64) error
 	PurgeExpiredSessions(context.Context, time.Time) (int64, error)
 	UserBySessionID(context.Context, string, time.Time) (User, error)
 	CreateAPIKey(ctx context.Context, userID int64, name string) (APIKeyCreated, error)

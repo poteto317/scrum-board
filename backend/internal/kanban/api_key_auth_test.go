@@ -263,3 +263,107 @@ func TestAPIKeysCRUDCookieOnly(t *testing.T) {
 		t.Fatalf("after revoke listed=%d", len(listed))
 	}
 }
+
+// credentialChangeFixture sets up an admin (id 1, with a key) and a member (with a key) on the memory repo.
+func credentialChangeFixture(t *testing.T) (h http.Handler, adminKey, memberKey string, member User) {
+	t.Helper()
+	repo := fresh()
+	member, err := repo.CreateUser(t.Context(), UserCreateInput{
+		LoginName: "key-member", Password: "password1", DisplayName: "M", Role: RoleMember,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	adminKey, _ = seedAPIKey(t, repo, 1, "admin-cli")
+	memberKey, _ = seedAPIKey(t, repo, member.ID, "member-cli")
+	h = NewHandler(repo)
+	for name, k := range map[string]string{"admin": adminKey, "member": memberKey} {
+		if w := requestWithAPIKey(h, "GET", "/api/board", "", k); w.Code != 200 {
+			t.Fatalf("%s key before the change: %d %s", name, w.Code, w.Body)
+		}
+	}
+	return h, adminKey, memberKey, member
+}
+
+func wantKeyRejected(t *testing.T, h http.Handler, key, what string) {
+	t.Helper()
+	if w := requestWithAPIKey(h, "GET", "/api/board", "", key); w.Code != 401 {
+		t.Fatalf("%s: key must be rejected, got %d", what, w.Code)
+	}
+}
+
+func wantKeyAccepted(t *testing.T, h http.Handler, key, what string) {
+	t.Helper()
+	if w := requestWithAPIKey(h, "GET", "/api/board", "", key); w.Code != 200 {
+		t.Fatalf("%s: key must still work, got %d", what, w.Code)
+	}
+}
+
+func TestAPIKeysAreRevokedByChangePassword(t *testing.T) {
+	h, adminKey, memberKey, _ := credentialChangeFixture(t)
+	w := request(h, "POST", "/api/auth/change-password", `{"currentPassword":"test-password","newPassword":"changed99"}`)
+	if w.Code != 200 {
+		t.Fatalf("change-password: %d %s", w.Code, w.Body)
+	}
+	wantKeyRejected(t, h, adminKey, "after change-password")
+	wantKeyAccepted(t, h, memberKey, "another user's key")
+}
+
+func TestAPIKeysAreRevokedByLogoutAll(t *testing.T) {
+	h, adminKey, memberKey, _ := credentialChangeFixture(t)
+	if w := request(h, "POST", "/api/auth/logout-all", ""); w.Code != 204 {
+		t.Fatalf("logout-all: %d %s", w.Code, w.Body)
+	}
+	wantKeyRejected(t, h, adminKey, "after logout-all")
+	wantKeyAccepted(t, h, memberKey, "another user's key")
+}
+
+func TestAPIKeysAreRevokedByAnAdminPasswordReset(t *testing.T) {
+	h, adminKey, memberKey, member := credentialChangeFixture(t)
+	path := "/api/users/" + strconv.FormatInt(member.ID, 10)
+	if w := request(h, "PATCH", path, `{"password":"resetpass1"}`); w.Code != 200 {
+		t.Fatalf("admin reset: %d %s", w.Code, w.Body)
+	}
+	wantKeyRejected(t, h, memberKey, "after the admin reset the member's password")
+	wantKeyAccepted(t, h, adminKey, "the admin's own key")
+}
+
+func TestAPIKeysSurviveAnUpdateThatTouchesNoCredential(t *testing.T) {
+	h, _, memberKey, member := credentialChangeFixture(t)
+	path := "/api/users/" + strconv.FormatInt(member.ID, 10)
+	if w := request(h, "PATCH", path, `{"displayName":"Renamed"}`); w.Code != 200 {
+		t.Fatalf("rename: %d %s", w.Code, w.Body)
+	}
+	wantKeyAccepted(t, h, memberKey, "after a rename")
+}
+
+func TestAPIKeysStayRevokedAfterDisablingAndEnablingAgain(t *testing.T) {
+	h, _, memberKey, member := credentialChangeFixture(t)
+	path := "/api/users/" + strconv.FormatInt(member.ID, 10)
+	if w := request(h, "PATCH", path, `{"disabled":true}`); w.Code != 200 {
+		t.Fatalf("disable: %d %s", w.Code, w.Body)
+	}
+	if w := request(h, "PATCH", path, `{"disabled":false}`); w.Code != 200 {
+		t.Fatalf("enable: %d %s", w.Code, w.Body)
+	}
+	wantKeyRejected(t, h, memberKey, "after disable then enable")
+}
+
+func TestAPIKeysAreRevokedWhenAnAdminChangesTheirOwnPassword(t *testing.T) {
+	h, adminKey, memberKey, _ := credentialChangeFixture(t)
+	w := request(h, "PATCH", "/api/users/1", `{"password":"adminnew1","currentPassword":"test-password"}`)
+	if w.Code != 200 {
+		t.Fatalf("self patch: %d %s", w.Code, w.Body)
+	}
+	wantKeyRejected(t, h, adminKey, "after the admin changed their own password")
+	wantKeyAccepted(t, h, memberKey, "another user's key")
+}
+
+func TestAPIKeyUsedForASelfPasswordPatchIsRevokedToo(t *testing.T) {
+	h, adminKey, _, _ := credentialChangeFixture(t)
+	w := requestWithAPIKey(h, "PATCH", "/api/users/1", `{"password":"adminnew1","currentPassword":"test-password"}`, adminKey)
+	if w.Code != 200 {
+		t.Fatalf("self patch with the key: %d %s", w.Code, w.Body)
+	}
+	wantKeyRejected(t, h, adminKey, "the key that made the request")
+}

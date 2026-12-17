@@ -195,9 +195,9 @@ func TestMySQLUserByAPIKeyHash(t *testing.T) {
 		t.Fatalf("unknown hash: want ErrUnauthorized, got %v", err)
 	}
 
-	// A disabled owner is still returned; the middleware rejects it.
-	yes := true
-	if _, err := r.UpdateUser(ctx, alice.ID, UserPatch{Disabled: &yes}, admin.ID); err != nil {
+	// A disabled owner is still returned; the middleware rejects it. UpdateUser would revoke the key now,
+	// so the flag is set directly to keep this lookup contract pinned.
+	if _, err := r.DB.ExecContext(ctx, `UPDATE users SET disabled = 1 WHERE id = ?`, alice.ID); err != nil {
 		t.Fatal(err)
 	}
 	u, _, err = r.UserByAPIKeyHash(ctx, hash)

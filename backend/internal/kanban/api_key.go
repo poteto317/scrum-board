@@ -174,6 +174,17 @@ UPDATE user_api_keys SET revoked_at = UTC_TIMESTAMP(3)
 	return nil
 }
 
+// revokeAPIKeysForUser revokes every active key of userID inside tx, the transaction that also touches the user row
+// and the sessions, so a credential change never leaves its keys behind. It updates only rows with
+// revoked_at IS NULL, so an earlier revoked_at is kept, and having no keys is not an error (unlike RevokeAPIKey,
+// which reports ErrNotFound).
+func revokeAPIKeysForUser(ctx context.Context, tx *sql.Tx, userID int64) error {
+	_, err := tx.ExecContext(ctx, `
+UPDATE user_api_keys SET revoked_at = UTC_TIMESTAMP(3)
+ WHERE user_id = ? AND revoked_at IS NULL`, userID)
+	return err
+}
+
 // UserByAPIKeyHash looks up a non-revoked key by SHA-256 hex of the plaintext.
 // Returns ErrUnauthorized when missing/revoked; caller still checks user.Disabled.
 func (r MySQLRepository) UserByAPIKeyHash(ctx context.Context, keyHash string) (User, APIKey, error) {
