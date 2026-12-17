@@ -321,11 +321,13 @@ paths:
     put:
       summary: バックログ並び替え
       description: |
-        応答 items は GET /api/backlog と同型（description 最大 160、solution キー無し、空の closeReason / prTitles / prUrls / relatedItems は省略されうる）。
+        応答 items は、並び替えで位置（backlogPosition）が変わったカードだけ（新しい位置の昇順。変わらなければ空の配列）。全件ではないので、クライアントは手元の一覧のうち同じ id のカードを差し替える（並びと位置は手元の値を使えばよく、応答の backlogPosition は非表示カードの枠を含むサーバー側の基準）。非表示のカードは含まれない。
+        各カードの形は GET /api/backlog と同型（description 最大 160、solution キー無し、空の closeReason / prTitles / prUrls / relatedItems は省略されうる）。
+        以前は全件を返していた。全件を前提にしたクライアントは、応答で一覧を置き換えず、id で差し替えること。
       operationId: put_api_backlog_order
       responses:
         '200':
-          description: 成功（GET backlog と同型の items）
+          description: 成功（位置が変わったカードだけの items。空の配列のことがある）
           content:
             application/json:
               schema:
