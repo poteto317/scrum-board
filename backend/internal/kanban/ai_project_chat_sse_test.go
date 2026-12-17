@@ -12,16 +12,16 @@ import (
 
 func TestProjectChatWantsStream(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/api/projects/1/ai-chat", nil)
-	if projectChatWantsStream(req) {
+	if ProjectChatWantsStream(req) {
 		t.Fatal("default wants no stream")
 	}
 	req = httptest.NewRequest(http.MethodPost, "/api/projects/1/ai-chat?stream=1", nil)
-	if !projectChatWantsStream(req) {
+	if !ProjectChatWantsStream(req) {
 		t.Fatal("stream=1")
 	}
 	req = httptest.NewRequest(http.MethodPost, "/api/projects/1/ai-chat", nil)
 	req.Header.Set("Accept", "text/event-stream")
-	if !projectChatWantsStream(req) {
+	if !ProjectChatWantsStream(req) {
 		t.Fatal("accept event-stream")
 	}
 }

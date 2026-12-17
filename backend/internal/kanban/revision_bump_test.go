@@ -258,3 +258,17 @@ func TestBumpBoardRevisionBestEffort(t *testing.T) {
 		}
 	})
 }
+
+// ResponseController.Flush stops at the first of FlushError / Flush it finds, so the wrapper
+// has to pass the inner writer's error on (the SSE chat relies on it to notice a gone client).
+func TestBumpingWriterFlushErrorReachesTheResponseController(t *testing.T) {
+	want := errors.New("flush failed")
+	bw := &bumpingWriter{ResponseWriter: flushErrorWriter{httptest.NewRecorder(), want}, bump: func() {}}
+	if err := http.NewResponseController(bw).Flush(); !errors.Is(err, want) {
+		t.Fatalf("err=%v, want %v", err, want)
+	}
+	plain := &bumpingWriter{ResponseWriter: httptest.NewRecorder(), bump: func() {}}
+	if err := http.NewResponseController(plain).Flush(); err != nil {
+		t.Fatalf("a plain Flusher is not an error: %v", err)
+	}
+}

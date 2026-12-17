@@ -85,7 +85,7 @@ func (h handler) postProjectAIChat(w http.ResponseWriter, r *http.Request) {
 	}
 	admission.keepRateReservation() // model call starts; reservation counts even if the chat fails
 	stream := (*projectChatSSE)(nil)
-	if projectChatWantsStream(r) {
+	if ProjectChatWantsStream(r) {
 		stream = newProjectChatSSE(w)
 	}
 	maxModelCalls := projectChatModelCallBudget(admission.usage, projectChatCallEstimate(in.system, in.turns, h.chatMaxOutputTokens))
@@ -99,6 +99,11 @@ func (h handler) postProjectAIChat(w http.ResponseWriter, r *http.Request) {
 	stored, err := h.storeProjectChatTurn(r.Context(), project.ID, user.ID, conversation, turn, req.ReplaceFromMessageID)
 	if err != nil {
 		if errors.Is(err, ErrProjectAIReplaceStale) {
+			if stream != nil && stream.started {
+				// Deltas are already on the wire: a JSON body would corrupt the event stream.
+				_ = stream.writeEvent("error", map[string]string{"code": "invalid", "message": msgProjectChatReplaceInvalid})
+				return
+			}
 			invalid(w, msgProjectChatReplaceInvalid)
 			return
 		}
