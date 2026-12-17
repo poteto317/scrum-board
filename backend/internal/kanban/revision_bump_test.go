@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -45,8 +46,9 @@ func TestRevisionBumpByStatus(t *testing.T) {
 		bumps  int64
 	}{
 		{http.StatusOK, 2}, {http.StatusCreated, 2}, {http.StatusNoContent, 2},
-		{http.StatusBadRequest, 2}, {http.StatusNotFound, 2}, {http.StatusConflict, 2},
-		{http.StatusInternalServerError, 2},
+		{http.StatusInternalServerError, 2}, {http.StatusServiceUnavailable, 2},
+		{http.StatusBadRequest, 0}, {http.StatusNotFound, 0}, {http.StatusConflict, 0},
+		{http.StatusUnprocessableEntity, 0},
 		{http.StatusUnauthorized, 0}, {http.StatusForbidden, 0}, {http.StatusTooManyRequests, 0},
 		{http.StatusUnsupportedMediaType, 0},
 	} {
@@ -202,7 +204,9 @@ func TestRevisionBumpDoesNotExcludeNeighbours(t *testing.T) {
 		{http.MethodPost, "/api/items"},
 		{http.MethodPatch, "/api/items/1"},
 		{http.MethodPost, "/api/comments"},
-		{http.MethodPut, "/api/list-filter"},
+		{http.MethodPut, "/api/command-template-defaults"},
+		{http.MethodPatch, "/api/users/1"},
+		{http.MethodPost, "/api/users"},
 		{http.MethodPost, "/api/items/by-number/7/attachments/from-ai-chat-images"},
 		{http.MethodPatch, "/api/projects/1/ai-proposals/2"},
 		{http.MethodPost, "/api/projects/1/ai-proposals/2"},
@@ -214,6 +218,58 @@ func TestRevisionBumpDoesNotExcludeNeighbours(t *testing.T) {
 	for _, path := range []string{"/api/projects/1/ai-chat", "/api/items/by-number/7/ai-chat"} {
 		if bumpsRevisionFor(httptest.NewRequest(http.MethodPost, path, nil)) {
 			t.Errorf("POST %s is excluded and must not bump", path)
+		}
+	}
+}
+
+// The job routes write item by item without a transaction, so a failure part-way (a 4xx
+// from a foreign-key error, say) leaves the earlier rows written. They keep bumping on those
+// statuses; only the rejections decided before any work (auth, media type, rate limit) are neutral.
+//
+// The list is spelled out here on purpose: iterating revisionBumpJobPatterns alone would shrink
+// the check together with the list, and dropping a job route would go unnoticed.
+var wantJobRoutes = []string{
+	"POST /api/trash/purge", "POST /api/recurring/run", "POST /api/sprints/run-weekly",
+	"POST /api/archive/auto-archive", "POST /api/admin/repair-doubled-text",
+}
+
+func TestRevisionBumpJobRoutesBumpOnRejections(t *testing.T) {
+	for _, pattern := range wantJobRoutes {
+		_, path, _ := splitPattern(pattern)
+		for _, tc := range []struct {
+			status int
+			bumps  int64
+		}{
+			{http.StatusBadRequest, 2}, {http.StatusNotFound, 2}, {http.StatusConflict, 2},
+			{http.StatusInternalServerError, 2}, {http.StatusOK, 2},
+			{http.StatusUnauthorized, 0}, {http.StatusForbidden, 0}, {http.StatusTooManyRequests, 0},
+			{http.StatusUnsupportedMediaType, 0},
+		} {
+			repo := fresh()
+			serveThrough(t, repo, http.MethodPost, path, statusHandler(tc.status))
+			if got := repo.revisionBumps.Load(); got != tc.bumps {
+				t.Errorf("POST %s status %d: bumps=%d, want %d", path, tc.status, got, tc.bumps)
+			}
+		}
+	}
+}
+
+func TestRevisionBumpJobRoutesAreRealRoutes(t *testing.T) {
+	if got := slices.Sorted(slices.Values(revisionBumpJobPatterns)); !slices.Equal(got, slices.Sorted(slices.Values(wantJobRoutes))) {
+		t.Errorf("revisionBumpJobPatterns=%v, want %v", got, wantJobRoutes)
+	}
+	router := routes(handler{repo: fresh()})
+	for _, pattern := range wantJobRoutes {
+		method, path, _ := splitPattern(pattern)
+		req := httptest.NewRequest(method, path, nil)
+		if _, got := router.Handler(req); got != pattern {
+			t.Errorf("job pattern %q is not registered in the real router (matched %q)", pattern, got)
+		}
+		if !bumpsRevisionFor(req) {
+			t.Errorf("%s is a job route and must still bump the revision", pattern)
+		}
+		if !isRevisionBumpJob(req) {
+			t.Errorf("%s must be recognised as a job route", pattern)
 		}
 	}
 }
