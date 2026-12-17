@@ -139,7 +139,7 @@ func (h handler) getAttachmentContent(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
-	h.withAttachmentSlot(w, r, attachmentSlotWait, func() {
+	h.withAttachmentSlot(w, r, h.contentSlotWait(), func() {
 		h.serveAttachmentContent(w, r, card.ID, attachmentID, etag, attachment.ContentType, attachment.OriginalName, attachment.ByteSize)
 	})
 }

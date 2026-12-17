@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type handler struct {
@@ -38,6 +39,8 @@ type handler struct {
 	historyTurns      int
 	schedulerJobToken string
 	attachmentSlots   chan struct{}
+	// attachmentSlotWait is how long GET content may wait for a slot; 0 is the default (see contentSlotWait).
+	attachmentSlotWait time.Duration
 
 	// chatMaxOutputTokens is the most output of one chat model call (AI_CHAT_MAX_OUTPUT_TOKENS).
 	chatMaxOutputTokens int64
@@ -193,6 +196,17 @@ func WithAttachmentConcurrency(n int) Option {
 			n = attachmentMaxConcurrent
 		}
 		h.attachmentSlots = make(chan struct{}, n)
+	}
+}
+
+// WithAttachmentSlotWait sets how long GET content waits for a free attachment slot (tests).
+// d <= 0 means do not wait: respond 503 at once when every slot is busy.
+func WithAttachmentSlotWait(d time.Duration) Option {
+	return func(h *handler) {
+		if d <= 0 {
+			d = -1
+		}
+		h.attachmentSlotWait = d
 	}
 }
 
