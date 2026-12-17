@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare handler.go mux routes to docs/openapi.yaml paths (optional local check)."""
+"""Compare the mux routes registered in backend/internal/kanban/*.go to docs/openapi.yaml paths (optional local check)."""
 from __future__ import annotations
 
 import re
@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-HANDLER = ROOT / "backend" / "internal" / "kanban" / "handler.go"
+KANBAN_DIR = ROOT / "backend" / "internal" / "kanban"
 OPENAPI = ROOT / "docs" / "openapi.yaml"
 
 # Keep in sync with backend/internal/kanban/auth_middleware.go
@@ -52,8 +52,15 @@ COOKIE_ONLY = {
 
 
 def handler_routes() -> list[tuple[str, str]]:
-    text = HANDLER.read_text(encoding="utf-8")
-    return re.findall(r'mux\.HandleFunc\("([A-Z]+) ([^"]+)"', text)
+    """Routes registered with mux.HandleFunc("METHOD /path", ...) in any non-test file of the package."""
+    files = sorted(p for p in KANBAN_DIR.glob("*.go") if not p.name.endswith("_test.go"))
+    if not files:
+        print(f"no Go files found in {KANBAN_DIR}", file=sys.stderr)
+        raise SystemExit(2)
+    routes: list[tuple[str, str]] = []
+    for path in files:
+        routes += re.findall(r'mux\.HandleFunc\("([A-Z]+) ([^"]+)"', path.read_text(encoding="utf-8"))
+    return routes
 
 
 def main() -> int:
