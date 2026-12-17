@@ -102,6 +102,16 @@
 - `ReorderBacklog` もアイテム行に触れる前に全列ロック（`lockColumnRows`）を取り、`ReorderItems` / `CreateItem` / `UpdateItem` / `DeleteItem` / `ImportHistory` と交差してデッドロックしないこと（使い捨て MySQL の決定的テスト `TestCardWritersQueueOnTheAllColumnsLockMySQL` で、`ReorderBacklog` のロックを外すと落ちることを確認。統合前の `ReorderBacklog`（`items` を主キー順にロックするだけ）は、`ReorderItems` と 80 並行で混在させると約 3 分の 1 が MySQL 1213 になることをレビューで実測した。マージ時にこのリポジトリの Go テストで並行ストレステストを組んだが交差を再現できず検出力がなかったため、決定的テストを根拠にする）
 - `ReorderBacklog` のロック範囲（#316）: 全列ロックのあと、位置を行ロックなしの `SELECT` で読み、位置が変わる行だけを id 昇順で `UPDATE` する（全カードの行ロックと全件の読み直しをやめた）。位置の変わらないカードを別のトランザクションが `FOR UPDATE` で持っていても並べ替えは待たず（`TestMySQLReorderBacklogDoesNotWaitOnUnmovedCard`）、変わるカードを持っていれば待って、解放後に完了すること（`TestMySQLReorderBacklogWaitsOnMovedCard`）。タイトル・説明だけの `UpdateItem`（全列ロックを取らず、行ロックのあとに読んだ位置を書き戻す）が、並べ替えの結果を古い位置で上書きしないこと（`TestMySQLUpdateItemTitleOnlyKeepsReorderedPosition`）
 - `PUT /api/backlog/order` の応答（#316）: 位置が変わったカードだけで、変わらなければ空の配列（`TestMySQLReorderBacklogReturnsChangedCardsOnly`、ハンドラは `TestReorderBacklogRespondsWithChangedCardsOnly`）。文の数は、変更ありで 5、変更なしで 3（`TestReorderBacklogQueryCountNearConstantMySQL`）。ハンドラは全件の `Backlog` も 1 件ずつの `GetItem` も読まず、軽い `BacklogOrder` を 1 回読む（`TestReorderBacklogHandlerReadsAreLight`）。フロントは応答を手元の一覧に id で差し替える（`backlog-reorder-merge.spec.ts`、配線は `backlog-cached-return.spec.ts`）
+- ユーザー API キーの SQL（#333、使い捨て MySQL）:
+  - 平文が保存されず、`key_hash` が SHA-256 の 16 進、`key_prefix` が先頭 12 文字であること（`TestMySQLAPIKeyStoresOnlyTheHash`）
+  - 名前の長さの境界（80 文字は成功、81 文字・空は `ErrInvalidUserInput`。`TestMySQLAPIKeyNameBounds`）
+  - 一覧と失効が持ち主に限られ、新しい順（id 降順）であること（`TestMySQLAPIKeyListAndRevokeAreScopedToTheOwner`）
+  - ハッシュ検索が、失効後・未知で `ErrUnauthorized`、無効なユーザーは返ること（`TestMySQLUserByAPIKeyHash`）
+  - 最終使用の更新が失効済みのキーに入らないこと（`TestMySQLTouchAPIKeyLastUsed`）
+- コメントの SQL（#333、使い捨て MySQL。`comment_crud_integration_test.go`）:
+  - 取得・更新・削除が別アイテムの ID を弾くこと（`TestMySQLGetComment`、`TestMySQLUpdateComment`、`TestMySQLDeleteComment`）
+  - アーカイブ済み・削除済みのアイテムでは更新も削除もできないこと（`TestMySQLUpdateCommentRejectsInactiveCards`、`TestMySQLDeleteCommentRejectsInactiveCards`）
+  - 既知の不具合: 本文を変えない更新（同一本文・`body` 省略）は `RowsAffected` が 0 になり 404 を返す。テストでは固定していない
 - アイテムの `position`（列内の並び順）と `backlogPosition`（バックログの優先順位）が独立していること。一方の並び替えがもう一方を変えないこと
 
 ### コマンドテンプレート
