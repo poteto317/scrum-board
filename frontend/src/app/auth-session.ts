@@ -1,6 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { Observable, catchError, finalize, map, share, tap, throwError } from 'rxjs';
 import { Api } from './api';
+import { BoardConditionalFetcher } from './board-conditional-fetcher';
 import { errorMessage } from './api-error';
 import { UserPublic, isUnauthorized } from './auth';
 import { LabelsSession } from './labels-session';
@@ -15,6 +16,7 @@ export class AuthSession {
   private readonly api = inject(Api);
   private readonly usersSession = inject(UsersSession);
   private readonly projectBoardCache = inject(ProjectBoardCache);
+  private readonly boardFetcher = inject(BoardConditionalFetcher);
   private readonly projectSession = inject(ProjectSession);
   private readonly labelsSession = inject(LabelsSession);
 
@@ -34,6 +36,7 @@ export class AuthSession {
     this.loadError.set('');
     this.usersSession.clear();
     this.projectBoardCache.clear();
+    this.boardFetcher.clear();
     this.projectSession.clearSubjectState();
     this.labelsSession.clear();
   }
