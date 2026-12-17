@@ -50,6 +50,10 @@
               }
             </span>
             <span class="project-option-name">{{ project.name }}</span>
+            @let todoCount = optionTodoCount(project);
+            @if (todoCount !== undefined) {
+              <span class="project-todo-count" aria-hidden="true">{{ todoCount }}</span>
+            }
           </li>
         }
       </ul>

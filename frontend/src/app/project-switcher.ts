@@ -26,7 +26,12 @@ import {
 } from './project-select-menu';
 import { isAllowedRepositoryUrl } from './project-repository-url';
 import { ProjectSession } from './project-session';
-import { projectStatusAriaLabel, projectStatusDots, StatusKind } from './project-status-dots';
+import {
+  projectStatusAriaLabel,
+  projectStatusDots,
+  projectTodoCount,
+  StatusKind,
+} from './project-status-dots';
 
 /**
  * 選択中のプロジェクトを切り替える listbox（グローバルヘッダー中央の単一インスタンス）。
@@ -63,6 +68,20 @@ export class ProjectSwitcher {
     for (const p of this.projectSession.projects()) {
       const snap = this.projectBoardCache.peekBoardSnapshot(p.id);
       map.set(p.id, snap ? projectStatusDots(snap.columns, snap.items) : []);
+    }
+    return map;
+  });
+
+  /**
+   * Todo counts for projects whose board snapshot is cached. Projects without a snapshot are absent,
+   * so "unknown" stays distinct from 0 (the active project has none until the board screen puts one).
+   */
+  readonly todoCountById = computed(() => {
+    this.projectBoardCache.revision();
+    const map = new Map<number, number>();
+    for (const p of this.projectSession.projects()) {
+      const snap = this.projectBoardCache.peekBoardSnapshot(p.id);
+      if (snap) map.set(p.id, projectTodoCount(snap.columns, snap.items));
     }
     return map;
   });
@@ -116,7 +135,15 @@ export class ProjectSwitcher {
   }
 
   optionAriaLabel(project: Project): string {
-    return projectStatusAriaLabel(project.name, this.optionStatusDots(project));
+    return projectStatusAriaLabel(
+      project.name,
+      this.optionStatusDots(project),
+      this.optionTodoCount(project),
+    );
+  }
+
+  optionTodoCount(project: Project): number | undefined {
+    return this.todoCountById().get(project.id);
   }
 
   optionStatusDots(project: Project): StatusKind[] {
