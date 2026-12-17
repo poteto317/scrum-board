@@ -1,5 +1,7 @@
 # 実装プラン: 添付 GET のスロット待ち（#185）
 
+> 注記（#329）: `attachmentSlotWait` のパッケージ変数は、#329 で定数 `attachmentContentSlotWait` と `handler.attachmentSlotWait`（`WithAttachmentSlotWait`）に置き換えた。以下は当時の記録。
+
 設計: `docs/superpowers/specs/2026-11-30-card185-attachment-slot-wait-design.md`
 
 ## タスク
