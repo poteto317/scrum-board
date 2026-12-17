@@ -29,6 +29,9 @@ func main() {
 	}
 }
 func run() error {
+	if err := checkSchedulerJobToken(os.Getenv); err != nil {
+		return err
+	}
 	cfg := mysqlconfig.ForServer(func(k string) string { return os.Getenv(k) })
 	db, err := sql.Open("mysql", cfg.FormatDSN())
 	if err != nil {

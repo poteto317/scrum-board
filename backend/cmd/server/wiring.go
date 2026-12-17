@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -13,6 +14,20 @@ import (
 )
 
 const defaultModel = "claude-haiku-5-5"
+
+// minSchedulerJobTokenBytes is the shortest accepted SCHEDULER_JOB_TOKEN; openssl rand -hex 32 yields 64 bytes.
+const minSchedulerJobTokenBytes = 32
+
+// checkSchedulerJobToken stops startup on a weak X-Scheduler-Token secret. Unset or blank is allowed:
+// token auth is then off and only an admin session can run the job routes. The message never carries
+// the value or its length.
+func checkSchedulerJobToken(getenv func(string) string) error {
+	token := strings.TrimSpace(getenv("SCHEDULER_JOB_TOKEN"))
+	if token == "" || len(token) >= minSchedulerJobTokenBytes {
+		return nil
+	}
+	return fmt.Errorf("SCHEDULER_JOB_TOKEN must be at least %d bytes (unset it to disable token auth)", minSchedulerJobTokenBytes)
+}
 
 func anthropicKeyAndModel(getenv func(string) string) (key, model string) {
 	// Secrets often come with a trailing newline; sent as is, the key would fail in the HTTP client with no useful message.
