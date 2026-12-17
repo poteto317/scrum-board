@@ -6,7 +6,8 @@ import (
 	"testing"
 )
 
-var selectsBytesColumn = regexp.MustCompile(`(?i)\bbytes\b`)
+// selectsBytesColumn matches a column list that names bytes or takes every column (SELECT * / t.*).
+var selectsBytesColumn = regexp.MustCompile(`(?i)\bbytes\b|select\s+\*|[a-z_]\.\*`)
 
 func countBytesSelects(sqls []string) int {
 	n := 0
