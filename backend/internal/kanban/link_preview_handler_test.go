@@ -12,14 +12,13 @@ import (
 )
 
 func TestBatchLinkPreviews(t *testing.T) {
-	withPublicDNS(t)
 	var hits atomic.Int32
 	rt := linkPreviewRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		hits.Add(1)
 		time.Sleep(30 * time.Millisecond)
 		return htmlResponse(`<title>`+req.URL.Path+`</title>`, ""), nil
 	})
-	resolver := newLinkPreviewResolverWithClient(&http.Client{Timeout: 2 * time.Second, Transport: rt})
+	resolver := newLinkPreviewResolverWithClient(&http.Client{Timeout: 2 * time.Second, Transport: rt}, publicLookup)
 	h := NewHandler(fresh(), WithLinkPreviewResolver(resolver))
 
 	body := `{"urls":["https://example.com/one","https://example.com/one","http://bad.example/","https://example.com/two"]}`
@@ -48,11 +47,10 @@ func TestBatchLinkPreviews(t *testing.T) {
 }
 
 func TestBatchLinkPreviewsTooMany(t *testing.T) {
-	withPublicDNS(t)
 	rt := linkPreviewRoundTripFunc(func(*http.Request) (*http.Response, error) {
 		return htmlResponse(`<title>x</title>`, ""), nil
 	})
-	h := NewHandler(fresh(), WithLinkPreviewResolver(newLinkPreviewResolverWithClient(&http.Client{Transport: rt})))
+	h := NewHandler(fresh(), WithLinkPreviewResolver(newLinkPreviewResolverWithClient(&http.Client{Transport: rt}, publicLookup)))
 	urls := make([]string, 0, 21)
 	for i := 0; i < 21; i++ {
 		urls = append(urls, `"https://example.com/`+strings.Repeat("p", i+1)+`"`)
@@ -64,12 +62,11 @@ func TestBatchLinkPreviewsTooMany(t *testing.T) {
 }
 
 func TestBatchLinkPreviewsKeyMatchesTrimmedRaw(t *testing.T) {
-	withPublicDNS(t)
 	raw := "https://example.com/" + string([]rune("パス"))
 	rt := linkPreviewRoundTripFunc(func(*http.Request) (*http.Response, error) {
 		return htmlResponse(`<title>JP</title>`, ""), nil
 	})
-	h := NewHandler(fresh(), WithLinkPreviewResolver(newLinkPreviewResolverWithClient(&http.Client{Transport: rt})))
+	h := NewHandler(fresh(), WithLinkPreviewResolver(newLinkPreviewResolverWithClient(&http.Client{Transport: rt}, publicLookup)))
 	body, err := json.Marshal(map[string][]string{"urls": {raw}})
 	if err != nil {
 		t.Fatal(err)
@@ -96,11 +93,10 @@ func TestBatchLinkPreviewsUnauthorized(t *testing.T) {
 }
 
 func TestBatchLinkPreviewsOkFalse(t *testing.T) {
-	withPublicDNS(t)
 	rt := linkPreviewRoundTripFunc(func(*http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: 500, Body: io.NopCloser(strings.NewReader("")), Header: http.Header{}}, nil
 	})
-	h := NewHandler(fresh(), WithLinkPreviewResolver(newLinkPreviewResolverWithClient(&http.Client{Transport: rt})))
+	h := NewHandler(fresh(), WithLinkPreviewResolver(newLinkPreviewResolverWithClient(&http.Client{Transport: rt}, publicLookup)))
 	w := request(h, "POST", "/api/link-previews", `{"urls":["https://example.com/fail"]}`)
 	if w.Code != 200 {
 		t.Fatal(w.Body.String())

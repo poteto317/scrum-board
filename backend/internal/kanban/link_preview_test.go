@@ -29,17 +29,12 @@ func htmlResponse(body, contentType string) *http.Response {
 	}
 }
 
-func withPublicDNS(t *testing.T) {
-	t.Helper()
-	orig := linkPreviewLookupIP
-	t.Cleanup(func() { linkPreviewLookupIP = orig })
-	linkPreviewLookupIP = func(ctx context.Context, network, host string) ([]net.IP, error) {
-		return []net.IP{net.ParseIP("93.184.216.34")}, nil
-	}
+// publicLookup resolves every host to one public address, so no test touches the real DNS.
+func publicLookup(ctx context.Context, network, host string) ([]net.IP, error) {
+	return []net.IP{net.ParseIP("93.184.216.34")}, nil
 }
 
 func TestLinkPreviewResolveOGTitle(t *testing.T) {
-	withPublicDNS(t)
 	var hits atomic.Int32
 	rt := linkPreviewRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		hits.Add(1)
@@ -48,7 +43,7 @@ func TestLinkPreviewResolveOGTitle(t *testing.T) {
 		}
 		return htmlResponse(`<html><head><meta property="og:title" content="OG &amp; Title"></head></html>`, ""), nil
 	})
-	r := newLinkPreviewResolverWithClient(&http.Client{Timeout: time.Second, Transport: rt})
+	r := newLinkPreviewResolverWithClient(&http.Client{Timeout: time.Second, Transport: rt}, publicLookup)
 	title, ok := r.Resolve(context.Background(), "https://example.com/a")
 	if !ok || title != "OG & Title" {
 		t.Fatalf("got %q %v", title, ok)
@@ -64,7 +59,6 @@ func TestLinkPreviewResolveOGTitle(t *testing.T) {
 }
 
 func TestLinkPreviewTitleFallbacksAndLimits(t *testing.T) {
-	withPublicDNS(t)
 	cases := []struct {
 		body, ct, want string
 		ok             bool
@@ -80,7 +74,7 @@ func TestLinkPreviewTitleFallbacksAndLimits(t *testing.T) {
 		rt := linkPreviewRoundTripFunc(func(*http.Request) (*http.Response, error) {
 			return htmlResponse(tc.body, tc.ct), nil
 		})
-		r := newLinkPreviewResolverWithClient(&http.Client{Timeout: time.Second, Transport: rt})
+		r := newLinkPreviewResolverWithClient(&http.Client{Timeout: time.Second, Transport: rt}, publicLookup)
 		title, ok := r.Resolve(context.Background(), "https://example.com/f/"+string(rune('a'+i)))
 		if ok != tc.ok || title != tc.want {
 			t.Fatalf("case %d: got %q %v want %q %v", i, title, ok, tc.want, tc.ok)
@@ -89,7 +83,6 @@ func TestLinkPreviewTitleFallbacksAndLimits(t *testing.T) {
 }
 
 func TestLinkPreviewInflightShared(t *testing.T) {
-	withPublicDNS(t)
 	var started sync.WaitGroup
 	started.Add(1)
 	release := make(chan struct{})
@@ -100,7 +93,7 @@ func TestLinkPreviewInflightShared(t *testing.T) {
 		<-release
 		return htmlResponse(`<title>shared</title>`, ""), nil
 	})
-	r := newLinkPreviewResolverWithClient(&http.Client{Timeout: 2 * time.Second, Transport: rt})
+	r := newLinkPreviewResolverWithClient(&http.Client{Timeout: 2 * time.Second, Transport: rt}, publicLookup)
 	var wg sync.WaitGroup
 	wg.Add(2)
 	for i := 0; i < 2; i++ {
@@ -121,7 +114,6 @@ func TestLinkPreviewInflightShared(t *testing.T) {
 }
 
 func TestLinkPreviewSWRAndStaleIfError(t *testing.T) {
-	withPublicDNS(t)
 	var hits atomic.Int32
 	fail := atomic.Bool{}
 	rt := linkPreviewRoundTripFunc(func(*http.Request) (*http.Response, error) {
@@ -131,7 +123,7 @@ func TestLinkPreviewSWRAndStaleIfError(t *testing.T) {
 		}
 		return htmlResponse(`<title>live</title>`, ""), nil
 	})
-	r := newLinkPreviewResolverWithClient(&http.Client{Timeout: time.Second, Transport: rt})
+	r := newLinkPreviewResolverWithClient(&http.Client{Timeout: time.Second, Transport: rt}, publicLookup)
 	now := time.Now()
 	r.now = func() time.Time { return now }
 
