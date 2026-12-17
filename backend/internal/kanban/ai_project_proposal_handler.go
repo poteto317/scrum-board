@@ -75,3 +75,8 @@ func (h handler) updateProjectAIProposal(w http.ResponseWriter, r *http.Request)
 		reply(w, http.StatusOK, proposal)
 	}
 }
+
+// registerProjectAIProposalRoutes registers the project AI proposal routes.
+func registerProjectAIProposalRoutes(mux routeRegistrar, h handler) {
+	mux.HandleFunc("PATCH /api/projects/{id}/ai-proposals/{pid}", h.updateProjectAIProposal)
+}

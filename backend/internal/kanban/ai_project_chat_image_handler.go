@@ -131,3 +131,10 @@ func (h handler) purgeExpiredPendingAIChatImages(w http.ResponseWriter, r *http.
 	}
 	reply(w, 200, map[string]int64{"purged": n})
 }
+
+// registerProjectAIImageRoutes registers the project AI chat image and pending-image purge routes.
+func registerProjectAIImageRoutes(mux routeRegistrar, h handler) {
+	mux.HandleFunc("POST /api/projects/{id}/ai-chat-images", h.createProjectAIChatImage)
+	mux.HandleFunc("GET /api/projects/{id}/ai-chat-images/{iid}/content", h.getProjectAIChatImageContent)
+	mux.HandleFunc("POST /api/ai-chat-images/purge", h.purgeExpiredPendingAIChatImages)
+}

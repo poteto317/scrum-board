@@ -370,7 +370,6 @@ func (h handler) purgeOrphanAttachmentBlobs(r *http.Request, keys []string) {
 func registerAttachmentRoutes(mux routeRegistrar, h handler) {
 	mux.HandleFunc("GET /api/items/by-number/{number}/attachments", h.listAttachments)
 	mux.HandleFunc("POST /api/items/by-number/{number}/attachments", h.createAttachment)
-	mux.HandleFunc("POST /api/items/by-number/{number}/attachments/from-ai-chat-images", h.createAttachmentsFromAIChatImages)
 	mux.HandleFunc("GET /api/items/by-number/{number}/attachments/{id}/content", h.getAttachmentContent)
 	mux.HandleFunc("DELETE /api/items/by-number/{number}/attachments/{id}", h.deleteAttachment)
 }

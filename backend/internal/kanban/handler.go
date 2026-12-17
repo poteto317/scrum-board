@@ -281,11 +281,16 @@ func routes(h handler) *http.ServeMux {
 
 // registerAllRoutes registers every API route on mux: each feature file owns its registerXxxRoutes.
 func registerAllRoutes(mux routeRegistrar, h handler) {
-	registerCoreRoutes(mux, h)
+	registerSystemRoutes(mux, h)
+	registerBoardRoutes(mux, h)
+	registerItemRoutes(mux, h)
 	registerAuthRoutes(mux, h)
 	registerAPIKeyRoutes(mux, h)
 	registerUserRoutes(mux, h)
-	registerProjectAIRoutes(mux, h)
+	registerProjectAIChatRoutes(mux, h)
+	registerProjectAIImageRoutes(mux, h)
+	registerProjectAIConversationRoutes(mux, h)
+	registerProjectAIProposalRoutes(mux, h)
 	registerProjectRoutes(mux, h)
 	registerSprintRoutes(mux, h)
 	registerCoverageRoutes(mux, h)
@@ -296,7 +301,9 @@ func registerAllRoutes(mux routeRegistrar, h handler) {
 	registerAICreditRoutes(mux, h)
 	registerSecurityAuditRoutes(mux, h)
 	registerAttachmentRoutes(mux, h)
+	registerAttachmentFromAIChatRoutes(mux, h)
 	registerTrashRoutes(mux, h)
+	registerSessionRoutes(mux, h)
 	registerRecurringRoutes(mux, h)
 	registerCommandTemplateRoutes(mux, h)
 	registerLabelRoutes(mux, h)
@@ -853,10 +860,14 @@ func (h handler) deleteItem(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(204)
 }
 
-// registerCoreRoutes registers the health, config, board, column, item and backlog routes.
-func registerCoreRoutes(mux routeRegistrar, h handler) {
+// registerSystemRoutes registers the health and public-config routes.
+func registerSystemRoutes(mux routeRegistrar, h handler) {
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) { reply(w, 200, map[string]string{"status": "ok"}) })
 	mux.HandleFunc("GET /api/public-config", h.publicConfig)
+}
+
+// registerBoardRoutes registers the board, backlog and column routes.
+func registerBoardRoutes(mux routeRegistrar, h handler) {
 	mux.HandleFunc("GET /api/board", h.board)
 	mux.HandleFunc("GET /api/board/meta", h.boardMeta)
 	mux.HandleFunc("PATCH /api/board/settings", h.updateBoardSettings)
@@ -864,6 +875,10 @@ func registerCoreRoutes(mux routeRegistrar, h handler) {
 	mux.HandleFunc("PUT /api/backlog/order", h.reorderBacklog)
 	mux.HandleFunc("POST /api/columns", h.createColumn)
 	mux.HandleFunc("PUT /api/columns/order", h.reorderColumns)
+}
+
+// registerItemRoutes registers the item (create, read, update, delete, order, status, assignee, ACL, refined) routes.
+func registerItemRoutes(mux routeRegistrar, h handler) {
 	mux.HandleFunc("PUT /api/items/order", h.reorderItems)
 	mux.HandleFunc("POST /api/items", h.createItem)
 	mux.HandleFunc("POST /api/items/refined", h.createRefinedItem)

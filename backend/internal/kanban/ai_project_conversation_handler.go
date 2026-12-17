@@ -102,3 +102,10 @@ func (h handler) deleteProjectAIConversation(w http.ResponseWriter, r *http.Requ
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
+
+// registerProjectAIConversationRoutes registers the project AI conversation routes.
+func registerProjectAIConversationRoutes(mux routeRegistrar, h handler) {
+	mux.HandleFunc("GET /api/projects/{id}/ai-conversations", h.listProjectAIConversations)
+	mux.HandleFunc("GET /api/projects/{id}/ai-conversations/{cid}", h.getProjectAIConversation)
+	mux.HandleFunc("DELETE /api/projects/{id}/ai-conversations/{cid}", h.deleteProjectAIConversation)
+}

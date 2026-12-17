@@ -79,3 +79,8 @@ func (h handler) createAttachmentsFromAIChatImages(w http.ResponseWriter, r *htt
 		reply(w, http.StatusOK, map[string]any{"attached": attached, "failed": failed})
 	})
 }
+
+// registerAttachmentFromAIChatRoutes registers the attachment-from-AI-chat-image routes.
+func registerAttachmentFromAIChatRoutes(mux routeRegistrar, h handler) {
+	mux.HandleFunc("POST /api/items/by-number/{number}/attachments/from-ai-chat-images", h.createAttachmentsFromAIChatImages)
+}
