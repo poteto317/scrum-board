@@ -31,6 +31,7 @@ import { AiChatContext } from './ai-chat-context';
 import { Api } from './api';
 import { errorMessage } from './api-error';
 import { computeAutoScrollDelta, computeDropSlot, moveItem, targetIndex } from './backlog-order';
+import { mergeReorderedCards } from './backlog-reorder-merge';
 import { applyBoardDataWithActiveSync } from './board-active-sync';
 import { normalizeBoardMeta } from './board-data';
 import { textLimit } from './form-validation';
@@ -850,8 +851,10 @@ export class Backlog implements OnInit {
       .pipe(finalize(() => this.reordering.set(false)))
       .subscribe({
         next: (res) => {
-          this.items.set(res.items);
-          this.rememberBacklogCache(res.items, this.columns());
+          // The response holds only the cards whose position changed: merge into what is shown now.
+          const merged = mergeReorderedCards(this.items(), res.items);
+          this.items.set(merged);
+          this.rememberBacklogCache(merged, this.columns());
           this.reorderAnnouncement.set(
             `${formatItemNumber(moved.number)} を${toIndex + 1}番目に移動しました`,
           );

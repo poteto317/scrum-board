@@ -107,6 +107,7 @@ export function boardApi(http: HttpClient) {
       });
     },
     reorderBacklog(itemIds: number[]) {
+      // `items` holds only the cards whose position changed (possibly none), not the whole backlog.
       return http.put<{ items: Item[] }>('/api/backlog/order', { itemIds });
     },
   };
