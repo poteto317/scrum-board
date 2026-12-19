@@ -86,6 +86,7 @@ POST /api/columns	handler.createColumn
 POST /api/command-templates	handler.createCommandTemplate
 POST /api/command-templates/apply-to-all-items	handler.applyCommandTemplatesToAllItems
 POST /api/coverage-records	coverageHandler.createCoverageRecord
+POST /api/item-search	handler.searchItems
 POST /api/item-templates	handler.createItemTemplate
 POST /api/items	handler.createItem
 POST /api/items/by-number/{number}/ai-chat	handler.postAIChat
