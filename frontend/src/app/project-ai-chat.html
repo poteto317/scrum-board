@@ -185,6 +185,9 @@
           </p>
         }
 
+        @if (todoMode() && !creatingTodo()) {
+          <p class="ai-chat-status">タイトルと説明をAIで校正します。校正できない場合は原文で作成します。</p>
+        }
         @if (creatingTodo() || todoNotice()) {
           <p class="ai-chat-status" role="status">{{ creatingTodo() ? 'Todoを作成中…' : todoNotice() }}</p>
         }

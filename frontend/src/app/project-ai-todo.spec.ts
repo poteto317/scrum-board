@@ -11,6 +11,7 @@ const meta: BoardMeta = {
 
 function setup() {
   return {
+    proofreadItem: vi.fn((draft: { title: string; description: string }) => of(draft)),
     boardMeta: vi.fn(() => of(meta)),
     createItem: vi.fn(() => of({ number: 17 } as Item)),
   };
@@ -21,7 +22,8 @@ describe('createChatTodo', () => {
     const api = setup();
     const title = '🦊'.repeat(200);
     const text = title + '末尾\n詳しい説明';
-    const item = await firstValueFrom(createChatTodo(api, 8, text, () => true));
+    const { item } = await firstValueFrom(createChatTodo(api, 8, text, () => true));
+    expect(api.proofreadItem).toHaveBeenCalledExactlyOnceWith({ title, description: text });
     expect(item.number).toBe(17);
     expect(api.createItem).toHaveBeenCalledExactlyOnceWith({
       projectId: 8,
@@ -50,6 +52,7 @@ describe('createChatTodo', () => {
         message,
       );
     }
+    expect(api.proofreadItem).not.toHaveBeenCalled();
     expect(api.createItem).not.toHaveBeenCalled();
   });
 
@@ -62,6 +65,7 @@ describe('createChatTodo', () => {
     current = false;
     pending.next(meta);
     pending.complete();
+    expect(api.proofreadItem).not.toHaveBeenCalled();
     expect(api.createItem).not.toHaveBeenCalled();
   });
 });
@@ -71,6 +75,47 @@ describe('createChatTodoWithImages', () => {
     return { ...setup(), attachmentsFromAIChatImages: vi.fn(() => of({ attached: 2, failed: 0 })) };
   }
 
+  it('creates once with both proofread fields and copies images separately', async () => {
+    const api = withImages();
+    api.proofreadItem.mockReturnValue(of({ title: '件名', description: '説明' }));
+    const result = await firstValueFrom(createChatTodoWithImages(api, 8, '元文', [3], () => true));
+    expect(api.proofreadItem).toHaveBeenCalledExactlyOnceWith({ title: '元文', description: '元文' });
+    expect(api.createItem).toHaveBeenCalledExactlyOnceWith({
+      projectId: 8, columnId: 9, title: '件名', description: '説明',
+    });
+    expect(api.attachmentsFromAIChatImages).toHaveBeenCalledExactlyOnceWith(17, [3], 8);
+    expect(result.proofreadFailed).toBe(false);
+  });
+
+  it('uses the original draft exactly once when proofreading fails', async () => {
+    const api = withImages();
+    api.proofreadItem.mockReturnValue(throwError(() => ({ status: 502 })));
+    const result = await firstValueFrom(createChatTodoWithImages(api, 8, '元文', [], () => true));
+    expect(result.proofreadFailed).toBe(true);
+    expect(api.createItem).toHaveBeenCalledExactlyOnceWith({
+      projectId: 8, columnId: 9, title: '元文', description: '元文',
+    });
+  });
+
+  it.each([401, 403])('does not create after proofreading returns %i', async (status) => {
+    const api = withImages();
+    api.proofreadItem.mockReturnValue(throwError(() => ({ status })));
+    await expect(firstValueFrom(createChatTodoWithImages(api, 8, '元文', [], () => true)))
+      .rejects.toMatchObject({ status });
+    expect(api.createItem).not.toHaveBeenCalled();
+  });
+
+  it('does not create after scope changes during proofreading', () => {
+    const api = withImages();
+    const pending = new Subject<{ title: string; description: string }>();
+    api.proofreadItem.mockReturnValue(pending);
+    let current = true;
+    createChatTodoWithImages(api, 8, '元文', [], () => current).subscribe();
+    current = false;
+    pending.next({ title: '件名', description: '説明' });
+    expect(api.createItem).not.toHaveBeenCalled();
+  });
+
   it('copies the selected images to the created Todo and uses a title for an image-only draft', async () => {
     const api = withImages();
     const result = await firstValueFrom(createChatTodoWithImages(api, 8, '', [3, 7], () => true));
@@ -78,7 +123,8 @@ describe('createChatTodoWithImages', () => {
       projectId: 8, columnId: 9, title: '画像付きTodo', description: '',
     });
     expect(api.attachmentsFromAIChatImages).toHaveBeenCalledExactlyOnceWith(17, [3, 7], 8);
-    expect(result).toEqual({ item: { number: 17 }, failed: 0 });
+    expect(api.proofreadItem).not.toHaveBeenCalled();
+    expect(result).toEqual({ item: { number: 17 }, proofreadFailed: false, failed: 0 });
   });
 
   it('skips the copy for text alone and if creation fails', async () => {
@@ -87,6 +133,7 @@ describe('createChatTodoWithImages', () => {
     api.createItem.mockReturnValue(throwError(() => new Error('failed')));
     await expect(firstValueFrom(createChatTodoWithImages(api, 8, '本文', [3], () => true)))
       .rejects.toThrow('failed');
+    expect(api.createItem).toHaveBeenCalledTimes(2);
     expect(api.attachmentsFromAIChatImages).not.toHaveBeenCalled();
   });
 
@@ -97,7 +144,7 @@ describe('createChatTodoWithImages', () => {
       .mockReturnValueOnce(throwError(() => new Error('offline')));
     for (const failed of [1, 2]) {
       const created = await firstValueFrom(createChatTodoWithImages(api, 8, '本文', [3, 7], () => true));
-      expect(created).toEqual({ item: { number: 17 }, failed });
+      expect(created).toEqual({ item: { number: 17 }, proofreadFailed: false, failed });
     }
     expect(api.createItem).toHaveBeenCalledTimes(2);
   });

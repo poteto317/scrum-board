@@ -156,6 +156,7 @@ function wireProjectAiChatStreamStub(stubs: {
 function setup(
   api: {
     boardMeta?: Stub;
+    proofreadItem?: Stub;
     createItem?: Stub;
     attachmentsFromAIChatImages?: Stub;
     getLatestProjectAIChat?: Stub;
@@ -180,6 +181,7 @@ function setup(
   const activeId = signal<number | null>(1);
   const stubs = {
     boardMeta: vi.fn(() => of(todoMeta)),
+    proofreadItem: vi.fn(() => of({ title: '校正後', description: '整えた説明' })),
     createItem: vi.fn(() => of({ number: 348 })),
     getLatestProjectAIChat: vi.fn(() => of(latest)),
     listProjectAIConversations: vi.fn(() => of([c5, c4])),
@@ -3117,8 +3119,25 @@ const todoToggle = (f: Fixture) =>
 describe('チャットからTodoを作成', () => {
   afterEach(() => TestBed.resetTestingModule());
 
+  it('校正を案内し、校正後のタイトルと説明で一度だけ作成する', () => {
+    const { f, c, api } = setup();
+    todoToggle(f).click();
+    c.draft.set('下書き');
+    f.detectChanges();
+    expect(text(f)).toContain('AIで校正');
+    button(f, '.ai-chat-send').click();
+    expect(api.proofreadItem).toHaveBeenCalledExactlyOnceWith({ title: '下書き', description: '下書き' });
+    expect(api.createItem).toHaveBeenCalledExactlyOnceWith({
+      projectId: 1, columnId: 2, title: '校正後', description: '整えた説明',
+    });
+    f.detectChanges();
+    expect(text(f)).not.toContain('原文');
+  });
+
   it.each(['dock', 'page'] as const)('%s でAI枠切れでも作成し、会話を変えない', (layout) => {
-    const { f, c, api } = setup({}, { layout });
+    const { f, c, api } = setup({
+      proofreadItem: vi.fn(() => throwError(() => ({ status: 429 }))),
+    }, { layout });
     c.credits.set({ ...okCredits, unlimited: false, remainingTokens: 0, limitTokens: 100 });
     f.detectChanges();
     expect(input(f)?.disabled).toBe(true);
@@ -3132,7 +3151,10 @@ describe('チャットからTodoを作成', () => {
     if (layout === 'dock') button(f, '.ai-chat-send').click();
     else input(f)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     f.detectChanges();
-    expect(api.createItem).toHaveBeenCalledOnce();
+    expect(api.createItem).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ title: '整理', description: '整理' }),
+    );
+    expect(text(f)).toContain('原文');
     expect(api.postProjectAIChatStream).not.toHaveBeenCalled();
     expect(c.messages()).toBe(messages);
     expect(c.draft()).toBe('');
