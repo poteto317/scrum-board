@@ -51,6 +51,14 @@ describe('TodoCount', () => {
     expect(fixture.nativeElement.getAttribute('aria-label')).toBe('全プロジェクトのTodo 0件');
   });
 
+  it('does not refetch after a read-only ticket search', () => {
+    http.expectOne(url).flush({ count: 3 });
+    TestBed.inject(HttpClient).post('/api/item-search', { projectId: 1, query: '語' }).subscribe();
+    http.expectOne('/api/item-search').flush({ items: [], hasMore: false });
+    http.expectNone(url);
+    expect(display()).toBe('Todo 3');
+  });
+
   it('supersedes an in-flight read only after a successful API write', () => {
     const pending = http.expectOne(url);
     const client = TestBed.inject(HttpClient);

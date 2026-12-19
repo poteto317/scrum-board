@@ -7,6 +7,8 @@ export const API_WRITE_SUCCESS = new InjectionToken<Subject<void>>('API write su
 });
 
 export const apiWriteInterceptor: HttpInterceptorFn = (req, next) => {
+  // Search posts its terms in the body to keep them out of URL logs.
+  if (req.method === 'POST' && req.url === '/api/item-search') return next(req);
   if (!req.url.startsWith('/api/') || !['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
     return next(req);
   }
