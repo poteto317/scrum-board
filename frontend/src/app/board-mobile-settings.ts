@@ -5,6 +5,7 @@ import { BoardSettings, Item } from './models';
 
 /** Narrow deps for mobile column selection persistence (Board wires signals/API). */
 export type MobileColumnSaveDeps = {
+  isCurrent: () => boolean;
   isBusy: () => boolean;
   setSettingsSaving: (busy: boolean) => void;
   getData: () => NormalizedBoardData;
@@ -39,6 +40,7 @@ export async function saveMobileBoardColumn(
   );
   try {
     const res = await firstValueFrom(deps.patchBoardSettings({ mobileBoardColumnId: columnId }));
+    if (!deps.isCurrent()) return;
     const latest = deps.getData();
     deps.setData(
       applyBoardMobileSettings({
@@ -48,6 +50,7 @@ export async function saveMobileBoardColumn(
       }),
     );
   } catch (e) {
+    if (!deps.isCurrent()) return;
     deps.setData(previous);
     deps.setReorderError(errorMessage(e));
     deps.setReorderConflict((e as { status?: number } | null)?.status === 409);

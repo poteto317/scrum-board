@@ -6,6 +6,7 @@ import { BoardSettings, CardLayout, Item } from './models';
 
 /** Narrow deps for pack↔free switch orchestration (Board wires signals/API). */
 export type LayoutSwitchDeps = {
+  isCurrent: () => boolean;
   isBusy: () => boolean;
   setLayoutSwitching: (busy: boolean) => void;
   setSettingsSaving: (busy: boolean) => void;
@@ -74,9 +75,11 @@ export async function switchPackToFree(deps: LayoutSwitchDeps): Promise<void> {
     const orderRes = await firstValueFrom(
       deps.reorderItems(buildAllColumnsOffsetPayload(measured, columnIds)),
     );
+    if (!deps.isCurrent()) return;
     const orderedItems = (orderRes.items ?? []).map((item) => normalizeItem(item));
     deps.updateData((d) => ({ ...d, items: orderedItems }));
     const settingsRes = await patchSettings(deps, 'free');
+    if (!deps.isCurrent()) return;
     deps.updateData((d) =>
       normalizeBoardData({
         ...d,
@@ -87,6 +90,7 @@ export async function switchPackToFree(deps: LayoutSwitchDeps): Promise<void> {
     deps.setReorderAnnouncement('自由配置に切り替えました');
     deps.scheduleCardHeightMeasure();
   } catch (e) {
+    if (!deps.isCurrent()) return;
     failSwitch(deps, previous, e, '自由配置への切り替えを保存できませんでした');
   } finally {
     deps.setLayoutSwitching(false);
@@ -103,6 +107,7 @@ export async function switchFreeToPack(deps: LayoutSwitchDeps): Promise<void> {
   }));
   try {
     const settingsRes = await patchSettings(deps, 'pack');
+    if (!deps.isCurrent()) return;
     const items = settingsRes.items
       ? settingsRes.items.map((item) => normalizeItem(item))
       : previous.items;
@@ -116,6 +121,7 @@ export async function switchFreeToPack(deps: LayoutSwitchDeps): Promise<void> {
     deps.setReorderAnnouncement('上詰め配置に切り替えました');
     deps.scheduleCardHeightMeasure();
   } catch (e) {
+    if (!deps.isCurrent()) return;
     failSwitch(deps, previous, e, '上詰め配置への切り替えを保存できませんでした');
   } finally {
     deps.setLayoutSwitching(false);

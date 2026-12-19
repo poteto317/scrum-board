@@ -1,3 +1,4 @@
+import { columnsForProject } from './column-scope';
 import { formatItemNumber } from './item-number';
 import { ItemHistory } from './item-history';
 import { ItemComments } from './item-comments';
@@ -196,7 +197,8 @@ export class ItemDetail implements OnInit {
   private labelsLoadTriggered = false;
   /** Admin-only: catalog CRUD, defaults, and apply-all. */
   readonly canAdministerCommandTemplates = computed(() => this.authReady() && this.auth.isAdmin());
-  readonly columns = signal<Column[]>([]);
+  private readonly allColumns = signal<Column[]>([]);
+  readonly columns = computed(() => columnsForProject(this.allColumns(), this.item()?.projectId));
   readonly loading = signal(true);
   readonly deleting = signal(false);
   readonly archiveRestoreBusy = signal(false);
@@ -460,7 +462,7 @@ export class ItemDetail implements OnInit {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe(({ meta, card, query }) => {
-        this.columns.set(meta.columns);
+        this.allColumns.set(meta.columns);
         const normalized = this.normalizeDetailItem(card);
         const projectId = normalized.projectId;
         this.autosave.reset(normalized);
@@ -506,7 +508,7 @@ export class ItemDetail implements OnInit {
       apply: ({ metaColumns, card }) => {
         if (this.autosave.hasChanges() || this.listDragging() || this.busy()) return;
         this.error.set('');
-        if (metaColumns) this.columns.set(metaColumns);
+        if (metaColumns) this.allColumns.set(metaColumns);
         if (!card) return;
         if (card.number !== this.routeNumber()) return;
         const next = this.normalizeDetailItem(card);

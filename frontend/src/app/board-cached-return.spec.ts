@@ -96,6 +96,53 @@ describe('Board shown from the cache on return (#124)', () => {
     vi.restoreAllMocks();
   });
 
+  it('hides scoped columns from cached and fresh boards and falls back to Todo on mobile', () => {
+    const data = boardData([]);
+    data.columns.push({ id: 12, name: '受付', position: 2, projectIds: [8] });
+    data.settings!.mobileBoardColumnId = 12;
+    const { f, held } = mountBoard({ cached: data });
+    expect(f.componentInstance.columns().map((c) => c.id)).toEqual([1, 2]);
+    held.next(data);
+    expect(f.componentInstance.columns().map((c) => c.id)).toEqual([1, 2]);
+    expect(f.componentInstance.selectedMobileColumnId()).toBe(1);
+    f.destroy();
+  });
+
+  it('blocks column changes before the new project has finished loading', () => {
+    const { f, held, session, cache, patchBoardSettings } = mountBoard({});
+    held.next(boardData([]));
+    held.complete();
+    const board = f.componentInstance;
+    session.switching.set(true);
+    session.activeId.set(8);
+    expect(board.canReorder()).toBe(false);
+    board.applyReorder(0, 1);
+    void board.onMobileColumnChange('2');
+    expect(TestBed.inject(Api).reorderColumns).not.toHaveBeenCalled();
+    expect(patchBoardSettings).not.toHaveBeenCalled();
+    expect(cache.getBoardSnapshot(8)).toBeUndefined();
+    f.destroy();
+  });
+
+  it('ignores a reorder response for the previous project', () => {
+    const { f, held, session, cache } = mountBoard({});
+    const data = boardData([]);
+    data.columns.push({ id: 12, name: '受付', position: 2, projectIds: [1] });
+    held.next(data);
+    held.complete();
+    const pending = new Subject<{ columns: BoardData['columns'] }>();
+    const reorder = vi.mocked(TestBed.inject(Api).reorderColumns);
+    reorder.mockReturnValue(pending);
+    f.componentInstance.applyReorder(0, 1);
+    expect(reorder).toHaveBeenCalledWith([2, 1, 12], 1);
+    session.activeId.set(8);
+    f.componentInstance.data.set({ ...f.componentInstance.data(), columns: data.columns.slice(0, 2) });
+    pending.next({ columns: data.columns });
+    expect(f.componentInstance.columns().map((c) => c.id)).toEqual([1, 2]);
+    expect(cache.getBoardSnapshot(8)).toBeUndefined();
+    f.destroy();
+  });
+
   it('shows the previous content at once, with no loading panel, while the request is pending', () => {
     const { f, board, titles } = mountBoard({ cached: boardData(['A', 'B']) });
     expect(board).toHaveBeenCalledTimes(1);
@@ -205,6 +252,27 @@ describe('Board shown from the cache on return (#124)', () => {
     expect(f.componentInstance.data()).toBe(before);
     expect(f.componentInstance.loading()).toBe(false);
     expect(f.componentInstance.showingCached()).toBe(false);
+    f.destroy();
+  });
+
+  it.each(['mobile', 'layout'])('does not restore hidden columns on a late %s failure', async (kind) => {
+    const { f, held, cache, session, patchBoardSettings } = mountBoard({});
+    const board = f.componentInstance;
+    const data = boardData([]);
+    data.settings!.cardLayout = 'free';
+    data.columns.push({ id: 12, name: '受付', position: 2, projectIds: [1] });
+    held.next(data);
+    held.complete();
+    const pending = new Subject<never>();
+    patchBoardSettings.mockReturnValue(pending);
+    const saving = kind === 'mobile' ? board.onMobileColumnChange('12') : board.onCardLayoutToggle(false);
+    expect(patchBoardSettings).toHaveBeenCalledOnce();
+    session.activeId.set(8);
+    board.data.set({ ...board.data(), columns: data.columns.slice(0, 2) });
+    pending.error(new Error('保存失敗'));
+    await saving;
+    expect(board.columns().map((c) => c.id)).toEqual([1, 2]);
+    expect(cache.getBoardSnapshot(8)).toBeUndefined();
     f.destroy();
   });
 

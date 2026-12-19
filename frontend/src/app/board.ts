@@ -1,3 +1,4 @@
+import { columnsForProject } from './column-scope';
 import { Modal } from './modal';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
@@ -234,6 +235,7 @@ export class Board implements OnInit {
   readonly canReorder = computed(
     () =>
       !this.isBoardMobile() &&
+      !this.projectSwitching() &&
       !this.loading() &&
       !this.saving() &&
       !this.reordering() &&
@@ -455,7 +457,7 @@ export class Board implements OnInit {
       tap((r) => {
         if (r.etag) this.boardEtags.set(key, r.etag);
       }),
-      map((r) => applyBoardMobileSettings(r.body)),
+      map((r) => this.scopeBoard(applyBoardMobileSettings(r.body))),
       filter(() => this.data() === requestedFor),
     );
   }
@@ -514,7 +516,8 @@ export class Board implements OnInit {
           applyBoardDataWithActiveSync(
             this.projectSession,
             applyBoardMobileSettings(r.body),
-            (board) => {
+            (raw) => {
+              const board = this.scopeBoard(raw);
               this.labelsSession.syncWithObservedItems(board.items);
               this.rememberBoardCache(board);
               // Unchanged since the cached view: skip rebuilding every card.
@@ -548,7 +551,7 @@ export class Board implements OnInit {
     const snap = this.projectBoardCache.getBoardSnapshot(activeId);
     if (!snap?.settings || snap.settings.activeProjectId !== activeId) return;
     this.data.set(
-      applyBoardMobileSettings(
+      this.scopeBoard(
         normalizeBoardData({ columns: snap.columns, items: snap.items, settings: snap.settings }),
       ),
     );
@@ -566,10 +569,12 @@ export class Board implements OnInit {
     // The cached view of the old project must not stay on screen next to the new project's items.
     this.showingCached.set(false);
     const activeId = this.projectSession.activeId();
-    const cached = activeId != null ? this.projectBoardCache.getBoard(activeId) : undefined;
+    const cached = activeId != null ? this.projectBoardCache.getBoardSnapshot(activeId) : undefined;
     if (cached) {
-      // Items only; do not syncActiveFromBoard (prefetch settings.active may be stale).
-      this.data.update((d) => ({ ...d, items: cached }));
+      // The cached project's columns and items belong together, but its active setting may be stale.
+      this.data.update((d) => this.scopeBoard({ ...d, items: cached.items, columns: cached.columns }));
+    } else {
+      this.data.update((d) => this.scopeBoard(d));
     }
     this.projectSwitchSub?.unsubscribe();
     const projectId = this.boardProjectIdForFetch();
@@ -592,7 +597,8 @@ export class Board implements OnInit {
           applyBoardDataWithActiveSync(
             this.projectSession,
             applyBoardMobileSettings(r.body),
-            (board) => {
+            (raw) => {
+              const board = this.scopeBoard(raw);
               this.labelsSession.syncWithObservedItems(board.items);
               this.rememberBoardCache(board);
               this.data.set(board);
@@ -605,6 +611,13 @@ export class Board implements OnInit {
           this.error.set(errorMessage(e));
         },
       });
+  }
+
+  private scopeBoard(board: NormalizedBoardData): NormalizedBoardData {
+    return withResolvedMobileColumnId({
+      ...board,
+      columns: columnsForProject(board.columns, this.projectSession.activeId()),
+    });
   }
 
   private rememberBoardCache(board: {
@@ -625,12 +638,20 @@ export class Board implements OnInit {
     return scopedProjectId(id ?? undefined);
   }
 
+  /** A failed save may roll back only the board on which it started. */
+  private currentBoardGuard() {
+    const projectId = this.projectSession.activeId();
+    const generation = this.boardLoadGeneration;
+    return () => generation === this.boardLoadGeneration && this.projectSession.activeId() === projectId;
+  }
+
   onMobileColumnChange(rawId: string): Promise<void> | void {
     const columnId = Number(rawId);
     return saveMobileBoardColumn(
       {
+        isCurrent: this.currentBoardGuard(),
         isBusy: () =>
-          this.loading() || this.settingsSaving() || this.layoutSwitching() || this.reordering(),
+          this.projectSwitching() || this.loading() || this.settingsSaving() || this.layoutSwitching() || this.reordering(),
         setSettingsSaving: (busy) => this.settingsSaving.set(busy),
         getData: () => this.data(),
         setData: (data) => {
@@ -655,7 +676,7 @@ export class Board implements OnInit {
   }
 
   openColumn() {
-    if (this.loading() || this.reordering()) return;
+    if (this.loading() || this.reordering() || this.projectSwitching()) return;
     this.columnForm.reset();
     this.formError.set('');
     this.modal.set('column');
@@ -714,7 +735,7 @@ export class Board implements OnInit {
   }
 
   addColumn() {
-    if (this.columnForm.invalid || this.saving() || this.reordering()) {
+    if (this.columnForm.invalid || this.saving() || this.reordering() || this.projectSwitching()) {
       this.columnForm.markAllAsTouched();
       return;
     }
@@ -1009,6 +1030,7 @@ export class Board implements OnInit {
     options?: { focusItemId?: number; includeOffsetYs?: boolean },
   ) {
     if (this.reordering()) return;
+    const isCurrent = this.currentBoardGuard();
     const previous = this.data().items;
     const focusItemId = options?.focusItemId;
     const includeOffsetYs = options?.includeOffsetYs === true || this.isFreeLayout();
@@ -1027,6 +1049,7 @@ export class Board implements OnInit {
       .pipe(finalize(() => this.reordering.set(false)))
       .subscribe({
         next: (res) => {
+          if (!isCurrent()) return;
           this.data.update((d) => ({
             ...d,
             items: (res.items ?? []).map((item) => normalizeItem(item)),
@@ -1037,6 +1060,7 @@ export class Board implements OnInit {
           restoreFocus();
         },
         error: (e) => {
+          if (!isCurrent()) return;
           this.data.update((d) => ({ ...d, items: previous }));
           this.rememberBoardCache(this.data());
           this.reorderError.set(errorMessage(e));
@@ -1050,6 +1074,7 @@ export class Board implements OnInit {
 
   private layoutSwitchDeps() {
     return {
+      isCurrent: this.currentBoardGuard(),
       isBusy: () => this.layoutSwitching() || this.settingsSaving(),
       setLayoutSwitching: (busy: boolean) => this.layoutSwitching.set(busy),
       setSettingsSaving: (busy: boolean) => this.settingsSaving.set(busy),
@@ -1102,7 +1127,10 @@ export class Board implements OnInit {
 
   applyReorder(fromIndex: number, toIndex: number, focusColumnId?: number) {
     const previousColumns = this.data().columns;
+    const projectId = this.projectSession.activeId();
+    const isCurrent = this.currentBoardGuard();
     if (
+      this.projectSwitching() ||
       this.reordering() ||
       fromIndex < 0 ||
       fromIndex >= previousColumns.length ||
@@ -1125,16 +1153,18 @@ export class Board implements OnInit {
     restoreFocus();
 
     this.api
-      .reorderColumns(nextColumns.map((c) => c.id))
+      .reorderColumns(nextColumns.map((c) => c.id), projectId ?? undefined)
       .pipe(finalize(() => this.reordering.set(false)))
       .subscribe({
         next: (res) => {
+          if (!isCurrent()) return;
           this.data.update((d) => ({ ...d, columns: res.columns }));
           this.rememberBoardCache(this.data());
           this.reorderAnnouncement.set(`${movedColumn.name}列を${toIndex + 1}番目に移動しました`);
           restoreFocus();
         },
         error: (e) => {
+          if (!isCurrent()) return;
           this.data.update((d) => ({ ...d, columns: previousColumns }));
           this.rememberBoardCache(this.data());
           this.reorderError.set(errorMessage(e));
