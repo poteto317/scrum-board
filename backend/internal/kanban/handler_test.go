@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -89,6 +90,7 @@ type memoryRepo struct {
 	nextAttachmentID         int64
 	aiMessages               map[int64]AIMessage
 	nextAIMessageID          int64
+	aiUsageMu                sync.Mutex
 	aiUsage                  AIUsage
 	projectAIMessages        map[int64]memoryProjectAIMessage
 	// project chat conversations (ai_project_chat_memory_test.go)
@@ -1877,6 +1879,8 @@ func (m *memoryRepo) ClearAIMessages(_ context.Context, itemID int64) error {
 }
 
 func (m *memoryRepo) AddAIUsage(_ context.Context, requests, inTok, outTok int64) error {
+	m.aiUsageMu.Lock()
+	defer m.aiUsageMu.Unlock()
 	m.aiUsage.RequestCount += requests
 	m.aiUsage.InputTokens += inTok
 	m.aiUsage.OutputTokens += outTok
@@ -1884,6 +1888,8 @@ func (m *memoryRepo) AddAIUsage(_ context.Context, requests, inTok, outTok int64
 }
 
 func (m *memoryRepo) GetAIUsage(context.Context) (AIUsage, error) {
+	m.aiUsageMu.Lock()
+	defer m.aiUsageMu.Unlock()
 	out := m.aiUsage
 	if m.aiUsage.LimitTokens != nil {
 		v := *m.aiUsage.LimitTokens
@@ -1893,6 +1899,8 @@ func (m *memoryRepo) GetAIUsage(context.Context) (AIUsage, error) {
 }
 
 func (m *memoryRepo) SetAICreditLimit(_ context.Context, limit *int64) error {
+	m.aiUsageMu.Lock()
+	defer m.aiUsageMu.Unlock()
 	if limit != nil && *limit < 0 {
 		return fmt.Errorf("negative limit")
 	}
