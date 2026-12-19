@@ -20,6 +20,7 @@ import { FavoritesSession, displayFavoriteTitle } from './favorites-session';
 import { HeaderMenuSession } from './header-menu-session';
 import { HeaderMenu } from './header-menu.component';
 import { ProjectSession } from './project-session';
+import { ItemSearch } from './item-search';
 import { TodoCount } from './todo-count';
 import { ProjectSwitcher } from './project-switcher';
 import { isBoardPath, resolveProjectDeepLinkAction } from './project-query';
@@ -35,7 +36,7 @@ import {
 
 @Component({
   selector: 'app-root',
-  imports: [RouterLink, RouterLinkActive, RouterOutlet, HeaderMenu, ProjectSwitcher, TodoCount, AiChatFab, BackToTop],
+  imports: [RouterLink, RouterLinkActive, RouterOutlet, HeaderMenu, ProjectSwitcher, ItemSearch, TodoCount, AiChatFab, BackToTop],
   templateUrl: './app.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './app.css',
