@@ -12,9 +12,8 @@ import (
 const coverageListSQL = `
 SELECT cr.id, cr.project_id, cr.percent, cr.branch, cr.commit_sha, cr.note,
        CASE
-         WHEN cr.packages_json IS NULL OR cr.packages_json = '' OR cr.packages_json = 'null' OR cr.packages_json = '[]'
-         THEN 0
-         ELSE COALESCE(JSON_LENGTH(cr.packages_json), 0)
+         WHEN JSON_TYPE(cr.packages_json) = 'ARRAY' THEN JSON_LENGTH(cr.packages_json)
+         ELSE 0
        END,
        cr.created_by_user_id, COALESCE(u.display_name, ''), cr.created_at
 FROM coverage_records cr
