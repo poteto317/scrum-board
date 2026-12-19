@@ -30,7 +30,7 @@ import {
   ProjectAIMessage,
   ProjectAIProposal,
 } from './api';
-import { createChatTodo } from './project-ai-todo';
+import { createChatTodoWithImages } from './project-ai-todo';
 import { errorMessage, isNotFound } from './api-error';
 import { AuthSession } from './auth-session';
 import { blockedReason, isComposeBlocked, isLowRemaining } from './ai-credits-state';
@@ -75,7 +75,7 @@ import {
 } from './project-ai-chat-rules';
 import { ProjectAiConversationList } from './project-ai-conversation-list';
 import { ProjectAiProposalCard } from './project-ai-proposal-card';
-import { replaceProposal, shouldAutoApplyProposal } from './project-ai-proposal-rules';
+import { attachImagesFailureMessage, replaceProposal, shouldAutoApplyProposal } from './project-ai-proposal-rules';
 import {
   conversationActionsLocked,
   conversationListView,
@@ -149,6 +149,7 @@ export class ProjectAiChat implements OnChanges {
   /** 最下部付近にいるときだけ自動スクロールする */
   private stickToBottom = true;
   private generation = 0;
+  private imageUploadGeneration = 0;
   /** 会話の一覧（読み込みと、送信・削除の後の書き換え） */
   private readonly conversationList = new ProjectAiConversationList(this.api);
   private userId = this.currentUserId();
@@ -198,9 +199,11 @@ export class ProjectAiChat implements OnChanges {
   readonly todoMode = signal(false);
   readonly creatingTodo = signal(false);
   readonly todoNotice = signal('');
+  private readonly todoCreateLocked = computed(
+    () => this.actionsLocked() || this.applying() || this.editing() || this.imageBusy(),
+  );
   readonly todoLocked = computed(
-    () => this.actionsLocked() || this.applying() || this.editing() ||
-      this.imageBusy() || this.pendingImages().length > 0,
+    () => this.todoCreateLocked() || this.pendingImages().length > 0,
   );
   readonly sending = signal(false);
   readonly applying = signal(false);
@@ -238,7 +241,7 @@ export class ProjectAiChat implements OnChanges {
    * 画像の処理中と枚数の上限は含めない（ボタンは押せなくなるが、ドロップは `attachImages` が文言を出す）。
    */
   readonly imageAttachLocked = computed(
-    () => this.todoMode() || this.composeInactive() || this.sending() || this.editing(),
+    () => this.composeInactive() || this.sending() || this.editing(),
   );
   /** 画像の追加 UI。`imageAttachLocked` に、画像の処理中と枚数の上限を足したもの（添付ボタンの無効化に使う）。 */
   readonly imageAttachInactive = computed(
@@ -250,7 +253,7 @@ export class ProjectAiChat implements OnChanges {
   readonly actionsLocked = computed(() =>
     conversationActionsLocked({
       settled: this.settled(),
-      sending: this.sending() || this.creatingTodo(),
+      sending: this.sending() || this.creatingTodo() || (this.todoMode() && this.imageBusy()),
       deleting: this.deleting(),
     }),
   );
@@ -300,6 +303,8 @@ export class ProjectAiChat implements OnChanges {
     });
     const destroyRef = inject(DestroyRef);
     destroyRef.onDestroy(() => {
+      // Invalidate late upload callbacks before releasing pending previews.
+      this.generation++;
       this.clearSendQueue();
       this.cancelScopedRequests();
       this.applyRequest?.unsubscribe();
@@ -443,6 +448,8 @@ export class ProjectAiChat implements OnChanges {
 
   /** 表示中の会話を切り替え、変わっていれば外へ伝える（stick/scroll は触らない） */
   private showConversation(conversationId: number | null) {
+    // 会話削除などで Todo モードを抜けるとき、画像を AI 送信へ持ち越さない。
+    if (this.todoMode()) this.clearPendingImages();
     this.todoMode.set(false);
     this.todoNotice.set('');
     this.conversationId.set(conversationId);
@@ -575,12 +582,12 @@ export class ProjectAiChat implements OnChanges {
     this.editingFromMessageId.set(null);
   }
 
-  onComposePaste(event: ClipboardEvent, fromHeader = false) {
-    if (event.defaultPrevented || this.todoMode() || this.editing() || this.composeInactive()) return;
-    if (fromHeader && this.imageAttachLocked()) return;
-    // 初期フォーカスからは画像だけを受け取り、入力欄では従来の添付エラーも表示する。
+  onComposePaste(event: ClipboardEvent, imagesOnly = false) {
+    if (event.defaultPrevented || this.editing() || this.composeInactive()) return;
+    if (imagesOnly && this.imageAttachLocked()) return;
+    // 入力欄以外からは画像だけを受け取り、入力欄では従来の添付エラーも表示する。
     const pasted = clipboardFilesToAttach(event.clipboardData);
-    const files = fromHeader ? pasted.filter((file) => isImageAttachmentType(file.type)) : pasted;
+    const files = imagesOnly ? pasted.filter((file) => isImageAttachmentType(file.type)) : pasted;
     if (!files.length) return;
     event.preventDefault();
     void this.attachImages(files);
@@ -620,12 +627,13 @@ export class ProjectAiChat implements OnChanges {
   }
 
   private clearPendingImages() {
+    this.imageUploadGeneration++;
     this.pendingImages.set(clearPendingChatImages(this.pendingImages()));
     this.imageBusy.set(false);
   }
 
   private attachImages(files: readonly File[]): Promise<void> {
-    if (this.todoMode() || this.editing()) return Promise.resolve();
+    if (this.editing()) return Promise.resolve();
     if (this.composeInactive() || this.imageBusy()) {
       this.error.set(AI_CHAT_IMAGE_BUSY_HINT);
       return Promise.resolve();
@@ -637,11 +645,13 @@ export class ProjectAiChat implements OnChanges {
 
   private async attachImagesAfterPrepare(files: readonly File[]): Promise<void> {
     const scope = this.scope();
+    const generation = ++this.imageUploadGeneration;
+    const stillCurrent = () => generation === this.imageUploadGeneration && this.stillCurrent(scope);
     try {
       const result = await uploadAiChatComposeImages(files, {
         remainingSlots: AI_CHAT_IMAGE_TURN_MAX - this.pendingImages().length,
         upload: (file) => this.api.uploadProjectAIChatImage(scope.projectId, file),
-        stillCurrent: () => this.stillCurrent(scope),
+        stillCurrent,
         onUploaded: (uploaded, file) => {
           this.pendingImages.update((list) => [
             ...list,
@@ -654,9 +664,9 @@ export class ProjectAiChat implements OnChanges {
           ]);
         },
       });
-      if (result.message) this.error.set(result.message);
+      if (stillCurrent() && result.message) this.error.set(result.message);
     } finally {
-      this.imageBusy.set(false);
+      if (stillCurrent()) this.imageBusy.set(false);
     }
   }
 
@@ -713,12 +723,17 @@ export class ProjectAiChat implements OnChanges {
     const isCurrent = () => this.stillCurrent(scope);
     this.creatingTodo.set(true);
     this.error.set('');
-    this.todoRequest = createChatTodo(this.api, scope.projectId, text, isCurrent).subscribe({
-      next: (item) => {
+    const imageIds = this.pendingImages().map((img) => img.id);
+    this.todoRequest = createChatTodoWithImages(
+      this.api, scope.projectId, text, imageIds, isCurrent,
+    ).subscribe({
+      next: ({ item, failed }) => {
         if (!isCurrent()) return;
         this.creatingTodo.set(false);
         this.draft.set('');
+        this.clearPendingImages();
         this.todoMode.set(false);
+        this.error.set(attachImagesFailureMessage(failed, imageIds.length));
         this.todoNotice.set(`Todo #${item.number} を作成しました。`);
       },
       error: (err) => {
@@ -744,7 +759,7 @@ export class ProjectAiChat implements OnChanges {
     }
     this.todoNotice.set('');
     if (this.todoMode()) {
-      if (!this.todoLocked()) this.createTodo(draft.text);
+      if (!this.todoCreateLocked()) this.createTodo(draft.text);
       return;
     }
     const target = this.resolveSendTarget();

@@ -157,6 +157,7 @@ function setup(
   api: {
     boardMeta?: Stub;
     createItem?: Stub;
+    attachmentsFromAIChatImages?: Stub;
     getLatestProjectAIChat?: Stub;
     listProjectAIConversations?: Stub;
     getProjectAIConversation?: Stub;
@@ -3127,7 +3128,7 @@ describe('チャットからTodoを作成', () => {
     f.detectChanges();
     const messages = c.messages();
     expect(button(f, '.ai-chat-send').textContent).toContain('Todoを作成');
-    expect(c.imageAttachLocked()).toBe(true);
+    expect(c.imageAttachLocked()).toBe(false);
     if (layout === 'dock') button(f, '.ai-chat-send').click();
     else input(f)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     f.detectChanges();
@@ -3139,6 +3140,92 @@ describe('チャットからTodoを作成', () => {
     expect(text(f)).toContain('#348');
   });
 
+  it('前プロジェクトの画像処理完了で新しいTodoの画像待ちを解除しない', async () => {
+    const old = new Subject<unknown>();
+    const current = new Subject<unknown>();
+    const upload = vi.fn().mockReturnValueOnce(old).mockReturnValueOnce(current);
+    const { f, c, api } = setup({ uploadProjectAIChatImage: upload });
+    const png = new File(['png'], 'image.png', { type: 'image/png' });
+    const attach = () => c['attachImages']([png]);
+    todoToggle(f).click();
+    const first = attach();
+    await vi.waitFor(() => expect(upload).toHaveBeenCalledOnce());
+    f.componentRef.setInput('projectId', 2);
+    f.detectChanges();
+    todoToggle(f).click();
+    c.draft.set('新しいTodo');
+    const second = attach();
+    await vi.waitFor(() => expect(upload).toHaveBeenCalledTimes(2));
+    old.error(new Error('old'));
+    await first;
+    expect(c.imageBusy()).toBe(true);
+    c.send();
+    expect(api.createItem).not.toHaveBeenCalled();
+    current.error(new Error('current'));
+    await second;
+    expect(c.imageBusy()).toBe(false);
+  });
+
+  it('Todo画像の処理中は会話を変えず、破棄後にプレビューを作らない', async () => {
+    const upload = new Subject<unknown>();
+    const { f, c, api } = setup({ uploadProjectAIChatImage: vi.fn(() => upload) });
+    const create = vi.fn(() => 'blob:late');
+    vi.stubGlobal('URL', class extends URL { static override createObjectURL = create; });
+    try {
+      todoToggle(f).click();
+      const paste = new Event('paste', { bubbles: true, cancelable: true });
+      const png = new File(['png'], 'image.png', { type: 'image/png' });
+      Object.defineProperty(paste, 'clipboardData', {
+        value: { files: [png], types: ['Files'], getData: () => '' },
+      });
+      input(f)!.dispatchEvent(paste);
+      await vi.waitFor(() => expect(api.uploadProjectAIChatImage).toHaveBeenCalledOnce());
+      c.startNew();
+      expect(c.todoMode()).toBe(true);
+      f.destroy();
+      upload.next({ id: 42, contentType: 'image/png', contentUrl: '/42' });
+      upload.complete();
+      expect(create).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('画像のみでもTodoを作成し、コピー中の連打を防ぎ部分失敗を通知する', () => {
+    const result = new Subject<{ attached: number; failed: number }>();
+    const copy = vi.fn(() => result);
+    const { f, c, api } = setup({ attachmentsFromAIChatImages: copy });
+    const revoke = vi.fn();
+    vi.stubGlobal('URL', class extends URL { static override revokeObjectURL = revoke; });
+    try {
+      todoToggle(f).click();
+      c.pendingImages.set([42, 43].map(id => ({
+        id, contentType: 'image/png', contentUrl: '/' + id, previewUrl: 'blob:' + id,
+      })));
+      f.detectChanges();
+      expect(todoToggle(f).disabled).toBe(true);
+      input(f)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      c.send();
+      expect(api.createItem).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+        title: '画像付きTodo', description: '',
+      }));
+      expect(copy).toHaveBeenCalledExactlyOnceWith(348, [42, 43], 1);
+      expect(c.composeInactive()).toBe(true);
+      expect(revoke).not.toHaveBeenCalled();
+      result.next({ attached: 1, failed: 1 });
+      f.detectChanges();
+      expect(text(f)).toContain('#348');
+      expect(text(f)).toContain('失敗');
+      expect(c.pendingImages()).toEqual([]);
+      expect(revoke).toHaveBeenCalledTimes(2);
+      expect(todoToggle(f).checked).toBe(false);
+      expect(api.postProjectAIChatStream).not.toHaveBeenCalled();
+    } finally {
+      f.destroy();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('空白・連打・会話変更を防ぎ、失敗後も入力を残す', () => {
     const result = new Subject<unknown>();
     const { f, c, api } = setup({ createItem: vi.fn(() => result) });
@@ -3147,6 +3234,9 @@ describe('チャットからTodoを作成', () => {
     c.send();
     expect(api.boardMeta).not.toHaveBeenCalled();
     c.draft.set('整理');
+    c.pendingImages.set([
+      { id: 42, contentType: 'image/png', contentUrl: '/42', previewUrl: '/42' },
+    ]);
     c.send();
     c.send();
     f.detectChanges();
@@ -3156,6 +3246,7 @@ describe('チャットからTodoを作成', () => {
     result.error(new Error('作成失敗'));
     f.detectChanges();
     expect(c.error()).toContain('作成失敗');
+    expect(c.pendingImages()).toHaveLength(1);
     expect(c.draft()).toBe('整理');
     expect(todoToggle(f).checked).toBe(true);
     expect(input(f)?.disabled).toBe(false);

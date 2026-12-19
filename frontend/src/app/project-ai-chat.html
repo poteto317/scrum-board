@@ -251,6 +251,7 @@
                 [checked]="todoMode()"
                 [disabled]="todoLocked()"
                 (change)="todoMode.set(todo.checked)"
+                (paste)="todoMode() ? onComposePaste($event, true) : undefined"
               />
               Todoアイテムの作成
             </label>
