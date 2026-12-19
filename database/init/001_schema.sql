@@ -12,6 +12,7 @@ CREATE TABLE projects (
 ) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 INSERT INTO projects(id, name, position) VALUES (1, 'メイン', 0);
 CREATE TABLE board_columns (
+ project_ids JSON NULL,
  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
  name VARCHAR(60) NOT NULL,
  position INT NOT NULL DEFAULT 0,

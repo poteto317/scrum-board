@@ -111,6 +111,7 @@ const cardListFields = cardFieldsHead + "LEFT(c.description, 500), ''" + cardFie
 
 // boardCardListFields は GET /api/board および GET /api/backlog 用（短い description）。
 const boardCardListFields = cardFieldsHead + "LEFT(c.description, 160), ''" + cardFieldsTail
+
 // numberedCards は item_pr_links を結合しない。PR リンクは 1 カード複数行なので、
 // 結合すると PR の数だけカードが重複する。PR URL は attachPRURL(s) で別クエリで付ける。
 // FOR UPDATE で使っても結合先の行までロックしない。
@@ -241,6 +242,10 @@ func (r MySQLRepository) loadBoard(ctx context.Context, itemProjectID int64) (Bo
 	}
 	b.Columns = head.Columns
 	b.Settings = head.Settings
+	if itemProjectID > 0 {
+		b.Columns = visibleColumns(head.Columns, itemProjectID)
+		b.Settings.MobileBoardColumnID = resolveMobileBoardColumnID(b.Settings.MobileBoardColumnID, b.Columns)
+	}
 	scope, err := resolveItemListScope(head.Settings.ActiveProjectID, itemProjectID, head.Projects)
 	if err != nil {
 		return b, err
@@ -332,7 +337,8 @@ func (r MySQLRepository) CreateItem(ctx context.Context, in ItemInput) (Item, er
 // createItemInTx inserts an item inside an existing transaction (no Commit).
 // Used by CreateItem and RunRecurring so last_fired_at updates share the same TX (L-464).
 func createItemInTx(ctx context.Context, tx *sql.Tx, in ItemInput) (Item, error) {
-	if err := lockExistingColumn(ctx, tx, in.ColumnID); err != nil {
+	cols, err := lockColumnRows(ctx, tx)
+	if err != nil {
 		return Item{}, err
 	}
 	layout, err := loadBoardSettings(ctx, tx)
@@ -345,6 +351,9 @@ func createItemInTx(ctx context.Context, tx *sql.Tx, in ItemInput) (Item, error)
 	}
 	projectID, err := resolveCreateProjectID(in, layout, projects)
 	if err != nil {
+		return Item{}, err
+	}
+	if err = validateColumnProject(cols, in.ColumnID, projectID); err != nil {
 		return Item{}, err
 	}
 	number, err := lockNextNumber(ctx, tx, projectID)
@@ -423,13 +432,10 @@ func (r MySQLRepository) UpdateItem(ctx context.Context, id int64, p ItemPatch) 
 	// replacePRURLs DELETEs a range that is empty for a card's first save and then INSERTs into it, and two such
 	// transactions on different cards each hold the gap lock the other's INSERT waits for (deadlock, 1213).
 	// A title/description-only edit does not touch item_pr_links, so it still locks just the owning card below.
+	var cols []Column
 	switch {
-	case p.ColumnID != nil:
-		if err = lockExistingColumn(ctx, tx, *p.ColumnID); err != nil {
-			return Item{}, err
-		}
-	case p.ProjectID != nil:
-		if _, err = lockColumnRows(ctx, tx); err != nil {
+	case p.ColumnID != nil, p.ProjectID != nil:
+		if cols, err = lockColumnRows(ctx, tx); err != nil {
 			return Item{}, err
 		}
 	case p.PRURLs != nil, p.RelatedItems != nil, p.LabelIDs != nil:
@@ -479,6 +485,15 @@ func (r MySQLRepository) UpdateItem(ctx context.Context, id int64, p ItemPatch) 
 		}
 		c.ProjectID = *p.ProjectID
 		projectChanged = true
+	}
+	if p.ColumnID != nil || projectChanged {
+		target := c.ColumnID
+		if p.ColumnID != nil {
+			target = *p.ColumnID
+		}
+		if err = validateColumnProject(cols, target, c.ProjectID); err != nil {
+			return Item{}, err
+		}
 	}
 	columnChanged := p.ColumnID != nil && *p.ColumnID != sourceColumnID
 	if columnChanged {
@@ -661,7 +676,7 @@ func (r MySQLRepository) CreateColumn(ctx context.Context, name string) (Column,
 		}
 	}
 	nextPos := maxPos + 1
-	res, err := tx.ExecContext(ctx, "INSERT INTO board_columns(name,position) VALUES(?,?)", name, nextPos)
+	res, err := tx.ExecContext(ctx, "INSERT INTO board_columns(name,position,project_ids) VALUES(?,?,JSON_ARRAY())", name, nextPos)
 	if err != nil {
 		return Column{}, dbError(err)
 	}

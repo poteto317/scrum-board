@@ -74,10 +74,10 @@ func (r MySQLRepository) ReorderItems(ctx context.Context, orders []ItemColumnOr
 		return nil, err
 	}
 	noteMeasured(r.measure.reorder)
-	knownColumns := make(map[int64]struct{}, len(cols))
+	knownColumns := make(map[int64]Column, len(cols))
 	finishedColumns := make(map[int64]bool, len(cols))
 	for _, c := range cols {
-		knownColumns[c.ID] = struct{}{}
+		knownColumns[c.ID] = c
 		finishedColumns[c.ID] = isFinishedColumnName(c.Name)
 	}
 	for _, order := range orders {
@@ -103,6 +103,11 @@ func (r MySQLRepository) ReorderItems(ctx context.Context, orders []ItemColumnOr
 	active, err := resolvedActiveProjectID(ctx, tx)
 	if err != nil {
 		return nil, err
+	}
+	for _, order := range orders {
+		if !knownColumns[order.ColumnID].allows(active) {
+			return nil, errColumnScope
+		}
 	}
 	noteMeasured(r.measure.reorder)
 	existing, err := lockCardsInColumns(ctx, tx, columnIDs, active, r.measure.reorder)

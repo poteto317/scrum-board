@@ -108,22 +108,6 @@ func backfillColumnByCreatedAt(ctx context.Context, db *sql.DB, columnID int64) 
 	return tx.Commit()
 }
 
-// lockExistingColumn takes the same all-columns X lock that ReorderItems takes, so every path that
-// changes card membership/position (create, status move, reorder, delete) serializes on board_columns
-// before touching cards.
-func lockExistingColumn(ctx context.Context, tx *sql.Tx, columnID int64) error {
-	cols, err := lockColumnRows(ctx, tx)
-	if err != nil {
-		return err
-	}
-	for _, c := range cols {
-		if c.ID == columnID {
-			return nil
-		}
-	}
-	return ErrColumn
-}
-
 func nextCardPosition(ctx context.Context, tx *sql.Tx, columnID, projectID int64) (int, error) {
 	rows, err := tx.QueryContext(ctx, "SELECT id,position FROM items WHERE column_id=? AND project_id=? AND deleted_at IS NULL AND archived_at IS NULL ORDER BY id FOR UPDATE", columnID, projectID)
 	if err != nil {

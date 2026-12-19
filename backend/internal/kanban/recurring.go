@@ -258,14 +258,19 @@ func (r MySQLRepository) CreateRecurringRule(ctx context.Context, projectID int6
 		}
 		return RecurringRule{}, err
 	}
-	var columnExists int
-	if err = r.DB.QueryRowContext(ctx, `SELECT 1 FROM board_columns WHERE id=?`, fields.ColumnID).Scan(&columnExists); err != nil {
-		if err == sql.ErrNoRows {
-			return RecurringRule{}, ErrColumn
-		}
+	tx, err := r.DB.BeginTx(ctx, nil)
+	if err != nil {
 		return RecurringRule{}, err
 	}
-	res, err := r.DB.ExecContext(ctx, `
+	defer tx.Rollback()
+	cols, err := lockColumnRows(ctx, tx)
+	if err != nil {
+		return RecurringRule{}, err
+	}
+	if err = validateColumnProject(cols, fields.ColumnID, projectID); err != nil {
+		return RecurringRule{}, err
+	}
+	res, err := tx.ExecContext(ctx, `
 INSERT INTO recurring_rules(project_id, name, title, description, cron, timezone, column_id, enabled, interval_weeks, interval_start)
 VALUES(?,?,?,?,?,?,?,?,?,?)`, projectID, fields.Name, fields.Title, fields.Description, fields.Cron, fields.Timezone, fields.ColumnID, *fields.Enabled,
 		fields.IntervalWeeks, fields.IntervalStart)
@@ -274,6 +279,9 @@ VALUES(?,?,?,?,?,?,?,?,?,?)`, projectID, fields.Name, fields.Title, fields.Descr
 	}
 	id, err := res.LastInsertId()
 	if err != nil {
+		return RecurringRule{}, err
+	}
+	if err = tx.Commit(); err != nil {
 		return RecurringRule{}, err
 	}
 	return loadRecurringRule(ctx, r.DB, id)
@@ -297,11 +305,11 @@ func (r MySQLRepository) UpdateRecurringRule(ctx context.Context, projectID, id 
 		return RecurringRule{}, err
 	}
 	if p.ColumnID != nil {
-		var columnExists int
-		if err = tx.QueryRowContext(ctx, `SELECT 1 FROM board_columns WHERE id=?`, rule.ColumnID).Scan(&columnExists); err != nil {
-			if err == sql.ErrNoRows {
-				return RecurringRule{}, ErrColumn
-			}
+		cols, err := lockColumnRows(ctx, tx)
+		if err != nil {
+			return RecurringRule{}, err
+		}
+		if err = validateColumnProject(cols, *p.ColumnID, projectID); err != nil {
 			return RecurringRule{}, err
 		}
 	}

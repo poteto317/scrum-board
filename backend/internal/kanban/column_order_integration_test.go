@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
+	"reflect"
 	"sync"
 	"testing"
 )
@@ -77,7 +77,7 @@ func TestMySQLColumnReorderAndCreateAppend(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(bAfter.Columns, b.Columns) {
+	if !reflect.DeepEqual(bAfter.Columns, b.Columns) {
 		t.Fatalf("mismatch mutated columns: before=%+v after=%+v", b.Columns, bAfter.Columns)
 	}
 }

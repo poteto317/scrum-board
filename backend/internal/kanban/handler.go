@@ -694,8 +694,36 @@ func (h handler) createColumn(w http.ResponseWriter, r *http.Request) {
 	reply(w, 201, c)
 }
 
+func (h handler) setColumnProjects(w http.ResponseWriter, r *http.Request) {
+	if _, ok := requireAdmin(w, r); !ok {
+		return
+	}
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		fail(w, ErrColumn)
+		return
+	}
+	var in struct {
+		ProjectIDs []int64 `json:"projectIds"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if !validScope(in.ProjectIDs) {
+		fail(w, errColumnScope)
+		return
+	}
+	col, err := h.repo.SetColumnProjects(r.Context(), id, in.ProjectIDs)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	reply(w, 200, col)
+}
+
 func (h handler) reorderColumns(w http.ResponseWriter, r *http.Request) {
 	var in struct {
+		ProjectID *int64  `json:"projectId"`
 		ColumnIDs []int64 `json:"columnIds"`
 	}
 	if !decode(w, r, &in) {
@@ -705,7 +733,17 @@ func (h handler) reorderColumns(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	cols, err := h.repo.ReorderColumns(r.Context(), in.ColumnIDs)
+	var cols []Column
+	var err error
+	if in.ProjectID != nil {
+		if *in.ProjectID <= 0 {
+			fail(w, ErrProject)
+			return
+		}
+		cols, err = h.repo.ReorderProjectColumns(r.Context(), *in.ProjectID, in.ColumnIDs)
+	} else {
+		cols, err = h.repo.ReorderColumns(r.Context(), in.ColumnIDs)
+	}
 	if err != nil {
 		fail(w, err)
 		return
@@ -887,6 +925,7 @@ func registerBoardRoutes(mux routeRegistrar, h handler) {
 	mux.HandleFunc("PATCH /api/board/settings", h.updateBoardSettings)
 	mux.HandleFunc("GET /api/backlog", h.backlog)
 	mux.HandleFunc("PUT /api/backlog/order", h.reorderBacklog)
+	mux.HandleFunc("PUT /api/columns/{id}/projects", h.setColumnProjects)
 	mux.HandleFunc("POST /api/columns", h.createColumn)
 	mux.HandleFunc("PUT /api/columns/order", h.reorderColumns)
 }

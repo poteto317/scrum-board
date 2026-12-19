@@ -256,14 +256,15 @@ func (r MySQLRepository) RestoreArchivedItem(ctx context.Context, id, projectID 
 		return Item{}, err
 	}
 	defer tx.Rollback()
-	if _, err = lockColumnRows(ctx, tx); err != nil {
+	cols, err := lockColumnRows(ctx, tx)
+	if err != nil {
 		return Item{}, err
 	}
 	before, err := loadCard(ctx, tx, "SELECT "+cardFields+numberedCards+" WHERE c.id=? AND c.project_id=? AND c.deleted_at IS NULL AND c.archived_at IS NOT NULL FOR UPDATE", id, projectID)
 	if err != nil {
 		return Item{}, dbError(err)
 	}
-	restoreColumn, err := findRestoreColumn(ctx, tx, before.ColumnID)
+	restoreColumn, err := findRestoreColumn(cols, before.ColumnID, projectID)
 	if err != nil {
 		return Item{}, err
 	}
@@ -316,12 +317,9 @@ WHERE id=? AND project_id=? AND deleted_at IS NULL AND archived_at IS NOT NULL`,
 }
 
 // findRestoreColumn is the column an archived item goes back to: the one it was archived in (Done or
-// Close). An item whose column is no longer a finished one goes to Done, as before.
-func findRestoreColumn(ctx context.Context, tx *sql.Tx, itemColumnID int64) (Column, error) {
-	cols, err := listOrderedColumns(ctx, tx)
-	if err != nil {
-		return Column{}, err
-	}
+// Close). If it is no longer finished, Done must be available to the same project.
+func findRestoreColumn(locked []Column, itemColumnID, projectID int64) (Column, error) {
+	cols := visibleColumns(locked, projectID)
 	for _, column := range cols {
 		if column.ID == itemColumnID && column.role().Finished() {
 			return column, nil
