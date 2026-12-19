@@ -1,0 +1,60 @@
+<button
+  #trigger
+  type="button"
+  aria-label="チケットを検索"
+  title="チケットを検索"
+  aria-haspopup="dialog"
+  [disabled]="!context()"
+  (click)="open()"
+>
+  <svg
+    width="20"
+    height="20"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="2"
+    aria-hidden="true"
+  >
+    <circle cx="10" cy="10" r="7" />
+    <path d="M15 15l6 6" stroke-linecap="round" />
+  </svg>
+</button>
+<dialog #dialog aria-labelledby="search-heading" (cancel)="$event.preventDefault(); close()">
+  <div class="heading">
+    <h2 id="search-heading">チケットを検索</h2>
+    <button type="button" aria-label="閉じる" (click)="close()">×</button>
+  </div>
+  <p>{{ project()?.name }}</p>
+  <input
+    #query
+    type="text"
+    inputmode="search"
+    autocomplete="off"
+    autofocus
+    aria-label="検索語"
+    placeholder="タイトル・説明・ソリューション・コメント"
+    (compositionstart)="search('', true)"
+    (compositionend)="search(query.value, false)"
+    (input)="search(query.value)"
+  />
+  <div role="status">
+    @if (message()) {
+      <p>{{ message() }}</p>
+    } @else if (result()?.hasMore) {
+      <p>最新20件を表示しています。検索語を追加して絞り込んでください。</p>
+    }
+  </div>
+  @for (item of result()?.items; track item.number) {
+    <a
+      [routerLink]="['/items', item.number]"
+      [queryParams]="{ project: item.projectId }"
+      (click)="close()"
+    >
+      <strong>#{{ item.number }}</strong> {{ item.title }}
+      @if (item.archived) {
+        <small>アーカイブ済み</small>
+      }
+    </a>
+  }
+</dialog>
