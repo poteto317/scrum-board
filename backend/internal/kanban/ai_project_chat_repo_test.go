@@ -430,6 +430,9 @@ func TestSearchProjectItemsMySQL(t *testing.T) {
 	}
 	// 番号（#N でも N でも）。本文に無くても一致する。
 	for _, term := range []string{fmt.Sprintf("#%d", byComment.Number), fmt.Sprintf("%d", byComment.Number)} {
+		if got := numbers(ItemSearch{Terms: []string{term}, OmitNumberMatch: true}); slices.Contains(got, byComment.Number) {
+			t.Fatalf("number-only match %q: %v", term, got)
+		}
 		if got := numbers(ItemSearch{Terms: []string{term}}); !slices.Contains(got, byComment.Number) {
 			t.Fatalf("number %q: %v", term, got)
 		}
