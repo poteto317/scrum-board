@@ -195,6 +195,7 @@ HTTP API の**契約正本**は [OpenAPI（`docs/openapi.yaml`）](docs/openapi.
 | POST | `/api/items` | アイテム追加 |
 | PUT | `/api/items/order` | アイテム並び替え・列間移動 |
 | PATCH | `/api/board/settings` | ボード設定の部分更新 |
+| POST | `/api/items/proofread` | タイトルと説明（4000文字以内）をAIで校正し、保存せずに返す |
 | POST | `/api/items/refined` | AI 整形して Todo 起票 |
 | GET/POST/DELETE | `/api/projects/{id}/ai-chat` | プロジェクト単位の AI チャット（いちばん新しい会話の取得・質問・自分の会話を全部消す。AI はそのプロジェクトのアイテムを検索して答える） |
 | GET | `/api/projects/{id}/ai-conversations` | プロジェクト単位の AI チャットの会話の一覧（自分の会話だけ。更新の新しい順） |

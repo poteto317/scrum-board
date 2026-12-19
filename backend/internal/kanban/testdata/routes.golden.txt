@@ -93,6 +93,7 @@ POST /api/items/by-number/{number}/ai-chat	handler.postAIChat
 POST /api/items/by-number/{number}/attachments	handler.createAttachment
 POST /api/items/by-number/{number}/attachments/from-ai-chat-images	handler.createAttachmentsFromAIChatImages
 POST /api/items/by-number/{number}/comments	handler.createComment
+POST /api/items/proofread	handler.proofreadItem
 POST /api/items/refined	handler.createRefinedItem
 POST /api/items/{id}/restore	handler.restoreItem
 POST /api/items/{id}/unarchive	handler.restoreArchivedItem

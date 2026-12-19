@@ -936,6 +936,7 @@ func registerItemRoutes(mux routeRegistrar, h handler) {
 	mux.HandleFunc("PUT /api/items/order", h.reorderItems)
 	mux.HandleFunc("POST /api/item-search", h.searchItems)
 	mux.HandleFunc("POST /api/items", h.createItem)
+	mux.HandleFunc("POST /api/items/proofread", h.proofreadItem)
 	mux.HandleFunc("POST /api/items/refined", h.createRefinedItem)
 	mux.HandleFunc("GET /api/items/{id}", h.getItem)
 	mux.HandleFunc("GET /api/items/by-number/{number}", h.getItemByNumber)

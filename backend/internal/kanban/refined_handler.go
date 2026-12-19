@@ -68,6 +68,14 @@ func logFormatFailure(err error) {
 
 // createRefinedItem files a Todo card whose title and description were tidied by the AI from the caller's draft.
 func (h handler) createRefinedItem(w http.ResponseWriter, r *http.Request) {
+	h.formatItemDraft(w, r, true)
+}
+
+func (h handler) proofreadItem(w http.ResponseWriter, r *http.Request) {
+	h.formatItemDraft(w, r, false)
+}
+
+func (h handler) formatItemDraft(w http.ResponseWriter, r *http.Request, create bool) {
 	if !isJSONRequest(r) {
 		refinedError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "Content-Typeはapplication/jsonにしてください。")
 		return
@@ -76,7 +84,12 @@ func (h handler) createRefinedItem(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &draft) {
 		return
 	}
-	draft, problem := normalizeDraft(draft)
+	var problem string
+	if create {
+		draft, problem = normalizeDraft(draft)
+	} else {
+		draft, problem = normalizeDraftLimit(draft, 4000) // Chat composer limit.
+	}
 	if problem != "" {
 		invalid(w, problem)
 		return
@@ -100,10 +113,14 @@ func (h handler) createRefinedItem(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 	// Resolve the column before spending money on the AI call.
-	todo, err := h.repo.GetColumnByName(r.Context(), todoColumnName)
-	if err != nil {
-		storageFailed(w, "column")
-		return
+	var todo Column
+	if create {
+		var err error
+		todo, err = h.repo.GetColumnByName(r.Context(), todoColumnName)
+		if err != nil {
+			storageFailed(w, "column")
+			return
+		}
 	}
 	release, acquired := h.acquireSlot()
 	if !acquired {
@@ -130,6 +147,10 @@ func (h handler) createRefinedItem(w http.ResponseWriter, r *http.Request) {
 	if !valid {
 		slog.Error("ai card formatting failed", "kind", "invalid_output", "upstream_status", 0)
 		aiFailed(w)
+		return
+	}
+	if !create {
+		reply(w, http.StatusOK, stored)
 		return
 	}
 	in := ItemInput{ColumnID: todo.ID, Title: stored.Title, Description: stored.Description}

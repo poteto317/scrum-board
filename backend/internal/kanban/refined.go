@@ -2,6 +2,7 @@ package kanban
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -45,12 +46,16 @@ const (
 
 // normalizeDraft trims the caller's draft and checks the draft rules. A non-empty problem is the 400 message.
 func normalizeDraft(d Draft) (Draft, string) {
+	return normalizeDraftLimit(d, maxDraftDescriptionRunes)
+}
+
+func normalizeDraftLimit(d Draft, limit int) (Draft, string) {
 	d.Title, d.Description = strings.TrimSpace(d.Title), strings.TrimSpace(d.Description)
 	if d.Title == "" && d.Description == "" {
 		return d, "タイトルか説明のどちらかを入力してください。"
 	}
-	if utf8.RuneCountInString(d.Title) > maxDraftTitleRunes || utf8.RuneCountInString(d.Description) > maxDraftDescriptionRunes {
-		return d, "下書きのタイトルは200文字以内、説明は2000文字以内で入力してください。"
+	if utf8.RuneCountInString(d.Title) > maxDraftTitleRunes || utf8.RuneCountInString(d.Description) > limit {
+		return d, fmt.Sprintf("下書きのタイトルは200文字以内、説明は%d文字以内で入力してください。", limit)
 	}
 	return d, ""
 }
