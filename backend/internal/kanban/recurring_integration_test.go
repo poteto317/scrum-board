@@ -148,7 +148,7 @@ func TestRunRecurringMySQLExpandOverlongFails(t *testing.T) {
 	ctx := context.Background()
 	r := MySQLRepository{DB: db}
 	past := time.Now().UTC().Add(-48 * time.Hour)
-	tpl := strings.Repeat("あ", 195) + "{{date}}"
+	tpl := strings.Repeat("あ", 192) + "{{date}}"
 	rule, err := r.CreateRecurringRule(ctx, 1, RecurringRuleInput{
 		Name: "long", Title: tpl, Description: "",
 		Cron: "0 0 * * *", Timezone: "UTC", ColumnID: 1,
