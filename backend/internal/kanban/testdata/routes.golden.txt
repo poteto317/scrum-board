@@ -53,6 +53,7 @@ GET /api/security-audit	handler.listSecurityAudit
 GET /api/sprint-weekly-rules	handler.listSprintWeeklyRules
 GET /api/sprints	handler.listSprints
 GET /api/sprints/{id}	handler.getSprint
+GET /api/todo-count	handler.todoCount
 GET /api/trash	handler.listTrash
 GET /api/users	handler.listUsers
 GET /api/users/me/api-keys	handler.listMyAPIKeys

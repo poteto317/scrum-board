@@ -252,6 +252,8 @@ type Repository interface {
 	// ActiveProjectID returns the resolved active project id (same rule as Board's
 	// settings.activeProjectId) reading only settings and projects, not columns or items.
 	ActiveProjectID(context.Context) (int64, error)
+	// CountVisibleTodo counts accessible, active Todo items across all projects.
+	CountVisibleTodo(context.Context, ItemSearchViewer) (int, error)
 	// Columns returns the ordered columns (same as Board's columns) without reading settings, projects or items.
 	Columns(context.Context) ([]Column, error)
 	// BoardForProject returns the same columns/settings as Board (active unchanged in settings),
