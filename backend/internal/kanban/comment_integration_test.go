@@ -36,7 +36,7 @@ func TestCommentCascadeAndHistoryUnchangedMySQL(t *testing.T) {
 	}
 	beforeCount := len(hist.Events)
 
-	post := request(h, "POST", base, `{"author":"A","body":"hello"}`)
+	post := request(h, "POST", base, `{"body":"hello"}`)
 	if post.Code != 201 {
 		t.Fatalf("post: %d %s", post.Code, post.Body.String())
 	}
