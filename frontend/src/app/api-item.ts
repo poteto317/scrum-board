@@ -136,6 +136,9 @@ export function itemApi(http: HttpClient) {
         previews: Record<string, { ok: boolean; title?: string }>;
       }>('/api/link-previews', { urls });
     },
+    proofreadItem(draft: { title: string; description: string }) {
+      return http.post<typeof draft>('/api/items/proofread', draft);
+    },
     createItem(input: ItemInput) {
       return http.post<Item>('/api/items', input);
     },

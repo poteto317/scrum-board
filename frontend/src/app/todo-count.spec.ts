@@ -67,10 +67,10 @@ describe('TodoCount', () => {
     expect(fixture.nativeElement.getAttribute('title')).toBe('全プロジェクトのDoing 3件、Review 2件');
   });
 
-  it('does not refetch after a read-only ticket search', () => {
+  it.each(['/api/item-search', '/api/items/proofread'])('does not refetch after %s', (path) => {
     http.expectOne(url).flush({ count: 3 });
-    TestBed.inject(HttpClient).post('/api/item-search', { projectId: 1, query: '語' }).subscribe();
-    http.expectOne('/api/item-search').flush({ items: [], hasMore: false });
+    TestBed.inject(HttpClient).post(path, {}).subscribe();
+    http.expectOne(path).flush({});
     http.expectNone(url);
     expect(display()).toBe('Todo 3');
   });
