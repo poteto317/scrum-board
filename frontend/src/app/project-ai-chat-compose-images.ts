@@ -62,6 +62,7 @@ export async function uploadAiChatComposeImages(
   deps: UploadAiChatComposeImagesDeps,
 ): Promise<UploadAiChatComposeImagesResult> {
   const plan = await prepareAiChatImageUploads(files, deps.remainingSlots);
+  if (!deps.stillCurrent()) return { message: '' };
   if (!plan.accepted.length) {
     return { message: aiChatImagePlanNotice(plan) };
   }
