@@ -920,6 +920,7 @@ func registerSystemRoutes(mux routeRegistrar, h handler) {
 
 // registerBoardRoutes registers the board, backlog and column routes.
 func registerBoardRoutes(mux routeRegistrar, h handler) {
+	mux.HandleFunc("GET /api/todo-count", h.todoCount)
 	mux.HandleFunc("GET /api/board", h.board)
 	mux.HandleFunc("GET /api/board/meta", h.boardMeta)
 	mux.HandleFunc("PATCH /api/board/settings", h.updateBoardSettings)
