@@ -291,16 +291,9 @@ func TestPatchUserSelfPasswordWrongCurrentRates(t *testing.T) {
 }
 
 func TestChangeOwnPasswordMySQL(t *testing.T) {
-	db := mysqlTestDB(t, "chg-pw")
+	db := mysqlTestDB(t, "")
 	ctx := t.Context()
 	r := MySQLRepository{DB: db}
-	dropUsersTables(t, db)
-	if err := r.InitializeUsers(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if err := r.InitializeSessions(ctx); err != nil {
-		t.Fatal(err)
-	}
 	now := time.Now().UTC().Truncate(time.Second)
 	u, err := r.CreateUser(ctx, UserCreateInput{
 		LoginName: "mysql-pw", Password: "password1", DisplayName: "M", Role: RoleMember,
