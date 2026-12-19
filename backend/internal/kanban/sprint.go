@@ -376,25 +376,34 @@ func (r MySQLRepository) ActivateSprint(ctx context.Context, id int64) (Sprint, 
 	if s.Status != SprintStatusPlanned {
 		return Sprint{}, ErrSprintConflict
 	}
-	// Lock planned/active rows in this project before the active conflict check (concurrent activate).
-	lockRows, err := tx.QueryContext(ctx, `
-SELECT id FROM sprints WHERE project_id=? AND status IN (?, ?) FOR UPDATE`,
+	// Use the locking read itself for both checks. A plain SELECT after waiting
+	// for the lock would still see the original REPEATABLE READ snapshot.
+	rows, err := tx.QueryContext(ctx, `
+SELECT id, status FROM sprints WHERE project_id=? AND status IN (?, ?) ORDER BY id FOR UPDATE`,
 		s.ProjectID, SprintStatusPlanned, SprintStatusActive)
 	if err != nil {
 		return Sprint{}, err
 	}
-	if err = lockRows.Close(); err != nil {
+	defer rows.Close()
+	planned := false
+	for rows.Next() {
+		var sprintID int64
+		var status SprintStatus
+		if err := rows.Scan(&sprintID, &status); err != nil {
+			return Sprint{}, err
+		}
+		if status == SprintStatusActive {
+			return Sprint{}, ErrSprintConflict
+		}
+		if sprintID == id {
+			planned = true
+		}
+	}
+	if err := rows.Err(); err != nil {
 		return Sprint{}, err
 	}
-	var other int64
-	err = tx.QueryRowContext(ctx, `
-SELECT id FROM sprints WHERE project_id=? AND status=? AND id<>? LIMIT 1`,
-		s.ProjectID, SprintStatusActive, id).Scan(&other)
-	if err == nil {
+	if !planned {
 		return Sprint{}, ErrSprintConflict
-	}
-	if err != sql.ErrNoRows {
-		return Sprint{}, err
 	}
 	if _, err = tx.ExecContext(ctx, `UPDATE sprints SET status=? WHERE id=?`, SprintStatusActive, id); err != nil {
 		return Sprint{}, err

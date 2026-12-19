@@ -131,16 +131,19 @@ func TestMySQLActivateSprintConcurrent(t *testing.T) {
 		t.Fatal(err)
 	}
 	var wg sync.WaitGroup
+	start := make(chan struct{})
 	results := make(chan error, 2)
 	for _, id := range []int64{a.ID, b.ID} {
 		id := id
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			<-start
 			_, err := r.ActivateSprint(ctx, id)
 			results <- err
 		}()
 	}
+	close(start)
 	wg.Wait()
 	close(results)
 	var ok, conflict int
@@ -156,6 +159,13 @@ func TestMySQLActivateSprintConcurrent(t *testing.T) {
 	}
 	if ok != 1 || conflict != 1 {
 		t.Fatalf("want one success and one conflict, got ok=%d conflict=%d", ok, conflict)
+	}
+	var active int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sprints WHERE project_id=? AND status=?`, 1, SprintStatusActive).Scan(&active); err != nil {
+		t.Fatal(err)
+	}
+	if active != 1 {
+		t.Fatalf("active sprints=%d want 1", active)
 	}
 }
 
