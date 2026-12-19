@@ -727,14 +727,17 @@ export class ProjectAiChat implements OnChanges {
     this.todoRequest = createChatTodoWithImages(
       this.api, scope.projectId, text, imageIds, isCurrent,
     ).subscribe({
-      next: ({ item, failed }) => {
+      next: ({ item, failed, proofreadFailed }) => {
         if (!isCurrent()) return;
         this.creatingTodo.set(false);
         this.draft.set('');
         this.clearPendingImages();
         this.todoMode.set(false);
         this.error.set(attachImagesFailureMessage(failed, imageIds.length));
-        this.todoNotice.set(`Todo #${item.number} を作成しました。`);
+        this.todoNotice.set(proofreadFailed
+          ? `AI校正ができなかったため、原文でTodo #${item.number} を作成しました。`
+          : `Todo #${item.number} を作成しました。`);
+        if (text) this.loadCredits(scope);
       },
       error: (err) => {
         if (!isCurrent()) return;
