@@ -80,6 +80,7 @@ const CALLS: Record<string, ((api: Api) => unknown)[]> = {
   deleteAttachment: optional((a, p) => a.deleteAttachment(11, 12, p)),
   prTitles: one((a) => a.prTitles(['u'])),
   linkPreviews: one((a) => a.linkPreviews(['u'])),
+  proofreadItem: one((a) => a.proofreadItem({ title: 't', description: 'd' })),
   createItem: one((a) => a.createItem({ columnId: 1, title: 't', description: 'd' })),
   updateItem: one((a) => a.updateItem(12, { title: 't' })),
   patchItemAcl: one((a) =>
@@ -420,6 +421,7 @@ const EXPECTED: Record<string, string[]> = {
   ],
   prTitles: ['POST /api/pr-titles {"urls":["u"]}'],
   linkPreviews: ['POST /api/link-previews {"urls":["u"]}'],
+  proofreadItem: ['POST /api/items/proofread {"title":"t","description":"d"}'],
   createItem: ['POST /api/items {"columnId":1,"title":"t","description":"d"}'],
   updateItem: ['PATCH /api/items/12 {"title":"t"}'],
   patchItemAcl: [

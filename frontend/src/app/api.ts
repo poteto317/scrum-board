@@ -84,6 +84,7 @@ export class Api {
   readonly deleteAttachment = this.itemArea.deleteAttachment;
   readonly prTitles = this.itemArea.prTitles;
   readonly linkPreviews = this.itemArea.linkPreviews;
+  readonly proofreadItem = this.itemArea.proofreadItem;
   readonly createItem = this.itemArea.createItem;
   readonly updateItem = this.itemArea.updateItem;
   readonly patchItemAcl = this.itemArea.patchItemAcl;
