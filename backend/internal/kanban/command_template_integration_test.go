@@ -169,8 +169,12 @@ func TestMySQLApplyCommandTemplatesToAllItems(t *testing.T) {
 	if err = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM item_command_templates`).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
-	if n != 4 {
-		t.Fatalf("link rows=%d want 4", n)
+	var active int
+	if err = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM items WHERE archived_at IS NULL AND deleted_at IS NULL`).Scan(&active); err != nil {
+		t.Fatal(err)
+	}
+	if n != 2*active {
+		t.Fatalf("link rows=%d want %d", n, 2*active)
 	}
 	if err = r.ApplyCommandTemplatesToAllItems(ctx, nil); err != nil {
 		t.Fatal(err)
