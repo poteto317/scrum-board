@@ -46,9 +46,10 @@ const (
 )
 
 type Column struct {
-	ID       int64  `json:"id"`
-	Name     string `json:"name"`
-	Position int    `json:"position"`
+	ProjectIDs []int64 `json:"projectIds,omitempty"`
+	ID         int64   `json:"id"`
+	Name       string  `json:"name"`
+	Position   int     `json:"position"`
 }
 type Project struct {
 	ID             int64     `json:"id"`
@@ -289,6 +290,8 @@ type Repository interface {
 	RestoreItem(context.Context, int64, int64) (Item, error)
 	PurgeExpiredTrash(context.Context) (int64, error)
 	CreateColumn(context.Context, string) (Column, error)
+	SetColumnProjects(context.Context, int64, []int64) (Column, error)
+	ReorderProjectColumns(context.Context, int64, []int64) ([]Column, error)
 	ReorderColumns(context.Context, []int64) ([]Column, error)
 	ReorderItems(context.Context, []ItemColumnOrder) ([]Item, error)
 	Backlog(context.Context) ([]Item, error)

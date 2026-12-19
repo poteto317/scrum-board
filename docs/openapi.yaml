@@ -278,6 +278,7 @@ paths:
     get:
       summary: バックログ
       description: |
+        projectId 指定時は対象プロジェクトで利用可能な列だけを返す。未指定時と /api/board/meta は全列を返す。列の projectIds が省略または空の場合は全プロジェクトで使用可能。
         カード一覧の description は LEFT と同方式で最大 160 文字。solution キーは返さない（全文はアイテム詳細）。
         空の closeReason / prTitles / prUrls / relatedItems は省略されうる。
         ETag / 304 対応（ボディ形変更後は ETag 値が変わりうる）。
@@ -544,16 +545,76 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '409':
+          description: 列構成の変更
       security:
       - cookieAuth: []
       - basicAuth: []
       - apiKeyAuth: []
       requestBody:
+        required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/JsonValue'
-      description: ' requestBody は暫定 JsonValue。変更時に具体化する。'
+              type: object
+              required: [columnIds]
+              properties:
+                columnIds:
+                  type: array
+                  items: {type: integer, format: int64}
+                projectId:
+                  type: integer
+                  format: int64
+                  description: 指定時は対象プロジェクトの全表示列だけを並べ替え、非表示列の位置を維持する。
+  /api/columns/{id}/projects:
+    put:
+      summary: ステータスの表示対象プロジェクトを置き換える（管理者）
+      operationId: put_api_columns_id_projects
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - apiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [projectIds]
+              properties:
+                projectIds:
+                  type: array
+                  uniqueItems: true
+                  description: 空配列は全プロジェクト共通。Todo は共通に限る。
+                  items: {type: integer, format: int64, minimum: 1}
+      responses:
+        '200':
+          description: 保存後の列。共通の場合は projectIds を省略する。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, name, position]
+                properties:
+                  id: {type: integer, format: int64}
+                  name: {type: string}
+                  position: {type: integer}
+                  projectIds:
+                    type: array
+                    items: {type: integer, format: int64}
+        '400':
+          description: 列またはプロジェクトの指定が不正
+        '401':
+          description: 未認証
+        '403':
+          description: 管理者権限が必要
+        '409':
+          description: 対象外のプロジェクトで既存アイテムまたは定期ルールが使用中
   /api/command-template-defaults:
     get:
       summary: 新規アイテム初期テンプレート

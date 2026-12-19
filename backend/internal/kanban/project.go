@@ -339,6 +339,17 @@ func (r MySQLRepository) DeleteProject(ctx context.Context, id int64) error {
 		return err
 	}
 	defer tx.Rollback()
+	cols, err := lockColumnRows(ctx, tx)
+	if err != nil {
+		return err
+	}
+	for _, c := range cols {
+		for _, pid := range c.ProjectIDs {
+			if pid == id {
+				return errProjectInScope
+			}
+		}
+	}
 	if err = assertProjectDeletable(ctx, tx, id); err != nil {
 		return err
 	}

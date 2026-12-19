@@ -26,6 +26,7 @@ func migrationSteps(repo kanban.MySQLRepository, getenv func(string) string) []m
 		{"InitializeProjects", repo.InitializeProjects},
 		{"InitializeSprints", repo.InitializeSprints},
 		{"InitializeRecurringRules", repo.InitializeRecurringRules},
+		{"InitializeColumnScopes", repo.InitializeColumnScopes},
 		{"InitializeCoverageRecords", repo.InitializeCoverageRecords},
 		{"InitializePerfRecords", repo.InitializePerfRecords},
 		{"InitializeBoardSettings", repo.InitializeBoardSettings},
