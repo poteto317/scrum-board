@@ -1,7 +1,7 @@
 import { firstValueFrom, of, Subject, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import type { BoardMeta, Item } from './models';
-import { createChatTodo } from './project-ai-todo';
+import { createChatTodo, createChatTodoWithImages } from './project-ai-todo';
 import { TODO_COLUMN_MISSING } from './todo-column';
 
 const meta: BoardMeta = {
@@ -63,5 +63,56 @@ describe('createChatTodo', () => {
     pending.next(meta);
     pending.complete();
     expect(api.createItem).not.toHaveBeenCalled();
+  });
+});
+
+describe('createChatTodoWithImages', () => {
+  function withImages() {
+    return { ...setup(), attachmentsFromAIChatImages: vi.fn(() => of({ attached: 2, failed: 0 })) };
+  }
+
+  it('copies the selected images to the created Todo and uses a title for an image-only draft', async () => {
+    const api = withImages();
+    const result = await firstValueFrom(createChatTodoWithImages(api, 8, '', [3, 7], () => true));
+    expect(api.createItem).toHaveBeenCalledExactlyOnceWith({
+      projectId: 8, columnId: 9, title: '画像付きTodo', description: '',
+    });
+    expect(api.attachmentsFromAIChatImages).toHaveBeenCalledExactlyOnceWith(17, [3, 7], 8);
+    expect(result).toEqual({ item: { number: 17 }, failed: 0 });
+  });
+
+  it('skips the copy for text alone and if creation fails', async () => {
+    const api = withImages();
+    await firstValueFrom(createChatTodoWithImages(api, 8, '本文', [], () => true));
+    api.createItem.mockReturnValue(throwError(() => new Error('failed')));
+    await expect(firstValueFrom(createChatTodoWithImages(api, 8, '本文', [3], () => true)))
+      .rejects.toThrow('failed');
+    expect(api.attachmentsFromAIChatImages).not.toHaveBeenCalled();
+  });
+
+  it('keeps the created item on partial copy failure and network errors', async () => {
+    const api = withImages();
+    api.attachmentsFromAIChatImages
+      .mockReturnValueOnce(of({ attached: 1, failed: 1 }))
+      .mockReturnValueOnce(throwError(() => new Error('offline')));
+    for (const failed of [1, 2]) {
+      const created = await firstValueFrom(createChatTodoWithImages(api, 8, '本文', [3, 7], () => true));
+      expect(created).toEqual({ item: { number: 17 }, failed });
+    }
+    expect(api.createItem).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not copy after switching projects while the Todo was being created', () => {
+    const api = withImages();
+    const pending = new Subject<Item>();
+    api.createItem.mockReturnValue(pending);
+    let current = true;
+    const next = vi.fn();
+    createChatTodoWithImages(api, 8, '本文', [3], () => current).subscribe(next);
+    current = false;
+    pending.next({ number: 17 } as Item);
+    pending.complete();
+    expect(api.attachmentsFromAIChatImages).not.toHaveBeenCalled();
+    expect(next).not.toHaveBeenCalled();
   });
 });
