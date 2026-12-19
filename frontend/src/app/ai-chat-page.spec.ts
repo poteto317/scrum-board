@@ -152,10 +152,19 @@ describe('AiChatPage', () => {
       return event.defaultPrevented;
     }
 
-    it.each(['.ai-chat-page-back', '#ai-chat-page-heading', '#ai-chat-input'])(
-      'uploads a single screenshot from %s',
-      async (selector) => {
+    it.each([
+      ['.ai-chat-page-back', false], ['#ai-chat-page-heading', false], ['#ai-chat-input', false],
+      ['.ai-chat-page-back', true], ['#ai-chat-input', true],
+      ['input[name=createTodo]', true],
+    ] as const)(
+      'uploads a single screenshot from %s (Todo=%s)',
+      async (selector, todo) => {
         const { f, api } = setup();
+        if (todo) {
+          f.nativeElement.querySelector('input[name="createTodo"]').click();
+          f.detectChanges();
+          expect(chatOf(f).todoMode()).toBe(true);
+        }
         vi.stubGlobal('URL', class extends URL {
           static override createObjectURL = () => 'blob:preview';
           static override revokeObjectURL = vi.fn();
@@ -184,7 +193,7 @@ describe('AiChatPage', () => {
       expect(chatOf(f).imageBusy()).toBe(false);
     });
 
-    it('ignores locked header pastes and leaves the Todo input alone', () => {
+    it('ignores locked header pastes and prevents pasting during Todo creation', () => {
       const { f } = setup();
       const chat = chatOf(f);
       const back = f.nativeElement.querySelector('.ai-chat-page-back');
@@ -195,6 +204,7 @@ describe('AiChatPage', () => {
       expect(paste(back)).toBe(false);
       chat.editingFromMessageId.set(null);
       chat.todoMode.set(true);
+      chat.creatingTodo.set(true);
       expect(paste(back)).toBe(false);
       expect(paste(f.nativeElement.querySelector('#ai-chat-input'))).toBe(false);
       expect(chat.imageBusy()).toBe(false);
