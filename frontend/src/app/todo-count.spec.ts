@@ -42,13 +42,29 @@ describe('TodoCount', () => {
   });
 
   it('distinguishes loading and errors from zero and recovers on the next poll', () => {
-    expect(display()).toBe('Todo —');
+    expect(display()).toBe('—');
     http.expectOne({ method: 'GET', url }).flush(null, { status: 500, statusText: 'Error' });
-    expect(display()).toBe('Todo —');
+    expect(display()).toBe('—');
     vi.advanceTimersByTime(30000);
     http.expectOne(url).flush({ count: 0 });
-    expect(display()).toBe('Todo 0');
-    expect(fixture.nativeElement.getAttribute('aria-label')).toBe('全プロジェクトのTodo 0件');
+    expect(display()).toBe('');
+    expect(fixture.nativeElement.hidden).toBe(true);
+    expect(fixture.nativeElement.hasAttribute('aria-label')).toBe(false);
+    vi.advanceTimersByTime(30000);
+    http.expectOne(url).flush({ count: 2, doing: 0, review: 1 });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.hidden).toBe(false);
+    expect(fixture.nativeElement.getAttribute('aria-label')).toBe('全プロジェクトのTodo 2件、Review 1件');
+    expect(display()).toContain('Todo 2');
+    expect(display()).toContain('Review 1');
+    expect(display()).not.toContain('Doing');
+  });
+
+  it('shows Doing and Review even without Todo', () => {
+    http.expectOne(url).flush({ count: 0, doing: 3, review: 2 });
+    expect(display()).toContain('Doing 3');
+    expect(display()).not.toContain('Todo');
+    expect(fixture.nativeElement.getAttribute('title')).toBe('全プロジェクトのDoing 3件、Review 2件');
   });
 
   it('does not refetch after a read-only ticket search', () => {
@@ -77,7 +93,7 @@ describe('TodoCount', () => {
     http.expectOne(url).flush({ count: 3 });
     expect(display()).toBe('Todo 3');
     auth.user.set({ id: 2 });
-    expect(display()).toBe('Todo —');
+    expect(display()).toBe('—');
     const pending = http.expectOne(url);
     auth.status.set('anonymous');
     fixture.detectChanges();
