@@ -37,6 +37,7 @@ import {
 } from './description-blocks';
 import {
   ImageDisplaySize,
+  attachmentContentPath,
   buildAttachmentMarkupForKind,
   insertMarkupAt,
   parseDescriptionLinks,
@@ -97,6 +98,24 @@ export class DescriptionBlocksEditor {
   readonly imageBusy = signal(false);
   readonly confirmDeleteId = signal<number | null>(null);
   readonly attachments = signal<ItemAttachment[]>([]);
+  /** Server-copied chat images are attachments without inline Markdown. */
+  readonly attachmentPreviews = computed(() => {
+    const paths = new Map<number, string>();
+    const number = this.itemNumber();
+    const project = this.projectId();
+    if (this.attachmentField() !== 'description' || number <= 0 || !project) return paths;
+    for (const a of this.attachments()) {
+      if (a.field === 'description' && attachmentMarkupKind(a.contentType) === 'image') {
+        paths.set(a.id, attachmentContentPath(number, a.id) + '?projectId=' + project);
+      }
+    }
+    if (paths.size) {
+      for (const segment of parseDescriptionLinks(this.value(), number)) {
+        if (segment.kind === 'image') paths.delete(segment.attachmentId);
+      }
+    }
+    return paths;
+  });
   readonly blocks = signal<string[]>(['']);
   /** Insertion index for open menu; null when closed. */
   readonly insertMenuIndex = signal<number | null>(null);
@@ -106,6 +125,7 @@ export class DescriptionBlocksEditor {
   private uploadGuard = false;
   private deleteGuard = false;
   private linkPreviewGeneration = 0;
+  private attachmentListSub?: Subscription;
   private linkPreviewSub: Subscription | null = null;
   private lastPreviewURLKey = '';
   /** Gap slots: 0..blocks.length inclusive. */
@@ -189,11 +209,7 @@ export class DescriptionBlocksEditor {
       if (next !== current) this.applyExternalValue(next);
     });
     effect(() => {
-      const number = this.itemNumber();
-      if (number <= 0) {
-        this.attachments.set([]);
-        return;
-      }
+      this.attachments.set([]);
       this.reloadAttachments();
     });
     effect(() => {
@@ -202,6 +218,7 @@ export class DescriptionBlocksEditor {
       this.refreshLinkPreviews(number, text);
     });
     this.destroyRef.onDestroy(() => {
+      this.attachmentListSub?.unsubscribe();
       this.linkPreviewSub?.unsubscribe();
       this.linkPreviewSub = null;
     });
@@ -267,9 +284,11 @@ export class DescriptionBlocksEditor {
   }
 
   private reloadAttachments(): void {
+    this.attachmentListSub?.unsubscribe();
+    if (this.destroyRef.destroyed) return;
     const number = this.itemNumber();
     if (number <= 0) return;
-    this.api.listAttachments(number, this.projectId()).subscribe({
+    this.attachmentListSub = this.api.listAttachments(number, this.projectId()).subscribe({
       next: (list) => this.attachments.set(list),
       error: () => this.attachments.set([]),
     });

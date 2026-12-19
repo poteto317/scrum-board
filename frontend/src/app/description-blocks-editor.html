@@ -111,6 +111,11 @@
     <ul class="attachment-list" aria-label="添付一覧">
       @for (a of attachments(); track a.id) {
         <li>
+          @if (attachmentPreviews().get(a.id); as path) {
+            <a class="attachment-preview" [href]="path" target="_blank" rel="noopener noreferrer">
+              <img [src]="path" [alt]="a.originalName" loading="lazy" decoding="async" />
+            </a>
+          }
           <span>{{ a.originalName }} ({{ a.field }})</span>
           @if (imagesEnabled()) {
             <button
