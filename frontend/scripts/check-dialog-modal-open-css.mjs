@@ -71,6 +71,19 @@ if (!marginIsResetByRule(listFilterCss, '.list-filter-query, .list-filter-status
   console.error('list-filter-bar.css missing contract: list-filter-query/status cancel global label margin (#253)');
   failed = true;
 }
+// Keep the checkbox at its natural width so short Japanese status names stay on one line.
+for (const [selector, prop, value] of [
+  ['.list-filter-status input', 'width', 'auto'],
+  ['.list-filter-status input', 'flex', 'none'],
+  ['.list-filter-status', 'flex-shrink', '0'],
+  ['.list-filter-status', 'max-width', '100%'],
+  ['.list-filter-status span', 'overflow-wrap', 'anywhere'],
+]) {
+  if (!ruleDeclares(listFilterCss, selector, prop, value)) {
+    console.error(`list-filter-bar.css missing contract: ${selector} { ${prop}: ${value} } (#349)`);
+    failed = true;
+  }
+}
 // The global label margin must also stay cancelled on the board toolbar's free-layout toggle (#254).
 if (!marginIsResetByRule(styles, '.layout-toggle')) {
   console.error('styles.css missing contract: .layout-toggle label margin reset (#254)');

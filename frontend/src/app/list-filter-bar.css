@@ -54,11 +54,22 @@
 }
 .list-filter-status {
   display: inline-flex;
+  flex-shrink: 0;
+  max-width: 100%;
   align-items: center;
   gap: 6px;
   font-size: 13px;
   color: var(--muted);
   cursor: pointer;
+}
+/* Override the global input width without forcing long status names outside the fieldset. */
+.list-filter-status input {
+  flex: none;
+  width: auto;
+  margin: 0;
+}
+.list-filter-status span {
+  overflow-wrap: anywhere;
 }
 .list-filter-count {
   font-size: 12px;
