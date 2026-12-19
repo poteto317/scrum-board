@@ -15,9 +15,12 @@
     <div class="header-trailing">
       <span class="header-end"
         ><span class="local-dot"></span
-        >{{ auth.user()?.displayName || 'Personal workspace' }}
+        ><span class="header-user-name">{{ auth.user()?.displayName || 'Personal workspace' }}</span>
         <span class="avatar" aria-label="個人用">S</span></span
       >
+      @if (auth.status() === 'authenticated') {
+        <app-item-search />
+      }
       <app-header-menu [projectSwitching]="projectSession.switching()" />
     </div>
   </header>

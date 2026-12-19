@@ -112,6 +112,15 @@ describe('App header and sidebar', () => {
     expect(headerCount()).toBeNull();
   });
 
+  it('places ticket search beside the menu only while the app header is visible', async () => {
+    const { f } = setup({}, chromeToggleRoutes);
+    const search = () => f.nativeElement.querySelector('.header-trailing app-item-search');
+    expect(search()?.nextElementSibling?.localName).toBe('app-header-menu');
+    await TestBed.inject(Router).navigateByUrl('/login');
+    f.detectChanges();
+    expect(search()).toBeNull();
+  });
+
   it('renders the project switcher centered in the header', () => {
     const { f } = setup();
     const header = f.nativeElement.querySelector('.app-header') as HTMLElement;
