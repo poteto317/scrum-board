@@ -46,6 +46,10 @@ func finishRewrite(ctx context.Context, repo kanban.BoardRevisioner, dryRun bool
 }
 
 func run(getenv func(string) string, args []string) error {
+	return runWithOpen(getenv, args, sql.Open)
+}
+
+func runWithOpen(getenv func(string) string, args []string, openDB func(string, string) (*sql.DB, error)) error {
 	fs := flag.NewFlagSet("rewrite-origins", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	dryRun := fs.Bool("dry-run", false, "count matches without updating the database")
@@ -64,7 +68,7 @@ func run(getenv func(string) string, args []string) error {
 	if err != nil {
 		return err
 	}
-	db, err := sql.Open("mysql", cfg.FormatDSN())
+	db, err := openDB("mysql", cfg.FormatDSN())
 	if err != nil {
 		return fmt.Errorf("database unavailable")
 	}

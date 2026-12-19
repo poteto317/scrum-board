@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"os"
 	"strings"
@@ -62,7 +63,27 @@ func TestRun_DryRunZeroMatchesExitOK(t *testing.T) {
 	if dsn == "" {
 		t.Skip("KANBAN_TEST_DSN unset")
 	}
-	err := run(func(k string) string {
+	// The kanban package resets the shared schema concurrently. Temporary
+	// tables belong to this connection and start empty even on a fresh DB.
+	openFixture := func(driver, dsn string) (*sql.DB, error) {
+		db, err := sql.Open(driver, dsn)
+		if err != nil {
+			return nil, err
+		}
+		db.SetMaxOpenConns(1)
+		for _, ddl := range []string{
+			"CREATE TEMPORARY TABLE items (description TEXT, solution TEXT, title TEXT)",
+			"CREATE TEMPORARY TABLE item_history (note TEXT, evidence_url TEXT)",
+			"CREATE TEMPORARY TABLE command_templates (template TEXT)",
+		} {
+			if _, err := db.ExecContext(t.Context(), ddl); err != nil {
+				db.Close()
+				t.Fatal(err)
+			}
+		}
+		return db, nil
+	}
+	err := runWithOpen(func(k string) string {
 		switch k {
 		case "PUBLIC_ORIGIN":
 			return "https://prod.example"
@@ -70,7 +91,7 @@ func TestRun_DryRunZeroMatchesExitOK(t *testing.T) {
 			return dsn
 		}
 		return ""
-	}, []string{"--dry-run"})
+	}, []string{"--dry-run"}, openFixture)
 	if err != nil {
 		t.Fatalf("expected exit 0 path (nil err), got %v", err)
 	}
