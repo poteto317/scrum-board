@@ -46,6 +46,16 @@ func TestInitializeProjectsSeedsMainAndKeepsItemIdentity(t *testing.T) {
 	mustExec(t, db, `ALTER TABLE items DROP COLUMN project_id`)
 	mustExec(t, db, `DROP TABLE IF EXISTS item_number_sequence`)
 	mustExec(t, db, `DROP TABLE IF EXISTS item_numbers`)
+	mustExec(t, db, `DROP TABLE IF EXISTS sprint_items`)
+	mustExec(t, db, `DROP TABLE IF EXISTS sprints`)
+	mustExec(t, db, `DROP TABLE IF EXISTS sprint_weekly_rules`)
+	mustExec(t, db, `DROP TABLE IF EXISTS recurring_rules`)
+	mustExec(t, db, `DROP TABLE IF EXISTS coverage_records`)
+	mustExec(t, db, `DROP TABLE IF EXISTS perf_records`)
+	mustExec(t, db, `DROP TABLE IF EXISTS project_ai_chat_images`)
+	mustExec(t, db, `DROP TABLE IF EXISTS project_ai_proposals`)
+	mustExec(t, db, `DROP TABLE IF EXISTS project_ai_messages`)
+	mustExec(t, db, `DROP TABLE IF EXISTS project_ai_conversations`)
 	mustExec(t, db, `DROP TABLE projects`)
 
 	if err := r.InitializeProjects(ctx); err != nil {

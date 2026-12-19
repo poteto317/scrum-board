@@ -82,6 +82,7 @@ func legacyProjectAIChatDB(t *testing.T) legacyProjectAIChat {
 	member, other := mysqlSecondUserAndProject(t, repo)
 	l := legacyProjectAIChat{db: db, repo: repo, admin: admin, member: member, other: other, fresh: projectAIChatShapesOf(t, db)}
 	// The proposals (#150) came after the conversations: a database from before has none.
+	mustExec(t, db, `DROP TABLE IF EXISTS project_ai_chat_images`)
 	mustExec(t, db, `DROP TABLE project_ai_proposals`)
 	mustExec(t, db, `DROP TABLE project_ai_messages`)
 	mustExec(t, db, `DROP TABLE project_ai_conversations`)

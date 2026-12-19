@@ -13,6 +13,8 @@ import (
 
 func dropUsersTables(t *testing.T, db *sql.DB) {
 	t.Helper()
+	mustExec(t, db, `DROP TABLE IF EXISTS weekly_reports`)
+	mustExec(t, db, `DROP TABLE IF EXISTS security_audit_events`)
 	mustExec(t, db, `DROP TABLE IF EXISTS item_acl_entries`)
 	// project_ai_chat_images references project_ai_messages.
 	mustExec(t, db, `DROP TABLE IF EXISTS project_ai_chat_images`)

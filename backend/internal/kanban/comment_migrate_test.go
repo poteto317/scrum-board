@@ -10,6 +10,7 @@ func TestInitializeCommentsIdempotentMySQL(t *testing.T) {
 	ctx := context.Background()
 	r := MySQLRepository{DB: db}
 
+	mustExec(t, db, `DROP TABLE IF EXISTS item_attachments`)
 	mustExec(t, db, `DROP TABLE IF EXISTS item_comments`)
 	if err := r.InitializeComments(ctx); err != nil {
 		t.Fatal(err)
