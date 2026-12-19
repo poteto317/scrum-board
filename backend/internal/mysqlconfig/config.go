@@ -2,6 +2,7 @@ package mysqlconfig
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,7 +17,25 @@ func EnvWithDefault(getenv func(string) string, key, fallback string) string {
 	return fallback
 }
 
+// TLSEnabled reports whether DB_TLS asks for a TLS connection. Empty means off (local Compose,
+// Cloud SQL Unix socket). Any value strconv.ParseBool does not understand counts as on, so a
+// typo such as DB_TLS=ture never silently sends the password in plaintext.
+func TLSEnabled(getenv func(string) string) bool {
+	v := strings.TrimSpace(getenv("DB_TLS"))
+	if v == "" {
+		return false
+	}
+	on, err := strconv.ParseBool(v)
+	if err != nil {
+		return true
+	}
+	return on
+}
+
 // FromDBEnv builds a MySQL driver config from DB_* environment variables (TCP or Unix socket).
+// DB_TLS=true turns on TLS for TCP (needed for TiDB Cloud Starter and other public endpoints):
+// the server certificate is checked against the system roots and the host in DB_ADDRESS.
+// DB_TLS is ignored for a Unix socket.
 func FromDBEnv(getenv func(string) string) *mysql.Config {
 	cfg := mysql.NewConfig()
 	cfg.User = EnvWithDefault(getenv, "DB_USER", "scrum")
@@ -28,6 +47,9 @@ func FromDBEnv(getenv func(string) string) *mysql.Config {
 	} else {
 		cfg.Net = "tcp"
 		cfg.Addr = EnvWithDefault(getenv, "DB_ADDRESS", "127.0.0.1:3307")
+		if TLSEnabled(getenv) {
+			cfg.TLSConfig = "true"
+		}
 	}
 	ApplyStandardDriverFlags(cfg)
 	cfg.Params = map[string]string{"charset": "utf8mb4"}

@@ -162,6 +162,7 @@ Goの環境変数（ホストで`go run`する場合、ルートの`.env`は自�
 | --- | --- |
 | `DB_ADDRESS` | `127.0.0.1:3307`（`DB_SOCKET` 未設定時の TCP 接続先） |
 | `DB_SOCKET` | 空（未設定時は TCP。Cloud SQL などでは例: `/cloudsql/PROJECT:REGION:INSTANCE`） |
+| `DB_TLS` | 空（オフ）。`true` で TCP 接続を TLS にし、サーバー証明書をシステムのルート証明書と `DB_ADDRESS` のホスト名で検証する（TiDB Cloud Starter など公開エンドポイント向け。Unix ソケットでは無視。`true`/`false` 以外の値はオンとみなす） |
 | `DB_USER` | `scrum` |
 | `DB_PASSWORD` | `scrum_dev`（ローカル専用。公開環境では変更必須） |
 | `DB_NAME` | `scrumboard` |
@@ -492,7 +493,7 @@ go run ./cmd/rewrite-origins --dry-run
 go run ./cmd/rewrite-origins
 ```
 
-`KANBAN_IMPORT_DSN` の代わりに `DB_USER` / `DB_PASSWORD` / `DB_NAME` と、Cloud SQL ユニックスソケットなら `DB_SOCKET=/cloudsql/PROJECT:REGION:INSTANCE` も使えます（API サーバーと同じ規則）。
+`KANBAN_IMPORT_DSN` の代わりに `DB_USER` / `DB_PASSWORD` / `DB_NAME` と、Cloud SQL ユニックスソケットなら `DB_SOCKET=/cloudsql/PROJECT:REGION:INSTANCE` も使えます（API サーバーと同じ規則）。TLS 必須の外部 DB に `KANBAN_IMPORT_DSN` で接続するときは、DSN に `tls=true` を付けます（`DB_TLS` は DSN には効きません）。`DB_*` を使うなら `DB_ADDRESS` と `DB_TLS=true` を設定します。
 
 置換は冪等です（同じ localhost パターンが無ければ更新 0 件で成功）。インポート直後に本番 URL が決まっていない場合は、Cloud Run を一度デプロイして `PUBLIC_ORIGIN` を確定してから CLI を走らせてください。
 
@@ -550,7 +551,7 @@ gcloud sql users create scrum \
 
 ### 3. Artifact Registry とイメージのビルド・デプロイ
 
-リポジトリルートで `scripts/deploy-gcp.sh` を使います。必須環境変数（少なくとも `GCP_PROJECT`・`CLOUDSQL_INSTANCE`・DB/AUTH/ADMIN/SCHEDULER 系）が欠けると **即終了** します。`.env.example` の GCP 行は例示のみで、スクリプトの本番既定ではありません。
+リポジトリルートで `scripts/deploy-gcp.sh` を使います。必須環境変数（少なくとも `GCP_PROJECT`・DB の接続先（`CLOUDSQL_INSTANCE` か `DB_ADDRESS` のどちらか一方）・DB/AUTH/ADMIN/SCHEDULER 系）が欠けると **即終了** します。`.env.example` の GCP 行は例示のみで、スクリプトの本番既定ではありません。
 
 **添付の上限とメモリ:** 添付は画像・PDF が 1 ファイル 5MiB、動画（MP4・WebM・MOV）が 25MiB までです。動画は縮小せずサーバーのメモリに読み込むため、Cloud Run のメモリは `deploy-gcp.sh` で 1Gi にしています（同時 4 枠 × 25MiB の約 3 倍に nginx の一時ファイルを含めた見積もり）。nginx がためる本文は、最大で約 376MiB（2MiB × 80 件 + 27MiB × 8 件）です。アップロードの本体上限は nginx `client_max_body_size` 27m、Cloud Run の 1 リクエスト上限 32MiB 以内です。27m で受けるのは、添付と「AIに聞く」の画像・動画のアップロードの 2 つの経路だけで、ほかは 2m です。nginx はログインの確認より前に本文をためるので、この 2 つの経路は同時に 1 つの IP から 4 件、サーバー 1 台で 8 件までにしています。超えると 503 を返します。
 
@@ -611,6 +612,16 @@ gcloud services enable secretmanager.googleapis.com --project="$GCP_PROJECT"
 **ランタイム SA:** 既定 `${SERVICE_NAME}-runtime@${GCP_PROJECT}.iam.gserviceaccount.com`（account-id 全体は 6-30 文字のため、`SERVICE_NAME` は `-runtime` 分を含めこの上限に収まる長さにする。収まらない／既存 SA を使う場合は `RUNTIME_SERVICE_ACCOUNT`）。付与は `roles/cloudsql.client` と各シークレットの `roles/secretmanager.secretAccessor`。`gcloud run deploy --service-account=…` で載せ、プロジェクト既定の Compute SA は使いません。デプロイ実行者にはその SA への `roles/iam.serviceAccountUser`（actAs）が必要です（不足時は手動付与）。
 
 Cloud SQL は **Unix ソケット** `DB_SOCKET=/cloudsql/INSTANCE_CONNECTION_NAME` で接続します。
+
+**外部の MySQL 互換 DB（TiDB Cloud Starter など）を使う場合:** `CLOUDSQL_INSTANCE` を外し、`DB_ADDRESS=HOST:PORT` を設定してデプロイします（両方あるとスクリプトは止まります）。スクリプトは Cloud Run に `DB_ADDRESS` と `DB_TLS=true` を設定し、`--clear-cloudsql-instances` で Cloud SQL の接続を外し、ランタイム SA に `roles/cloudsql.client` を付けません（以前に付けた分は自動では外さないので、Cloud SQL を削除した後に手で外します）。TiDB Cloud Starter のユーザー名はクラスタごとの接頭辞付き（例: `xxxxxxxx.scrum`）です。Cloud SQL に戻すときは `DB_ADDRESS` を外して `CLOUDSQL_INSTANCE` を設定し、もう一度デプロイします。
+
+```sh
+unset CLOUDSQL_INSTANCE
+export DB_ADDRESS='gateway01.ap-northeast-1.prod.aws.tidbcloud.com:4000'   # TiDB Cloud の接続画面の値
+export DB_USER='xxxxxxxx.scrum'
+export DB_PASSWORD='STRONG_DB_PASSWORD'   # → SM scrum-board-db-password（新しい版が追加される）
+./scripts/deploy-gcp.sh
+```
 
 デプロイ後の確認例（値は出さない）。`RUNTIME_SA` は describe で得たメール、または `RUNTIME_SERVICE_ACCOUNT` / 既定 `${SERVICE_NAME}-runtime@${GCP_PROJECT}.iam.gserviceaccount.com`:
 
