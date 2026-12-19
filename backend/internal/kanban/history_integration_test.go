@@ -58,6 +58,7 @@ func TestMySQLHistory(t *testing.T) {
 		{Field: "closeReason", After: after.CloseReason},
 		{Field: "favorite", After: "false"},
 		{Field: "dueAt", After: dueAtHistoryValue(after.DueAt)},
+		{Field: "archivedAt", After: historyTimeValue(after.ArchivedAt)},
 	}
 	if !reflect.DeepEqual(baseline.Changes, wantBaseline) || baseline.Note == "" || baseline.OccurredAt.Year() < 2020 || baseline.EvidenceURL != "" {
 		t.Fatalf("baseline content: %+v want %+v", baseline, wantBaseline)
@@ -491,7 +492,7 @@ func TestMySQLHistoryRecordsEachFieldWithBeforeAndAfter(t *testing.T) {
 		t.Fatalf("changes: %+v", page.Events[0])
 	}
 	created := page.Events[1]
-	if created.Kind != "created" || len(created.Changes) != 10 || created.Changes[0].After != "history subject" || created.Changes[1].After != "body" || created.Changes[3].After != "Todo" {
+	if created.Kind != "created" || len(created.Changes) != 11 || created.Changes[10] != (HistoryChange{Field: "archivedAt"}) || created.Changes[0].After != "history subject" || created.Changes[1].After != "body" || created.Changes[3].After != "Todo" {
 		t.Fatalf("created event: %+v", created)
 	}
 }
