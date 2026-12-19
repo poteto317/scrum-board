@@ -81,11 +81,15 @@ func normalizeKnownIDs(ids []int64, known map[int64]struct{}) []int64 {
 
 // resolveTodoColumnID picks the first column whose trimmed name equals "todo" (case-insensitive) by position then id.
 func resolveTodoColumnID(cols []Column) (int64, bool) {
+	return resolveNamedColumnID(cols, "todo")
+}
+
+func resolveNamedColumnID(cols []Column, name string) (int64, bool) {
 	bestID := int64(0)
 	bestPos := 0
 	found := false
 	for _, c := range cols {
-		if !strings.EqualFold(strings.TrimSpace(c.Name), "todo") {
+		if !strings.EqualFold(strings.TrimSpace(c.Name), name) {
 			continue
 		}
 		if !found || c.Position < bestPos || (c.Position == bestPos && c.ID < bestID) {
