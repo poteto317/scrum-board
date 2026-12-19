@@ -12,7 +12,7 @@
         <span class="sr-only">表示するステータス</span>
         <select
           aria-label="表示するステータス"
-          [disabled]="loading() || data().columns.length === 0 || selectedMobileColumnId() === 0 || settingsSaving()"
+          [disabled]="loading() || projectSwitching() || data().columns.length === 0 || selectedMobileColumnId() === 0 || settingsSaving()"
           [value]="selectedMobileColumnId()"
           (change)="onMobileColumnChange($any($event.target).value)"
         >

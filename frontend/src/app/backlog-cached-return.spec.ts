@@ -114,6 +114,18 @@ describe('Backlog shown from the cache on return (#124)', () => {
     vi.restoreAllMocks();
   });
 
+  it('limits status choices when receiving shared metadata and changing project', () => {
+    const { f, heldBoard, heldBacklog } = mountBacklog({ activeId: 1 });
+    heldBacklog.next({ items: [] });
+    heldBacklog.complete();
+    heldBoard.next({ columns: [...columns, { id: 12, position: 2, name: '受付', projectIds: [8] }], items: [] });
+    heldBoard.complete();
+    expect(f.componentInstance.columns()).toEqual(columns);
+    TestBed.inject(ProjectSession).activeId.set(8);
+    expect(f.componentInstance.columns().map((c) => c.id)).toEqual([1, 2, 12]);
+    f.destroy();
+  });
+
   it('shows the previous content at once, with no loading panel, while the request is pending', () => {
     const { f, backlog, titles } = mountBacklog({ cachedTitles: ['A', 'B'] });
     expect(backlog).toHaveBeenCalledTimes(1);

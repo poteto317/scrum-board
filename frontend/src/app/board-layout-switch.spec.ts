@@ -47,6 +47,7 @@ function deps(
 ): LayoutSwitchDeps {
   const { state } = overrides;
   return {
+    isCurrent: () => true,
     isBusy: () => state.layoutSwitching || state.settingsSaving,
     setLayoutSwitching: (busy) => {
       state.layoutSwitching = busy;

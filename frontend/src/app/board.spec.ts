@@ -971,7 +971,7 @@ describe('Board column reordering', () => {
     dispatchDragEvent(dragZones[3], 'dragend');
     f.detectChanges();
 
-    expect(reorderColumns).toHaveBeenCalledWith([1, 2, 9, 3]);
+    expect(reorderColumns).toHaveBeenCalledWith([1, 2, 9, 3], 1);
     let titles = Array.from(
       f.nativeElement.querySelectorAll('.column-heading h2') as NodeListOf<HTMLElement>,
     ).map((el) => el.textContent?.trim());
@@ -1001,7 +1001,7 @@ describe('Board column reordering', () => {
     dispatchDragEvent(updatedZones[0], 'dragend');
     f.detectChanges();
 
-    expect(reorderColumns).toHaveBeenCalledWith([2, 9, 3, 1]);
+    expect(reorderColumns).toHaveBeenCalledWith([2, 9, 3, 1], 1);
     titles = Array.from(
       f.nativeElement.querySelectorAll('.column-heading h2') as NodeListOf<HTMLElement>,
     ).map((el) => el.textContent?.trim());
@@ -1115,7 +1115,7 @@ describe('Board column reordering', () => {
     f.detectChanges();
     await f.whenStable();
 
-    expect(reorderColumns).toHaveBeenCalledWith([1, 2, 9, 3]);
+    expect(reorderColumns).toHaveBeenCalledWith([1, 2, 9, 3], 1);
     expect(document.activeElement).toBe(getHandles()[2]);
     expect(f.nativeElement.querySelector('[aria-live="polite"]')?.textContent).toContain('Review');
 
@@ -1127,7 +1127,7 @@ describe('Board column reordering', () => {
     f.detectChanges();
     await f.whenStable();
 
-    expect(reorderColumns).toHaveBeenCalledWith([2, 1, 9, 3]);
+    expect(reorderColumns).toHaveBeenCalledWith([2, 1, 9, 3], 1);
     expect(document.activeElement).toBe(getHandles()[1]);
   });
 

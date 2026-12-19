@@ -25,6 +25,7 @@ describe('saveMobileBoardColumn', () => {
       of({ settings: { cardLayout: 'pack' as const, mobileBoardColumnId: 2 } }),
     );
     const deps: MobileColumnSaveDeps = {
+      isCurrent: () => true,
       isBusy: () => state.settingsSaving,
       setSettingsSaving: (busy) => {
         state.settingsSaving = busy;
@@ -48,6 +49,7 @@ describe('saveMobileBoardColumn', () => {
     const state = { data: board(1), settingsSaving: false };
     const setReorderError = vi.fn();
     const deps: MobileColumnSaveDeps = {
+      isCurrent: () => true,
       isBusy: () => state.settingsSaving,
       setSettingsSaving: (busy) => {
         state.settingsSaving = busy;
