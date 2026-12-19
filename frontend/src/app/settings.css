@@ -123,6 +123,7 @@
   /* ブラウザ既定の余白（左 5px・上 3px など）を消し、左端を見出しに揃え、縦中心を文言に揃える（#262） */
   margin: 0;
 }
+.recent-pages-label,
 .unlimited-label,
 .limit-label {
   display: flex;
@@ -151,4 +152,9 @@
   .usage-grid > div {
     grid-template-columns: 1fr;
   }
+}
+
+.recent-pages-label input {
+  width: auto;
+  margin: 0;
 }

@@ -4,6 +4,7 @@ import { provideRouter } from '@angular/router';
 import { Observable, of, Subject, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Api, AICredits, APIKeyPublic } from './api';
+import { RecentPages } from './recent-pages';
 import { AuthSession } from './auth-session';
 import {
   AI_EXHAUSTED_MESSAGE,
@@ -127,8 +128,23 @@ describe('SettingsPage', () => {
   afterEach(() => {
     setAiChatReopenModeReadOverrideForTests(null);
     localStorage.removeItem(AI_CHAT_REOPEN_MODE_KEY);
+    localStorage.removeItem('scrumboard:recent-pages:1');
     TestBed.resetTestingModule();
     vi.restoreAllMocks();
+  });
+
+  it('lets members toggle recent pages and reflects sidebar changes', () => {
+    const { f } = setup();
+    const history = TestBed.inject(RecentPages);
+    const toggle = f.nativeElement.querySelector('#show-recent-pages') as HTMLInputElement;
+    expect(toggle).toBeTruthy();
+    expect(toggle.checked).toBe(true);
+    toggle.click();
+    f.detectChanges();
+    expect(history.enabled()).toBe(false);
+    history.setEnabled(true);
+    f.detectChanges();
+    expect(toggle.checked).toBe(true);
   });
 
   it('keeps chat exhausted copy aligned with settings capability', () => {
