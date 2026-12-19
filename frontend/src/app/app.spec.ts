@@ -103,10 +103,11 @@ describe('App header and sidebar', () => {
     expect(f.nativeElement.querySelectorAll('app-back-to-top').length).toBe(1);
   });
 
-  it('shows the shared Todo count before the project name outside login', async () => {
+  it('shows one shared Todo count immediately before the user info outside login', async () => {
     const { f } = setup({}, chromeToggleRoutes);
     const headerCount = () => f.nativeElement.querySelector('.app-header app-todo-count');
-    expect(headerCount()?.nextElementSibling?.id).toBe('project-select-trigger');
+    expect(f.nativeElement.querySelectorAll('.app-header app-todo-count')).toHaveLength(1);
+    expect(headerCount()?.nextElementSibling?.matches('.header-trailing > .header-end')).toBe(true);
     await TestBed.inject(Router).navigateByUrl('/login');
     f.detectChanges();
     expect(headerCount()).toBeNull();

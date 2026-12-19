@@ -6,13 +6,12 @@
         >.</span
       ></a
     >
-    <app-project-switcher>
+    <app-project-switcher />
+    <!-- header-trailing = grid 列3。header-end = その中のユーザ表示（狭幅で非表示）。 -->
+    <div class="header-trailing">
       @if (auth.status() === 'authenticated') {
         <app-todo-count />
       }
-    </app-project-switcher>
-    <!-- header-trailing = grid 列3。header-end = その中のユーザ表示（狭幅で非表示）。 -->
-    <div class="header-trailing">
       <span class="header-end"
         ><span class="local-dot"></span
         ><span class="header-user-name">{{ auth.user()?.displayName || 'Personal workspace' }}</span>

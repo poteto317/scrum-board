@@ -1,7 +1,6 @@
 <div class="project-switcher" #projectSwitcher>
   <label class="sr-only" for="project-select-trigger">プロジェクト</label>
   <div class="project-selection">
-    <ng-content />
     @if (
       projectSession.bootstrapped() &&
       projectSession.projects().length > 0 &&
