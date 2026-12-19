@@ -41,8 +41,9 @@
               [class.is-highlighted]="project.id === highlightedProjectId()"
               (click)="onProjectOptionSelect(project.id)"
             >
+              @let status = projectStatusById().get(project.id);
               <span class="project-status-dots" aria-hidden="true">
-                @for (kind of optionStatusDots(project); track kind) {
+                @for (kind of status?.dots ?? []; track kind) {
                   @if (kind === 'todo') {
                     <span class="status-dot"></span>
                   } @else {
@@ -51,9 +52,8 @@
                 }
               </span>
               <span class="project-option-name">{{ project.name }}</span>
-              @let todoCount = optionTodoCount(project);
-              @if (todoCount !== undefined) {
-                <span class="project-todo-count" aria-hidden="true">{{ todoCount }}</span>
+              @for (entry of status?.counts ?? []; track entry.label) {
+                <span class="project-status-count" aria-hidden="true">{{ entry.label }} {{ entry.count }}</span>
               }
             </li>
           }

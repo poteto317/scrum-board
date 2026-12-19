@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { projectStatusAriaLabel, projectStatusDots, projectTodoCount } from './project-status-dots';
+import { projectStatus } from './project-status-dots';
 
 const cols = [
   { id: 1, name: 'Todo' },
@@ -7,6 +7,10 @@ const cols = [
   { id: 9, name: 'Review' },
   { id: 3, name: 'Done' },
 ];
+
+function projectStatusDots(columns: typeof cols, items: { columnId: number }[]) {
+  return projectStatus(columns, items).dots;
+}
 
 describe('projectStatusDots', () => {
   it('returns doing only', () => {
@@ -43,63 +47,27 @@ describe('projectStatusDots', () => {
   });
 });
 
-describe('projectStatusAriaLabel', () => {
-  it('name only when no dots', () => {
-    expect(projectStatusAriaLabel('Alpha', [])).toBe('Alpha');
+describe('projectStatus', () => {
+  it('counts active statuses only, in display order', () => {
+    const items = [1, 1, 2, 9, 3].map(columnId => ({ columnId }));
+    expect(projectStatus(cols, items).counts).toEqual([
+      { label: 'Todo', count: 2 },
+      { label: 'Doing', count: 1 },
+      { label: 'Review', count: 1 },
+    ]);
+    expect(projectStatus(cols, [{ columnId: 3 }]).counts).toEqual([]);
   });
 
-  it('single status labels', () => {
-    expect(projectStatusAriaLabel('Alpha', ['doing'])).toBe('Alpha, Doing');
-    expect(projectStatusAriaLabel('Alpha', ['review'])).toBe('Alpha, Review');
-    expect(projectStatusAriaLabel('Alpha', ['todo'])).toBe('Alpha, Todo');
-  });
-
-  it('doing and review together', () => {
-    expect(projectStatusAriaLabel('Alpha', ['doing', 'review'])).toBe(
-      'Alpha, Doing と Review',
-    );
-  });
-});
-
-describe('projectTodoCount', () => {
-  it('counts only the Todo column', () => {
-    const items = [{ columnId: 1 }, { columnId: 1 }, { columnId: 2 }, { columnId: 9 }, { columnId: 3 }];
-    expect(projectTodoCount(cols, items)).toBe(2);
-  });
-
-  it('returns 0 when the Todo column has no items', () => {
-    expect(projectTodoCount(cols, [{ columnId: 2 }, { columnId: 3 }])).toBe(0);
-    expect(projectTodoCount(cols, [])).toBe(0);
-  });
-
-  it('returns 0 when there is no Todo column', () => {
-    const noTodo = [{ id: 2, name: 'Doing' }];
-    expect(projectTodoCount(noTodo, [{ columnId: 2 }, { columnId: 1 }])).toBe(0);
-  });
-});
-
-describe('projectStatusAriaLabel with a Todo count', () => {
-  it('adds the count when there are no dots', () => {
-    expect(projectStatusAriaLabel('Alpha', [], 3)).toBe('Alpha, Todo 3 件');
-    expect(projectStatusAriaLabel('Alpha', [], 0)).toBe('Alpha, Todo 0 件');
-  });
-
-  it('does not repeat Todo for the todo dot', () => {
-    expect(projectStatusAriaLabel('Alpha', ['todo'], 2)).toBe('Alpha, Todo 2 件');
-    expect(projectStatusAriaLabel('Alpha', ['todo'], 0)).toBe('Alpha, Todo 0 件');
-  });
-
-  it('appends the count after Doing and Review', () => {
-    expect(projectStatusAriaLabel('Alpha', ['doing'], 4)).toBe('Alpha, Doing, Todo 4 件');
-    expect(projectStatusAriaLabel('Alpha', ['doing'], 0)).toBe('Alpha, Doing, Todo 0 件');
-    expect(projectStatusAriaLabel('Alpha', ['review'], 1)).toBe('Alpha, Review, Todo 1 件');
-    expect(projectStatusAriaLabel('Alpha', ['doing', 'review'], 5)).toBe(
-      'Alpha, Doing と Review, Todo 5 件',
-    );
-  });
-
-  it('keeps the old wording when no count is passed', () => {
-    expect(projectStatusAriaLabel('Alpha', ['todo'])).toBe('Alpha, Todo');
-    expect(projectStatusAriaLabel('Alpha', [])).toBe('Alpha');
+  it('matches normalized names by position then ID, ignoring duplicate columns', () => {
+    const columns = [
+      { id: 1, name: 'Doing', position: 4 },
+      { id: 3, name: 'Doing', position: 2 },
+      { id: 2, name: ' DOING ', position: 2 },
+    ];
+    const items = [1, 1, 3, 3, 2].map(columnId => ({ columnId }));
+    expect(projectStatus(columns, items)).toEqual({
+      dots: ['doing'],
+      counts: [{ label: 'Doing', count: 1 }],
+    });
   });
 });
