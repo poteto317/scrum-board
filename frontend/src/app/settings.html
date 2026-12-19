@@ -234,6 +234,21 @@
     </section>
   }
 
+  <section class="settings-section" aria-labelledby="sidebar-heading">
+    <h2 id="sidebar-heading">サイドバー</h2>
+    <label class="recent-pages-label">
+      <input
+        #recentToggle
+        id="show-recent-pages"
+        type="checkbox"
+        [checked]="recentPages.enabled()"
+        (change)="recentPages.setEnabled(recentToggle.checked)"
+      />
+      最近開いたページを表示する
+    </label>
+    <p>プロジェクトごとに直近の5件を表示します。履歴は再読み込みで消えます。サイドバーの余白を右クリックしても表示を切り替えられます。</p>
+  </section>
+
   <section class="settings-section" aria-labelledby="ai-chat-reopen-heading">
     <h2 id="ai-chat-reopen-heading">AI チャット</h2>
     <p>パネルや専用画面を開き直したときの初期画面です。端末にだけ保存されます。</p>

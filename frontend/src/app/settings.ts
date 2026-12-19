@@ -14,6 +14,7 @@ import { Router, RouterLink } from '@angular/router';
 import { Api, AICredits, AIUsage } from './api';
 import type { SecurityAuditEvent } from './models';
 import { errorMessage } from './api-error';
+import { RecentPages } from './recent-pages';
 import { AuthSession } from './auth-session';
 import { blockedReason, isLowRemaining } from './ai-credits-state';
 import { displayLimit, displayPeriod, displayRemaining } from './ai-credits-display';
@@ -41,6 +42,7 @@ import { createApiKeysSettings } from './api-keys-settings';
 })
 export class SettingsPage implements OnInit {
   private readonly api = inject(Api);
+  readonly recentPages = inject(RecentPages);
   readonly auth = inject(AuthSession);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
