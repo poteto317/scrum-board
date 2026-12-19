@@ -111,3 +111,23 @@ export function buildDescriptionView(
     }
   });
 }
+
+/** 画像付きの説明を編集中は、入力欄と重複する通常段落の本文だけを省く。 */
+export function descriptionEditorPreview(blocks: DescriptionViewBlock[]): DescriptionViewBlock[] {
+  const hasImage = blocks.some(
+    (block) => block.kind === 'paragraph' && block.segments.some((seg) => seg.kind === 'image'),
+  );
+  if (!hasImage) return blocks;
+
+  const preview: DescriptionViewBlock[] = [];
+  for (const block of blocks) {
+    if (block.kind !== 'paragraph') {
+      preview.push(block);
+      continue;
+    }
+    for (const seg of block.segments) {
+      if (seg.kind !== 'text') preview.push({ kind: 'paragraph', segments: [seg] });
+    }
+  }
+  return preview;
+}

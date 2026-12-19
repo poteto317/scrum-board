@@ -4,7 +4,7 @@ import {
   buildFileAttachmentMarkup,
   parseDescriptionLinks,
 } from './description-link';
-import { buildDescriptionView, collectBookmarkUrls } from './description-view';
+import { buildDescriptionView, collectBookmarkUrls, descriptionEditorPreview } from './description-view';
 
 describe('buildDescriptionView', () => {
   it('keeps the whole text as one paragraph when block syntax is off', () => {
@@ -128,5 +128,37 @@ describe('buildDescriptionView', () => {
       kind: 'task-list',
       items: [{ checked: false, label: 'doc.pdf' }],
     });
+  });
+});
+
+describe('descriptionEditorPreview', () => {
+  const image = buildAttachmentMarkup(7, 3, 'pic');
+
+  it('keeps rich content in order without repeating ordinary paragraphs', () => {
+    const file = buildFileAttachmentMarkup(7, 5, 'doc.pdf');
+    const url = 'https://example.com/';
+    const blocks = buildDescriptionView(
+      [
+        '本文',
+        '# 見出し',
+        `前${image}中[link](${url})${file}${image}後`,
+        '- 箇条書き',
+        `[${url}](${url})`,
+      ].join('\n'),
+      7,
+      true,
+      { promoteBookmarks: true },
+    );
+    const preview = descriptionEditorPreview(blocks);
+    const kinds = preview.map((block) =>
+      block.kind === 'paragraph' ? block.segments.map((seg) => seg.kind) : block.kind,
+    );
+    expect(kinds).toEqual(['heading', ['image'], ['link'], ['file'], ['image'], 'bullet-list', ['bookmark']]);
+    expect(blocks[0]).toMatchObject({ segments: [{ text: '本文' }] });
+  });
+
+  it('keeps ordinary paragraphs when images occur only in lists or code', () => {
+    const blocks = buildDescriptionView(['本文', '- ' + image, '```', image, '```'].join('\n'), 7, true);
+    expect(descriptionEditorPreview(blocks)).toEqual(blocks);
   });
 });
