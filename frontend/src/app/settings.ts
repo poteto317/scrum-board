@@ -1,3 +1,4 @@
+import { ColumnScopeSettings } from './column-scope-settings';
 import { NgTemplateOutlet } from '@angular/common';
 import {
   Component,
@@ -33,7 +34,7 @@ import { createApiKeysSettings } from './api-keys-settings';
 
 @Component({
   selector: 'app-settings',
-  imports: [RouterLink, NgTemplateOutlet],
+  imports: [RouterLink, NgTemplateOutlet, ColumnScopeSettings],
   templateUrl: './settings.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './settings.css',

@@ -215,6 +215,11 @@ describe('SettingsPage', () => {
     expect(getAICredits).toHaveBeenCalledTimes(2);
   });
 
+  it.each([true, false])('shows project scope settings only to admins (admin=%s)', (isAdmin) => {
+    const { f } = setup({ isAdmin });
+    expect(!!f.nativeElement.querySelector('app-column-scope-settings')).toBe(isAdmin);
+  });
+
   it('shows low remaining status with message', () => {
     const { f } = setup({
       getAICredits: vi.fn(() => of(credits({ limitTokens: 1000, remainingTokens: 99 }))),

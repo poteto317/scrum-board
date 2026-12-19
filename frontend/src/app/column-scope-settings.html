@@ -1,0 +1,61 @@
+<p>
+  ステータスを表示し、カードを移動できるプロジェクトを選びます。Todo は全プロジェクトで共通です。
+</p>
+@if (columns() === null) {
+  <button type="button" class="secondary" [disabled]="busy()" (click)="load()">
+    {{ busy() ? '読み込み中…' : '表示対象を設定' }}
+  </button>
+} @else if (selected(); as column) {
+  <fieldset [disabled]="busy()">
+    <legend>表示対象の設定</legend>
+    <label for="scope-column">ステータス</label>
+    <select id="scope-column" (change)="select(+$any($event.target).value)">
+      @for (c of columns(); track c.id) {
+        <option [value]="c.id" [selected]="c.id === column.id">{{ c.name }}</option>
+      }
+    </select>
+    <label>
+      <input
+        id="scope-shared"
+        type="checkbox"
+        [checked]="shared()"
+        (change)="shared.set($any($event.target).checked); edited()"
+      />
+      全プロジェクトで共通にする
+    </label>
+    @if (!shared()) {
+      <div class="projects">
+        @for (project of projects(); track project.id) {
+          <label>
+            <input
+              type="checkbox"
+              [id]="'scope-project-' + project.id"
+              [checked]="ids().includes(project.id)"
+              (change)="toggle(project.id)"
+            />
+            {{ project.name }}（ID {{ project.id }}）
+          </label>
+        }
+      </div>
+      @if (!ids().length) {
+        <p>プロジェクトを1つ以上選択してください。</p>
+      }
+    }
+    <button
+      type="button"
+      class="primary"
+      (click)="save()"
+      [disabled]="busy() || (!shared() && !ids().length)"
+    >
+      {{ busy() ? '保存中…' : '表示対象を保存' }}
+    </button>
+  </fieldset>
+} @else {
+  <p>設定できるステータスがありません。</p>
+}
+@if (error()) {
+  <p class="form-error" role="alert">{{ error() }}</p>
+}
+@if (saved()) {
+  <p role="status">表示対象を保存しました。</p>
+}
