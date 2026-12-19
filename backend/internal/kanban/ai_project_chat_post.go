@@ -356,6 +356,9 @@ func (h handler) loadProjectChatInput(ctx context.Context, project Project, user
 		}
 	}
 	cross := req.crossProjectSearchEnabled()
+	if !cross {
+		columns = visibleColumns(columns, project.ID)
+	}
 	names, err := h.projectChatNameMap(ctx, project, cross)
 	if err != nil {
 		return projectChatInput{}, err

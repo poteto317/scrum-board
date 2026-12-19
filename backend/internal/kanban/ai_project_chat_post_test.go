@@ -299,6 +299,7 @@ func TestUnstoredProjectChatTurn(t *testing.T) {
 // 読むのは列・開いているアイテム・続ける会話の履歴。別の会話・別のユーザーの履歴は入らない。
 func TestLoadProjectChatInput(t *testing.T) {
 	repo := fresh()
+	repo.columns = append(repo.columns, Column{ID: 4, Name: "受付", ProjectIDs: []int64{2}})
 	ctx := context.Background()
 	mine, err := repo.AppendProjectAITurn(ctx, 1, 7, nil, ProjectAITurn{Title: "t", UserBody: "old q", AssistantBody: "old a", InputTokens: 1, OutputTokens: 1})
 	if err != nil {
@@ -332,7 +333,7 @@ func TestLoadProjectChatInput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !in.crossProject || !strings.Contains(in.system, "横断検索がオン") || len(in.projectNames) < 2 {
+	if !in.crossProject || len(in.columns) != 4 || !strings.Contains(in.system, "横断検索がオン") || len(in.projectNames) < 2 {
 		t.Fatalf("on cross: cross=%v systemCross=%v names=%v", in.crossProject, strings.Contains(in.system, "横断検索がオン"), in.projectNames)
 	}
 	// 新しい会話は、履歴なし（空の配列で、nil ではない）。
