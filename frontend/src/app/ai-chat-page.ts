@@ -43,6 +43,7 @@ export class AiChatPage {
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
 
+  protected readonly chat = viewChild(ProjectAiChat);
   private readonly backRef = viewChild<ElementRef<HTMLButtonElement>>('backBtn');
   private readonly headingRef = viewChild<ElementRef<HTMLElement>>('heading');
   private readonly focusedOnce = signal(false);

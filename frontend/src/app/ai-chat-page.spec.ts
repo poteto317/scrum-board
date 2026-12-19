@@ -45,6 +45,9 @@ function apiStub() {
     ),
     deleteProjectAIConversation: vi.fn(() => of(undefined)),
     postProjectAIChat: vi.fn(),
+    uploadProjectAIChatImage: vi.fn(() =>
+      of({ id: 9, contentType: 'image/png', contentUrl: '/image/9' }),
+    ),
     getAICredits: vi.fn(() => of(okCredits)),
   };
 }
@@ -134,6 +137,68 @@ describe('AiChatPage', () => {
     localStorage.removeItem(AI_CHAT_REOPEN_MODE_KEY);
     TestBed.resetTestingModule();
     vi.restoreAllMocks();
+  });
+
+  describe('screenshot paste', () => {
+    const png = new File(['png'], 'image.png', { type: 'image/png' });
+
+    function paste(target: HTMLElement, files = [png], text = '', handled = false) {
+      const event = new Event('paste', { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'clipboardData', {
+        value: { files, types: text ? ['text/plain', 'text/html'] : [], getData: () => text },
+      });
+      if (handled) event.preventDefault();
+      target.dispatchEvent(event);
+      return event.defaultPrevented;
+    }
+
+    it.each(['.ai-chat-page-back', '#ai-chat-page-heading', '#ai-chat-input'])(
+      'uploads a single screenshot from %s',
+      async (selector) => {
+        const { f, api } = setup();
+        vi.stubGlobal('URL', class extends URL {
+          static override createObjectURL = () => 'blob:preview';
+          static override revokeObjectURL = vi.fn();
+        });
+        try {
+          expect(paste(f.nativeElement.querySelector(selector))).toBe(true);
+          await vi.waitFor(() => expect(chatOf(f).pendingImages()).toHaveLength(1));
+          f.detectChanges();
+          expect(f.nativeElement.querySelectorAll('.ai-chat-pending-image')).toHaveLength(1);
+          expect(api.uploadProjectAIChatImage).toHaveBeenCalledTimes(1);
+          expect(api.uploadProjectAIChatImage).toHaveBeenCalledWith(1, png);
+        } finally {
+          f.destroy();
+          vi.unstubAllGlobals();
+        }
+      },
+    );
+
+    it('leaves text, spreadsheet cells and non-images alone and skips handled pastes', () => {
+      const { f } = setup();
+      const back = f.nativeElement.querySelector('.ai-chat-page-back');
+      expect(paste(back, [], 'text')).toBe(false);
+      expect(paste(back, [png], 'cells')).toBe(false);
+      expect(paste(back, [new File(['a'], 'a.txt', { type: 'text/plain' })])).toBe(false);
+      paste(back, [png], '', true);
+      expect(chatOf(f).imageBusy()).toBe(false);
+    });
+
+    it('ignores locked header pastes and leaves the Todo input alone', () => {
+      const { f } = setup();
+      const chat = chatOf(f);
+      const back = f.nativeElement.querySelector('.ai-chat-page-back');
+      chat.sending.set(true);
+      expect(paste(back)).toBe(false);
+      chat.sending.set(false);
+      chat.editingFromMessageId.set(8);
+      expect(paste(back)).toBe(false);
+      chat.editingFromMessageId.set(null);
+      chat.todoMode.set(true);
+      expect(paste(back)).toBe(false);
+      expect(paste(f.nativeElement.querySelector('#ai-chat-input'))).toBe(false);
+      expect(chat.imageBusy()).toBe(false);
+    });
   });
 
   it('shows waiting while not bootstrapped or switching', () => {
