@@ -288,7 +288,7 @@ func (m *memoryRepo) matchingCards(projectID int64, s ItemSearch) []Item {
 	if projectID == 0 {
 		s.OmitCommentMatch = true
 	}
-	matchComments := !s.OmitCommentMatch
+
 	out := make([]Item, 0)
 	for _, card := range m.cards {
 		if !m.living(card) {
@@ -318,7 +318,7 @@ func (m *memoryRepo) matchingCards(projectID int64, s ItemSearch) []Item {
 		if s.DoneTo != nil && (card.DoneAt == nil || !card.DoneAt.Before(*s.DoneTo)) {
 			continue
 		}
-		if !m.matchesAllTerms(card, s.Terms, matchComments) {
+		if !m.matchesAllTerms(card, s) {
 			continue
 		}
 		if !itemHasAllLabels(card, s.LabelIDs) {
@@ -348,13 +348,13 @@ func (m *memoryRepo) matchingCards(projectID int64, s ItemSearch) []Item {
 	return out
 }
 
-func (m *memoryRepo) matchesAllTerms(card Item, terms []string, matchComments bool) bool {
-	for _, term := range terms {
+func (m *memoryRepo) matchesAllTerms(card Item, s ItemSearch) bool {
+	for _, term := range s.Terms {
 		hit := containsFold(card.Title, term) || containsFold(card.Description, term) || containsFold(card.Solution, term)
-		if n, ok := searchTermNumber(term); ok && card.Number == n {
+		if n, ok := searchTermNumber(term); ok && !s.OmitNumberMatch && card.Number == n {
 			hit = true
 		}
-		if matchComments {
+		if !s.OmitCommentMatch {
 			for _, c := range m.comments {
 				if hit {
 					break

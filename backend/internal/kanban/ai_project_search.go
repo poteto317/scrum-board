@@ -16,8 +16,9 @@ const maxItemSearchMatches = 200
 type ItemSearch struct {
 	// Terms are ANDed. Each one is a case-insensitive substring of the title, description,
 	// or solution (and comment body unless OmitCommentMatch); a term like "12" or "#12"
-	// also matches the item number.
-	Terms []string
+	// also matches the item number unless OmitNumberMatch is set.
+	Terms           []string
+	OmitNumberMatch bool
 	// ColumnID keeps only items in that column.
 	ColumnID *int64
 	// Assignee keeps only items whose assignee equals it (case-insensitive). Empty = no filter.
@@ -166,7 +167,7 @@ func itemSearchFromWhere(projectID int64, s ItemSearch) (string, []any) {
 			b.WriteString(" OR EXISTS (SELECT 1 FROM item_comments m WHERE m.item_id=c.id AND m.body LIKE ?)")
 			args = append(args, pattern)
 		}
-		if number, ok := searchTermNumber(term); ok {
+		if number, ok := searchTermNumber(term); ok && !s.OmitNumberMatch {
 			b.WriteString(" OR n.item_number=?")
 			args = append(args, number)
 		}
