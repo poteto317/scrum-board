@@ -18,6 +18,8 @@ describe('ai-chat-dock-width-prefs', () => {
     clearAiChatDockWidthPx();
     document.documentElement.style.removeProperty(AI_CHAT_DOCK_WIDTH_CSS_VAR);
     vi.restoreAllMocks();
+    // Tests run in shared workers (isolate: false); a matchMedia stub left as mobile turns later board specs mobile.
+    vi.unstubAllGlobals();
   });
 
   it('clamps to min, max vw, and absolute max', () => {

@@ -258,6 +258,7 @@ describe('AiChatFab', () => {
     document.documentElement.style.removeProperty(AI_CHAT_DOCK_WIDTH_CSS_VAR);
     TestBed.resetTestingModule();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals(); // undo matchMedia stubs; workers are shared between spec files
     vi.useRealTimers();
     document.querySelectorAll('dialog[open]').forEach((d) => d.removeAttribute('open'));
   });
