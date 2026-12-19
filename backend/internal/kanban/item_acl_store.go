@@ -240,17 +240,15 @@ func (r MySQLRepository) ReplaceItemACL(ctx context.Context, id int64, viewAcces
 
 	viewAccess = NormalizeViewAccess(viewAccess)
 	editAccess = NormalizeEditAccess(editAccess)
-	res, err := tx.ExecContext(ctx, `UPDATE items SET view_access=?, edit_access=? WHERE id=? AND deleted_at IS NULL AND archived_at IS NULL`,
-		viewAccess, editAccess, id)
-	if err != nil {
-		return Item{}, err
+	// MySQL reports zero changed rows when only the allowlists change.
+	// Lock the active item before replacing its ACL, even for a no-op mode update.
+	var existingID int64
+	if err := tx.QueryRowContext(ctx, `SELECT id FROM items WHERE id=? AND deleted_at IS NULL AND archived_at IS NULL FOR UPDATE`, id).Scan(&existingID); err != nil {
+		return Item{}, dbError(err)
 	}
-	n, err := res.RowsAffected()
-	if err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE items SET view_access=?, edit_access=? WHERE id=?`,
+		viewAccess, editAccess, id); err != nil {
 		return Item{}, err
-	}
-	if n == 0 {
-		return Item{}, ErrNotFound
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM item_acl_entries WHERE item_id=?`, id); err != nil {
 		return Item{}, err

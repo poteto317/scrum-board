@@ -98,3 +98,38 @@ func TestExistingNullCreatorManageAdminOnly(t *testing.T) {
 		t.Fatal("admin must manage")
 	}
 }
+
+func TestReplaceItemACLMySQL(t *testing.T) {
+	r := MySQLRepository{DB: mysqlTestDB(t, "")}
+	_, member, _ := mysqlToolUsers(t, r)
+	ctx := t.Context()
+	card, err := r.CreateItem(ctx, ItemInput{Title: "acl", ColumnID: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	replace := func(id int64, editors []int64) (Item, error) {
+		return r.ReplaceItemACL(ctx, id, ViewAccessRestricted, EditAccessRestricted, nil, editors)
+	}
+	if _, err := replace(card.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	got, err := replace(card.ID, []int64{member.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ACL == nil || len(got.ACL.EditUserIDs) != 1 || got.ACL.EditUserIDs[0] != member.ID ||
+		len(got.ACL.ViewUserIDs) != 1 || got.ACL.ViewUserIDs[0] != member.ID {
+		t.Fatalf("expected editor with view access, got %+v", got.ACL)
+	}
+	if _, err := replace(-1, nil); err != ErrNotFound {
+		t.Fatalf("missing item: %v", err)
+	}
+	mustExec(t, r.DB, "UPDATE items SET archived_at=NOW() WHERE id=?", card.ID)
+	if _, err := replace(card.ID, nil); err != ErrNotFound {
+		t.Fatalf("archived item: %v", err)
+	}
+	mustExec(t, r.DB, "UPDATE items SET archived_at=NULL, deleted_at=NOW() WHERE id=?", card.ID)
+	if _, err := replace(card.ID, nil); err != ErrNotFound {
+		t.Fatalf("deleted item: %v", err)
+	}
+}

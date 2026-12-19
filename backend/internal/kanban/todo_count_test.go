@@ -94,9 +94,19 @@ func TestTodoCountMySQL(t *testing.T) {
 	if count(member) != initial || count(admin) != initial+1 {
 		t.Fatal("restricted Todo should only increase admin's count")
 	}
-	mustExec(t, r.DB, "INSERT INTO item_acl_entries(item_id,user_id,capability) VALUES (?,?,?)", card.ID, member.ID, ACLCapabilityView)
-	if count(member) != initial+1 {
-		t.Fatal("view grant must include the other project's Todo")
+	for _, grant := range []bool{true, true, false} {
+		var viewers []int64
+		want := initial
+		if grant {
+			viewers = []int64{member.ID}
+			want++
+		}
+		if _, err := r.ReplaceItemACL(ctx, card.ID, ViewAccessRestricted, EditAccessRestricted, viewers, nil); err != nil {
+			t.Fatal(err)
+		}
+		if got := count(member); got != want {
+			t.Fatalf("view grant=%t: got %d Todos, want %d", grant, got, want)
+		}
 	}
 	mustExec(t, r.DB, "UPDATE items SET archived_at=NOW() WHERE id=?", card.ID)
 	if count(admin) != initial {
