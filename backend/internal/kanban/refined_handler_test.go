@@ -584,3 +584,49 @@ func TestRefinedItemOtherFailurePathsDoNotLogDraftsOrAIText(t *testing.T) {
 		}
 	}
 }
+
+func TestProofreadWithoutCreatingItem(t *testing.T) {
+	const path = "/api/items/proofread"
+	repo := &errRepo{memoryRepo: fresh()}
+	lim := int64(2)
+	if err := repo.SetAICreditLimit(t.Context(), &lim); err != nil {
+		t.Fatal(err)
+	}
+	f := &fakeFormatter{fn: ok(" 校正済み ", " 新しい説明 ")}
+	h := newRefined(repo, f)
+	body := func(n int) string { return `{"title":"原題","description":"` + strings.Repeat("文", n) + `"}` }
+	if w := requestAnon(h, "POST", path, body(1)); w.Code != 401 {
+		t.Fatalf("anonymous: %d", w.Code)
+	}
+	if w := request(h, "POST", path, body(4001)); w.Code != 400 {
+		t.Fatalf("over limit: %d", w.Code)
+	}
+	if w := postJSON(h, body(4000)); w.Code != 400 {
+		t.Fatalf("legacy limit: %d", w.Code)
+	}
+	w := request(h, "POST", path, body(4000))
+	var got RefinedItem
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &got) != nil || got != (RefinedItem{Title: "校正済み", Description: "新しい説明"}) {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	if w := request(h, "POST", path, body(1)); w.Code != 429 || decodeError(t, w).Code != "ai_credit_limit" {
+		t.Fatalf("limit: %d", w.Code)
+	}
+	if f.callCount() != 1 || f.drafts[0].Description != strings.Repeat("文", 4000) || f.drafts[0].Title != "原題" {
+		t.Fatal("unexpected formatter input")
+	}
+	if cols, writes := repo.counts(); cols != 0 || writes != 0 {
+		t.Fatalf("columns=%d creates=%d", cols, writes)
+	}
+}
+
+func TestProofreadRejectsLostDescription(t *testing.T) {
+	repo := &errRepo{memoryRepo: fresh()}
+	w := request(newRefined(repo, &fakeFormatter{fn: ok("題", "")}), "POST", "/api/items/proofread", `{"description":"本文"}`)
+	if w.Code != 502 || decodeError(t, w).Code != "ai_failed" {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	if _, writes := repo.counts(); writes != 0 {
+		t.Fatal("unexpected create")
+	}
+}

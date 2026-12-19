@@ -17,7 +17,7 @@ import (
 // board meta, item by id, item by number: see tryRevisionNotModified) shows what it writes.
 // Each of the settings and records below is read back only by its own GET.
 var revisionBumpExclusions = []string{
-	"POST /api/item-search", "POST /api/pr-titles", "POST /api/link-previews",
+	"POST /api/items/proofread", "POST /api/item-search", "POST /api/pr-titles", "POST /api/link-previews",
 	"POST /api/auth/login", "POST /api/auth/firebase", "POST /api/auth/logout",
 	"POST /api/auth/logout-all", "POST /api/auth/change-password", "POST /api/sessions/purge",
 	"POST /api/projects/{id}/ai-chat", "DELETE /api/projects/{id}/ai-chat",
