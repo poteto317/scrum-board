@@ -150,7 +150,8 @@ describe('HeaderMenu component', () => {
       /\.header-menu-settings-list[^{]*\blabel[^{]*\{[^}]*\}/,
     )?.[0];
     expect(labelRule).toBeTruthy();
-    // CSSOM may serialize unitless 0 as 0px; border:none often becomes border:medium.
+    // CSSOM may serialize unitless 0 as 0px; border:none often becomes border:medium;
+    // background:transparent (all initial values) becomes background:none in jsdom 31+.
     expect(labelRule).toMatch(/margin:\s*0(px)?/);
 
     // Exclude :focus-visible — only the base checkbox reset rule.
@@ -166,7 +167,7 @@ describe('HeaderMenu component', () => {
       /margin:\s*0(px)?/,
       /flex-shrink:\s*0/,
       /border:\s*(none|medium)/,
-      /background:\s*transparent/,
+      /background:\s*(transparent|none)/,
       /box-shadow:\s*none/,
       /border-radius:\s*0(px)?/,
     ]) {

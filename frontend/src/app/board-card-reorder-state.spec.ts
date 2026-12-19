@@ -437,7 +437,10 @@ describe('Board card reorder state', () => {
       vi.useRealTimers();
     });
     const { f, component } = await setup(vi.fn());
-    // The board's live refresh keeps one polling interval running; count only the auto-scroll timer on top of it.
+    // jsdom (31+) queues its own document tasks with setImmediate, which fake timers hold too; let them run
+    // before counting. The board's live refresh then keeps one polling interval running; count only the
+    // auto-scroll timer on top of it.
+    vi.advanceTimersByTime(0);
     const baselineTimers = vi.getTimerCount();
     const scroller = f.nativeElement.querySelector('.board-scroll') as HTMLElement;
     vi.spyOn(scroller, 'getBoundingClientRect').mockReturnValue({

@@ -211,7 +211,8 @@ describe('DescriptionRichText', () => {
     });
     const wrap = f.nativeElement.querySelector('.rich-image') as HTMLElement;
     expect(wrap.classList.contains('rich-image--lg')).toBe(true);
-    expect(getComputedStyle(wrap.querySelector('img')!).maxWidth).toBe('min(100%, 48rem)');
+    // jsdom 31+ resolves rem inside min() to px, as browsers do for computed values; older jsdom kept 48rem.
+    expect(getComputedStyle(wrap.querySelector('img')!).maxWidth).toMatch(/^min\(100%, (48rem|768px)\)$/);
     const sizeSpy = vi.fn();
     f.componentInstance.imageDisplaySize.subscribe(sizeSpy);
     (f.nativeElement.querySelector('button[aria-label="小"]') as HTMLButtonElement).click();
