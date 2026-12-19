@@ -219,15 +219,38 @@
   font-size: 16px;
   font-weight: 700;
 }
-@media (max-width: 680px) {
+@media (max-width: 920px) {
   .app-header {
-    padding: 0 20px;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    padding: 0 16px;
+    column-gap: 12px;
+  }
+}
+@media (max-width: 680px) {
+  .header-end {
+    display: none;
+  }
+  .app-header {
+    padding: 0 10px;
     height: 59px;
   }
-  .header-end {
+  .brand {
+    font-size: 0;
+    gap: 0;
+  }
+  .brand-dot {
     display: none;
   }
   .app-nav {
     margin-left: auto;
   }
+}
+
+app-todo-count {
+  border-radius: 999px;
+  background: #e9ede7;
+  color: var(--ink);
+  padding: 4px 9px;
+  font-size: 13px;
+  font-weight: 600;
 }

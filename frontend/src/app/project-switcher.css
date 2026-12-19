@@ -21,7 +21,14 @@
 .project-repo-link:hover {
   text-decoration: underline;
 }
+.project-selection {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
 .project-select-trigger {
+  min-width: 0;
   max-width: 360px;
   overflow: hidden;
   text-overflow: ellipsis;

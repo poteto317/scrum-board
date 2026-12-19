@@ -1,3 +1,5 @@
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
@@ -38,7 +40,7 @@ describe('HeaderMenu component', () => {
     };
     TestBed.configureTestingModule({
       imports: [App],
-      providers: [provideRouter([]), { provide: Api, useValue: api }],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]), { provide: Api, useValue: api }],
     });
     const f = TestBed.createComponent(App);
     f.detectChanges();

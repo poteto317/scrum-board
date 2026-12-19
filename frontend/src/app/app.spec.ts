@@ -1,3 +1,5 @@
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, Routes } from '@angular/router';
@@ -79,7 +81,7 @@ function setupApp(extra: Record<string, unknown> = {}, routerRoutes: Routes = []
   };
   TestBed.configureTestingModule({
     imports: [App],
-    providers: [provideRouter(routerRoutes), { provide: Api, useValue: api }],
+    providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(routerRoutes), { provide: Api, useValue: api }],
   });
   const f = TestBed.createComponent(App);
   f.detectChanges();
@@ -99,6 +101,15 @@ describe('App header and sidebar', () => {
   it('mounts a single back-to-top button host inside the app chrome', () => {
     const { f } = setup();
     expect(f.nativeElement.querySelectorAll('app-back-to-top').length).toBe(1);
+  });
+
+  it('shows the shared Todo count before the project name outside login', async () => {
+    const { f } = setup({}, chromeToggleRoutes);
+    const headerCount = () => f.nativeElement.querySelector('.app-header app-todo-count');
+    expect(headerCount()?.nextElementSibling?.id).toBe('project-select-trigger');
+    await TestBed.inject(Router).navigateByUrl('/login');
+    f.detectChanges();
+    expect(headerCount()).toBeNull();
   });
 
   it('renders the project switcher centered in the header', () => {
@@ -634,7 +645,7 @@ async function setupAppAtUrl(url: string, extra: Record<string, unknown> = {}) {
   };
   TestBed.configureTestingModule({
     imports: [App],
-    providers: [provideRouter(deepLinkRoutes), { provide: Api, useValue: api }],
+    providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(deepLinkRoutes), { provide: Api, useValue: api }],
   });
   const router = TestBed.inject(Router);
   await router.navigateByUrl(url);
@@ -718,7 +729,7 @@ describe('App project URL deep link', () => {
     };
     TestBed.configureTestingModule({
       imports: [App],
-      providers: [provideRouter(deepLinkRoutes), { provide: Api, useValue: api }],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(deepLinkRoutes), { provide: Api, useValue: api }],
     });
     const router = TestBed.inject(Router);
     await router.navigateByUrl('/login');
@@ -766,7 +777,7 @@ describe('App project URL deep link', () => {
     };
     TestBed.configureTestingModule({
       imports: [App],
-      providers: [provideRouter(deepLinkRoutes), { provide: Api, useValue: api }],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(deepLinkRoutes), { provide: Api, useValue: api }],
     });
     const router = TestBed.inject(Router);
     await router.navigateByUrl('/?project=2');
