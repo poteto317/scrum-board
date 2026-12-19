@@ -1491,6 +1491,61 @@ paths:
                     type: string
       security: []
       description: セッション Cookie 不要（sessionExempt）。
+  /api/item-search:
+    post:
+      summary: プロジェクト内のチケット本文を検索
+      operationId: post_api_item_search
+      description: >-
+        空白（全角を含む）で区切った最大20語をAND検索する。各語はタイトル、説明、ソリューション、コメントのいずれかに部分一致。
+        英字の大小は区別せず、% と _ は文字として扱い、番号自体は照合しない。
+        アーカイブを含む閲覧可能な未削除チケットを更新日時、内部IDの降順で返す。空白のみ、または空文字なら0件。
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - apiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [projectId, query]
+              properties:
+                projectId: {type: integer, format: int64, minimum: 1}
+                query: {type: string, maxLength: 200}
+      responses:
+        '200':
+          description: 検索候補と21件目の有無
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, hasMore]
+                properties:
+                  hasMore: {type: boolean}
+                  items:
+                    type: array
+                    maxItems: 20
+                    items:
+                      type: object
+                      required: [projectId, number, title, archived]
+                      properties:
+                        projectId: {type: integer, format: int64}
+                        number: {type: integer, format: int64}
+                        title: {type: string}
+                        archived: {type: boolean}
+        '400':
+          description: 不正な入力または文字数・語数の上限超過
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未認証
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/items:
     post:
       summary: アイテム作成
