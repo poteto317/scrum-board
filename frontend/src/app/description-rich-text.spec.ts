@@ -37,6 +37,13 @@ describe('DescriptionRichText', () => {
     return f;
   }
 
+  it('keeps the body alongside images in the default reader', () => {
+    const text = '説明文\n\n' + buildAttachmentMarkup(7, 3, 'pic');
+    const f = mount({ text, itemNumber: 7, blockSyntax: true });
+    expect(f.nativeElement.textContent).toContain('説明文');
+    expect(f.nativeElement.querySelector('img')).not.toBeNull();
+  });
+
   it('renders bookmark cards when promoteBookmarks is on', () => {
     const url = 'https://example.com/doc';
     const f = mount({

@@ -703,6 +703,26 @@ describe('DescriptionBlocksEditor', () => {
     return f;
   }
 
+  it('shows the screenshot and controls without duplicating the editable text', async () => {
+    const text = '説明文\n\n![image.png](/api/items/by-number/354/attachments/12/content)';
+    const f = mountPreview(text, 354, 'description');
+    await f.whenStable();
+    const inputs: NodeListOf<HTMLTextAreaElement> = f.nativeElement.querySelectorAll('.block-input');
+    expect(Array.from(inputs, (el) => el.value).join('\n')).toBe(text);
+    const preview = f.nativeElement.querySelector('.blocks-preview') as HTMLElement;
+    expect(preview.textContent).not.toContain('説明文');
+    expect(preview.querySelectorAll('img')).toHaveLength(1);
+    expect(preview.querySelectorAll('.rich-image-size-btn')).toHaveLength(3);
+    preview.querySelector<HTMLButtonElement>('.rich-image-delete')!.click();
+    expect(f.componentInstance.confirmDeleteId()).toBe(12);
+  });
+
+  it('keeps the full text of solutions with images', () => {
+    const text = '解決策\n![image.png](/api/items/by-number/354/attachments/12/content)';
+    const f = mountPreview(text, 354, 'solution');
+    expect(f.nativeElement.querySelector('.blocks-preview').textContent).toContain('解決策');
+  });
+
   it('shows rich preview with block syntax for description-only markup', () => {
     const f = mountPreview('# 見出し\n- [x] 済み', 140, 'description');
     const preview = f.nativeElement.querySelector('.blocks-preview') as HTMLElement;
