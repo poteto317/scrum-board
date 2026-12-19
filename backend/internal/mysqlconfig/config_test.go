@@ -152,3 +152,81 @@ func TestForCLI_DBEnvUnix(t *testing.T) {
 	}
 	assertStandardDriverFlags(t, cfg)
 }
+
+func TestFromDBEnv_TLSOffByDefault(t *testing.T) {
+	cfg := FromDBEnv(func(k string) string {
+		if k == "DB_ADDRESS" {
+			return "db.example:4000"
+		}
+		return ""
+	})
+	if cfg.TLSConfig != "" {
+		t.Fatalf("TLSConfig = %q, want empty when DB_TLS is unset", cfg.TLSConfig)
+	}
+	if strings.Contains(cfg.FormatDSN(), "tls=") {
+		t.Fatalf("DSN %q should not set tls", cfg.FormatDSN())
+	}
+}
+
+func TestFromDBEnv_TLSOn(t *testing.T) {
+	for _, v := range []string{"true", "1", "TRUE", " true ", "ture"} {
+		env := map[string]string{
+			"DB_ADDRESS": "gateway01.ap-northeast-1.prod.aws.tidbcloud.com:4000",
+			"DB_USER":    "abc123.scrum",
+			"DB_TLS":     v,
+		}
+		cfg := FromDBEnv(func(k string) string { return env[k] })
+		if cfg.Net != "tcp" || cfg.TLSConfig != "true" {
+			t.Fatalf("DB_TLS=%q: Net=%q TLSConfig=%q, want tcp/true", v, cfg.Net, cfg.TLSConfig)
+		}
+		dsn := cfg.FormatDSN()
+		if !strings.Contains(dsn, "tls=true") {
+			t.Fatalf("DB_TLS=%q: DSN %q should contain tls=true", v, dsn)
+		}
+		// The DSN must round-trip and the driver must check the certificate against the host name.
+		parsed, err := mysql.ParseDSN(dsn)
+		if err != nil {
+			t.Fatalf("DB_TLS=%q: ParseDSN: %v", v, err)
+		}
+		if parsed.TLS == nil || parsed.TLS.InsecureSkipVerify {
+			t.Fatalf("DB_TLS=%q: TLS should verify the server certificate", v)
+		}
+		if parsed.TLS.ServerName != "gateway01.ap-northeast-1.prod.aws.tidbcloud.com" {
+			t.Fatalf("DB_TLS=%q: ServerName = %q", v, parsed.TLS.ServerName)
+		}
+		assertStandardDriverFlags(t, cfg)
+	}
+}
+
+func TestFromDBEnv_TLSExplicitOff(t *testing.T) {
+	for _, v := range []string{"false", "0", "FALSE", "  "} {
+		env := map[string]string{"DB_ADDRESS": "db.example:4000", "DB_TLS": v}
+		cfg := FromDBEnv(func(k string) string { return env[k] })
+		if cfg.TLSConfig != "" {
+			t.Fatalf("DB_TLS=%q: TLSConfig = %q, want empty", v, cfg.TLSConfig)
+		}
+	}
+}
+
+func TestFromDBEnv_TLSIgnoredForSocket(t *testing.T) {
+	env := map[string]string{"DB_SOCKET": "/cloudsql/proj:region:inst", "DB_TLS": "true"}
+	cfg := FromDBEnv(func(k string) string { return env[k] })
+	if cfg.Net != "unix" || cfg.TLSConfig != "" {
+		t.Fatalf("socket: Net=%q TLSConfig=%q, want unix and no TLS", cfg.Net, cfg.TLSConfig)
+	}
+}
+
+func TestForServerAndCLI_KeepTLS(t *testing.T) {
+	env := map[string]string{"DB_ADDRESS": "db.example:4000", "DB_TLS": "true"}
+	getenv := func(k string) string { return env[k] }
+	if cfg := ForServer(getenv); cfg.TLSConfig != "true" {
+		t.Fatalf("ForServer TLSConfig = %q", cfg.TLSConfig)
+	}
+	cfg, err := ForCLI(getenv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.TLSConfig != "true" {
+		t.Fatalf("ForCLI TLSConfig = %q", cfg.TLSConfig)
+	}
+}

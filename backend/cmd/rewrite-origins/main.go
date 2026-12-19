@@ -24,7 +24,7 @@ and command_templates.template with PUBLIC_ORIGIN (trailing slash stripped).
 Environment:
   PUBLIC_ORIGIN (required)   Target origin, e.g. https://example.run.app
   KANBAN_IMPORT_DSN          Full MySQL DSN (same as import-history CLI)
-  Or DB_USER, DB_PASSWORD, DB_NAME, DB_ADDRESS, DB_SOCKET (same as API server)
+  Or DB_USER, DB_PASSWORD, DB_NAME, DB_ADDRESS, DB_SOCKET, DB_TLS (same as API server)
 
 Flags:
   --dry-run                  Count matches only; no updates (exit 0 when successful)
