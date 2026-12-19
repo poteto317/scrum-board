@@ -151,7 +151,7 @@
                       type="button"
                       class="secondary"
                       (click)="applyToDescription(msg.body)"
-                      [disabled]="applying() || sending()"
+                      [disabled]="applying() || sending() || creatingTodo()"
                     >
                       説明に反映
                     </button>
@@ -159,7 +159,7 @@
                       type="button"
                       class="secondary"
                       (click)="applyAsComment(msg.body)"
-                      [disabled]="applying() || sending()"
+                      [disabled]="applying() || sending() || creatingTodo()"
                     >
                       コメント追加
                     </button>
@@ -185,6 +185,9 @@
           </p>
         }
 
+        @if (creatingTodo() || todoNotice()) {
+          <p class="ai-chat-status" role="status">{{ creatingTodo() ? 'Todoを作成中…' : todoNotice() }}</p>
+        }
         @if (error()) {
           <p class="ai-chat-error" role="alert">{{ error() }}</p>
         }
@@ -234,10 +237,22 @@
               <input
                 type="checkbox"
                 name="crossProjectSearch"
+                [attr.disabled]="todoMode() ? true : null"
                 [ngModel]="crossProjectSearch()"
                 (ngModelChange)="setCrossProjectSearch($event)"
               />
               プロジェクト横断で検索
+            </label>
+            <label class="ai-chat-cross-project">
+              <input
+                #todo
+                type="checkbox"
+                name="createTodo"
+                [checked]="todoMode()"
+                [disabled]="todoLocked()"
+                (change)="todoMode.set(todo.checked)"
+              />
+              Todoアイテムの作成
             </label>
             <label class="secondary ai-chat-attach">
               <input
@@ -278,7 +293,7 @@
                   d="M3.4 20.6 21 12 3.4 3.4 3 10.5 14 12 3 13.5z"
                 />
               </svg>
-              {{ editing() ? '再送信' : '送信' }}
+              {{ todoMode() ? 'Todoを作成' : editing() ? '再送信' : '送信' }}
             </button>
           </div>
         </form>
