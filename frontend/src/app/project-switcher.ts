@@ -27,12 +27,7 @@ import {
 } from './project-select-menu';
 import { isAllowedRepositoryUrl } from './project-repository-url';
 import { ProjectSession } from './project-session';
-import {
-  projectStatusAriaLabel,
-  projectStatusDots,
-  projectTodoCount,
-  StatusKind,
-} from './project-status-dots';
+import { projectStatus } from './project-status-dots';
 
 /**
  * 選択中のプロジェクトを切り替える listbox（グローバルヘッダー中央の単一インスタンス）。
@@ -66,24 +61,10 @@ export class ProjectSwitcher {
   /** Depends on cache.revision so open listbox refreshes when put/refresh lands. */
   readonly projectStatusById = computed(() => {
     this.projectBoardCache.revision();
-    const map = new Map<number, StatusKind[]>();
+    const map = new Map<number, ReturnType<typeof projectStatus>>();
     for (const p of this.projectSession.projects()) {
       const snap = this.projectBoardCache.peekBoardSnapshot(p.id);
-      map.set(p.id, snap ? projectStatusDots(snap.columns, snap.items) : []);
-    }
-    return map;
-  });
-
-  /**
-   * Todo counts for projects whose board snapshot is cached. Projects without a snapshot are absent,
-   * so "unknown" stays distinct from 0 (the active project has none until the board screen puts one).
-   */
-  readonly todoCountById = computed(() => {
-    this.projectBoardCache.revision();
-    const map = new Map<number, number>();
-    for (const p of this.projectSession.projects()) {
-      const snap = this.projectBoardCache.peekBoardSnapshot(p.id);
-      if (snap) map.set(p.id, projectTodoCount(snap.columns, snap.items));
+      if (snap) map.set(p.id, projectStatus(snap.columns, snap.items));
     }
     return map;
   });
@@ -137,19 +118,8 @@ export class ProjectSwitcher {
   }
 
   optionAriaLabel(project: Project): string {
-    return projectStatusAriaLabel(
-      project.name,
-      this.optionStatusDots(project),
-      this.optionTodoCount(project),
-    );
-  }
-
-  optionTodoCount(project: Project): number | undefined {
-    return this.todoCountById().get(project.id);
-  }
-
-  optionStatusDots(project: Project): StatusKind[] {
-    return this.projectStatusById().get(project.id) ?? [];
+    const counts = this.projectStatusById().get(project.id)?.counts ?? [];
+    return [project.name, ...counts.map(({ label, count }) => `${label} ${count} 件`)].join(', ');
   }
 
   onProjectTriggerClick(event: MouseEvent) {
