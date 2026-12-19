@@ -100,6 +100,12 @@ func TestCoverageListPackageCountWithoutPayload(t *testing.T) {
 	}
 }
 
+func TestDecodeCoveragePackagesRejectsMalformedJSON(t *testing.T) {
+	if _, err := decodeCoveragePackagesJSON(sqlNullString("{")); err == nil {
+		t.Fatal("malformed JSON should fail decoding")
+	}
+}
+
 func TestCoverageListPackageCountEmptyShapes(t *testing.T) {
 	db := mysqlTestDB(t, "")
 	ctx := context.Background()
@@ -111,7 +117,7 @@ func TestCoverageListPackageCountEmptyShapes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, raw := range []any{nil, "[]", "null", ""} {
+	for _, raw := range []any{nil, "[]", "null", `""`, `{"a":1}`, "1"} {
 		if _, err := db.Exec(`UPDATE coverage_records SET packages_json=? WHERE id=?`, raw, created.ID); err != nil {
 			t.Fatal(err)
 		}
@@ -120,15 +126,16 @@ func TestCoverageListPackageCountEmptyShapes(t *testing.T) {
 			t.Fatalf("raw=%v list=%+v err=%v", raw, list, err)
 		}
 	}
-	if _, err := db.Exec(`UPDATE coverage_records SET packages_json=? WHERE id=?`, "{", created.ID); err != nil {
+	// MySQL JSON columns reject malformed JSON. Store a valid JSON string with the wrong shape.
+	if _, err := db.Exec(`UPDATE coverage_records SET packages_json=? WHERE id=?`, `"{"`, created.ID); err != nil {
 		t.Fatal(err)
 	}
 	list, err := r.ListCoverageRecords(ctx, 1)
 	if err != nil || len(list) != 1 || list[0].PackageCount != 0 {
-		t.Fatalf("invalid json list=%+v err=%v", list, err)
+		t.Fatalf("non-array JSON list=%+v err=%v", list, err)
 	}
 	if _, err := r.GetCoverageRecord(ctx, 1, created.ID); err == nil {
-		t.Fatal("invalid json detail want error")
+		t.Fatal("non-array JSON detail want error")
 	}
 }
 
