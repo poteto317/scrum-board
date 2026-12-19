@@ -5,10 +5,16 @@
       type="button"
       class="ai-chat-page-back"
       (click)="goBack()"
+      (paste)="chat()?.onComposePaste($event, true)"
     >
       戻る
     </button>
-    <h1 #heading id="ai-chat-page-heading" tabindex="-1">AIに聞く</h1>
+    <h1
+      #heading
+      id="ai-chat-page-heading"
+      tabindex="-1"
+      (paste)="chat()?.onComposePaste($event, true)"
+    >AIに聞く</h1>
     <app-active-project-context [projectId]="projectId()" />
   </header>
 

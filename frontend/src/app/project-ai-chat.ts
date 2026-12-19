@@ -35,6 +35,7 @@ import { errorMessage, isNotFound } from './api-error';
 import { AuthSession } from './auth-session';
 import { blockedReason, isComposeBlocked, isLowRemaining } from './ai-credits-state';
 import { AI_LOW_REMAINING_MESSAGE } from './ai-unavailable-copy';
+import { isImageAttachmentType } from './attachment-image';
 import { clipboardFilesToAttach, dataTransferHasFiles, filesFromDataTransfer } from './paste-content';
 import { Item } from './models';
 import { AI_CHAT_IMAGE_ACCEPT } from './prepare-ai-chat-image-uploads';
@@ -574,9 +575,12 @@ export class ProjectAiChat implements OnChanges {
     this.editingFromMessageId.set(null);
   }
 
-  onComposePaste(event: ClipboardEvent) {
-    if (this.editing() || this.composeInactive()) return;
-    const files = clipboardFilesToAttach(event.clipboardData);
+  onComposePaste(event: ClipboardEvent, fromHeader = false) {
+    if (event.defaultPrevented || this.todoMode() || this.editing() || this.composeInactive()) return;
+    if (fromHeader && this.imageAttachLocked()) return;
+    // 初期フォーカスからは画像だけを受け取り、入力欄では従来の添付エラーも表示する。
+    const pasted = clipboardFilesToAttach(event.clipboardData);
+    const files = fromHeader ? pasted.filter((file) => isImageAttachmentType(file.type)) : pasted;
     if (!files.length) return;
     event.preventDefault();
     void this.attachImages(files);
