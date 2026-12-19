@@ -813,3 +813,85 @@ describe('App project URL deep link', () => {
     expect(viewSpy).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('App recent pages', () => {
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    localStorage.removeItem('scrumboard:recent-pages:1');
+    localStorage.removeItem(SIDEBAR_COLLAPSED_KEY);
+  });
+
+  function mount() {
+    const { f, session } = setupApp({}, [
+      ...chromeToggleRoutes,
+      { path: 'settings', component: SpecStubPage },
+      { path: 'items/:number', component: SpecStubPage },
+    ]);
+    const sidebar = f.nativeElement.querySelector('.app-sidebar') as HTMLElement;
+    const open = (target: Element = sidebar) => {
+      const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+      target.dispatchEvent(event);
+      f.detectChanges();
+      return event.defaultPrevented;
+    };
+    const action = () => sidebar.querySelector<HTMLButtonElement>('.sidebar-history-action');
+    const links = () => [...sidebar.querySelectorAll('.sidebar-recent a')].map((a) => a.getAttribute('href'));
+    return { f, session, sidebar, open, action, links, router: TestBed.inject(Router) };
+  }
+
+  it('lists completed navigations under favorites in the active project only', async () => {
+    const { f, session, sidebar, links, router } = mount();
+    expect(links()).toEqual([]);
+    await router.navigateByUrl('/items/3?project=1&scrollHistory=1');
+    f.detectChanges();
+    await router.navigateByUrl('/settings');
+    f.detectChanges();
+    expect(sidebar.querySelector('.sidebar-favorites + .sidebar-recent')).toBeTruthy();
+    expect(links()).toEqual(['/settings?project=1', '/items/3?project=1']);
+    session.switching.set(true);
+    f.detectChanges();
+    expect(links()).toEqual([]);
+    session.activeId.set(2);
+    session.switching.set(false);
+    f.detectChanges();
+    expect(links()).toEqual([]);
+    f.componentInstance.toggleSidebar();
+    f.detectChanges();
+    expect(sidebar.querySelector('.sidebar-recent')).toBeNull();
+  });
+
+  it('toggles history even when hidden and preserves native link actions', () => {
+    const { f, sidebar, open, action } = mount();
+    expect(open(sidebar.querySelector('a')!)).toBe(false);
+    expect(action()).toBeNull();
+    expect(open(sidebar.querySelector('#favorites-heading')!)).toBe(true);
+    action()!.click();
+    f.detectChanges();
+    expect(sidebar.querySelector('.sidebar-recent')).toBeNull();
+    expect(action()).toBeNull();
+    open();
+    action()!.click();
+    f.detectChanges();
+    expect(sidebar.querySelector('.sidebar-recent')).toBeTruthy();
+  });
+
+  it('closes on Escape, outside click and navigation', async () => {
+    const { f, sidebar, open, action, router } = mount();
+    const toggle = sidebar.querySelector<HTMLButtonElement>('.sidebar-toggle')!;
+    toggle.focus();
+    open(toggle);
+    expect(document.activeElement).toBe(action());
+    action()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    f.detectChanges();
+    expect(action()).toBeNull();
+    expect(document.activeElement).toBe(toggle);
+    open();
+    document.body.click();
+    f.detectChanges();
+    expect(action()).toBeNull();
+    open();
+    await router.navigateByUrl('/settings');
+    f.detectChanges();
+    expect(action()).toBeNull();
+  });
+});
