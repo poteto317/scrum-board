@@ -223,5 +223,18 @@ for (const [selector, prop, value, card] of [
     failed = true;
   }
 }
+// Keep copy feedback below the header project switcher at every breakpoint (#345).
+const bannerCss = withoutAtRuleBlocks(readCss('src/app/copy-feedback-banner.css'));
+for (const [prop, value] of [
+  ['position', 'fixed'],
+  ['top', 'auto'],
+  ['bottom', 'calc(16px + env(safe-area-inset-bottom, 0px))'],
+  ['pointer-events', 'none'],
+]) {
+  if (!ruleDeclares(bannerCss, '.copy-feedback-banner', prop, value)) {
+    console.error(`copy-feedback-banner.css missing contract: ${prop}: ${value} (#345)`);
+    failed = true;
+  }
+}
 if (failed) process.exit(1);
 console.log('ok: styles.css shared chrome + dialog flex; app.css header switcher contracts; list-filter-bar.css label margin reset');

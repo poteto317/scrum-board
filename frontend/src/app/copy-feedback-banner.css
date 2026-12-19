@@ -4,15 +4,18 @@
 
 .copy-feedback-banner {
   position: fixed;
-  top: 16px;
+  top: auto;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
   left: 50%;
   transform: translateX(-50%);
   z-index: 20;
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  pointer-events: none;
+  box-sizing: border-box;
+  width: max-content;
   max-width: min(28rem, calc(100vw - 32px));
-  margin-inline: 16px;
   padding: 10px 14px;
   border-radius: 10px;
   border: 1px solid transparent;
@@ -25,7 +28,6 @@
 /* Keep the live region mounted; hide only when empty so SR announces updates. */
 .copy-feedback-banner--hidden {
   visibility: hidden;
-  pointer-events: none;
   box-shadow: none;
   border-color: transparent;
   background: transparent;
@@ -50,4 +52,5 @@
 
 .copy-feedback-banner__text {
   min-width: 0;
+  overflow-wrap: anywhere;
 }
