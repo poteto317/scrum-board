@@ -11,7 +11,7 @@ import {
 } from '@angular/core';
 import { SCRUM_ATTACHMENT_MIME, encodeAttachmentDragPayload } from './attachment-dnd';
 import { ImageDisplaySize, hostnameFallback, normalizeImageDisplaySize } from './description-link';
-import { buildDescriptionView } from './description-view';
+import { buildDescriptionView, descriptionEditorPreview } from './description-view';
 
 @Component({
   selector: 'app-description-rich-text',
@@ -362,6 +362,7 @@ export class DescriptionRichText {
   readonly itemNumber = input.required<number>();
   /** Render headings/lists/tasks/quotes/code/rules (description only). */
   readonly blockSyntax = input(false);
+  readonly editorPreview = input(false);
   /** Promote sole `[url](url)` paragraphs to bookmark cards (description/solution). */
   readonly promoteBookmarks = input(false);
   /** Normalized URL → title from POST /api/link-previews. */
@@ -381,11 +382,12 @@ export class DescriptionRichText {
   readonly lightboxAlt = signal('');
   private lightboxReturnFocus: HTMLElement | null = null;
 
-  readonly blocks = computed(() =>
-    buildDescriptionView(this.text(), this.itemNumber(), this.blockSyntax(), {
+  readonly blocks = computed(() => {
+    const blocks = buildDescriptionView(this.text(), this.itemNumber(), this.blockSyntax(), {
       promoteBookmarks: this.promoteBookmarks(),
-    }),
-  );
+    });
+    return this.editorPreview() ? descriptionEditorPreview(blocks) : blocks;
+  });
 
   sizeLabel(size: ImageDisplaySize): string {
     return size === 'sm' ? '小' : size === 'lg' ? '大' : '中';
