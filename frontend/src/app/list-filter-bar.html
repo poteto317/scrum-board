@@ -46,15 +46,15 @@
         }
       </fieldset>
     }
-    <button
-      type="button"
-      class="list-filter-manage-btn"
-      (click)="setManagingLabels(true)"
-    >
-      ラベル管理
-    </button>
+    <button type="button" class="secondary" (click)="clear()">クリア</button>
   </div>
-  <button type="button" class="secondary" (click)="clear()">クリア</button>
+  <button
+    type="button"
+    class="list-filter-manage-btn"
+    (click)="setManagingLabels(true)"
+  >
+    ラベル管理
+  </button>
   @if (countLabel()) {
     <span class="list-filter-count">{{ countLabel() }}</span>
   }

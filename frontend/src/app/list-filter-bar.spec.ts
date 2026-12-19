@@ -93,6 +93,8 @@ describe('ListFilterBar', () => {
       (b) => b.textContent?.trim() === 'クリア',
     );
     expect(clearBtn).toBeTruthy();
+    const manageBtn = fx.nativeElement.querySelector('.list-filter-manage-btn') as HTMLButtonElement;
+    expect(clearBtn!.compareDocumentPosition(manageBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     clearBtn!.click();
     fx.detectChanges();
     expect(filterSession.filter('board')).toEqual({
@@ -106,7 +108,7 @@ describe('ListFilterBar', () => {
     putReq.flush(putReq.request.body);
 
     // Manage button opens LabelManagerDialog (which triggers /api/labels load) and emits true.
-    (fx.nativeElement.querySelector('.list-filter-manage-btn') as HTMLButtonElement).click();
+    manageBtn.click();
     fx.detectChanges();
     http.expectOne('/api/labels').flush({ labels: labelsSession.labels() });
     expect(openedEvents).toEqual([true]);

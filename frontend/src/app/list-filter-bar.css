@@ -8,7 +8,7 @@
 .list-filter-query,
 .list-filter-query input,
 .list-filter-manage-btn,
-.list-filter > .secondary {
+.list-filter-labels-bar > .secondary {
   box-sizing: border-box;
   min-height: 34px;
 }
@@ -23,7 +23,7 @@
   align-items: center;
 }
 .list-filter-manage-btn,
-.list-filter > .secondary {
+.list-filter-labels-bar > .secondary {
   display: inline-flex;
   align-items: center;
 }
@@ -130,7 +130,7 @@
   font-size: 13px;
   cursor: pointer;
 }
-.list-filter > .secondary {
+.list-filter-labels-bar > .secondary {
   padding: 7px 10px;
   font-size: 13px;
   font-weight: inherit;
