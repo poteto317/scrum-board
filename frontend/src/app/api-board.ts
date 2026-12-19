@@ -85,11 +85,14 @@ export function boardApi(http: HttpClient) {
     reorderProjects(projectIds: number[]) {
       return http.put<{ projects: Project[] }>('/api/projects/order', { projectIds });
     },
+    setColumnProjects(id: number, projectIds: number[]) {
+      return http.put<Column>(`/api/columns/${id}/projects`, { projectIds });
+    },
     createColumn(name: string) {
       return http.post<Column>('/api/columns', { name });
     },
-    reorderColumns(columnIds: number[]) {
-      return http.put<{ columns: Column[] }>('/api/columns/order', { columnIds });
+    reorderColumns(columnIds: number[], projectId?: number) {
+      return http.put<{ columns: Column[] }>('/api/columns/order', { columnIds, projectId });
     },
     reorderItems(columns: ItemOrderColumn[]) {
       return http.put<{ items: Item[] }>('/api/items/order', { columns });

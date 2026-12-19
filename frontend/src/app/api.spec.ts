@@ -240,6 +240,12 @@ describe('Api', () => {
       .flush({ message: '競合' }, { status: 409, statusText: 'Conflict' });
     expect(status).toBe(409);
   });
+  it('includes the project when reordering only visible columns', () => {
+    api.reorderColumns([3, 1], 8).subscribe();
+    const req = http.expectOne('/api/columns/order');
+    expect(req.request.body).toEqual({ columnIds: [3, 1], projectId: 8 });
+    req.flush({ columns: [] });
+  });
   it('sends PUT /api/columns/order with columnIds and returns reordered columns', () => {
     let result: unknown;
     api.reorderColumns([1, 2, 9, 3]).subscribe((res) => (result = res));

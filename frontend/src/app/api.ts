@@ -63,6 +63,7 @@ export class Api {
   readonly patchProject = this.boardArea.patchProject;
   readonly deleteProject = this.boardArea.deleteProject;
   readonly reorderProjects = this.boardArea.reorderProjects;
+  readonly setColumnProjects = this.boardArea.setColumnProjects;
   readonly createColumn = this.boardArea.createColumn;
   readonly reorderColumns = this.boardArea.reorderColumns;
   readonly reorderItems = this.boardArea.reorderItems;
