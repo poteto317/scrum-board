@@ -33,6 +33,7 @@
       class="app-sidebar"
       [class.is-collapsed]="collapsed()"
       aria-label="サイドバー"
+      (contextmenu)="auth.status() === 'authenticated' ? historyMenu.open($event) : undefined"
     >
       @if (!collapsed()) {
         <button
@@ -309,6 +310,24 @@
           }
         </section>
       }
+      @if (!collapsed() && auth.status() === 'authenticated' && !projectSession.switching() && recent.enabled()) {
+        <section class="sidebar-recent" aria-labelledby="recent-heading">
+          <h2 id="recent-heading" class="sidebar-heading">最近開いたページ</h2>
+          @if (!recentLinks().length) {
+            <p class="sidebar-empty">なし</p>
+          } @else {
+            <ul class="sidebar-recent-list">
+              @for (page of recentLinks(); track page.path) {
+                <li>
+                  <a [routerLink]="page.path" [queryParams]="{ project: page.projectId }"
+                     [title]="page.label">{{ page.label }}</a>
+                </li>
+              }
+            </ul>
+          }
+        </section>
+      }
+      <app-sidebar-history-menu #historyMenu />
     </aside>
     <div class="app-main">
       <router-outlet />

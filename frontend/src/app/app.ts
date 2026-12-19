@@ -12,6 +12,8 @@ import {
 } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
+import { RecentPages } from './recent-pages';
+import { SidebarHistoryMenu } from './sidebar-history-menu';
 import { AiChatFab } from './ai-chat-fab';
 import { BackToTop } from './back-to-top.component';
 import { isAiChatRoute } from './ai-chat-target';
@@ -36,7 +38,7 @@ import {
 
 @Component({
   selector: 'app-root',
-  imports: [RouterLink, RouterLinkActive, RouterOutlet, HeaderMenu, ProjectSwitcher, ItemSearch, TodoCount, AiChatFab, BackToTop],
+  imports: [SidebarHistoryMenu, RouterLink, RouterLinkActive, RouterOutlet, HeaderMenu, ProjectSwitcher, ItemSearch, TodoCount, AiChatFab, BackToTop],
   templateUrl: './app.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './app.css',
@@ -47,6 +49,8 @@ export class App implements OnInit {
   private readonly headerMenuSession = inject(HeaderMenuSession);
   readonly auth = inject(AuthSession);
   readonly favorites = inject(FavoritesSession);
+  protected readonly recent = inject(RecentPages);
+  protected readonly recentLinks = computed(() => this.recent.forProject(this.projectSession.activeId()));
   readonly displayFavoriteTitle = displayFavoriteTitle;
   private readonly router = inject(Router);
   private readonly loginPath = signal(false);
@@ -83,6 +87,20 @@ export class App implements OnInit {
       if (!isBoardPath(path)) return;
       this.projectDeepLinkApplied = true;
       untracked(() => this.applyProjectDeepLink());
+    });
+
+    // Wait for the initial project load without replaying the last page after a project switch.
+    let recordedNavigation: number | undefined;
+    effect(() => {
+      const navigation = this.router.lastSuccessfulNavigation();
+      if (!navigation?.finalUrl || navigation.id === recordedNavigation) return;
+      if (this.auth.status() !== 'authenticated' || !this.auth.user()) return;
+      if (!this.projectSession.bootstrapped() || this.projectSession.switching()) return;
+      const projectId = this.projectSession.activeId();
+      if (!projectId) return;
+      recordedNavigation = navigation.id;
+      const url = this.router.serializeUrl(navigation.finalUrl);
+      untracked(() => this.recent.record(url, projectId));
     });
   }
 
