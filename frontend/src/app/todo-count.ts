@@ -4,27 +4,57 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } 
 import { EMPTY, catchError, fromEvent, interval, map, merge, of, startWith, switchMap } from 'rxjs';
 import { AuthSession } from './auth-session';
 import { API_WRITE_SUCCESS } from './api-write.interceptor';
+import { visibleCounts } from './status-counts';
+
+type CountResponse = { count: number; doing?: number; review?: number };
 
 @Component({
   selector: 'app-todo-count',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: 'Todo {{ count() ?? "—" }}',
+  template: `
+    @if (entries(); as counts) {
+      @for (entry of counts; track entry.label) {
+        <span>{{ entry.label }} {{ entry.count }}</span>
+      }
+    } @else {
+      —
+    }
+  `,
   host: {
     role: 'status',
+    '[hidden]': 'entries()?.length === 0',
     '[attr.aria-label]': 'label()',
     '[attr.title]': 'label()',
   },
-  styles: ':host { white-space: nowrap; font-variant-numeric: tabular-nums; }',
+  styles: `
+    :host(:not([hidden])) {
+      display: flex;
+      gap: 10px;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    @media (max-width: 1280px) {
+      :host(:not([hidden])) {
+        flex-direction: column;
+        gap: 0;
+        line-height: 17px;
+        border-radius: 12px;
+      }
+    }
+  `,
 })
 export class TodoCount {
   private readonly auth = inject(AuthSession);
   private readonly subject = computed(() =>
     this.auth.status() === 'authenticated' ? this.auth.user()?.id : null,
   );
-  protected readonly count = signal<number | null>(null);
-  protected readonly label = computed(() =>
-    '全プロジェクトのTodo ' + (this.count() === null ? '—' : this.count() + '件'),
-  );
+  protected readonly entries = signal<ReturnType<typeof visibleCounts> | null>(null);
+  protected readonly label = computed(() => {
+    const entries = this.entries();
+    if (!entries) return '全プロジェクトの件数 —';
+    if (!entries.length) return null;
+    return '全プロジェクトの' + entries.map(({ label, count }) => `${label} ${count}件`).join('、');
+  });
 
   constructor() {
     const http = inject(HttpClient);
@@ -36,15 +66,15 @@ export class TodoCount {
     );
 
     effect((onCleanup) => {
-      this.count.set(null);
+      this.entries.set(null);
       if (this.subject() == null) return;
 
       const subscription = merge(writes, polling).pipe(
-        switchMap(() => http.get<{ count: number }>('/api/todo-count').pipe(
-          map(({ count }) => count),
+        switchMap(() => http.get<CountResponse>('/api/todo-count').pipe(
+          map(({ count, doing = 0, review = 0 }) => visibleCounts({ todo: count, doing, review })),
           catchError(() => of(null)),
         )),
-      ).subscribe((count) => this.count.set(count));
+      ).subscribe((count) => this.entries.set(count));
       onCleanup(() => subscription.unsubscribe());
     });
   }
