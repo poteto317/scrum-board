@@ -58,3 +58,15 @@
   font-size: 13px;
   margin: 4px 0 0;
 }
+.attachment-preview {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0.5rem 0;
+}
+.attachment-preview img {
+  display: block;
+  max-width: min(100%, 28rem);
+  max-height: 20rem;
+  border-radius: 6px;
+}

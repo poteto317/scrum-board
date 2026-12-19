@@ -1,8 +1,8 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { of, Subject, throwError } from 'rxjs';
+import { Observable, of, Subject, throwError } from 'rxjs';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { Api } from './api';
+import { Api, ItemAttachment } from './api';
 import { DescriptionBlocksEditor } from './description-blocks-editor';
 import { DESCRIPTION_MAX_LEN } from './description-blocks';
 
@@ -19,7 +19,7 @@ const apiStub = {
     }),
   ),
   deleteAttachment: vi.fn(() => of(undefined)),
-  listAttachments: vi.fn(() => of([])),
+  listAttachments: vi.fn((): Observable<ItemAttachment[]> => of([])),
   linkPreviews: vi.fn(() => of({ previews: {} })),
 };
 
@@ -702,6 +702,54 @@ describe('DescriptionBlocksEditor', () => {
     f.detectChanges();
     return f;
   }
+
+  const shot: ItemAttachment = {
+    id: 12, itemId: 2, originalName: 'chat-image-3.png', contentType: 'image/png',
+    field: 'description', byteSize: 20, createdAt: '',
+  };
+
+  it('previews only unreferenced description images with a project-scoped full-size link', () => {
+    const f = mountPreview('本文', 354, 'description');
+    apiStub.listAttachments.mockReturnValueOnce(of([
+      shot,
+      { ...shot, id: 13, field: 'comment' },
+      { ...shot, id: 14, field: 'solution' },
+      { ...shot, id: 15, contentType: 'application/pdf' },
+    ]));
+    f.componentRef.setInput('projectId', 7);
+    f.detectChanges();
+    const path = '/api/items/by-number/354/attachments/12/content';
+    const list = f.nativeElement.querySelector('.attachment-list') as HTMLElement;
+    expect(list.querySelectorAll('img')).toHaveLength(1);
+    expect(list.querySelector('img')?.getAttribute('src')).toBe(path + '?projectId=7');
+    expect(list.querySelector('a')?.getAttribute('href')).toBe(path + '?projectId=7');
+    f.componentRef.setInput('value', '本文\n![image](' + path + ')');
+    f.detectChanges();
+    expect(list.querySelector('img')).toBeNull();
+    expect(f.nativeElement.querySelectorAll('img')).toHaveLength(1);
+    f.componentRef.setInput('value', '');
+    f.componentRef.setInput('attachmentField', 'solution');
+    f.detectChanges();
+    expect(f.nativeElement.querySelector('.attachment-list img')).toBeNull();
+  });
+
+  it('clears old previews and cancels pending attachment reads on switch and destroy', () => {
+    const pending = new Subject<ItemAttachment[]>();
+    const next = new Subject<ItemAttachment[]>();
+    apiStub.listAttachments.mockReturnValueOnce(of([shot]))
+      .mockReturnValueOnce(pending).mockReturnValueOnce(next);
+    const f = mountPreview('', 354, 'description');
+    f.componentRef.setInput('projectId', 7);
+    f.detectChanges();
+    expect(f.componentInstance.attachments()).toEqual([]);
+    expect(pending.observed).toBe(true);
+    f.componentRef.setInput('itemNumber', 355);
+    f.detectChanges();
+    expect(pending.observed).toBe(false);
+    expect(next.observed).toBe(true);
+    f.destroy();
+    expect(next.observed).toBe(false);
+  });
 
   it('shows the screenshot and controls without duplicating the editable text', async () => {
     const text = '説明文\n\n![image.png](/api/items/by-number/354/attachments/12/content)';
