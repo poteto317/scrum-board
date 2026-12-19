@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { EMPTY } from 'rxjs';
+import { describe, expect, it, vi } from 'vitest';
 import {
   clearPendingChatImages,
+  uploadAiChatComposeImages,
   removePendingChatImage,
   toStreamingUserImages,
   type PendingChatImage,
@@ -14,6 +16,18 @@ const sample = (id: number): PendingChatImage => ({
 });
 
 describe('project-ai-chat-compose-images', () => {
+  it('does not upload when the scope changed during preparation', async () => {
+    const upload = vi.fn(() => EMPTY);
+    const image = new File(['gif'], 'image.gif', { type: 'image/gif' });
+    let current = true;
+    const pending = uploadAiChatComposeImages([image], {
+      remainingSlots: 1, upload, stillCurrent: () => current, onUploaded: vi.fn(),
+    });
+    current = false;
+    await pending;
+    expect(upload).not.toHaveBeenCalled();
+  });
+
   it('removes one pending image', () => {
     const next = removePendingChatImage([sample(1), sample(2)], 1);
     expect(next.map((i) => i.id)).toEqual([2]);
