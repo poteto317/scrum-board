@@ -155,6 +155,8 @@ function wireProjectAiChatStreamStub(stubs: {
 
 function setup(
   api: {
+    boardMeta?: Stub;
+    createItem?: Stub;
     getLatestProjectAIChat?: Stub;
     listProjectAIConversations?: Stub;
     getProjectAIConversation?: Stub;
@@ -176,6 +178,8 @@ function setup(
   const user = signal<User | null>(opts.user === undefined ? userOf(1) : opts.user);
   const activeId = signal<number | null>(1);
   const stubs = {
+    boardMeta: vi.fn(() => of(todoMeta)),
+    createItem: vi.fn(() => of({ number: 348 })),
     getLatestProjectAIChat: vi.fn(() => of(latest)),
     listProjectAIConversations: vi.fn(() => of([c5, c4])),
     getProjectAIConversation: vi.fn(() => of(older)),
@@ -3102,5 +3106,115 @@ describe('ProjectAiChat', () => {
       expect(createItem).not.toHaveBeenCalled();
       expect(f.nativeElement.querySelector('app-project-ai-proposal-card')).toBeTruthy();
     });
+  });
+});
+
+const todoMeta = { columns: [{ id: 2, name: 'Todo', position: 0 }] };
+const todoToggle = (f: Fixture) =>
+  f.nativeElement.querySelector<HTMLInputElement>('input[name="createTodo"]')!;
+
+describe('チャットからTodoを作成', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it.each(['dock', 'page'] as const)('%s でAI枠切れでも作成し、会話を変えない', (layout) => {
+    const { f, c, api } = setup({}, { layout });
+    c.credits.set({ ...okCredits, unlimited: false, remainingTokens: 0, limitTokens: 100 });
+    f.detectChanges();
+    expect(input(f)?.disabled).toBe(true);
+    expect(todoToggle(f).checked).toBe(false);
+    todoToggle(f).click();
+    c.draft.set('整理');
+    f.detectChanges();
+    const messages = c.messages();
+    expect(button(f, '.ai-chat-send').textContent).toContain('Todoを作成');
+    expect(c.imageAttachLocked()).toBe(true);
+    if (layout === 'dock') button(f, '.ai-chat-send').click();
+    else input(f)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    f.detectChanges();
+    expect(api.createItem).toHaveBeenCalledOnce();
+    expect(api.postProjectAIChatStream).not.toHaveBeenCalled();
+    expect(c.messages()).toBe(messages);
+    expect(c.draft()).toBe('');
+    expect(todoToggle(f).checked).toBe(false);
+    expect(text(f)).toContain('#348');
+  });
+
+  it('空白・連打・会話変更を防ぎ、失敗後も入力を残す', () => {
+    const result = new Subject<unknown>();
+    const { f, c, api } = setup({ createItem: vi.fn(() => result) });
+    todoToggle(f).click();
+    c.draft.set(' ');
+    c.send();
+    expect(api.boardMeta).not.toHaveBeenCalled();
+    c.draft.set('整理');
+    c.send();
+    c.send();
+    f.detectChanges();
+    expect(input(f)?.disabled).toBe(true);
+    expect(c.actionsLocked()).toBe(true);
+    expect(api.createItem).toHaveBeenCalledOnce();
+    result.error(new Error('作成失敗'));
+    f.detectChanges();
+    expect(c.error()).toContain('作成失敗');
+    expect(c.draft()).toBe('整理');
+    expect(todoToggle(f).checked).toBe(true);
+    expect(input(f)?.disabled).toBe(false);
+    c.startNew();
+    f.detectChanges();
+    expect(todoToggle(f).checked).toBe(false);
+  });
+
+  it('画像あり・処理中・編集再送・AI送信中は切替不可', () => {
+    const { f, c } = setup();
+    c.pendingImages.set([
+      { id: 42, contentType: 'image/png', contentUrl: '/42', previewUrl: 'blob:pending' },
+    ]);
+    f.detectChanges();
+    expect(todoToggle(f).disabled).toBe(true);
+    c.pendingImages.set([]);
+    c.imageBusy.set(true);
+    f.detectChanges();
+    expect(todoToggle(f).disabled).toBe(true);
+    c.imageBusy.set(false);
+    c.editingFromMessageId.set(m1.id);
+    f.detectChanges();
+    expect(todoToggle(f).disabled).toBe(true);
+    c.cancelEdit();
+    c.sending.set(true);
+    f.detectChanges();
+    expect(todoToggle(f).disabled).toBe(true);
+  });
+
+  it('作成リクエスト後の切替で古い通知と下書き消去を防ぐ', () => {
+    const result = new Subject<unknown>();
+    const { f, c } = setup({ createItem: vi.fn(() => result) });
+    todoToggle(f).click();
+    c.draft.set('整理');
+    c.send();
+    expect(result.observed).toBe(true);
+    f.componentRef.setInput('projectId', 2);
+    f.detectChanges();
+    expect(result.observed).toBe(false);
+    c.draft.set('次の入力');
+    result.next({ number: 348 });
+    f.detectChanges();
+    expect(text(f)).not.toContain('#348');
+    expect(c.draft()).toBe('次の入力');
+  });
+
+  it.each(['project', 'user', 'destroy'])('%s 変更後の列情報で起票しない', (change) => {
+    const meta = new Subject<unknown>();
+    const { f, c, user, api } = setup({ boardMeta: vi.fn(() => meta) });
+    todoToggle(f).click();
+    c.draft.set('整理');
+    c.send();
+    expect(meta.observed).toBe(true);
+    if (change === 'project') f.componentRef.setInput('projectId', 2);
+    if (change === 'user') user.set(userOf(2));
+    if (change === 'destroy') f.destroy();
+    meta.next(todoMeta);
+    expect(api.createItem).not.toHaveBeenCalled();
+    if (change !== 'destroy') f.detectChanges();
+    expect(meta.observed).toBe(false);
   });
 });
