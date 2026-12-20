@@ -32,11 +32,9 @@ description: >-
    - **L-044:** 「黙ってフォールバック／別解釈」と読める曖昧な description を書かない  
 
 3. **認証（`auth_middleware.go`）**  
-   - `sessionExempt` → `security: []`（login／logout／health／public-config／trash purge／recurring run）  
-   - `sessionOptional`（一部 item GET・添付）→ `security: []` ＋ description に未ログイン 401 と `viewAccess=public` の分岐  
-   - それ以外 → `cookieAuth` OR `basicAuth`（Cookie 名 `sb_session`；Basic は非ブラウザ向け）  
-   - 本番 nginx Basic はゲートウェイ層。operation の `security` に載せない（`info`／`servers` の説明のみ）
-   - `scripts/check-openapi-routes.py` の `EXEMPT`／`OPTIONAL` を middleware と食い違わないよう同じ変更で更新する
+   - ログイン、ログアウト、公開設定、ヘルスは `security: []`。定期実行は専用トークンまたは管理者 Cookie。
+   - Cookie 限定操作は `cookieAuth`、その他は公開チケット・添付・ロードマップも含め `cookieAuth` OR `apiKeyAuth`。
+   - `scripts/check-openapi-routes.py` の認証分類を middleware と同じ変更で更新する。
 
 4. **他文書の突合（同じ変更で）**  
    - README の認証説明が OpenAPI／middleware と矛盾していないか（詳細一覧は OpenAPI に委譲）  
