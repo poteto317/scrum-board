@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Fail if deploy/frontend nginx.conf lose the static-file Cache-Control contract (#121),
-# and if deploy's js/mjs/css location loses auth_basic off (#187).
+# or reintroduce an HTTP Basic challenge (#362).
 # Usage: ./scripts/check-nginx-cache.sh [--selftest] [-h|--help]
 set -euo pipefail
 
@@ -14,7 +14,7 @@ usage() {
   - add_header Cache-Control $static_cache_control が server 直下にあり、always が付かない。
     location の中には add_header を置かない（server 直下の nosniff・CSP・HSTS が継承されなくなる）
   - 存在しない js/mjs/css は try_files $uri =404 で 404 にする
-  - deploy/nginx.conf のみ: 当該 js/mjs/css location に auth_basic off（#187；frontend は対象外）
+  - nginx の Basic 認証を再導入しない（#362）
 使い方:
   ./scripts/check-nginx-cache.sh
   ./scripts/check-nginx-cache.sh --selftest
@@ -63,18 +63,20 @@ check_conf() {
     echo "error: $label needs 'add_header Cache-Control \$static_cache_control;' (no always) directly in server{}, and no add_header inside any location" >&2; return 1
   }
 
-  # location: js/mjs/css block must 404 missing files; deploy also requires auth_basic off (#187).
-  local need_basic_off=0 loc_rc=0
-  [[ "${3:-}" == "require_auth_basic_off" ]] && need_basic_off=1
+  if echo "$body" | grep -E '(^|[;{[:space:]])auth_basic(_user_file)?[[:space:]]' >/dev/null; then
+    echo "error: $label must not configure HTTP Basic authentication" >&2
+    return 1
+  fi
+
+  # Missing js/mjs/css files must still return 404.
+  local loc_rc=0
   set +e
-  echo "$body" | awk -v need_basic_off="$need_basic_off" '
+  echo "$body" | awk '
     /location[[:space:]]+~\*[[:space:]]+\^\/\(\?!api\/\)\.\+\\\.\(\?:js\|mjs\|css\)\$[[:space:]]*\{/ { in_loc=1; next }
     in_loc && /try_files[[:space:]]+\$uri[[:space:]]+=404;/ { ok_404=1 }
-    in_loc && /auth_basic[[:space:]]+off;/ { ok_basic=1 }
     in_loc && /\}/ { in_loc=0 }
     END {
       if (!ok_404) exit 1
-      if (need_basic_off && !ok_basic) exit 2
       exit 0
     }
   '
@@ -83,7 +85,6 @@ check_conf() {
   case $loc_rc in
     0) ;;
     1) echo "error: $label js/mjs/css location (excluding /api/) must use 'try_files \$uri =404;'" >&2; return 1 ;;
-    2) echo "error: $label js/mjs/css location must include 'auth_basic off;' (#187)" >&2; return 1 ;;
     *) echo "error: $label js/mjs/css location check failed" >&2; return 1 ;;
   esac
   return 0
@@ -101,7 +102,6 @@ map $uri $static_cache_control {
 server {
     add_header Cache-Control $static_cache_control;
     location ~* ^/(?!api/).+\.(?:js|mjs|css)$ {
-        auth_basic off;
         try_files $uri =404;
     }
     location / {
@@ -109,15 +109,15 @@ server {
     }
 }
 CONF
-  check_conf "$tmp" "selftest-complete" require_auth_basic_off || { echo "error: --selftest expected success" >&2; exit 1; }
+  check_conf "$tmp" "selftest-complete" || { echo "error: --selftest expected success" >&2; exit 1; }
   expect_fail() { # name, sed-expression
     sed "$2" "$tmp" > "$tmp.b"
-    if check_conf "$tmp.b" "selftest-$1" require_auth_basic_off 2>/dev/null; then
+    if check_conf "$tmp.b" "selftest-$1" 2>/dev/null; then
       rm -f "$tmp.b"; echo "error: --selftest expected failure: $1" >&2; exit 1
     fi
   }
   expect_fail no-404 's/=404/\/index.html/'
-  expect_fail no-auth-basic-off '/auth_basic off;/d'
+  expect_fail basic-challenge 's/server {/server { auth_basic "Restricted";/'
   expect_fail always 's/Cache-Control \$static_cache_control;/Cache-Control $static_cache_control always;/'
   expect_fail cacheable-default 's/"no-cache"/"public"/'
   expect_fail no-immutable 's/, immutable//'
@@ -128,15 +128,15 @@ CONF
   expect_fail commented-default 's/^\(    default .*\)$/    # \1/'
   # add_header moved into a location (awk, not sed: BSD sed has no \n in replacements)
   awk '/^    add_header /{next} /^    location \/ \{/{print; print "        add_header Cache-Control $static_cache_control;"; next} {print}' "$tmp" > "$tmp.b"
-  if check_conf "$tmp.b" "selftest-add-header-in-location" require_auth_basic_off 2>/dev/null; then echo "error: --selftest expected failure: add-header-in-location" >&2; exit 1; fi
+  if check_conf "$tmp.b" "selftest-add-header-in-location" 2>/dev/null; then echo "error: --selftest expected failure: add-header-in-location" >&2; exit 1; fi
   # api rule after the js rule: /api/x.js would get immutable
   awk '/\^\/api\//{h=$0;next} {print} /immutable/{print h}' "$tmp" > "$tmp.b"
-  if check_conf "$tmp.b" "selftest-api-after-js" require_auth_basic_off 2>/dev/null; then rm -f "$tmp.b"; echo "error: --selftest expected failure: api-after-js" >&2; exit 1; fi
+  if check_conf "$tmp.b" "selftest-api-after-js" 2>/dev/null; then rm -f "$tmp.b"; echo "error: --selftest expected failure: api-after-js" >&2; exit 1; fi
   rm -f "$tmp.b"
   echo "ok: check-nginx-cache --selftest"
   exit 0
 fi
 
-check_conf "$ROOT/deploy/nginx.conf" "deploy/nginx.conf" require_auth_basic_off
+check_conf "$ROOT/deploy/nginx.conf" "deploy/nginx.conf"
 check_conf "$ROOT/frontend/nginx.conf" "frontend/nginx.conf"
-echo "ok: nginx static Cache-Control + 404 for missing bundles (deploy + frontend); deploy js/css auth_basic off"
+echo "ok: nginx static Cache-Control + 404 for missing bundles + no HTTP Basic (deploy + frontend)"

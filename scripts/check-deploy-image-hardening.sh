@@ -33,12 +33,9 @@ fi
 assert_grep 'adduser -S app' "$DF" 'non-root app user'
 assert_grep 'chown root:app /server && chmod 550 /server' "$DF" 'server binary permissions'
 assert_grep "su -s /bin/sh app -c 'exec /server'" "$EP" 'non-root API start'
-if grep -qE 'htpasswd[[:space:]].*-[[:alnum:]]*b' "$EP"; then
-  fail "entrypoint must not use htpasswd batch mode (-b); use -i and stdin"
+if grep -qE 'htpasswd|apache2-utils|AUTH_PASSWORD' "$EP" "$DF"; then
+  fail "production image must not provision HTTP Basic credentials"
 fi
-assert_grep 'htpasswd -i' "$EP" 'htpasswd stdin mode'
-assert_grep 'htpasswd -i -B' "$EP" 'htpasswd bcrypt'
-assert_grep 'chmod 640 /etc/nginx/.htpasswd' "$EP" 'htpasswd file permissions' fixed
 assert_grep 'curl -sf' "$EP" 'curl readiness probe'
 # Cold start (#122): poll every 0.2s for 120s; probe every 1s with a 240s grace (timeoutSeconds must not exceed periodSeconds).
 assert_grep '    sleep 0.2' "$EP" 'fast readiness polling' fixed

@@ -9,8 +9,6 @@ require_nonempty() {
     fi
 }
 
-require_nonempty AUTH_USER
-require_nonempty AUTH_PASSWORD
 require_nonempty PUBLIC_ORIGIN
 
 case "$PUBLIC_ORIGIN" in
@@ -29,9 +27,6 @@ case "$PUBLIC_ORIGIN" in
 esac
 
 umask 077
-printf '%s\n' "$AUTH_PASSWORD" | htpasswd -i -B -C 10 -c /etc/nginx/.htpasswd "$AUTH_USER"
-chown root:nginx /etc/nginx/.htpasswd
-chmod 640 /etc/nginx/.htpasswd
 
 export LISTEN_ADDRESS=127.0.0.1:8081
 export PORT="${PORT:-8080}"
