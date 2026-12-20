@@ -126,11 +126,11 @@ describe('Roadmap page', () => {
   });
 
   it('hides embed form for guests', () => {
-    const { f } = setup(
+    const { f, getRoadmapEmbed } = setup(
       { getRoadmapEmbed: vi.fn(() => of({ embedUrl: null })) },
       { user: () => null, isAdmin: () => false },
     );
-    expect(f.nativeElement.textContent).toContain('公開ビュー');
+    expect(getRoadmapEmbed).not.toHaveBeenCalled();
     expect(f.nativeElement.querySelector('.embed-form')).toBeFalsy();
     f.destroy();
   });
@@ -296,9 +296,11 @@ describe('Roadmap page', () => {
 });
 
 describe('Router roadmap path', () => {
-  it('has /roadmap with roadmapGuard', async () => {
+  it('requires the same login guard for shared roadmaps and tickets', async () => {
     const { routes } = await import('./app.routes');
-    const roadmap = routes.find((r) => r.path === 'roadmap');
-    expect(roadmap?.canActivate).toBeTruthy();
+    const { authGuard } = await import('./auth.guard');
+    for (const path of ['roadmap', 'items/:number', 'items/:number/solution']) {
+      expect(routes.find(r => r.path === path)?.canActivate).toContain(authGuard);
+    }
   });
 });

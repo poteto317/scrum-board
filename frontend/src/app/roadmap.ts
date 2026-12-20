@@ -38,8 +38,6 @@ export class Roadmap implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly sanitizer = inject(DomSanitizer);
 
-  /** Set when opened via /roadmap?project= without login. */
-  readonly guestProjectId = signal<number | null>(null);
   readonly isGuestViewer = computed(() => this.auth.user() == null);
   readonly activeProject = computed(() => {
     const id = this.projectId();
@@ -58,9 +56,7 @@ export class Roadmap implements OnInit {
   readonly settingsSaving = signal(false);
   readonly settingsError = signal('');
 
-  readonly projectSwitching = computed(() =>
-    this.guestProjectId() != null ? false : this.projectSession.switching(),
-  );
+  readonly projectSwitching = computed(() => this.projectSession.switching());
   private loadGeneration = 0;
   private actionGeneration = 0;
   private projectSwitchSub?: Subscription;
@@ -81,23 +77,13 @@ export class Roadmap implements OnInit {
   readonly embedUrlInput = new FormControl('', { nonNullable: true });
 
   ngOnInit() {
-    const raw = this.route.snapshot.queryParamMap.get('project');
-    if (raw != null) {
-      const n = Number(raw);
-      if (Number.isInteger(n) && n > 0) {
-        if (this.auth.user() == null) {
-          this.guestProjectId.set(n);
-        } else {
-          this.projectSession.viewFromDeepLink(n);
-        }
-      }
-    }
+    if (this.isGuestViewer()) return;
+    const id = Number(this.route.snapshot.queryParamMap.get('project'));
+    if (Number.isInteger(id) && id > 0) this.projectSession.viewFromDeepLink(id);
     this.load();
-    if (this.guestProjectId() == null) {
-      bindProjectSwitchReload(this.projectSession, this.destroyRef, () =>
-        this.reloadForProjectSwitch(),
-      );
-    }
+    bindProjectSwitchReload(this.projectSession, this.destroyRef, () =>
+      this.reloadForProjectSwitch(),
+    );
     this.destroyRef.onDestroy(() => {
       this.projectSwitchSub?.unsubscribe();
       this.loadGeneration++;
@@ -274,8 +260,6 @@ export class Roadmap implements OnInit {
   }
 
   private projectId(): number | null {
-    const guest = this.guestProjectId();
-    if (guest != null) return guest;
     const id = this.projectSession.activeId();
     return id != null && id > 0 ? id : null;
   }

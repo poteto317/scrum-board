@@ -43,7 +43,10 @@ describe('Login page', () => {
     expect(el.querySelector('label[for="login-name"]')).toBeTruthy();
     expect(el.querySelector('label[for="login-password"]')).toBeTruthy();
     f.componentInstance.form.setValue({ loginName: 'a', password: 'b' });
-    f.componentInstance.submit();
+    const submitted = el.querySelector('form')!.dispatchEvent(
+      new Event('submit', { bubbles: true, cancelable: true }),
+    );
+    expect(submitted).toBe(false);
     f.detectChanges();
     const alert = el.querySelector('[role="alert"]');
     expect(alert?.textContent).toContain('ログインに失敗');

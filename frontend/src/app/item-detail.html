@@ -673,7 +673,7 @@
                   [value]="acl.viewAccess()"
                   (change)="acl.viewAccess.set($any($event.target).value)"
                 >
-                  <option value="public">全公開（ログイン不要で詳細可）</option>
+                  <option value="public">公開（ログイン必須）</option>
                   <option value="open">ログイン全員</option>
                   <option value="restricted">指定ユーザー</option>
                 </select>

@@ -2,11 +2,7 @@
   <nav class="breadcrumb" aria-label="パンくず">
     <a routerLink="/">ボード</a><span>/</span><strong>ロードマップ</strong>
   </nav>
-  @if (!isGuestViewer()) {
-    <app-active-project-context />
-  } @else {
-    <p class="field-note" role="status">公開ビュー（読み取り専用）</p>
-  }
+  <app-active-project-context />
   @if (isBoardAdmin() && activeProject(); as proj) {
     <section class="roadmap-access panel" aria-label="ロードマップ公開設定">
       <h2 class="roadmap-access-title">公開・編集の設定</h2>
@@ -19,7 +15,7 @@
             (change)="patchRoadmapAccess('roadmapView', $any($event.target).value)"
           >
             <option value="members">ログイン済みメンバー</option>
-            <option value="public">未ログインでも閲覧可</option>
+            <option value="public">共有 URL を表示（ログイン必須）</option>
           </select>
         </label>
         <label>
@@ -85,14 +81,10 @@
   } @else {
     <div class="state-panel roadmap-empty" role="status">
       <p>ロードマップはまだ設定されていません。</p>
-      @if (isGuestViewer()) {
-        <p class="field-note">公開用の埋め込みマップが未設定です。</p>
-      } @else {
         <p class="field-note">
           draw-my-map の<strong>共有閲覧 URL</strong>（https・パスに <code>/share/</code>
           を含む）を登録すると、ここにマップが表示されます。
         </p>
-      }
     </div>
   }
   @if (!loading() && !error() && canEditRoadmap()) {

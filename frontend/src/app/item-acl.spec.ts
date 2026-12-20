@@ -43,9 +43,9 @@ const member: UserPublic = {
 };
 
 describe('item-acl helpers', () => {
-  it('allows anonymous only for public view', () => {
+  it('requires login even for public view', () => {
     const pub = { ...base, viewAccess: 'public' as const } satisfies Item;
-    expect(canViewItem(pub, null)).toBe(true);
+    expect(canViewItem(pub, null)).toBe(false);
     expect(canEditItem(pub, null)).toBe(false);
     expect(canViewItem({ ...base }, null)).toBe(false);
   });
