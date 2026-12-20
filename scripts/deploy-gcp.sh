@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Build deploy/Dockerfile, push to Artifact Registry, deploy Cloud Run (+ Cloud SQL).
-# Passwords (AUTH_PASSWORD, ADMIN_INITIAL_PASSWORD, DB_PASSWORD) and optional
+# Passwords (ADMIN_INITIAL_PASSWORD, DB_PASSWORD) and optional
 # ANTHROPIC_API_KEY are written to Secret Manager and mounted with --set-secrets —
 # never left as plaintext Cloud Run env vars.
 # Non-secret config still uses --env-vars-file (avoids comma/= parsing issues in --set-env-vars).
 #
 # Required: GCP_PROJECT, CLOUDSQL_INSTANCE, DB_USER, DB_PASSWORD, DB_NAME,
-#   AUTH_USER, AUTH_PASSWORD, ADMIN_INITIAL_PASSWORD, SCHEDULER_JOB_TOKEN (32 bytes or more, no whitespace;
+#   AUTH_USER, ADMIN_INITIAL_PASSWORD, SCHEDULER_JOB_TOKEN (32 bytes or more, no whitespace;
 #   e.g. openssl rand -hex 32 — the server refuses to start with a shorter one)
 # Optional: GCP_REGION (default asia-northeast1), AR_REPO, SERVICE_NAME, PUBLIC_ORIGIN,
 #   ANTHROPIC_API_KEY (non-empty → SM mount; empty → omit from --set-secrets, clears prior mount),
@@ -42,7 +42,6 @@ SERVICE_NAME="${SERVICE_NAME:-scrum-board}"
 IMAGE_NAME="${IMAGE_NAME:-app}"
 
 SECRET_ID_DB_PASSWORD="${SECRET_ID_DB_PASSWORD:-scrum-board-db-password}"
-SECRET_ID_AUTH_PASSWORD="${SECRET_ID_AUTH_PASSWORD:-scrum-board-auth-password}"
 SECRET_ID_ADMIN_INITIAL_PASSWORD="${SECRET_ID_ADMIN_INITIAL_PASSWORD:-scrum-board-admin-initial-password}"
 SECRET_ID_SCHEDULER_JOB_TOKEN="${SECRET_ID_SCHEDULER_JOB_TOKEN:-scrum-board-scheduler-job-token}"
 SECRET_ID_ANTHROPIC_API_KEY="${SECRET_ID_ANTHROPIC_API_KEY:-scrum-board-anthropic-api-key}"
@@ -64,7 +63,6 @@ require DB_USER
 require DB_PASSWORD
 require DB_NAME
 require AUTH_USER
-require AUTH_PASSWORD
 require ADMIN_INITIAL_PASSWORD
 require SCHEDULER_JOB_TOKEN
 
@@ -74,9 +72,8 @@ require SCHEDULER_JOB_TOKEN
 source "$ROOT/scripts/lib/scheduler-token.sh"
 require_scheduler_token_strength
 
-# Always enforce (even when users already exist and Go seed is a no-op): a shared
-# Basic/admin secret in env is a footgun for the next empty-DB rebuild.
-if [[ "$ADMIN_INITIAL_PASSWORD" == "$AUTH_PASSWORD" ]]; then
+# Reject reuse of a legacy edge password if still present in the deployment environment.
+if [[ "$ADMIN_INITIAL_PASSWORD" == "${AUTH_PASSWORD:-}" ]]; then
   echo "error: ADMIN_INITIAL_PASSWORD must differ from AUTH_PASSWORD" >&2
   exit 1
 fi
@@ -309,7 +306,7 @@ classify_password_env_yaml() {
   local any_missing=0 any_plain=0
   local tmp
   tmp="$(mktemp)"
-  classify_env_keys_yaml "$yaml_file" DB_PASSWORD AUTH_PASSWORD ADMIN_INITIAL_PASSWORD >"$tmp"
+  classify_env_keys_yaml "$yaml_file" DB_PASSWORD ADMIN_INITIAL_PASSWORD >"$tmp"
   while IFS=$'\t' read -r key state; do
     case "$state" in
       missing) any_missing=1 ;;
@@ -362,16 +359,14 @@ docker push "$IMAGE_URI_LATEST"
 # Publish secret versions only after the image is ready to deploy (avoid advancing
 # secret versions while build/push can still fail).
 # Required secrets: env_name secret_id value (parallel arrays).
-REQ_SECRET_ENV=(DB_PASSWORD AUTH_PASSWORD ADMIN_INITIAL_PASSWORD SCHEDULER_JOB_TOKEN)
+REQ_SECRET_ENV=(DB_PASSWORD ADMIN_INITIAL_PASSWORD SCHEDULER_JOB_TOKEN)
 REQ_SECRET_ID=(
   "$SECRET_ID_DB_PASSWORD"
-  "$SECRET_ID_AUTH_PASSWORD"
   "$SECRET_ID_ADMIN_INITIAL_PASSWORD"
   "$SECRET_ID_SCHEDULER_JOB_TOKEN"
 )
 REQ_SECRET_VAL=(
   "$DB_PASSWORD"
-  "$AUTH_PASSWORD"
   "$ADMIN_INITIAL_PASSWORD"
   "$SCHEDULER_JOB_TOKEN"
 )
@@ -471,7 +466,7 @@ REMOVE_ENV_KEYS=()
 ANTHROPIC_STATE=missing
 KEYS_STATE_FILE="$(mktemp)"
 classify_env_keys_yaml "$ENV_YAML_FILE" \
-  DB_PASSWORD AUTH_PASSWORD ADMIN_INITIAL_PASSWORD ANTHROPIC_API_KEY >"$KEYS_STATE_FILE"
+  DB_PASSWORD ADMIN_INITIAL_PASSWORD ANTHROPIC_API_KEY >"$KEYS_STATE_FILE"
 while IFS=$'\t' read -r key state; do
   if [[ "$state" == "plain" ]]; then
     REMOVE_ENV_KEYS+=("$key")
@@ -536,7 +531,7 @@ fi
 echo ""
 echo "Deployed: ${SERVICE_URL}"
 echo "PUBLIC_ORIGIN=${PUBLIC_ORIGIN}"
-echo "Secrets: ${SECRET_ID_DB_PASSWORD}, ${SECRET_ID_AUTH_PASSWORD}, ${SECRET_ID_ADMIN_INITIAL_PASSWORD} (values not shown)"
+echo "Secrets: ${SECRET_ID_DB_PASSWORD}, ${SECRET_ID_ADMIN_INITIAL_PASSWORD} (values not shown)"
 if [[ "$MOUNT_ANTHROPIC" -eq 1 ]]; then
   echo "Anthropic secret: ${SECRET_ID_ANTHROPIC_API_KEY} (value not shown)"
 else
@@ -545,14 +540,9 @@ fi
 echo ""
 echo "Smoke:"
 echo "  curl -sS -o /dev/null -w '%{http_code}\\n' '${SERVICE_URL}/health'   # expect 200"
-echo "  # Basic only (AUTH_*) → app 401 when admin password differs from AUTH (L-1001)"
-echo "  curl -sS -u '${AUTH_USER}:***' '${SERVICE_URL}/api/board' | head"
-echo "  # Basic + login Cookie (stdin JSON; use ADMIN_INITIAL_PASSWORD or current admin password)"
-echo "  curl -sS -u '${AUTH_USER}:***' -c /tmp/sb.ck -b /tmp/sb.ck -H 'Content-Type: application/json' \\"
-echo "    --data-binary @- '${SERVICE_URL}/api/auth/login' <<'EOF'"
-echo "  {\"loginName\":\"${AUTH_USER}\",\"password\":\"***\"}"
-echo "  EOF"
-echo "  curl -sS -u '${AUTH_USER}:***' -b /tmp/sb.ck '${SERVICE_URL}/api/board' | head"
+echo "  curl -sS -o /dev/null -w '%{http_code}\n' '${SERVICE_URL}/login'   # expect 200"
+echo "  curl -sS -o /dev/null -w '%{http_code}\n' '${SERVICE_URL}/api/board'   # expect 401 without a session"
+echo "  Open ${SERVICE_URL}/login and sign in with an app account to verify the board."
 echo ""
 echo "Scheduler jobs (export SCHEDULER_JOB_TOKEN first; do not put the token on the command line):"
 echo "Trash purge (REQUIRED: the trash list no longer purges; daily POST /api/trash/purge):"
