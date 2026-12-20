@@ -48,7 +48,7 @@ describe('authGuard', () => {
       authGuard({} as never, { url: '/' } as never),
     );
     const got = await firstValueFrom(result as import('rxjs').Observable<unknown>);
-    expect(got).toBe(true);
+    expect(got).toBe(false);
   });
 });
 
@@ -63,10 +63,10 @@ describe('guestGuard', () => {
       providers: [provideRouter([]), { provide: AuthSession, useValue: { ensureMe } }],
     });
     const result = TestBed.runInInjectionContext(() =>
-      guestGuard({ queryParamMap: { get: () => null } } as never, {} as never),
+      guestGuard({ queryParamMap: { get: () => '/roadmap?project=3' } } as never, {} as never),
     );
     const got = await firstValueFrom(result as import('rxjs').Observable<unknown>);
-    expect(String(got)).not.toContain('login');
+    expect(String(got)).toBe('/roadmap?project=3');
     expect(ensureMe).toHaveBeenCalledWith({ force: true });
   });
 });

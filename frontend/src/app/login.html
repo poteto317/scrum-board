@@ -10,20 +10,20 @@
       }
     </p>
     @if (configLoaded()) {
-      <form class="login-form" (ngSubmit)="submit()" novalidate>
+      <form class="login-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
         <label for="login-name">{{ useFirebase ? 'メールアドレス' : 'ログイン名' }}</label>
         <input
           id="login-name"
           [type]="useFirebase ? 'email' : 'text'"
           [autocomplete]="useFirebase ? 'username' : 'username'"
-          [formControl]="form.controls.loginName"
+          formControlName="loginName"
         />
         <label for="login-password">パスワード</label>
         <input
           id="login-password"
           type="password"
           autocomplete="current-password"
-          [formControl]="form.controls.password"
+          formControlName="password"
         />
         @if (error()) {
           <p class="form-error" role="alert">{{ error() }}</p>
