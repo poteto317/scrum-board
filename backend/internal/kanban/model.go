@@ -426,6 +426,9 @@ type Repository interface {
 	ListUsers(context.Context) ([]User, error)
 	GetUser(context.Context, int64) (User, error)
 	GetUserByLoginName(context.Context, string) (User, error)
+	GoogleLinked(context.Context, int64) (bool, error)
+	LinkGoogle(context.Context, int64, string) error
+	UserByGoogleSubject(context.Context, string) (User, error)
 	UserByFirebaseUID(context.Context, string) (User, error)
 	CreateUser(context.Context, UserCreateInput) (User, error)
 	UpdateUser(context.Context, int64, UserPatch, int64) (User, error)

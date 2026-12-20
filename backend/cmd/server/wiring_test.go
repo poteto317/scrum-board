@@ -778,3 +778,11 @@ func TestWithRouteTimeoutsDoesNotBufferTheProjectChatStream(t *testing.T) {
 		}
 	}
 }
+
+func (*smallRepo) GoogleLinked(context.Context, int64) (bool, error) {
+	return false, kanban.ErrNotFound
+}
+func (*smallRepo) LinkGoogle(context.Context, int64, string) error { return kanban.ErrNotFound }
+func (*smallRepo) UserByGoogleSubject(context.Context, string) (kanban.User, error) {
+	return kanban.User{}, kanban.ErrNotFound
+}
