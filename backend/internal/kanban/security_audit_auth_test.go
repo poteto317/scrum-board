@@ -3,8 +3,6 @@ package kanban
 import (
 	"context"
 	"errors"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -96,60 +94,6 @@ func TestSecurityAuditLoginCreateSessionFailNoEvent(t *testing.T) {
 	out := buf.String()
 	if countAuditEvent(out, "auth.login", "success") != 0 || countAuditEvent(out, "auth.login", "failure") != 0 {
 		t.Fatalf("unexpected auth.login: %s", out)
-	}
-}
-
-func TestSecurityAuditBasicFailureAndLocked(t *testing.T) {
-	buf := withAuditLog(t)
-	h := NewHandler(fresh())
-	secret := "basic-wrong-pass"
-	w := basicReq(h, "/api/board", "admin", secret, "")
-	if w.Code != 401 {
-		t.Fatalf("basic fail=%d", w.Code)
-	}
-	locked := NewHandler(fresh(), WithBasicAuthAttemptLimiter(&recordingLimiter{allow: false}))
-	bw := basicReq(locked, "/api/board", "admin", "test-password", "")
-	if bw.Code != 401 {
-		t.Fatalf("basic locked falls to anon=%d", bw.Code)
-	}
-	out := buf.String()
-	if countAuditEvent(out, "auth.login", "failure") != 1 {
-		t.Fatalf("want 1 basic failure: %s", out)
-	}
-	if countAuditEvent(out, "auth.login", "locked") != 1 {
-		t.Fatalf("want 1 basic locked: %s", out)
-	}
-	if !strings.Contains(out, `"auth_method":"basic"`) {
-		t.Fatalf("auth_method basic: %s", out)
-	}
-	if strings.Contains(out, secret) {
-		t.Fatal("password leaked")
-	}
-}
-
-func TestSecurityAuditBasicSuccessNoAuthLogin(t *testing.T) {
-	buf := withAuditLog(t)
-	h := NewHandler(fresh())
-	w := basicReq(h, "/api/board", "admin", "test-password", "")
-	if w.Code != 200 {
-		t.Fatalf("basic ok=%d", w.Code)
-	}
-	out := buf.String()
-	if countAuditEvent(out, "auth.login", "success") != 0 {
-		t.Fatalf("basic success must not audit: %s", out)
-	}
-}
-
-func TestSecurityAuditBasicEmptyNotAudited(t *testing.T) {
-	buf := withAuditLog(t)
-	h := NewHandler(fresh())
-	r := httptest.NewRequest(http.MethodGet, "/api/board", nil)
-	r.SetBasicAuth("", "x")
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, r)
-	out := buf.String()
-	if countAuditEvent(out, "auth.login", "failure") != 0 || countAuditEvent(out, "auth.login", "locked") != 0 {
-		t.Fatalf("empty basic must not audit: %s", out)
 	}
 }
 

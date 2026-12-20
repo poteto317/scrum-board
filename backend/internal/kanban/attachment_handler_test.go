@@ -152,13 +152,17 @@ func TestAttachmentUploadListContentDelete(t *testing.T) {
 		t.Fatalf("list=%d %s", list.Code, list.Body)
 	}
 
-	// viewAccess=public allows anonymous (same as item GET); open requires login.
+	// Public items still require authentication.
 	card = repo.cards[card.ID]
 	card.ViewAccess = ViewAccessPublic
 	repo.cards[card.ID] = card
-	content := requestAnon(h, "GET", "/api/items/by-number/"+strconv.FormatInt(card.Number, 10)+"/attachments/"+strconv.FormatInt(att.ID, 10)+"/content", "")
+	path := "/api/items/by-number/" + strconv.FormatInt(card.Number, 10) + "/attachments/" + strconv.FormatInt(att.ID, 10) + "/content"
+	if w := requestAnon(h, "GET", path, ""); w.Code != 401 {
+		t.Fatalf("anonymous=%d", w.Code)
+	}
+	content := request(h, "GET", path, "")
 	if content.Code != 200 {
-		t.Fatalf("anon content=%d %s", content.Code, content.Body)
+		t.Fatalf("content=%d %s", content.Code, content.Body)
 	}
 	if content.Header().Get("Content-Type") != "image/png" {
 		t.Fatalf("ct=%s", content.Header().Get("Content-Type"))
@@ -367,7 +371,7 @@ func TestAttachmentOpenRequiresLoginWhenViewOpen(t *testing.T) {
 	}
 	anon := requestAnon(h, "GET", "/api/items/by-number/"+strconv.FormatInt(card.Number, 10)+"/attachments/"+strconv.FormatInt(att.ID, 10)+"/content", "")
 	if anon.Code != 401 {
-		t.Fatalf("open view anon content=%d %s", anon.Code, anon.Body)
+		t.Fatalf("open view content=%d %s", anon.Code, anon.Body)
 	}
 }
 

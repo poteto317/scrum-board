@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-func TestRoadmapPublicViewAnonymousGET(t *testing.T) {
+func TestRoadmapPublicViewAnonymous401(t *testing.T) {
 	r := fresh()
 	for i, p := range r.projects {
 		if p.ID == 1 {
@@ -16,11 +16,11 @@ func TestRoadmapPublicViewAnonymousGET(t *testing.T) {
 	}
 	h := NewHandler(r)
 	w := requestAnon(h, "GET", "/api/roadmap-embed?projectId=1", "")
-	if w.Code != 200 {
+	if w.Code != 401 {
 		t.Fatalf("public embed: %d %s", w.Code, w.Body.String())
 	}
 	w = requestAnon(h, "GET", "/api/roadmap-export?projectId=1", "")
-	if w.Code != 200 {
+	if w.Code != 401 {
 		t.Fatalf("public export: %d", w.Code)
 	}
 }

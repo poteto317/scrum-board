@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-func TestItemACLPublicAnonymousGet(t *testing.T) {
+func TestItemACLPublicAnonymousGetRequiresLogin(t *testing.T) {
 	m := fresh()
 	card, err := m.CreateItem(t.Context(), ItemInput{ColumnID: 1, Title: "pub", Description: "d"})
 	if err != nil {
@@ -23,18 +23,8 @@ func TestItemACLPublicAnonymousGet(t *testing.T) {
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/api/items/"+strconv.FormatInt(card.ID, 10), nil)
 	h.ServeHTTP(w, req)
-	if w.Code != 200 {
-		t.Fatalf("public get: %d %s", w.Code, w.Body)
-	}
-	var got Item
-	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
-		t.Fatal(err)
-	}
-	if got.ViewerCanEdit || got.ViewerCanManage {
-		t.Fatalf("anonymous public get must not set canEdit/canManage")
-	}
-	if got.ACL != nil {
-		t.Fatal("anonymous public must not include acl")
+	if w.Code != 401 || strings.Contains(w.Body.String(), card.Title) {
+		t.Fatalf("public item must require login: %d %s", w.Code, w.Body)
 	}
 }
 

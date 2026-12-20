@@ -196,9 +196,11 @@ func TestOriginGuardBlocksCrossOriginAttachmentUpload(t *testing.T) {
 }
 
 func TestOriginGuardAllowsNonBrowserClients(t *testing.T) {
-	h := NewHandler(fresh(), WithPublicOrigin(testPublicOrigin))
-	// MCP / curl: Basic auth, JSON body, no Origin and no Sec-Fetch-Site.
-	w := requestWithBasic(h, "POST", "/api/items", `{"columnId":1,"title":"via mcp","description":"d"}`, "admin", "test-password")
+	repo := fresh()
+	key, _ := seedAPIKey(t, repo, 1, "client")
+	h := NewHandler(repo, WithPublicOrigin(testPublicOrigin))
+	// MCP / curl: API key, JSON body, no Origin and no Sec-Fetch-Site.
+	w := requestWithAPIKey(h, "POST", "/api/items", `{"columnId":1,"title":"via mcp","description":"d"}`, key)
 	if w.Code != 201 {
 		t.Fatalf("non-browser POST=%d %s", w.Code, w.Body)
 	}
