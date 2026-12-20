@@ -62,7 +62,9 @@ describe('TodoCount', () => {
 
   it('shows Doing and Review even without Todo', () => {
     http.expectOne(url).flush({ count: 0, doing: 3, review: 2 });
-    expect(display()).toContain('Doing 3');
+    fixture.detectChanges();
+    const labels = Array.from(fixture.nativeElement.children, (el: Element) => el.textContent);
+    expect(labels).toEqual(['全プロジェクト合計', 'Doing 3', 'Review 2']);
     expect(display()).not.toContain('Todo');
     expect(fixture.nativeElement.getAttribute('title')).toBe('全プロジェクトのDoing 3件、Review 2件');
   });
@@ -72,7 +74,7 @@ describe('TodoCount', () => {
     TestBed.inject(HttpClient).post(path, {}).subscribe();
     http.expectOne(path).flush({});
     http.expectNone(url);
-    expect(display()).toBe('Todo 3');
+    expect(display()).toContain('Todo 3');
   });
 
   it('supersedes an in-flight read only after a successful API write', () => {
@@ -86,12 +88,12 @@ describe('TodoCount', () => {
     http.expectOne('/api/items/1').flush({});
     expect(pending.cancelled).toBe(true);
     http.expectOne(url).flush({ count: 12 });
-    expect(display()).toBe('Todo 12');
+    expect(display()).toContain('Todo 12');
   });
 
   it('clears the previous count on subject change and cancels reads on logout', () => {
     http.expectOne(url).flush({ count: 3 });
-    expect(display()).toBe('Todo 3');
+    expect(display()).toContain('Todo 3');
     auth.user.set({ id: 2 });
     expect(display()).toBe('—');
     const pending = http.expectOne(url);
