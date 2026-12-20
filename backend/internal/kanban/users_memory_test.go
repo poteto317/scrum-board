@@ -509,3 +509,42 @@ func (m *memoryRepo) enrichSecurityAuditLoginNames(ev *SecurityAuditEvent) {
 		}
 	}
 }
+
+func (m *memoryRepo) GoogleLinked(ctx context.Context, id int64) (bool, error) {
+	m.googleMu.Lock()
+	defer m.googleMu.Unlock()
+	if u, err := m.GetUser(ctx, id); err != nil || u.Disabled {
+		return false, ErrNotFound
+	}
+	_, linked := m.googleSubjects[id]
+	return linked, nil
+}
+func (m *memoryRepo) LinkGoogle(ctx context.Context, id int64, subject string) error {
+	m.googleMu.Lock()
+	defer m.googleMu.Unlock()
+	if u, err := m.GetUser(ctx, id); err != nil || u.Disabled || !validGoogleSubject(subject) {
+		return ErrNotFound
+	}
+	for owner, sub := range m.googleSubjects {
+		if owner == id || sub == subject {
+			return ErrGoogleLinkConflict
+		}
+	}
+	if m.googleSubjects == nil {
+		m.googleSubjects = make(map[int64]string)
+	}
+	m.googleSubjects[id] = subject
+	return nil
+}
+func (m *memoryRepo) UserByGoogleSubject(ctx context.Context, subject string) (User, error) {
+	m.googleMu.Lock()
+	defer m.googleMu.Unlock()
+	for id, sub := range m.googleSubjects {
+		if sub == subject {
+			if u, err := m.GetUser(ctx, id); err == nil && !u.Disabled {
+				return u, nil
+			}
+		}
+	}
+	return User{}, ErrNotFound
+}

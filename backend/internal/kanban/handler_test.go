@@ -17,6 +17,8 @@ import (
 )
 
 type memoryRepo struct {
+	googleMu                 sync.Mutex
+	googleSubjects           map[int64]string
 	columns                  []Column
 	cards                    map[int64]Item
 	next                     int64

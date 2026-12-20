@@ -23,6 +23,13 @@ const usersDDL = `CREATE TABLE IF NOT EXISTS users (
   CONSTRAINT chk_users_role CHECK (role IN ('admin', 'member'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`
 
+// Keep in sync with database/init/001_schema.sql (user_google_accounts).
+const googleAccountsDDL = `CREATE TABLE IF NOT EXISTS user_google_accounts (
+ user_id BIGINT NOT NULL PRIMARY KEY,
+ subject VARBINARY(255) NOT NULL UNIQUE,
+ CONSTRAINT fk_google_accounts_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB`
+
 // Keep in sync with database/init/001_schema.sql (sessions).
 const sessionsDDL = `CREATE TABLE IF NOT EXISTS sessions (
   id VARCHAR(64) NOT NULL PRIMARY KEY,
@@ -38,6 +45,9 @@ const sessionsDDL = `CREATE TABLE IF NOT EXISTS sessions (
 func (r MySQLRepository) InitializeUsers(ctx context.Context) error {
 	if _, err := r.DB.ExecContext(ctx, usersDDL); err != nil {
 		return fmt.Errorf("create users: %w", err)
+	}
+	if _, err := r.DB.ExecContext(ctx, googleAccountsDDL); err != nil {
+		return fmt.Errorf("create user_google_accounts: %w", err)
 	}
 	if err := r.ensureUsersPasswordChangedAt(ctx); err != nil {
 		return err
