@@ -114,6 +114,7 @@ POST /api/sprints/{id}/complete	handler.completeSprint
 POST /api/trash/purge	handler.purgeTrash
 POST /api/users	handler.createUser
 POST /api/users/me/api-keys	handler.createMyAPIKey
+POST /api/users/me/api-keys/projects/{projectId}	handler.createProjectAPIKey
 PUT /api/ai/credits	handler.putAICredits
 PUT /api/backlog/order	handler.reorderBacklog
 PUT /api/columns/order	handler.reorderColumns

@@ -39,6 +39,7 @@ COOKIE_ONLY = {
     ("POST", "/api/auth/logout-all"),
     ("GET", "/api/users/me/api-keys"),
     ("POST", "/api/users/me/api-keys"),
+    ("POST", "/api/users/me/api-keys/projects/{projectId}"),
     ("DELETE", "/api/users/me/api-keys/{id}"),
 }
 

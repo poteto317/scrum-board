@@ -4393,6 +4393,7 @@ paths:
                       format: int64
                     name:
                       type: string
+                    projectId: {type: integer, format: int64, minimum: 1, description: 限定キーのみ}
                     keyPrefix:
                       type: string
                     createdAt:
@@ -4455,6 +4456,68 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '401':
+          description: Cookie 無し／無効（API キー のみ不可）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+      description: セッション Cookie 必須（COOKIE_ONLY）。DB にはハッシュのみ保存。
+  /api/users/me/api-keys/projects/{projectId}:
+    post:
+      summary: プロジェクト限定 API キー発行（平文はこの応答のみ）
+      operationId: post_api_users_me_api_keys_projects_projectId
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema: {type: integer, format: int64, minimum: 1}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+      responses:
+        '201':
+          description: 発行成功（`apiKey` は平文・このレスポンスのみ）
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [id, name, keyPrefix, apiKey, createdAt, projectId]
+                properties:
+                  id:
+                    type: integer
+                    format: int64
+                  name:
+                    type: string
+                  keyPrefix:
+                    type: string
+                  projectId: {type: integer, format: int64, minimum: 1}
+                  apiKey:
+                    type: string
+                  createdAt:
+                    type: string
+                    format: date-time
+        '400':
+          description: 名前不正
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: プロジェクトが存在しません
         '401':
           description: Cookie 無し／無効（API キー のみ不可）
           content:
@@ -5748,8 +5811,8 @@ components:
       in: header
       name: X-Api-Key
       description: >-
-        ユーザー発行の API キー（平文は `sbk_` + hex）。`Authorization: Bearer sbk_…` でも可（非 `sbk_` Bearer は API キーとみなさない）。
-        Cookie が無いときミドルウェアが検証する（セッションは発行しない）。連続 5 回失敗で IP（+ key_prefix）ごと 15 分ロック（login とは別カウンタ）。
+        ユーザー発行の API キー（共通は `sbk_`、限定は `sbk_p_` の後に hex）。`Authorization: Bearer sbk_…` でも可（非 `sbk_` Bearer は API キーとみなさない）。
+        共通キーは有効な Cookie が無いときに検証する。限定キーは Cookie より優先し、対象外の操作には 403 を返す。projectId の省略時は対象を補完する（セッションは発行しない）。連続 5 回失敗で IP（+ key_prefix）ごと 15 分ロック（login とは別カウンタ）。
         失効・未知・disabled は認証が必要な経路で 401。change-password / logout-all / api-keys CRUD では不可（COOKIE_ONLY）。
     schedulerJobToken:
       type: apiKey

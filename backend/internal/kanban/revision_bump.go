@@ -30,7 +30,7 @@ var revisionBumpExclusions = []string{
 	"POST /api/perf-records", "DELETE /api/perf-records/{id}",
 	"POST /api/coverage-records", "DELETE /api/coverage-records/{id}",
 	// the key list never appears in a board response, and the 304 check runs after authentication
-	"POST /api/users/me/api-keys", "DELETE /api/users/me/api-keys/{id}",
+	"POST /api/users/me/api-keys", "POST /api/users/me/api-keys/projects/{projectId}", "DELETE /api/users/me/api-keys/{id}",
 }
 
 // revisionBumpJobPatterns lists the routes that write many rows one at a time without one
