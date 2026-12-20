@@ -29,6 +29,7 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:-scrum_dev}
       DB_NAME: scrumboard
       LISTEN_ADDRESS: 0.0.0.0:8080
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       AUTH_USER: ${AUTH_USER:-admin}
       ADMIN_INITIAL_PASSWORD: ${ADMIN_INITIAL_PASSWORD:-local_dev_admin}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}

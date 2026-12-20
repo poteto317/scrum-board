@@ -421,6 +421,9 @@ trap 'rm -f "$ENV_VARS_FILE" "$ENV_YAML_FILE" ${KEYS_STATE_FILE:+"$KEYS_STATE_FI
   echo "DB_NAME: $(yaml_env_value "$DB_NAME")"
   echo "DB_SOCKET: $(yaml_env_value "$DB_SOCKET")"
   echo "PUBLIC_ORIGIN: $(yaml_env_value "$PUBLIC_ORIGIN")"
+  if [[ -n "${GOOGLE_CLIENT_ID:-}" ]]; then
+    echo "GOOGLE_CLIENT_ID: $(yaml_env_value "$GOOGLE_CLIENT_ID")"
+  fi
   echo "AUTH_USER: $(yaml_env_value "$AUTH_USER")"
   echo "ATTACHMENT_GCS_BUCKET: $(yaml_env_value "$ATTACHMENT_GCS_BUCKET")"
 } >"$ENV_VARS_FILE"

@@ -8,7 +8,10 @@ grep -q 'map \$http_x_forwarded_proto \$forwarded_proto' "$CONF"
 grep -q 'proxy_set_header X-Forwarded-Proto \$forwarded_proto' "$CONF"
 grep -q 'add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;' "$CONF"
 grep -q 'server_tokens off;' "$CONF"
-grep -q "frame-ancestors 'none'" "$CONF"
+for config in "$CONF" "$ROOT/frontend/nginx.conf"; do
+  grep -Fq "frame-ancestors 'none'" "$config"
+  grep -Fq 'add_header Referrer-Policy strict-origin-when-cross-origin always;' "$config"
+done
 grep -q 'add_header Content-Security-Policy' "$CONF"
 # #273: frame-src must be host-fixed (not https: wildcard). Keep in sync with FE/BE defaults.
 for csp_file in \
@@ -16,6 +19,10 @@ for csp_file in \
   "$ROOT/frontend/nginx.conf" \
   "$ROOT/frontend/src/index.html"
 do
+  grep -Fq "script-src 'self' https://accounts.google.com/gsi/client;" "$csp_file"
+  grep -Fq "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style;" "$csp_file"
+  grep -Fq "connect-src 'self' https://accounts.google.com/gsi/ https://identitytoolkit.googleapis.com;" "$csp_file"
+  grep -Fq 'frame-src https://draw-my-map.example https://accounts.google.com/gsi/' "$csp_file"
   grep -q 'frame-src https://draw-my-map.example' "$csp_file" || {
     echo "error: $csp_file must set frame-src https://draw-my-map.example" >&2
     exit 1
