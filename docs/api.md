@@ -131,3 +131,10 @@ curl --fail-with-body -b 'sb_session=SESSION_ID' \
 ```
 
 詳細は OpenAPI の各 operation を参照してください。
+
+### Google アカウント連携
+
+`GET /api/public-config` の `googleClientId` がある場合に Google Identity Services を使用します。各 GET の直後に、応答の `nonce` を指定して取得した Google ID トークンを同じブラウザから `{"idToken":"…"}` として POST します。チャレンジは5分間有効です。失敗時は再取得してください。
+
+- 本人連携にはログイン中のセッション Cookie が必要です。`GET /api/users/me/google` で連携状態を取得し、未連携時だけ `POST /api/users/me/google` を使います。既存の紐付けと競合すると409になります。
+- ログイン時は `GET /api/auth/google/challenge` の後に `POST /api/auth/google` を呼びます。連携済みの有効なユーザーにだけセッション Cookie を発行します。未登録の場合は401を返します。
