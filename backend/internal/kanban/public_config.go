@@ -19,6 +19,9 @@ func NormalizePublicOrigin(raw string) string {
 
 func (h handler) publicConfig(w http.ResponseWriter, _ *http.Request) {
 	out := map[string]any{"publicOrigin": h.publicOrigin}
+	if h.google.clientID != "" {
+		out["googleClientId"] = h.google.clientID
+	}
 	if h.firebasePublic != nil {
 		out["firebase"] = h.firebasePublic
 	}

@@ -13,6 +13,8 @@ OPENAPI = ROOT / "docs" / "openapi.yaml"
 # Keep in sync with backend/internal/kanban/auth_middleware.go
 # (sessionExempt). That file is the source of truth.
 EXEMPT = {
+    ("GET", "/api/auth/google/challenge"),
+    ("POST", "/api/auth/google"),
     ("POST", "/api/auth/login"),
     ("POST", "/api/auth/firebase"),
     ("POST", "/api/auth/logout"),
@@ -35,6 +37,8 @@ SCHEDULER_EXEMPT = {
 }
 # Cookie session required; API key alone is rejected by the handler.
 COOKIE_ONLY = {
+    ("GET", "/api/users/me/google"),
+    ("POST", "/api/users/me/google"),
     ("POST", "/api/auth/change-password"),
     ("POST", "/api/auth/logout-all"),
     ("GET", "/api/users/me/api-keys"),

@@ -63,7 +63,7 @@ func newChatter(getenv func(string) string, maxTokens int64, opts ...option.Requ
 // buildHandler assembles the API handler. The AI endpoint is only wired up when a key is configured; the key is never logged.
 func buildHandler(repo kanban.Repository, getenv func(string) string, opts ...option.RequestOption) http.Handler {
 	limits := kanban.ParseAILimits(getenv)
-	var handlerOpts []kanban.Option
+	handlerOpts := []kanban.Option{kanban.WithGoogleClientID(getenv("GOOGLE_CLIENT_ID"))}
 	if formatter := newFormatter(getenv, opts...); formatter != nil {
 		handlerOpts = append(handlerOpts, kanban.WithItemFormatter(formatter))
 	}

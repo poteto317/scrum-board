@@ -9,6 +9,7 @@ import (
 )
 
 type handler struct {
+	google              googleAuth
 	repo                Repository
 	formatter           ItemFormatter
 	chatter             ItemChatter
@@ -285,6 +286,7 @@ func registerAllRoutes(mux routeRegistrar, h handler) {
 	registerBoardRoutes(mux, h)
 	registerItemRoutes(mux, h)
 	registerAuthRoutes(mux, h)
+	registerGoogleRoutes(mux, h)
 	registerAPIKeyRoutes(mux, h)
 	registerUserRoutes(mux, h)
 	registerProjectAIChatRoutes(mux, h)

@@ -24,6 +24,8 @@ func withUser(ctx context.Context, u User) context.Context {
 func sessionExempt(r *http.Request) bool {
 	path := r.URL.Path
 	switch {
+	case r.Method == http.MethodGet && path == "/api/auth/google/challenge", r.Method == http.MethodPost && path == "/api/auth/google":
+		return true
 	case r.Method == http.MethodPost && path == "/api/auth/login":
 		return true
 	case r.Method == http.MethodPost && path == "/api/auth/firebase":
