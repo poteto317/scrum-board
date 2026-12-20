@@ -30,6 +30,9 @@
         }
         <button class="primary" type="submit" [disabled]="submitting()">ログイン</button>
       </form>
+      @if (googleClientId(); as clientId) {
+        <app-google-button [clientId]="clientId" [(busy)]="submitting" (signedIn)="finishLogin()" />
+      }
     }
   </div>
 </main>

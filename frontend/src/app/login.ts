@@ -1,3 +1,4 @@
+import { GoogleButton } from './google-button';
 import { Component, inject, signal, ChangeDetectionStrategy, OnInit } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -12,7 +13,7 @@ import { from, switchMap } from 'rxjs';
 
 @Component({
   selector: 'app-login',
-  imports: [ReactiveFormsModule],
+  imports: [GoogleButton, ReactiveFormsModule],
   templateUrl: './login.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './login.css',
@@ -35,9 +36,12 @@ export class Login implements OnInit {
     password: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
   });
 
+  readonly googleClientId = signal('');
+
   ngOnInit() {
     this.api.publicConfig().subscribe({
       next: (cfg) => {
+        this.googleClientId.set(cfg.googleClientId?.trim() ?? '');
         this.firebase.set(cfg.firebase ?? null);
         this.configLoaded.set(true);
       },
@@ -50,6 +54,14 @@ export class Login implements OnInit {
 
   get useFirebase(): boolean {
     return this.firebase() != null;
+  }
+
+  finishLogin() {
+    this.projects.load();
+    this.headerMenu.load({ force: true });
+    const dest = safeReturnUrl(this.route.snapshot.queryParamMap.get('returnUrl')) ?? '/';
+    void this.router.navigateByUrl(dest);
+    this.submitting.set(false);
   }
 
   submit() {
@@ -70,11 +82,7 @@ export class Login implements OnInit {
     const cfg = this.firebase();
     const afterAuth = {
       next: () => {
-        this.projects.load();
-        this.headerMenu.load({ force: true });
-        const dest = safeReturnUrl(this.route.snapshot.queryParamMap.get('returnUrl')) ?? '/';
-        void this.router.navigateByUrl(dest);
-        this.submitting.set(false);
+        this.finishLogin();
       },
       error: (err: unknown) => {
         this.error.set(errorMessage(err));

@@ -1,3 +1,4 @@
+import { GoogleButton } from './google-button';
 import { ColumnScopeSettings } from './column-scope-settings';
 import { NgTemplateOutlet } from '@angular/common';
 import {
@@ -35,7 +36,7 @@ import { createApiKeysSettings } from './api-keys-settings';
 
 @Component({
   selector: 'app-settings',
-  imports: [RouterLink, NgTemplateOutlet, ColumnScopeSettings],
+  imports: [GoogleButton, RouterLink, NgTemplateOutlet, ColumnScopeSettings],
   templateUrl: './settings.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './settings.css',
@@ -115,7 +116,13 @@ export class SettingsPage implements OnInit {
     return this.auth.isAdmin();
   }
 
+  readonly googleClientId = signal('');
+
   ngOnInit() {
+    this.api.publicConfig().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: cfg => this.googleClientId.set(cfg.googleClientId?.trim() ?? ''),
+      error: () => this.googleClientId.set(''),
+    });
     this.reload();
     this.reloadAPIKeys();
     if (this.isAdmin) {
