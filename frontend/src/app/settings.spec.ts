@@ -71,8 +71,9 @@ function setup(opts: {
     );
   const getSecurityAudit = opts.getSecurityAudit ?? vi.fn(() => of({ events: [] }));
   const listAPIKeys = vi.fn((): Observable<APIKeyPublic[]> => of([]));
-  const createAPIKey = vi.fn(() =>
+  const createAPIKey = vi.fn((_name: string, projectId?: number) =>
     of({
+      projectId,
       id: 1,
       name: 'cli',
       keyPrefix: 'sbk_abcd1234',
@@ -104,6 +105,7 @@ function setup(opts: {
           boardMeta,
           patchBoardSettings,
           getSecurityAudit,
+          listProjects: () => of({ projects: [{ id: 7, name: 'App', position: 1 }] }),
           listAPIKeys,
           createAPIKey,
           revokeAPIKey,
@@ -131,6 +133,33 @@ describe('SettingsPage', () => {
     localStorage.removeItem('scrumboard:recent-pages:1');
     TestBed.resetTestingModule();
     vi.restoreAllMocks();
+  });
+
+  it('shows the issued scope in the one-time result and key list', () => {
+    const { f, listAPIKeys } = setup();
+    const select = f.nativeElement.querySelector(
+      'select[name="apiKeyProject"]',
+    ) as HTMLSelectElement;
+    select.value = '7';
+    select.dispatchEvent(new Event('change'));
+    listAPIKeys.mockReturnValue(
+      of([
+        {
+          id: 1,
+          projectId: 7,
+          name: 'cli',
+          keyPrefix: 'sbk_p_abcd',
+          createdAt: '2026-01-01T00:00:00Z',
+          lastUsedAt: null,
+        },
+      ]),
+    );
+    f.componentInstance.apiKeyName.set('cli');
+    f.componentInstance.createAPIKey();
+    f.detectChanges();
+    const section = f.nativeElement.querySelector('[aria-labelledby="api-keys-heading"]');
+    expect(section.querySelector('[role="status"]').textContent).toContain('App (#7)');
+    expect(section.querySelector('tbody').textContent).toContain('App (#7)');
   });
 
   it('lets members toggle recent pages and reflects sidebar changes', () => {

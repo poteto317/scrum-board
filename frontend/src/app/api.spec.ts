@@ -15,6 +15,13 @@ describe('Api', () => {
     http = TestBed.inject(HttpTestingController);
   });
   afterEach(() => http.verify());
+  it('issues a scoped API key through its dedicated endpoint', () => {
+    api.createAPIKey('cli', 7).subscribe();
+    const req = http.expectOne('/api/users/me/api-keys/projects/7');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ name: 'cli' });
+    req.flush({});
+  });
   it('boardMeta GETs /api/board/meta without items or query', () => {
     let body: unknown;
     api.boardMeta().subscribe((b) => (body = b));

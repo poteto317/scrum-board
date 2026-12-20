@@ -101,7 +101,7 @@ export class SettingsPage implements OnInit {
   readonly securityAuditEvents = signal<SecurityAuditEvent[]>([]);
   private securityAuditGeneration = 0;
 
-  private readonly apiKeysState = createApiKeysSettings(this.api, this.destroyRef);
+  readonly apiKeysState = createApiKeysSettings(this.api, this.destroyRef);
   readonly apiKeysLoading = this.apiKeysState.apiKeysLoading;
   readonly apiKeysError = this.apiKeysState.apiKeysError;
   readonly apiKeys = this.apiKeysState.apiKeys;

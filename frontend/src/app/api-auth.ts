@@ -14,6 +14,7 @@ export type PublicConfig = {
 };
 
 export type APIKeyPublic = {
+  projectId?: number;
   id: number;
   name: string;
   keyPrefix: string;
@@ -42,8 +43,10 @@ export function authApi(http: HttpClient) {
     listAPIKeys() {
       return http.get<APIKeyPublic[]>('/api/users/me/api-keys');
     },
-    createAPIKey(name: string) {
-      return http.post<APIKeyCreated>('/api/users/me/api-keys', { name });
+    createAPIKey(name: string, projectId?: number) {
+      const base = '/api/users/me/api-keys';
+      const url = projectId === undefined ? base : `${base}/projects/${projectId}`;
+      return http.post<APIKeyCreated>(url, { name });
     },
     revokeAPIKey(id: number) {
       return http.delete(`/api/users/me/api-keys/${id}`, { responseType: 'text' });
