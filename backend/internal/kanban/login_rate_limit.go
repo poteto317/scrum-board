@@ -13,7 +13,7 @@ const (
 )
 
 // LoginAttemptLimiter tracks consecutive failed password attempts per client IP and per
-// login-name + client-IP pair (form login and Basic auth use separate instances).
+// login-name + client-IP pair.
 // Keying the login name with the IP means a third party cannot lock someone else's
 // login from another address (#171).
 type LoginAttemptLimiter interface {

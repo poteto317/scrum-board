@@ -27,7 +27,7 @@ func (h handler) login(w http.ResponseWriter, r *http.Request) {
 	now := h.now().UTC()
 	// verifyCredentials clears login-key failures once credentials are accepted (before session I/O),
 	// so a transient CreateSession failure does not push a valid user toward 429.
-	user, result := h.verifyCredentials(r, h.loginAttempts, loginName, in.Password, "login", now)
+	user, result := h.verifyCredentials(r, h.loginAttempts, loginName, in.Password, now)
 	switch result {
 	case credentialLocked:
 		reply(w, 429, map[string]string{"message": msgLoginRateLimited})
@@ -132,19 +132,16 @@ const (
 	credentialLocked                    // limiter refused: no lookup, no compare, nothing recorded
 )
 
-// verifyCredentials is the rate-limited password check shared by POST /api/auth/login and
-// Authorization: Basic. loginName must already be trimmed and non-empty; callers decide how
+// verifyCredentials is the rate-limited password check for POST /api/auth/login. loginName must already be trimmed and non-empty; callers decide how
 // to reply. Order: Allow → lookup → success-cache hit (skip compare) or one compare
 // (dummy hash when missing/disabled/lookup error — do not short-circuit reject paths, L-085)
 // → RecordFailure or RecordSuccess on the given limiter. A successful cache hit skips bcrypt;
-// reject paths and first-time success still compare once. authMethod is "login" or "basic"
-// for security audit attrs. Success is not audited here (form login audits after CreateSession;
-// Basic success is not audited per request).
-func (h handler) verifyCredentials(r *http.Request, limiter LoginAttemptLimiter, loginName, password, authMethod string, now time.Time) (User, credentialResult) {
+// reject paths and first-time success still compare once. The caller audits success after session creation.
+func (h handler) verifyCredentials(r *http.Request, limiter LoginAttemptLimiter, loginName, password string, now time.Time) (User, credentialResult) {
 	loginKey := strings.ToLower(loginName)
 	ip := clientIP(r)
 	if !limiter.Allow(loginKey, ip, now) {
-		auditAuthLoginWarn("locked", authMethod, loginKey, ip)
+		auditAuthLoginWarn("locked", "login", loginKey, ip)
 		return User{}, credentialLocked
 	}
 	user, err := h.repo.GetUserByLoginName(r.Context(), loginName)
@@ -157,7 +154,7 @@ func (h handler) verifyCredentials(r *http.Request, limiter LoginAttemptLimiter,
 	match := h.checkPassword(hash, password)
 	if !okUser || !match {
 		limiter.RecordFailure(loginKey, ip, now)
-		auditAuthLoginWarn("failure", authMethod, loginKey, ip)
+		auditAuthLoginWarn("failure", "login", loginKey, ip)
 		return User{}, credentialRejected
 	}
 	h.credSuccessCache.put(loginKey, password, hash, now)
@@ -192,7 +189,7 @@ func (h handler) logout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(204)
 }
 
-// logoutAll requires a valid session Cookie (Basic / API key alone is not enough).
+// logoutAll requires a valid session Cookie (API key alone is not enough).
 func (h handler) logoutAll(w http.ResponseWriter, r *http.Request) {
 	actor, ok := h.requireCookieUser(w, r)
 	if !ok {
@@ -221,7 +218,7 @@ func (h handler) me(w http.ResponseWriter, r *http.Request) {
 	reply(w, 200, pub)
 }
 
-// changePassword requires a valid session Cookie (Basic / API key alone is not enough).
+// changePassword requires a valid session Cookie (API key alone is not enough).
 func (h handler) changePassword(w http.ResponseWriter, r *http.Request) {
 	actor, ok := h.requireCookieUser(w, r)
 	if !ok {

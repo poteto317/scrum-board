@@ -67,6 +67,17 @@ func TestAuthLoginLogoutMe(t *testing.T) {
 	if me.Code != 401 {
 		t.Fatalf("me after logout=%d", me.Code)
 	}
+	// Older browsers can resend cached credentials without Fetch Metadata.
+	replay := httptest.NewRequest("GET", "/api/auth/me", nil)
+	replay.Header.Set("User-Agent", "Mozilla/5.0 (iPhone)")
+	replay.AddCookie(cookie)
+	replay.SetBasicAuth("admin", "test-password")
+	after := httptest.NewRecorder()
+	h.ServeHTTP(after, replay)
+	if after.Code != 401 {
+		t.Fatalf("browser Basic after logout=%d", after.Code)
+	}
+
 }
 
 func TestSessionCookieSecureFollowsForwardedProto(t *testing.T) {
@@ -195,202 +206,32 @@ func TestDisableUserDeletesSessions(t *testing.T) {
 	}
 }
 
-func TestSessionMiddlewareBasicAuth(t *testing.T) {
-	h := NewHandler(fresh())
-
-	ok := requestWithBasic(h, "GET", "/api/board", "", "admin", "test-password")
-	if ok.Code != 200 {
-		t.Fatalf("basic board=%d %s", ok.Code, ok.Body)
-	}
-	if findSessionCookie(ok) != nil {
-		t.Fatal("basic auth must not Set-Cookie sb_session")
-	}
-	for _, c := range ok.Result().Cookies() {
-		if c.Name == SessionCookieName {
-			t.Fatal("unexpected session cookie")
-		}
-	}
-
-	bad := requestWithBasic(h, "GET", "/api/board", "", "admin", "wrong")
-	if bad.Code != 401 || !strings.Contains(bad.Body.String(), msgLoginRequired) {
-		t.Fatalf("bad basic=%d %s", bad.Code, bad.Body)
-	}
-	if strings.Contains(bad.Body.String(), "wrong") || strings.Contains(bad.Body.String(), "test-password") {
-		t.Fatal("failure leaked password")
-	}
-
-	// valid cookie wins even if Basic is wrong
-	both := httptest.NewRecorder()
-	r := httptest.NewRequest("GET", "/api/board", nil)
-	r.AddCookie(&http.Cookie{Name: SessionCookieName, Value: HandlerTestSessionID})
-	r.SetBasicAuth("admin", "wrong")
-	h.ServeHTTP(both, r)
-	if both.Code != 200 {
-		t.Fatalf("cookie preferred=%d %s", both.Code, both.Body)
-	}
-
-	// invalid session cookie falls through to valid Basic
-	stale := httptest.NewRecorder()
-	rStale := httptest.NewRequest("GET", "/api/board", nil)
-	rStale.AddCookie(&http.Cookie{Name: SessionCookieName, Value: "nonexistent-session"})
-	rStale.SetBasicAuth("admin", "test-password")
-	h.ServeHTTP(stale, rStale)
-	if stale.Code != 200 {
-		t.Fatalf("invalid cookie basic fallthrough=%d %s", stale.Code, stale.Body)
-	}
-
-	disabled := fresh()
-	disabled.users[0].Disabled = true
-	w := requestWithBasic(NewHandler(disabled), "GET", "/api/board", "", "admin", "test-password")
-	if w.Code != 401 || !strings.Contains(w.Body.String(), msgLoginRequired) {
-		t.Fatalf("disabled basic=%d %s", w.Code, w.Body)
-	}
-
-	me := requestWithBasic(h, "GET", "/api/auth/me", "", "admin", "test-password")
-	if me.Code != 200 {
-		t.Fatalf("me basic=%d %s", me.Code, me.Body)
-	}
-	var pub UserPublic
-	if err := json.Unmarshal(me.Body.Bytes(), &pub); err != nil {
+func TestBasicRejectedAndPublicItemsRequireAuthentication(t *testing.T) {
+	repo := fresh()
+	card, err := repo.CreateItem(t.Context(), ItemInput{ColumnID: 1, Title: "pub"})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if pub.LoginName != "admin" {
-		t.Fatalf("me user %#v", pub)
-	}
-
-	// browser-like: valid users Basic is accepted even with Sec-Fetch-Site (mobile Safari)
-	browserBasic := httptest.NewRecorder()
-	rBrowser := httptest.NewRequest("GET", "/api/board", nil)
-	rBrowser.Header.Set("Sec-Fetch-Site", "same-origin")
-	rBrowser.SetBasicAuth("admin", "test-password")
-	h.ServeHTTP(browserBasic, rBrowser)
-	if browserBasic.Code != 200 {
-		t.Fatalf("basic with Sec-Fetch-Site=%d %s", browserBasic.Code, browserBasic.Body)
-	}
-
-	// valid cookie still wins with Sec-Fetch-Site (browser session)
-	browserCookie := httptest.NewRecorder()
-	rCookie := httptest.NewRequest("GET", "/api/board", nil)
-	rCookie.Header.Set("Sec-Fetch-Site", "same-origin")
-	rCookie.AddCookie(&http.Cookie{Name: SessionCookieName, Value: HandlerTestSessionID})
-	h.ServeHTTP(browserCookie, rCookie)
-	if browserCookie.Code != 200 {
-		t.Fatalf("cookie with Sec-Fetch-Site=%d %s", browserCookie.Code, browserCookie.Body)
-	}
-
-	for _, site := range []string{"none", "cross-site"} {
-		t.Run("Sec-Fetch-Site="+site, func(t *testing.T) {
-			basic := httptest.NewRecorder()
-			rBasic := httptest.NewRequest("GET", "/api/board", nil)
-			rBasic.Header.Set("Sec-Fetch-Site", site)
-			rBasic.SetBasicAuth("admin", "test-password")
-			h.ServeHTTP(basic, rBasic)
-			if basic.Code != 200 {
-				t.Fatalf("basic with Sec-Fetch-Site %q=%d %s", site, basic.Code, basic.Body)
+	card.ViewAccess = ViewAccessPublic
+	repo.cards[card.ID] = card
+	key, _ := seedAPIKey(t, repo, 1, "read")
+	h := NewHandler(repo)
+	byNumber := "/api/items/by-number/" + strconv.FormatInt(card.Number, 10)
+	for _, path := range []string{"/api/auth/me", "/api/board", "/api/items/" + strconv.FormatInt(card.ID, 10), byNumber, byNumber + "/attachments"} {
+		t.Run(path, func(t *testing.T) {
+			if w := requestAnon(h, "GET", path, ""); w.Code != 401 {
+				t.Fatalf("anonymous=%d", w.Code)
 			}
-			cookie := httptest.NewRecorder()
-			rSess := httptest.NewRequest("GET", "/api/board", nil)
-			rSess.Header.Set("Sec-Fetch-Site", site)
-			rSess.AddCookie(&http.Cookie{Name: SessionCookieName, Value: HandlerTestSessionID})
-			h.ServeHTTP(cookie, rSess)
-			if cookie.Code != 200 {
-				t.Fatalf("cookie with Sec-Fetch-Site %q=%d %s", site, cookie.Code, cookie.Body)
+			if w := requestWithBasic(h, "GET", path, "", "admin", "test-password"); w.Code != 401 || w.Header().Get("WWW-Authenticate") != "" {
+				t.Fatalf("basic=%d", w.Code)
+			}
+			if w := request(h, "GET", path, ""); w.Code != 200 {
+				t.Fatalf("session=%d", w.Code)
+			}
+			if w := requestWithAPIKey(h, "GET", path, "", key); w.Code != 200 {
+				t.Fatalf("api key=%d", w.Code)
 			}
 		})
-	}
-
-	// cookie identity wins over valid Basic (different users)
-	repo := fresh()
-	member, err := repo.CreateUser(t.Context(), UserCreateInput{
-		LoginName: "member-me", Password: "password1", DisplayName: "Member", Role: RoleMember,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	memberSess, err := repo.CreateSession(t.Context(), member.ID, time.Now().UTC())
-	if err != nil {
-		t.Fatal(err)
-	}
-	meBoth := httptest.NewRecorder()
-	rMe := httptest.NewRequest("GET", "/api/auth/me", nil)
-	rMe.AddCookie(&http.Cookie{Name: SessionCookieName, Value: memberSess.ID})
-	rMe.SetBasicAuth("admin", "test-password")
-	NewHandler(repo).ServeHTTP(meBoth, rMe)
-	if meBoth.Code != 200 {
-		t.Fatalf("me cookie+basic=%d %s", meBoth.Code, meBoth.Body)
-	}
-	var mePub UserPublic
-	if err := json.Unmarshal(meBoth.Body.Bytes(), &mePub); err != nil {
-		t.Fatal(err)
-	}
-	if mePub.LoginName != "member-me" || mePub.ID != member.ID {
-		t.Fatalf("cookie must win over basic: %#v", mePub)
-	}
-}
-
-func TestSessionOptionalBasicAuth(t *testing.T) {
-	repo := fresh()
-	pub, err := repo.CreateItem(t.Context(), ItemInput{ColumnID: 1, Title: "pub", Description: "d"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	pub.ViewAccess = ViewAccessPublic
-	repo.cards[pub.ID] = pub
-	secret, err := repo.CreateItem(t.Context(), ItemInput{ColumnID: 1, Title: "secret", Description: "d"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	secret.ViewAccess = ViewAccessRestricted
-	secret.EditAccess = EditAccessRestricted
-	repo.cards[secret.ID] = secret
-	repo.aclEntries[secret.ID] = ItemACL{ViewUserIDs: []int64{1}}
-
-	h := NewHandler(repo)
-	pubPath := "/api/items/by-number/" + strconv.FormatInt(pub.Number, 10)
-	secPath := "/api/items/by-number/" + strconv.FormatInt(secret.Number, 10)
-
-	if w := requestAnon(h, "GET", pubPath, ""); w.Code != 200 {
-		t.Fatalf("anon public=%d %s", w.Code, w.Body)
-	}
-	if w := requestAnon(h, "GET", secPath, ""); w.Code != 401 {
-		t.Fatalf("anon restricted=%d %s", w.Code, w.Body)
-	}
-
-	if w := requestWithBasic(h, "GET", secPath, "", "admin", "test-password"); w.Code != 200 {
-		t.Fatalf("basic restricted=%d %s", w.Code, w.Body)
-	}
-
-	bad := httptest.NewRecorder()
-	rBad := httptest.NewRequest("GET", secPath, nil)
-	rBad.SetBasicAuth("admin", "wrong")
-	h.ServeHTTP(bad, rBad)
-	if bad.Code != 401 {
-		t.Fatalf("bad basic restricted=%d %s", bad.Code, bad.Body)
-	}
-
-	skip := httptest.NewRecorder()
-	rSkip := httptest.NewRequest("GET", pubPath, nil)
-	rSkip.Header.Set("Sec-Fetch-Site", "same-origin")
-	rSkip.SetBasicAuth("admin", "test-password")
-	h.ServeHTTP(skip, rSkip)
-	if skip.Code != 200 {
-		t.Fatalf("basic+Sec-Fetch public=%d %s", skip.Code, skip.Body)
-	}
-	var asAdmin Item
-	if err := json.Unmarshal(skip.Body.Bytes(), &asAdmin); err != nil {
-		t.Fatal(err)
-	}
-	if !asAdmin.ViewerCanEdit {
-		t.Fatal("Sec-Fetch basic must attach CurrentUser when password matches users")
-	}
-
-	skipSec := httptest.NewRecorder()
-	rSkipSec := httptest.NewRequest("GET", secPath, nil)
-	rSkipSec.Header.Set("Sec-Fetch-Site", "cross-site")
-	rSkipSec.SetBasicAuth("admin", "test-password")
-	h.ServeHTTP(skipSec, rSkipSec)
-	if skipSec.Code != 200 {
-		t.Fatalf("basic+Sec-Fetch restricted=%d %s", skipSec.Code, skipSec.Body)
 	}
 }
 
@@ -447,7 +288,7 @@ func TestAuthLoginIPRateLimitBlocksOtherLogin(t *testing.T) {
 	}
 }
 
-// 他人（別の IP）の失敗で自分のログインが止まらない（#171）。Basic の TestBasicAuthLoginNameLockDoesNotSpanIPs と対（L-095）。
+// 他人（別の IP）の失敗で自分のログインが止まらない（#171）。（L-095）
 func TestAuthLoginLockDoesNotSpanIPs(t *testing.T) {
 	h := NewHandler(fresh())
 	const ipA, ipB = "203.0.113.50", "203.0.113.60"

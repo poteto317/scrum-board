@@ -15,14 +15,14 @@ func TestVerifyCredentialsSuccessCacheSecondSkipCompare(t *testing.T) {
 	h := handler{repo: repo, checkPassword: chk.check, credSuccessCache: newCredentialSuccessCache()}
 	r := httptest.NewRequest("GET", "/", nil)
 	now := time.Now().UTC()
-	if _, got := h.verifyCredentials(r, lim, "admin", "test-password", "basic", now); got != credentialAccepted {
+	if _, got := h.verifyCredentials(r, lim, "admin", "test-password", now); got != credentialAccepted {
 		t.Fatalf("first: %d", got)
 	}
 	if len(chk.hashes) != 1 {
 		t.Fatalf("first compare want 1 got %d", len(chk.hashes))
 	}
 	lookupsAfterFirst := repo.calls
-	if _, got := h.verifyCredentials(r, lim, "admin", "test-password", "basic", now.Add(time.Second)); got != credentialAccepted {
+	if _, got := h.verifyCredentials(r, lim, "admin", "test-password", now.Add(time.Second)); got != credentialAccepted {
 		t.Fatalf("second: %d", got)
 	}
 	if len(chk.hashes) != 1 {
@@ -43,7 +43,7 @@ func TestVerifyCredentialsRejectPathsStillCompareAfterWarmCache(t *testing.T) {
 	h := handler{repo: repo, checkPassword: chk.check, credSuccessCache: cache}
 	r := httptest.NewRequest("GET", "/", nil)
 	now := time.Now().UTC()
-	if _, got := h.verifyCredentials(r, lim, "admin", "test-password", "basic", now); got != credentialAccepted {
+	if _, got := h.verifyCredentials(r, lim, "admin", "test-password", now); got != credentialAccepted {
 		t.Fatalf("warm: %d", got)
 	}
 	cases := []struct {
@@ -74,14 +74,14 @@ func TestVerifyCredentialsRejectPathsStillCompareAfterWarmCache(t *testing.T) {
 				}
 			}
 			// re-warm so each case starts with a hit available for the good password
-			if _, got := h.verifyCredentials(r, lim, "admin", "test-password", "basic", now); got != credentialAccepted {
+			if _, got := h.verifyCredentials(r, lim, "admin", "test-password", now); got != credentialAccepted {
 				t.Fatalf("re-warm: %d", got)
 			}
 			chk.hashes = nil
 			if tc.mutate != nil {
 				tc.mutate()
 			}
-			if _, got := h.verifyCredentials(r, lim, tc.user, tc.pass, "basic", now.Add(time.Second)); got != credentialRejected {
+			if _, got := h.verifyCredentials(r, lim, tc.user, tc.pass, now.Add(time.Second)); got != credentialRejected {
 				t.Fatalf("want rejected got %d", got)
 			}
 			if len(chk.hashes) != 1 {
@@ -103,7 +103,7 @@ func TestVerifyCredentialsHashChangeBypassesCache(t *testing.T) {
 	h := handler{repo: repo, checkPassword: chk.check, credSuccessCache: newCredentialSuccessCache()}
 	r := httptest.NewRequest("GET", "/", nil)
 	now := time.Now().UTC()
-	if _, got := h.verifyCredentials(r, lim, "admin", "test-password", "basic", now); got != credentialAccepted {
+	if _, got := h.verifyCredentials(r, lim, "admin", "test-password", now); got != credentialAccepted {
 		t.Fatalf("first: %d", got)
 	}
 	for i := range mem.users {
@@ -112,7 +112,7 @@ func TestVerifyCredentialsHashChangeBypassesCache(t *testing.T) {
 		}
 	}
 	chk.hashes = nil
-	if _, got := h.verifyCredentials(r, lim, "admin", "test-password", "basic", now.Add(time.Second)); got != credentialRejected {
+	if _, got := h.verifyCredentials(r, lim, "admin", "test-password", now.Add(time.Second)); got != credentialRejected {
 		t.Fatalf("after hash change want rejected got %d", got)
 	}
 	if len(chk.hashes) != 1 {
@@ -128,38 +128,16 @@ func TestVerifyCredentialsLockedSkipsCache(t *testing.T) {
 	h := handler{repo: repo, checkPassword: chk.check, credSuccessCache: newCredentialSuccessCache()}
 	r := httptest.NewRequest("GET", "/", nil)
 	now := time.Now().UTC()
-	if _, got := h.verifyCredentials(r, lim, "admin", "test-password", "basic", now); got != credentialAccepted {
+	if _, got := h.verifyCredentials(r, lim, "admin", "test-password", now); got != credentialAccepted {
 		t.Fatalf("warm: %d", got)
 	}
 	lim.allow = false
 	chk.hashes = nil
 	lookups := repo.calls
-	if _, got := h.verifyCredentials(r, lim, "admin", "test-password", "basic", now.Add(time.Second)); got != credentialLocked {
+	if _, got := h.verifyCredentials(r, lim, "admin", "test-password", now.Add(time.Second)); got != credentialLocked {
 		t.Fatalf("want locked got %d", got)
 	}
 	if repo.calls != lookups || len(chk.hashes) != 0 {
 		t.Fatalf("locked must skip lookup/compare: lookups=%d compares=%d", repo.calls-lookups, len(chk.hashes))
-	}
-}
-
-func TestBasicAuthSecondRequestSkipsBcrypt(t *testing.T) {
-	_ = withAuditLog(t)
-	repo := &lookupRepo{memoryRepo: fresh()}
-	chk := &recordingChecker{}
-	h := NewHandler(repo, withPasswordChecker(chk.check))
-	if w := basicReq(h, "/api/board", "admin", "test-password", ""); w.Code != 200 {
-		t.Fatalf("first: %d %s", w.Code, w.Body)
-	}
-	if len(chk.hashes) != 1 {
-		t.Fatalf("first compares=%d", len(chk.hashes))
-	}
-	if w := basicReq(h, "/api/board", "admin", "test-password", ""); w.Code != 200 {
-		t.Fatalf("second: %d %s", w.Code, w.Body)
-	}
-	if len(chk.hashes) != 1 {
-		t.Fatalf("second must skip bcrypt; compares=%d", len(chk.hashes))
-	}
-	if repo.calls < 2 {
-		t.Fatalf("expected at least 2 lookups, got %d", repo.calls)
 	}
 }

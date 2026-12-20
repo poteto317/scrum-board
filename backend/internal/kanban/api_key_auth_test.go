@@ -62,21 +62,14 @@ func TestAPIKeyBearerSbkSucceeds(t *testing.T) {
 	}
 }
 
-func TestAPIKeyNonSbkBearerFallsThroughToBasic(t *testing.T) {
+func TestAPIKeyNonSbkBearerRejected(t *testing.T) {
 	repo := fresh()
 	h := NewHandler(repo)
 	w := requestWithBearer(h, "GET", "/api/board", "", "not-an-api-key")
 	if w.Code != 401 {
 		t.Fatalf("non-sbk bearer alone want 401 got %d", w.Code)
 	}
-	w = httptest.NewRecorder()
-	r := httptest.NewRequest("GET", "/api/board", nil)
-	r.Header.Set("Authorization", "Bearer oauth-token")
-	r.SetBasicAuth("admin", "test-password")
-	h.ServeHTTP(w, r)
-	if w.Code != 200 {
-		t.Fatalf("non-sbk bearer + basic want 200 got %d %s", w.Code, w.Body)
-	}
+
 }
 
 func TestAPIKeyRevokedAndUnknown401(t *testing.T) {
@@ -110,7 +103,7 @@ func TestAPIKeyDisabledUser401(t *testing.T) {
 	}
 }
 
-func TestAPIKeySessionOptionalRevokedContinuesAnonymous(t *testing.T) {
+func TestAPIKeyRevokedCannotReadPublicItem(t *testing.T) {
 	repo := fresh()
 	plain, key := seedAPIKey(t, repo, 1, "tmp")
 	_ = repo.RevokeAPIKey(t.Context(), 1, key.ID)
@@ -126,8 +119,8 @@ func TestAPIKeySessionOptionalRevokedContinuesAnonymous(t *testing.T) {
 	repo.cards[item.ID] = card
 	h := NewHandler(repo)
 	w := requestWithAPIKey(h, "GET", "/api/items/"+strconv.FormatInt(item.ID, 10), "", plain)
-	if w.Code != 200 {
-		t.Fatalf("sessionOptional revoked key → anonymous: %d %s", w.Code, w.Body)
+	if w.Code != 401 {
+		t.Fatalf("revoked key: %d %s", w.Code, w.Body)
 	}
 }
 

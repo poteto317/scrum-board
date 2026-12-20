@@ -23,9 +23,6 @@ type handler struct {
 	blobs               BlobStorage
 	rateLimiter         AIRateLimiter
 	loginAttempts       LoginAttemptLimiter
-	// basicAttempts limits Authorization: Basic failures (same thresholds as login, separate counters
-	// so edge Basic resent by browsers cannot lock the login form — L-1001).
-	basicAttempts LoginAttemptLimiter
 	// apiKeyAttempts limits API-key failures (same thresholds, separate counters).
 	apiKeyAttempts LoginAttemptLimiter
 	// firebaseAttempts limits Firebase exchange failures (same thresholds, separate counters).
@@ -137,15 +134,6 @@ func WithLoginAttemptLimiter(l LoginAttemptLimiter) Option {
 	}
 }
 
-// WithBasicAuthAttemptLimiter injects a custom Basic-auth failure limiter (tests). Nil keeps the current limiter.
-func WithBasicAuthAttemptLimiter(l LoginAttemptLimiter) Option {
-	return func(h *handler) {
-		if l != nil {
-			h.basicAttempts = l
-		}
-	}
-}
-
 // WithAPIKeyAttemptLimiter injects a custom API-key failure limiter (tests). Nil keeps the current limiter.
 func WithAPIKeyAttemptLimiter(l LoginAttemptLimiter) Option {
 	return func(h *handler) {
@@ -245,13 +233,13 @@ func (h handler) now() time.Time {
 
 func NewHandler(repo Repository, opts ...Option) http.Handler {
 	h := handler{
-		repo:              repo,
-		slots:             make(chan struct{}, maxConcurrentFormats),
-		projectChats:      newUserInFlight(),
-		blobs:             UnavailableBlobStorage{},
-		rateLimiter:       NewNoopAIRateLimiter(),
-		loginAttempts:     NewMemoryLoginAttemptLimiter(),
-		basicAttempts:     NewMemoryLoginAttemptLimiter(),
+		repo:          repo,
+		slots:         make(chan struct{}, maxConcurrentFormats),
+		projectChats:  newUserInFlight(),
+		blobs:         UnavailableBlobStorage{},
+		rateLimiter:   NewNoopAIRateLimiter(),
+		loginAttempts: NewMemoryLoginAttemptLimiter(),
+
 		apiKeyAttempts:    NewMemoryLoginAttemptLimiter(),
 		firebaseAttempts:  NewMemoryLoginAttemptLimiter(),
 		schedulerAttempts: NewMemoryLoginAttemptLimiter(),
