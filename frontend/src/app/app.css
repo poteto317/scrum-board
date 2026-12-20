@@ -13,7 +13,7 @@
 }
 .app-header > .brand {
   justify-self: start;
-  min-width: 0;
+  min-width: max-content;
 }
 .app-header > app-project-switcher {
   grid-column: 2;
