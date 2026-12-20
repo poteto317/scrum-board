@@ -69,19 +69,19 @@ fi
 # bash 3.2 + set -u: empty OPT append must not unbound (mirrors deploy ACCESSOR pattern only).
 "$BASH_BIN" -c '
 set -euo pipefail
-REQ_SECRET_ID=(id-db id-auth id-admin id-sched)
+REQ_SECRET_ID=(id-db id-admin id-sched)
 OPT_SECRET_ID=()
 ACCESSOR_SECRETS=("${REQ_SECRET_ID[@]}")
 if [[ "${#OPT_SECRET_ID[@]}" -gt 0 ]]; then
   ACCESSOR_SECRETS+=("${OPT_SECRET_ID[@]}")
 fi
-[[ "${#ACCESSOR_SECRETS[@]}" -eq 4 ]]
+[[ "${#ACCESSOR_SECRETS[@]}" -eq 3 ]]
 OPT_SECRET_ID=(id-anthropic)
 ACCESSOR_SECRETS=("${REQ_SECRET_ID[@]}")
 if [[ "${#OPT_SECRET_ID[@]}" -gt 0 ]]; then
   ACCESSOR_SECRETS+=("${OPT_SECRET_ID[@]}")
 fi
-[[ "${#ACCESSOR_SECRETS[@]}" -eq 5 ]]
+[[ "${#ACCESSOR_SECRETS[@]}" -eq 4 ]]
 '
 
 echo "ok: check-deploy-anthropic-optional"
