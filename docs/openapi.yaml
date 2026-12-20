@@ -2,9 +2,9 @@ openapi: 3.1.0
 info:
   title: Scrum Board API
   version: 0.1.0
-  description: 'スクラムかんばん HTTP API の契約正本。アプリ認証は Cookie `sb_session`、ユーザー API キー（`X-Api-Key` または `Authorization: Bearer sbk_…`）、または HTTP Basic（users テーブルの login_name / password。過渡的に受理）のいずれか（先勝ち）。ブラウザ本線は Firebase ID
+  description: 'スクラムかんばん HTTP API の契約正本。アプリ認証は Cookie `sb_session` またはユーザー API キー（`X-Api-Key`、`Authorization: Bearer sbk_…`）。ブラウザは Firebase ID
     トークン交換（`POST /api/auth/firebase`）または従来の `POST /api/auth/login`。本番
-    nginx の HTTP Basic はゲートウェイ層であり、operation の security には含めない。受け付けない入力は黙って別解釈へ落とさず 4xx 等で拒否する。v0.1.0:
+    nginx は Basic 認証を要求しない。受け付けない入力は黙って別解釈へ落とさず 4xx 等で拒否する。v0.1.0:
     全 HTTP ルートの paths・認証（exempt/optional/必須）・主要 operation の request/response を載せる。未具体化の応答は JsonValue。当該 API
     を変更するときは update-api-doc スキルに従い JsonValue を具体 schema に置き換える。共通の拒否（#172）: GET・HEAD・OPTIONS
     以外は、`Origin` が `PUBLIC_ORIGIN`（未設定ならリクエストの origin）と一致しないと 403（`リクエスト元が不正です。`）。`Origin`
@@ -15,7 +15,7 @@ info:
     必須。'
 servers:
 - url: http://127.0.0.1:4200
-  description: ローカル（compose / フロント nginx 経由）。本番 Basic はゲートウェイ層。
+  description: ローカル（compose / フロント nginx 経由）。
 paths:
   /api/admin/repair-doubled-text:
     post:
@@ -31,7 +31,6 @@ paths:
         警告件数は warnings 配列の要素数。
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         required: true
@@ -195,7 +194,7 @@ paths:
                 type: string
                 example: '"cache"'
         '401':
-          description: Cookie 無し／無効（API キー・Basic のみ不可）
+          description: Cookie 無し／無効（API キー のみ不可）
           content:
             application/json:
               schema:
@@ -203,7 +202,7 @@ paths:
       security:
       - cookieAuth: []
       description: >-
-        セッション Cookie 必須（COOKIE_ONLY）。API キー・Basic のみでは不可。
+        セッション Cookie 必須（COOKIE_ONLY）。API キー のみでは不可。
         呼び出し端末を含む当該ユーザーの全セッションを削除し、
         Cookie をクリアする。新しいセッションは発行しない（再ログイン必須）。
         同じトランザクションで、当該ユーザーの有効な API キーもすべて失効する（取り消せない。キーは作り直す）。
@@ -225,7 +224,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '401':
-          description: Cookie 無し／無効（API キー・Basic のみ不可）、または現パスワード誤り
+          description: Cookie 無し／無効（API キー のみ不可）、または現パスワード誤り
           content:
             application/json:
               schema:
@@ -239,7 +238,7 @@ paths:
       security:
       - cookieAuth: []
       description: >-
-        セッション Cookie 必須（COOKIE_ONLY）。API キー・Basic のみでは不可。
+        セッション Cookie 必須（COOKIE_ONLY）。API キー のみでは不可。
         `Content-Type: application/json` 必須。
         成功時は当該ユーザーの全セッションを削除し、新しい Cookie を発行する。
         同じトランザクションで、当該ユーザーの有効な API キーもすべて失効する（取り消せない。キーは作り直す）。
@@ -272,7 +271,6 @@ paths:
                 $ref: '#/components/schemas/JsonValue'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/backlog:
     get:
@@ -318,7 +316,6 @@ paths:
                 type: string
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/backlog/order:
     put:
@@ -349,7 +346,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         content:
@@ -386,7 +382,6 @@ paths:
           description: 件数の取得に失敗
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/board:
     get:
@@ -431,7 +426,6 @@ paths:
                 type: string
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/board/meta:
     get:
@@ -462,7 +456,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/board/settings:
     patch:
@@ -489,7 +482,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         required: true
@@ -545,7 +537,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         content:
@@ -580,7 +571,6 @@ paths:
           description: 列構成の変更
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         required: true
@@ -608,7 +598,6 @@ paths:
         schema: {type: integer, format: int64, minimum: 1}
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         required: true
@@ -659,7 +648,6 @@ paths:
                 $ref: '#/components/schemas/JsonValue'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
     put:
       summary: 新規アイテム初期テンプレート置換
@@ -691,7 +679,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         content:
@@ -712,7 +699,6 @@ paths:
                 $ref: '#/components/schemas/JsonValue'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
     post:
       summary: コマンドテンプレート作成
@@ -744,7 +730,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         content:
@@ -823,7 +808,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/item-templates:
     get:
@@ -875,7 +859,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
     post:
       summary: アイテムテンプレート作成
@@ -935,7 +918,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/roadmap-embed:
     get:
@@ -944,8 +926,7 @@ paths:
       description: |
         プロジェクトに設定した draw-my-map 共有閲覧 URL を返す。未設定、または
         許可ホスト外・不正（非 https / path に /share/ 無し 等）で sanitize 不合格のときは embedUrl=null。
-        roadmapView=public のプロジェクトでは未ログインでも 200。
-        roadmapView=members（既定）では未ログイン 401。
+        公開設定でも未認証の場合は401。
         一覧 API の Project JSON には embed URL を載せない。
 
       parameters:
@@ -985,7 +966,9 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-      security: []
+      security:
+      - cookieAuth: []
+      - apiKeyAuth: []
   /api/roadmap-export:
     get:
       summary: ロードマップを draw-my-map MapDocumentV3 JSON で書き出し
@@ -993,7 +976,7 @@ paths:
       description: |
         応答本体は MapDocumentV3 相当（`version: 3`, `layoutMode: manual`）の JSON。
         ノードの note は一覧 API と同じ ACL で enrich した PBI のみ含む。
-        roadmapView=public のプロジェクトでは未ログインでも 200。members では未ログイン 401。
+        公開設定でも未認証の場合は401。
       parameters:
       - name: projectId
         in: query
@@ -1080,7 +1063,9 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-      security: []
+      security:
+      - cookieAuth: []
+      - apiKeyAuth: []
   /api/item-templates/{id}:
     patch:
       summary: アイテムテンプレート更新
@@ -1145,7 +1130,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
     delete:
       summary: アイテムテンプレート削除
@@ -1186,7 +1170,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/command-templates/apply-to-all-items:
     post:
@@ -1215,7 +1198,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         content:
@@ -1260,7 +1242,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         content:
@@ -1300,7 +1281,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/header-menu:
     get:
@@ -1315,7 +1295,6 @@ paths:
                 $ref: '#/components/schemas/JsonValue'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
     put:
       summary: ヘッダーメニュー保存
@@ -1341,7 +1320,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         content:
@@ -1382,7 +1360,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
     put:
       summary: 週報保存
@@ -1428,7 +1405,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/weekly-reports/suggestions:
     get:
@@ -1473,7 +1449,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/health:
     get:
@@ -1501,7 +1476,6 @@ paths:
         アーカイブを含む閲覧可能な未削除チケットを更新日時、内部IDの降順で返す。空白のみ、または空文字なら0件。
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         required: true
@@ -1583,7 +1557,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         required: true
@@ -1651,7 +1624,7 @@ paths:
               schema:
                 type: string
         '401':
-          description: 未ログインかつ非 public
+          description: 未ログイン
           content:
             application/json:
               schema:
@@ -1687,11 +1660,10 @@ paths:
         schema:
           type: string
         description: 前回応答の ETag。一致すれば 304（number+projectId スコープ別）
-      security: []
-      description: セッション Cookie は任意（sessionOptional）。有効な users Basic なら
-        `CurrentUser` を付与。無効な Basic、またはロック中（連続 5 回失敗。`basicAuth` の説明を参照）の場合は匿名続行（middleware は 401 にしない）。
-        Cookie が無く非 public のアイテムは 401。`viewAccess=public` なら未ログインでも閲覧可。Cookie がある場合は
-        ACL に従い 403 もありうる。ハンドラが強制する。
+      security:
+      - cookieAuth: []
+      - apiKeyAuth: []
+      description: 公開設定でも認証が必要。未認証は401、認証後は閲覧権限を確認する。
   /api/items/by-number/{number}/assignee:
     patch:
       summary: 対応者変更
@@ -1723,7 +1695,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         required: true
@@ -1749,7 +1720,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/JsonValue'
         '401':
-          description: 未ログインかつ非 public
+          description: 未ログイン
           content:
             application/json:
               schema:
@@ -1772,11 +1743,10 @@ paths:
         required: true
         schema:
           type: integer
-      security: []
-      description: セッション Cookie は任意（sessionOptional）。有効な users Basic なら
-        `CurrentUser` を付与。無効な Basic、またはロック中（連続 5 回失敗。`basicAuth` の説明を参照）の場合は匿名続行（middleware は 401 にしない）。
-        Cookie が無く非 public のアイテムは 401。`viewAccess=public` なら未ログインでも閲覧可。Cookie がある場合は
-        ACL に従い 403 もありうる。ハンドラが強制する。
+      security:
+      - cookieAuth: []
+      - apiKeyAuth: []
+      description: 公開設定でも認証が必要。未認証は401、認証後は閲覧権限を確認する。
     post:
       summary: 添付アップロード
       operationId: post_api_items_by_number_number_attachments
@@ -1827,7 +1797,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         required: true
@@ -1918,7 +1887,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
         - cookieAuth: []
-        - basicAuth: []
         - apiKeyAuth: []
 
   /api/items/by-number/{number}/attachments/{id}:
@@ -1947,7 +1915,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/items/by-number/{number}/attachments/{id}/content:
     get:
@@ -2020,7 +1987,7 @@ paths:
                 type: string
               description: Cookie, Authorization
         '401':
-          description: 未ログインかつ非 public
+          description: 未ログイン
           content:
             application/json:
               schema:
@@ -2062,11 +2029,10 @@ paths:
         schema:
           type: string
         description: 前回応答の ETag。一致すれば 304
-      security: []
-      description: セッション Cookie は任意（sessionOptional）。有効な users Basic なら
-        `CurrentUser` を付与。無効な Basic、またはロック中（連続 5 回失敗。`basicAuth` の説明を参照）の場合は匿名続行（middleware は 401 にしない）。
-        Cookie が無く非 public のアイテムは 401。`viewAccess=public` なら未ログインでも閲覧可。Cookie がある場合は
-        ACL に従い 403 もありうる。ハンドラが強制する。
+      security:
+      - cookieAuth: []
+      - apiKeyAuth: []
+      description: 公開設定でも認証が必要。未認証は401、認証後は閲覧権限を確認する。
   /api/items/by-number/{number}/command-templates:
     get:
       summary: アイテムの表示セット
@@ -2086,7 +2052,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
     put:
       summary: アイテムの表示セット置換
@@ -2118,7 +2083,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         content:
@@ -2174,7 +2138,6 @@ paths:
           minimum: 1
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
     post:
       summary: コメント作成
@@ -2207,7 +2170,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         required: true
@@ -2279,7 +2241,6 @@ paths:
         description: プロジェクト ID（省略時はアクティブ）
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
     post:
       summary: アイテム AI チャット送信（非推奨）
@@ -2373,7 +2334,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         required: true
@@ -2424,7 +2384,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/ai/usage:
     get:
@@ -2461,7 +2420,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/ai/credits:
     get:
@@ -2483,7 +2441,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
     put:
       summary: AI 利用上限の設定／解除（admin）
@@ -2538,7 +2495,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/security-audit:
     get:
@@ -2589,7 +2545,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/items/by-number/{number}/comments/{id}:
     patch:
@@ -2634,7 +2589,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         required: true
@@ -2682,7 +2636,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/items/by-number/{number}/history:
     get:
@@ -2703,7 +2656,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/items/by-number/{number}/status:
     patch:
@@ -2748,7 +2700,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         required: true
@@ -2789,7 +2740,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         required: true
@@ -2819,6 +2769,40 @@ paths:
                         items:
                           type: integer
               additionalProperties: false
+  /api/items/proofread:
+    post:
+      summary: 保存せずにタイトルと説明をAI校正する
+      operationId: post_api_items_proofread
+      security:
+      - cookieAuth: []
+      - apiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: {type: string, maxLength: 200}
+                description: {type: string, maxLength: 4000}
+              additionalProperties: false
+      responses:
+        '200':
+          description: 校正結果
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [title, description]
+                properties:
+                  title: {type: string}
+                  description: {type: string}
+        '400': {description: 入力エラー}
+        '401': {description: 未認証}
+        '415': {description: Content-Type 不正}
+        '429': {description: 利用制限}
+        '502': {description: AI 校正失敗}
+        '503': {description: AI 未設定}
   /api/items/refined:
     post:
       summary: AI 整形して Todo 起票
@@ -2871,7 +2855,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         content:
@@ -2907,7 +2890,7 @@ paths:
               schema:
                 type: string
         '401':
-          description: 未ログインかつ非 public
+          description: 未ログイン
           content:
             application/json:
               schema:
@@ -2936,11 +2919,10 @@ paths:
         schema:
           type: string
         description: 前回応答の ETag。一致すれば 304
-      security: []
-      description: セッション Cookie は任意（sessionOptional）。有効な users Basic なら
-        `CurrentUser` を付与。無効な Basic、またはロック中（連続 5 回失敗。`basicAuth` の説明を参照）の場合は匿名続行（middleware は 401 にしない）。
-        Cookie が無く非 public のアイテムは 401。`viewAccess=public` なら未ログインでも閲覧可。Cookie がある場合は
-        ACL に従い 403 もありうる。ハンドラが強制する。
+      security:
+      - cookieAuth: []
+      - apiKeyAuth: []
+      description: 公開設定でも認証が必要。未認証は401、認証後は閲覧権限を確認する。
     patch:
       summary: アイテム部分更新
       operationId: patch_api_items_id
@@ -2989,7 +2971,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         content:
@@ -3048,7 +3029,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/items/{id}/acl:
     patch:
@@ -3093,7 +3073,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         content:
@@ -3132,7 +3111,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/items/{id}/unarchive:
     post:
@@ -3170,7 +3148,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/labels:
     get:
@@ -3199,7 +3176,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
     post:
       summary: ラベル作成
@@ -3232,7 +3208,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         required: true
@@ -3295,7 +3270,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         required: true
@@ -3344,7 +3318,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/list-filter:
     get:
@@ -3365,7 +3338,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
     put:
       summary: 一覧フィルタ保存
@@ -3391,7 +3363,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         required: true
@@ -3425,7 +3396,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         content:
@@ -3474,7 +3444,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         required: true
@@ -3520,7 +3489,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         content:
@@ -3541,7 +3509,6 @@ paths:
                 $ref: '#/components/schemas/JsonValue'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
     post:
       summary: プロジェクト作成
@@ -3567,7 +3534,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         content:
@@ -3614,7 +3580,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       description: |
         name の変更はログイン済みユーザーなら誰でも可（従来どおり）。
@@ -3667,7 +3632,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/projects/{id}/ai-chat-images:
     post:
@@ -3722,7 +3686,6 @@ paths:
                 $ref: '#/components/schemas/ErrorMessage'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/projects/{id}/ai-chat-images/{iid}/content:
     get:
@@ -3813,7 +3776,6 @@ paths:
                 $ref: '#/components/schemas/ErrorMessage'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/projects/{id}/ai-chat:
     get:
@@ -3874,7 +3836,6 @@ paths:
         description: プロジェクト ID
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
     post:
       summary: プロジェクト AI チャット送信
@@ -4052,7 +4013,6 @@ paths:
           `1` のときレスポンスを SSE にする（`Accept: text/event-stream` と同義）。
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         required: true
@@ -4141,7 +4101,6 @@ paths:
         description: プロジェクト ID
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/projects/{id}/ai-conversations:
     get:
@@ -4195,7 +4154,6 @@ paths:
         description: プロジェクト ID
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/projects/{id}/ai-conversations/{cid}:
     get:
@@ -4259,7 +4217,6 @@ paths:
         description: 会話 ID
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
     delete:
       summary: プロジェクト AI チャットの会話を 1 つ削除
@@ -4307,7 +4264,6 @@ paths:
         description: 会話 ID
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/projects/{id}/ai-proposals/{pid}:
     patch:
@@ -4400,7 +4356,6 @@ paths:
         description: 提案 ID
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/public-config:
     get:
@@ -4448,7 +4403,7 @@ paths:
                       format: date-time
                       nullable: true
         '401':
-          description: Cookie 無し／無効（API キー・Basic のみ不可）
+          description: Cookie 無し／無効（API キー のみ不可）
           content:
             application/json:
               schema:
@@ -4501,7 +4456,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '401':
-          description: Cookie 無し／無効（API キー・Basic のみ不可）
+          description: Cookie 無し／無効（API キー のみ不可）
           content:
             application/json:
               schema:
@@ -4524,7 +4479,7 @@ paths:
         '204':
           description: 失効成功
         '401':
-          description: Cookie 無し／無効（API キー・Basic のみ不可）
+          description: Cookie 無し／無効（API キー のみ不可）
           content:
             application/json:
               schema:
@@ -4559,7 +4514,6 @@ paths:
         description: 対象プロジェクト（省略時はアクティブプロジェクト）
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
     post:
       summary: 繰り返しルール作成
@@ -4585,7 +4539,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         required: true
@@ -4631,7 +4584,6 @@ paths:
         description: 対象プロジェクト（省略時はアクティブプロジェクト）
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         required: true
@@ -4659,7 +4611,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/recurring/run:
     post:
@@ -4713,7 +4664,6 @@ paths:
                 $ref: '#/components/schemas/JsonValue'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
     post:
       summary: スプリント作成
@@ -4739,7 +4689,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         required: true
@@ -4769,7 +4718,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
     patch:
       summary: スプリント更新
@@ -4801,7 +4749,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         content:
@@ -4829,7 +4776,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/sprints/{id}/activate:
     post:
@@ -4862,7 +4808,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/sprints/{id}/complete:
     post:
@@ -4895,7 +4840,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/sprint-weekly-rules:
     get:
@@ -4928,7 +4872,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/sprint-weekly-rules/{id}:
     patch:
@@ -4980,7 +4923,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/sprints/run-weekly:
     post:
@@ -5047,7 +4989,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         content:
@@ -5096,7 +5037,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
     post:
       summary: カバレッジ記録を追加
@@ -5135,7 +5075,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         required: true
@@ -5187,7 +5126,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
     delete:
       summary: カバレッジ記録を削除
@@ -5228,7 +5166,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/perf-records:
     get:
@@ -5272,7 +5209,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
     post:
       summary: パフォーマンス計測記録を追加
@@ -5311,7 +5247,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         required: true
@@ -5363,7 +5298,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
     delete:
       summary: パフォーマンス計測記録を削除
@@ -5404,7 +5338,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/archive:
     get:
@@ -5460,7 +5393,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/archive/auto-archive:
     post:
@@ -5517,7 +5449,6 @@ paths:
                 $ref: '#/components/schemas/JsonValue'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/trash/purge:
     post:
@@ -5665,7 +5596,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/users:
     get:
@@ -5680,7 +5610,6 @@ paths:
                 $ref: '#/components/schemas/JsonValue'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
     post:
       summary: ユーザー作成
@@ -5712,7 +5641,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         content:
@@ -5777,7 +5705,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         content:
@@ -5816,18 +5743,14 @@ components:
       in: cookie
       name: sb_session
       description: アプリのセッション Cookie（SessionCookieName）。
-    basicAuth:
-      type: http
-      scheme: basic
-      description: users テーブルの login_name / password。Cookie / API キーが無いときミドルウェアが検証する（セッションは発行しない）。主に curl・エージェント等の非ブラウザ向けだが、`Sec-Fetch-Site` 付きのブラウザの Basic も同じく検証する。連続 5 回失敗で、接続元 IP ごと（IPv6 は /64 ごと）、およびログイン名と接続元の組ごとに 15 分ロック（ログイン・API キーとは別カウンタ）。ロック中は正しい資格情報でも 401（`sessionOptional` の経路は匿名扱い）。本番 nginx Basic（AUTH_*）とは別。過渡的に受理（MVP）。
     apiKeyAuth:
       type: apiKey
       in: header
       name: X-Api-Key
       description: >-
         ユーザー発行の API キー（平文は `sbk_` + hex）。`Authorization: Bearer sbk_…` でも可（非 `sbk_` Bearer は API キーとみなさない）。
-        Cookie が無いときミドルウェアが検証する（セッションは発行しない）。連続 5 回失敗で IP（+ key_prefix）ごと 15 分ロック（login/Basic とは別カウンタ）。
-        失効・未知・disabled は必須経路で 401。`sessionOptional` では匿名続行。change-password / logout-all / api-keys CRUD では不可（COOKIE_ONLY）。
+        Cookie が無いときミドルウェアが検証する（セッションは発行しない）。連続 5 回失敗で IP（+ key_prefix）ごと 15 分ロック（login とは別カウンタ）。
+        失効・未知・disabled は認証が必要な経路で 401。change-password / logout-all / api-keys CRUD では不可（COOKIE_ONLY）。
     schedulerJobToken:
       type: apiKey
       in: header
