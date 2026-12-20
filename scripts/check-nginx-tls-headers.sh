@@ -25,14 +25,14 @@ do
     exit 1
   fi
 done
-# Edge Basic on UI only; /api must not require it (mobile Safari drops Authorization on XHR).
+# Keep rate limits on both the form login and other API requests.
 grep -q 'location /api/' "$CONF"
 awk '
-  /location = \/api\/auth\/login/,/^    \}/ { if ($0 ~ /auth_basic off/) login_off=1 }
-  /location \/api\//,/^    \}/ { if ($0 ~ /auth_basic off/) api_off=1 }
-  END { exit (login_off && api_off) ? 0 : 1 }
+  /location = \/api\/auth\/login/,/^    \}/ { if ($0 ~ /limit_req zone=api_login /) login_limit=1 }
+  /location \/api\//,/^    \}/ { if ($0 ~ /limit_req zone=api_general /) api_limit=1 }
+  END { exit (login_limit && api_limit) ? 0 : 1 }
 ' "$CONF" || {
-  echo "error: auth_basic off required in /api/auth/login and /api/ locations" >&2
+  echo "error: rate limits required in /api/auth/login and /api/ locations" >&2
   exit 1
 }
 if grep -q 'proxy_set_header X-Forwarded-Proto \$scheme' "$CONF"; then

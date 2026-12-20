@@ -17,7 +17,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -o /server ./cmd/server
 
 FROM nginx:1.31-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
-RUN apk add --no-cache apache2-utils gettext curl \
+RUN apk add --no-cache gettext curl \
     && addgroup -S app \
     && adduser -S app -G app
 COPY deploy/nginx.conf /etc/nginx/templates/default.conf.template
