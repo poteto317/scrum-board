@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Scrum Board API
   version: 0.1.0
-  description: 'スクラムかんばん HTTP API の契約正本。アプリ認証は Cookie `sb_session` またはユーザー API キー（`X-Api-Key`、`Authorization: Bearer sbk_…`）。ブラウザは Firebase ID
+  description: 'スクラムかんばん HTTP API の契約正本。アプリ認証は Cookie `sb_session` またはユーザー API キー（`X-Api-Key`、`Authorization: Bearer sbk_…`）。ブラウザは Google ID トークン交換（`POST /api/auth/google`）、Firebase ID
     トークン交換（`POST /api/auth/firebase`）または従来の `POST /api/auth/login`。本番
     nginx は Basic 認証を要求しない。受け付けない入力は黙って別解釈へ落とさず 4xx 等で拒否する。v0.1.0:
     全 HTTP ルートの paths・認証（exempt/optional/必須）・主要 operation の request/response を載せる。未具体化の応答は JsonValue。当該 API
@@ -117,6 +117,89 @@ paths:
                 password:
                   type: string
               additionalProperties: false
+  /api/auth/google/challenge:
+    get:
+      operationId: get_api_auth_google_challenge
+      summary: Googleログイン用のnonceを発行する
+      security: []
+      responses:
+        '200':
+          description: 5分間有効。同じブラウザのCookieが必要。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [nonce]
+                properties:
+                  nonce: {type: string}
+        '503': {description: Google未設定}
+  /api/auth/google:
+    post:
+      operationId: post_api_auth_google
+      summary: 連携済みGoogleアカウントでログインする
+      security: []
+      requestBody:
+        $ref: '#/components/requestBodies/GoogleCredential'
+      responses:
+        '200':
+          description: アプリのセッションCookieを発行
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, loginName, displayName, role, disabled, passwordExpired]
+                properties:
+                  id: {type: integer, format: int64}
+                  loginName: {type: string}
+                  displayName: {type: string}
+                  role: {type: string}
+                  disabled: {type: boolean}
+                  passwordExpired: {type: boolean}
+        '400': {description: 入力不正}
+        '401': {description: トークン無効、未連携または無効ユーザー}
+        '429': {description: 連続失敗}
+        '503': {description: Google未設定}
+  /api/users/me/google:
+    get:
+      operationId: get_api_users_me_google
+      summary: 本人の連携状態と未連携時のnonceを取得する
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: 連携状態。未連携なら同一セッションで5分間有効なnonceも返す。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [linked]
+                properties:
+                  linked: {type: boolean}
+                  nonce: {type: string}
+        '401': {description: ログインが必要}
+        '503': {description: Google未設定}
+    post:
+      operationId: post_api_users_me_google
+      summary: ログイン済み本人にGoogleアカウントを連携する
+      security:
+      - cookieAuth: []
+      requestBody:
+        $ref: '#/components/requestBodies/GoogleCredential'
+      responses:
+        '200':
+          description: 連携成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [linked]
+                properties:
+                  linked: {type: boolean, const: true}
+        '400': {description: 入力またはGoogle認証情報が無効}
+        '401': {description: ログインが必要}
+        '409': {description: 連携済み}
+        '429': {description: 連続失敗}
+        '503': {description: Google未設定}
   /api/auth/firebase:
     post:
       summary: Firebase ID トークン交換（セッション Cookie 発行）
@@ -4364,7 +4447,7 @@ paths:
       responses:
         '200':
           description: >-
-            成功。`publicOrigin` に加え、FIREBASE_API_KEY / FIREBASE_AUTH_DOMAIN / FIREBASE_PROJECT_ID
+            成功。Google 設定時のみ `googleClientId` を返す。`publicOrigin` に加え、FIREBASE_API_KEY / FIREBASE_AUTH_DOMAIN / FIREBASE_PROJECT_ID
             が揃うときだけ `firebase: { apiKey, authDomain, projectId }` を含む（欠けるときはキー省略）。
           content:
             application/json:
@@ -5800,6 +5883,17 @@ paths:
         member は users PATCH 自体が管理者限定のため、自己 password も 403（変更は POST /api/auth/change-password）。
         本人のパスワード変更失敗はログイン用レート制限を共有し、ロック時は 429。
 components:
+  requestBodies:
+    GoogleCredential:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [idToken]
+            properties:
+              idToken: {type: string, writeOnly: true}
   securitySchemes:
     cookieAuth:
       type: apiKey

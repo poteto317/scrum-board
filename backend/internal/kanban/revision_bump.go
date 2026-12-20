@@ -18,6 +18,7 @@ import (
 // Each of the settings and records below is read back only by its own GET.
 var revisionBumpExclusions = []string{
 	"POST /api/items/proofread", "POST /api/item-search", "POST /api/pr-titles", "POST /api/link-previews",
+	"POST /api/auth/google", "POST /api/users/me/google",
 	"POST /api/auth/login", "POST /api/auth/firebase", "POST /api/auth/logout",
 	"POST /api/auth/logout-all", "POST /api/auth/change-password", "POST /api/sessions/purge",
 	"POST /api/projects/{id}/ai-chat", "DELETE /api/projects/{id}/ai-chat",
