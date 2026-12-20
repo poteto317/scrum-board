@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"sort"
 )
 
@@ -36,6 +37,9 @@ func requestUserPtr(r *http.Request) *User {
 }
 
 func (h handler) enrichItemForReply(ctx context.Context, item *Item, user *User) error {
+	if pid := scopedProjectID(ctx); pid != 0 && item.ProjectID != pid {
+		return ErrNotFound
+	}
 	st, err := h.loadItemACLState(ctx, *item)
 	if err != nil {
 		return err
@@ -72,6 +76,10 @@ func applyViewerACLFlags(item *Item, st ItemACLState, user *User) {
 }
 
 func (h handler) requireView(w http.ResponseWriter, r *http.Request, item Item) (ItemACLState, *User, bool) {
+	if pid := scopedProjectID(r.Context()); pid != 0 && item.ProjectID != pid {
+		reply(w, 403, map[string]string{"message": msgForbidden})
+		return ItemACLState{}, nil, false
+	}
 	var userPtr *User
 	if u, ok := CurrentUser(r.Context()); ok {
 		userPtr = &u
@@ -260,7 +268,11 @@ func visibleRelatedItems(rels []RelatedItem, peers map[RelatedPeerKey]Item, user
 // filterRelatedItemsForViewerBatch drops item-kind related peers the viewer cannot see.
 // Peers are loaded once (chunked) for the whole slice. On error the caller must discard items.
 func (h handler) filterRelatedItemsForViewerBatch(ctx context.Context, items []Item, user *User) error {
-	peers, err := h.loadRelatedPeersForView(ctx, collectRelatedPeerKeys(items))
+	keys := collectRelatedPeerKeys(items)
+	if pid := scopedProjectID(ctx); pid != 0 {
+		keys = slices.DeleteFunc(keys, func(key RelatedPeerKey) bool { return key.ProjectID != pid })
+	}
+	peers, err := h.loadRelatedPeersForView(ctx, keys)
 	if err != nil {
 		return err
 	}
@@ -276,6 +288,11 @@ func (h handler) filterRelatedItemsForViewerBatch(ctx context.Context, items []I
 // requireEditOnRelatedPeerDiff rejects the request when any added or removed
 // item-kind peer is not editable. Always uses msgEditForbidden (not requireEdit).
 func (h handler) requireEditOnRelatedPeerDiff(w http.ResponseWriter, r *http.Request, before, after []RelatedItem) bool {
+	pid := scopedProjectID(r.Context())
+	if !relatedWithinScope(pid, before) || !relatedWithinScope(pid, after) {
+		reply(w, 403, map[string]string{"message": msgEditForbidden})
+		return false
+	}
 	userPtr := requestUserPtr(r)
 	if userPtr == nil {
 		reply(w, 401, map[string]string{"message": msgLoginRequired})

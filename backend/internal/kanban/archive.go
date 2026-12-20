@@ -22,9 +22,12 @@ type ArchiveRepository interface {
 }
 
 func ensureActiveItemForWrite(ctx context.Context, tx *sql.Tx, itemID int64) error {
-	var id int64
-	err := tx.QueryRowContext(ctx, `SELECT id FROM items
-WHERE id=? AND deleted_at IS NULL AND archived_at IS NULL FOR UPDATE`, itemID).Scan(&id)
+	var projectID int64
+	err := tx.QueryRowContext(ctx, `SELECT project_id FROM items
+WHERE id=? AND deleted_at IS NULL AND archived_at IS NULL FOR UPDATE`, itemID).Scan(&projectID)
+	if pid := scopedProjectID(ctx); err == nil && pid != 0 && pid != projectID {
+		return ErrNotFound
+	}
 	if err == sql.ErrNoRows {
 		return ErrNotFound
 	}

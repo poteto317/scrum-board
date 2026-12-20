@@ -444,6 +444,7 @@ type Repository interface {
 	RevokeSessionsAndAPIKeysForUser(ctx context.Context, userID int64) error
 	PurgeExpiredSessions(context.Context, time.Time) (int64, error)
 	UserBySessionID(context.Context, string, time.Time) (User, error)
+	CreateProjectAPIKey(ctx context.Context, userID, projectID int64, name string) (APIKeyCreated, error)
 	CreateAPIKey(ctx context.Context, userID int64, name string) (APIKeyCreated, error)
 	ListAPIKeys(ctx context.Context, userID int64) ([]APIKey, error)
 	RevokeAPIKey(ctx context.Context, userID, keyID int64) error

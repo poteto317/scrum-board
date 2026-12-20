@@ -237,6 +237,9 @@ func (r MySQLRepository) CreateAttachment(
 WHERE id=? AND deleted_at IS NULL AND archived_at IS NULL FOR UPDATE`, itemID).Scan(&lockedItem, &projectID); err != nil {
 		return Attachment{}, dbError(err)
 	}
+	if pid := scopedProjectID(ctx); pid != 0 && pid != projectID {
+		return Attachment{}, ErrNotFound
+	}
 	var projectBytes int64
 	if err = tx.QueryRowContext(ctx, `
 SELECT COALESCE(SUM(a.byte_size), 0)
@@ -309,7 +312,7 @@ func (r MySQLRepository) getAttachment(ctx context.Context, itemID, id int64) (A
 	var created time.Time
 	err := r.DB.QueryRowContext(ctx, `
 SELECT id, item_id, comment_id, field, content_type, byte_size, original_name, created_at
-  FROM item_attachments WHERE id=? AND item_id=?`, id, itemID).
+  FROM item_attachments WHERE id=? AND item_id=?`+childProjectPredicate, id, itemID, scopedProjectID(ctx), scopedProjectID(ctx)).
 		Scan(&a.ID, &a.ItemID, &commentID, &a.Field, &a.ContentType, &a.ByteSize, &a.OriginalName, &created)
 	if err != nil {
 		return Attachment{}, dbError(err)
@@ -325,7 +328,7 @@ SELECT id, item_id, comment_id, field, content_type, byte_size, original_name, c
 func (r MySQLRepository) ListAttachments(ctx context.Context, itemID int64) ([]Attachment, error) {
 	rows, err := r.DB.QueryContext(ctx, `
 SELECT id, item_id, comment_id, field, content_type, byte_size, original_name, created_at
-  FROM item_attachments WHERE item_id=? ORDER BY id`, itemID)
+  FROM item_attachments WHERE item_id=?`+childProjectPredicate+` ORDER BY id`, itemID, scopedProjectID(ctx), scopedProjectID(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -351,7 +354,7 @@ SELECT id, item_id, comment_id, field, content_type, byte_size, original_name, c
 func (r MySQLRepository) attachmentObjectKey(ctx context.Context, itemID, id int64) (string, string, error) {
 	var key, contentType string
 	err := r.DB.QueryRowContext(ctx, `
-SELECT object_key, content_type FROM item_attachments WHERE id=? AND item_id=?`, id, itemID).
+SELECT object_key, content_type FROM item_attachments WHERE id=? AND item_id=?`+childProjectPredicate, id, itemID, scopedProjectID(ctx), scopedProjectID(ctx)).
 		Scan(&key, &contentType)
 	if err != nil {
 		return "", "", dbError(err)

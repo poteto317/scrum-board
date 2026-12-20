@@ -353,6 +353,9 @@ func createItemInTx(ctx context.Context, tx *sql.Tx, in ItemInput) (Item, error)
 	if err != nil {
 		return Item{}, err
 	}
+	if pid := scopedProjectID(ctx); pid != 0 && (pid != projectID || !relatedWithinScope(pid, in.RelatedItems)) {
+		return Item{}, ErrNotFound
+	}
 	if err = validateColumnProject(cols, in.ColumnID, projectID); err != nil {
 		return Item{}, err
 	}
@@ -460,6 +463,15 @@ func (r MySQLRepository) UpdateItem(ctx context.Context, id int64, p ItemPatch) 
 	c, err := loadCard(ctx, tx, "SELECT "+cardFields+numberedCards+" WHERE c.id=? AND c.deleted_at IS NULL AND c.archived_at IS NULL", id)
 	if err != nil {
 		return c, err
+	}
+	// Recheck after locking: the card or a related peer may have moved since the HTTP ACL check.
+	if pid := scopedProjectID(ctx); pid != 0 {
+		if c.ProjectID != pid || (p.ProjectID != nil && *p.ProjectID != pid) {
+			return Item{}, ErrNotFound
+		}
+		if p.RelatedItems != nil && (!relatedWithinScope(pid, c.RelatedItems) || !relatedWithinScope(pid, *p.RelatedItems)) {
+			return Item{}, ErrNotFound
+		}
 	}
 	before := c
 	now := time.Now().UTC()
@@ -611,7 +623,13 @@ func (r MySQLRepository) DeleteItem(ctx context.Context, id int64) error {
 		return err
 	}
 	now := time.Now().UTC()
-	res, err := tx.ExecContext(ctx, "UPDATE items SET deleted_at=? WHERE id=? AND deleted_at IS NULL AND archived_at IS NULL", now, id)
+	query := "UPDATE items SET deleted_at=? WHERE id=? AND deleted_at IS NULL AND archived_at IS NULL"
+	args := []any{now, id}
+	if pid := scopedProjectID(ctx); pid != 0 {
+		query += " AND project_id=?"
+		args = append(args, pid)
+	}
+	res, err := tx.ExecContext(ctx, query, args...)
 	if err != nil {
 		return err
 	}

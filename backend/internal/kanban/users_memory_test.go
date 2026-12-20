@@ -267,6 +267,18 @@ func (m *memoryRepo) UserBySessionID(_ context.Context, sessionID string, now ti
 }
 
 func (m *memoryRepo) CreateAPIKey(_ context.Context, userID int64, name string) (APIKeyCreated, error) {
+	return m.createAPIKey(userID, 0, name)
+}
+func (m *memoryRepo) CreateProjectAPIKey(_ context.Context, userID, projectID int64, name string) (APIKeyCreated, error) {
+	if projectID <= 0 {
+		return APIKeyCreated{}, ErrInvalidUserInput
+	}
+	if !m.validProject(projectID) {
+		return APIKeyCreated{}, ErrNotFound
+	}
+	return m.createAPIKey(userID, projectID, name)
+}
+func (m *memoryRepo) createAPIKey(userID, projectID int64, name string) (APIKeyCreated, error) {
 	name = strings.TrimSpace(name)
 	if err := validateAPIKeyName(name); err != nil {
 		return APIKeyCreated{}, err
@@ -281,7 +293,7 @@ func (m *memoryRepo) CreateAPIKey(_ context.Context, userID int64, name string) 
 	if !found {
 		return APIKeyCreated{}, ErrNotFound
 	}
-	plaintext, prefix, err := generateAPIKeyPlaintext()
+	plaintext, prefix, err := generateAPIKeyPlaintext(projectID)
 	if err != nil {
 		return APIKeyCreated{}, err
 	}
@@ -295,10 +307,10 @@ func (m *memoryRepo) CreateAPIKey(_ context.Context, userID int64, name string) 
 	m.nextAPIKeyID++
 	now := time.Now().UTC()
 	m.apiKeys[id] = APIKey{
-		ID: id, UserID: userID, Name: name, KeyPrefix: prefix,
+		ID: id, UserID: userID, ProjectID: projectID, Name: name, KeyPrefix: prefix,
 		KeyHash: hashAPIKeyPlaintext(plaintext), CreatedAt: now,
 	}
-	return APIKeyCreated{ID: id, Name: name, KeyPrefix: prefix, APIKey: plaintext, CreatedAt: now}, nil
+	return APIKeyCreated{ID: id, ProjectID: projectID, Name: name, KeyPrefix: prefix, APIKey: plaintext, CreatedAt: now}, nil
 }
 
 func (m *memoryRepo) ListAPIKeys(_ context.Context, userID int64) ([]APIKey, error) {
@@ -333,7 +345,7 @@ func (m *memoryRepo) RevokeAPIKey(_ context.Context, userID, keyID int64) error 
 
 func (m *memoryRepo) UserByAPIKeyHash(_ context.Context, keyHash string) (User, APIKey, error) {
 	for _, k := range m.apiKeys {
-		if k.KeyHash != keyHash || k.RevokedAt != nil {
+		if k.KeyHash != keyHash || k.RevokedAt != nil || (k.ProjectID != 0 && !m.validProject(k.ProjectID)) {
 			continue
 		}
 		for _, u := range m.users {
