@@ -42,7 +42,7 @@ docker compose up -d --build
 
 **パスワードについて:** `.env.example` の `DB_PASSWORD`（初期値 `scrum_dev`）と `MYSQL_ROOT_PASSWORD`（初期値 `root_dev_only`）、および初期 admin（`AUTH_USER` / `ADMIN_INITIAL_PASSWORD`、既定 `admin` / `local_dev_admin`）はローカル Docker 専用です。共有サーバーやインターネットへ出す環境では必ず別の強いパスワードへ変更し、開発用の値をそのまま使わないでください。空の DB では API 起動時に admin をシードします（`ADMIN_INITIAL_PASSWORD` は 8 文字以上。`AUTH_PASSWORD` を使う場合は必ず別値）。
 
-**認証について:** アプリは Cookie セッションログイン（`POST /api/auth/login`）がブラウザ本線です。空の DB ではログイン名がシード時の `AUTH_USER`（既定 `admin`）、初期パスワードが `ADMIN_INITIAL_PASSWORD` です（アプリ内で変更したあとは users 行のパスワードが正）。一般 API は Cookie `sb_session` **または** users テーブルに対応する HTTP Basic のどちらかで通ります（ブラウザの XHR も Basic を送れば users 照合します。nginx edge Basic がアプリパスワードと異なる場合は通りません）。セッション免除／任意の一覧と各 operation の要否は [OpenAPI](docs/openapi.yaml)（実装は `auth_middleware.go`）を正とします。nginx Basic は本番の **UI** ゲートとして残ります（`/api/` はアプリセッション／アプリ Basic のみ。スマホの XHR が Basic を付けないため）。Composeは各ポートを `127.0.0.1` にだけ公開します。公開ネットワークやクラウドへそのままデプロイしないでください。
+**認証について:** ブラウザではアプリのログイン画面で認証し、Cookie セッションを使います。初期管理者のログイン名はシード時の `AUTH_USER`、初期パスワードは `ADMIN_INITIAL_PASSWORD` です。変更後は現在のパスワードを使ってください。Firebase 設定時はメールアドレスとパスワードでログインします。CLI はユーザー API キーを推奨します。ブラウザ・API ともに Basic 認証は使用できません。各 API の認証要件は [OpenAPI](docs/openapi.yaml) を参照してください。Compose はローカル専用です。
 
 - アプリ: http://localhost:4200
 - Go API: http://localhost:8080/api/board
@@ -236,7 +236,7 @@ node scripts/upload-coverage-record.mjs \
   --note "local kanban cover"
 ```
 
-環境変数: `SCRUM_BOARD_BASE_URL`、`SCRUM_BOARD_LOGIN_NAME`、`SCRUM_BOARD_LOGIN_PASSWORD`、`COVERAGE_PROJECT_ID`。ゲートウェイ Basic がある場合は任意で `SCRUM_BOARD_AUTH_USER` / `SCRUM_BOARD_AUTH_PASSWORD`（**https** またはループバック http のみ）。GitHub Actions は `.github/workflows/coverage-upload.yml`（ステップ内で env が揃っているときだけ upload。未設定は skip）。詳細は `node scripts/upload-coverage-record.mjs --help`。
+環境変数: `SCRUM_BOARD_BASE_URL`、`SCRUM_BOARD_LOGIN_NAME`、`SCRUM_BOARD_LOGIN_PASSWORD`、`COVERAGE_PROJECT_ID`。GitHub Actions は `.github/workflows/coverage-upload.yml`（ステップ内で env が揃っているときだけ upload。未設定は skip）。詳細は `node scripts/upload-coverage-record.mjs --help`。
 
 ## パフォーマンス計測記録のアップロード
 
@@ -401,7 +401,7 @@ go run ./cmd/rewrite-origins
 
 ## 本番デプロイ（GCP: Cloud Run + Cloud SQL）
 
-個人利用向けに **nginx Basic Auth 付き** でスマホから開く構成です。ローカル Compose の既定（`127.0.0.1`・アプリ認証あり・nginx Basic なし・`PUBLIC_ORIGIN` 不要）は変えません。本番専用の同居イメージは `deploy/Dockerfile`（nginx + Go API）です。
+本番は `deploy/Dockerfile`（nginx + Go API）でアプリのログイン画面を直接配信します。移行前にアプリのアカウントでログインできることと、公開設定のチケット、添付、ロードマップの公開範囲を確認してください。公開設定でもチケット・添付・ロードマップにはログインが必要です。CLI はログインで取得した Cookie または API キー、MCP はアプリで発行したユーザー API キーを設定してから切り替えてください。従来の入口用パスワードをアプリに流用しないでください。既存の Secret Manager の旧シークレットは削除せず、ロールバックの必要がなくなってから整理してください。
 
 ### 前提
 
@@ -453,7 +453,7 @@ gcloud sql users create scrum \
 
 リポジトリルートで `scripts/deploy-gcp.sh` を使います。必須環境変数（少なくとも `GCP_PROJECT`・`CLOUDSQL_INSTANCE`・DB/AUTH/ADMIN/SCHEDULER 系）が欠けると **即終了** します。`.env.example` の GCP 行は例示のみで、スクリプトの本番既定ではありません。
 
-**秘密の正本は Secret Manager です。** `export` した `DB_PASSWORD` / `AUTH_PASSWORD` / `ADMIN_INITIAL_PASSWORD` / `SCHEDULER_JOB_TOKEN`（および任意の `ANTHROPIC_API_KEY`）はスクリプトが SM に載せる一時入力であり、Cloud Run の平文環境変数には残りません（`--set-secrets` + 平文の `--remove-env-vars`）。必須 4 秘密は **再デプロイでも毎回 require**（シード後もキーを残し、値はローテ可）。`ANTHROPIC_API_KEY` は **任意**: 非空なら SM（既定 `scrum-board-anthropic-api-key`）へ載せてマウントし、空なら `--set-secrets` から除外して既存マウントも外れ AI は 503 のままです。
+**秘密の正本は Secret Manager です。** `export` した `DB_PASSWORD` / `ADMIN_INITIAL_PASSWORD` / `SCHEDULER_JOB_TOKEN`（および任意の `ANTHROPIC_API_KEY`）はスクリプトが SM に載せる一時入力であり、Cloud Run の平文環境変数には残りません（`--set-secrets` + 平文の `--remove-env-vars`）。必須 3 秘密は **再デプロイでも毎回 require**（シード後もキーを残し、値はローテ可）。`ANTHROPIC_API_KEY` は **任意**: 非空なら SM（既定 `scrum-board-anthropic-api-key`）へ載せてマウントし、空なら `--set-secrets` から除外して既存マウントも外れ AI は 503 のままです。
 
 ```sh
 export GCP_PROJECT=YOUR_GCP_PROJECT_ID   # 必須。自分のプロジェクト ID に置き換える
@@ -463,13 +463,11 @@ export DB_USER=scrum
 export DB_PASSWORD='STRONG_DB_PASSWORD'   # → SM scrum-board-db-password
 export DB_NAME=scrumboard
 export AUTH_USER=kanban
-export AUTH_PASSWORD='STRONG_AUTH_PASSWORD'   # nginx Basic。→ SM scrum-board-auth-password
-export ADMIN_INITIAL_PASSWORD='STRONG_ADMIN_INITIAL_PASSWORD'  # 初期 admin。AUTH と別値必須 → SM scrum-board-admin-initial-password
+export ADMIN_INITIAL_PASSWORD='STRONG_ADMIN_INITIAL_PASSWORD'  # 初期 admin。旧入口パスワードと別値 → SM scrum-board-admin-initial-password
 # 任意: AI を有効にするときだけ。→ SM scrum-board-anthropic-api-key（平文 Cloud Run env には残さない）
 # export ANTHROPIC_API_KEY='YOUR_ANTHROPIC_API_KEY'
 # 任意: SM リソース名の上書き
 # export SECRET_ID_DB_PASSWORD=...
-# export SECRET_ID_AUTH_PASSWORD=...
 # export SECRET_ID_ADMIN_INITIAL_PASSWORD=...
 # export SECRET_ID_ANTHROPIC_API_KEY=...
 # 省略可: 未設定ならスクリプトが https://example.com で起動し、デプロイ後に実 URL へ自動更新する
@@ -481,7 +479,7 @@ gcloud services enable secretmanager.googleapis.com --project="$GCP_PROJECT"
 ./scripts/deploy-gcp.sh
 ```
 
-スクリプトは `secretmanager.googleapis.com` を有効化し、必須 4 秘密（DB / AUTH / ADMIN / SCHEDULER。と非空なら Anthropic）を create / versions add します。
+スクリプトは `secretmanager.googleapis.com` を有効化し、必須 3 秘密（DB / AUTH / ADMIN / SCHEDULER。と非空なら Anthropic）を create / versions add します。
 
 **ランタイム SA:** 既定 `${SERVICE_NAME}-runtime@${GCP_PROJECT}.iam.gserviceaccount.com`（account-id 全体は 6-30 文字のため、`SERVICE_NAME` は `-runtime` 分を含めこの上限に収まる長さにする。収まらない／既存 SA を使う場合は `RUNTIME_SERVICE_ACCOUNT`）。付与は `roles/cloudsql.client` と各シークレットの `roles/secretmanager.secretAccessor`。`gcloud run deploy --service-account=…` で載せ、プロジェクト既定の Compute SA は使いません。デプロイ実行者にはその SA への `roles/iam.serviceAccountUser`（actAs）が必要です（不足時は手動付与）。
 
@@ -525,7 +523,7 @@ export PUBLIC_ORIGIN="$SERVICE_URL"
 
 **`PUBLIC_ORIGIN`:** entrypoint は `http://` / `https://` 必須（`placeholder.invalid` は拒否）。未指定時は一時値 `https://example.com` で起動し、`deploy-gcp.sh` がデプロイ後にサービス URL へ自動更新します。リンクコピーと `rewrite-origins` の置換先はこの値と一致させます。
 
-`.env` に本番秘密を書かないでください。移行後は Basic / DB / 初期 admin の値をローテすることを推奨します（DB ユーザー変更は Cloud SQL 側とセット）。不要な旧リビジョンは削除すると、過去メタデータに残った平文 env の露出面を減らせます。
+`.env` に本番秘密を書かないでください。移行後は DB / 初期 admin の値をローテすることを推奨します（DB ユーザー変更は Cloud SQL 側とセット）。不要な旧リビジョンは削除すると、過去メタデータに残った平文 env の露出面を減らせます。
 
 検証（最新リビジョンに平文が無いこと）:
 
@@ -533,19 +531,19 @@ export PUBLIC_ORIGIN="$SERVICE_URL"
 gcloud run services describe scrum-board \
   --region="$GCP_REGION" --project="$GCP_PROJECT" \
   --format='yaml(spec.template.spec.containers[0].env)'
-# DB_PASSWORD / AUTH_PASSWORD / ADMIN_INITIAL_PASSWORD に value: 平文が無く、secret 参照であること
+# DB_PASSWORD / ADMIN_INITIAL_PASSWORD に value: 平文が無く、secret 参照であること
 # ANTHROPIC_API_KEY を渡してデプロイした場合も value: 平文が無く、secret 参照であること（空ならキー自体が無い）
 ```
 
 ### 4. 動作確認
 
 ```sh
-# UI は nginx Basic 必須（AUTH_*）。API はアプリ認証のみ（Cookie または users のアプリ Basic）
-curl -sS -o /dev/null -w '%{http_code}\n' "$SERVICE_URL/"   # 401（nginx）
+# HTML はログイン画面のために配信され、ボード API は認証が必要
+curl -sS -o /dev/null -w '%{http_code}\n' "$SERVICE_URL/"   # 200（HTML）
 curl -sS -o /dev/null -w '%{http_code}\n' "$SERVICE_URL/api/board"  # 401（アプリ JSON）
 
 # アプリログイン Cookie（初期シード時は ADMIN_INITIAL_PASSWORD。変更後は admin の現在のパスワード）
-# パスワードは argv に出さず stdin で渡す。UI 用 Basic は API には不要。
+# パスワードは argv に出さず stdin で渡す。
 curl -sS -c /tmp/sb.ck -b /tmp/sb.ck \
   -H 'Content-Type: application/json' \
   --data-binary @- "$SERVICE_URL/api/auth/login" <<EOF
@@ -559,7 +557,7 @@ curl -sS -o /dev/null -w '%{http_code}\n' "$SERVICE_URL/health"
 
 `ADMIN_INITIAL_PASSWORD` は users が空の初回シードに使われます。`deploy-gcp.sh` は再デプロイでも同変数を require するため、キーは残し値をローテし、Secret Manager / IAM で閲覧を制限してください（アプリ側でパスワード変更後はシード値と一致しなくてよい）。
 
-スマホのブラウザーでも同じ URL を開き、nginx Basic（UI）のあとアプリにログインしてボードが表示されることを確認します。API は Cookie のみで通ること（Basic を XHR に付けない Safari 等）も見る（`*.run.app` の URL をブックマーク）。
+ブラウザでサービス URL を開き、アプリのログイン画面からボードに進めること、ユーザー画面でログアウトして再訪問するとログイン画面に戻ることを確認します。
 
 ### 5. 停止・削除（コスト管理）
 
