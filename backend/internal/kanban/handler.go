@@ -275,7 +275,7 @@ type routeRegistrar interface {
 // test can ask the real router which pattern a request matches.
 func routes(h handler) *http.ServeMux {
 	mux := http.NewServeMux()
-	registerAllRoutes(mux, h)
+	registerAllRoutes(projectKeyRoutes{mux}, h)
 	return mux
 }
 
@@ -385,6 +385,9 @@ func (h handler) board(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b.Items = filtered
+	if pid := scopedProjectID(r.Context()); pid != 0 {
+		scopeBoardColumns(&b, pid)
+	}
 	ticket.remember(replyJSONWithETag(w, r, boardResponse(b)))
 }
 
@@ -776,6 +779,13 @@ func (h handler) createItem(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
+	if pid := scopedProjectID(r.Context()); pid != 0 {
+		if in.ProjectID != nil && *in.ProjectID != pid {
+			reply(w, 403, map[string]string{"message": msgForbidden})
+			return
+		}
+		in.ProjectID = &pid
+	}
 	if !h.prepareCreateItemTemplate(w, r, &in) {
 		return
 	}
@@ -861,6 +871,10 @@ func (h handler) updateItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, msg := parseItemPatch(body)
+	if pid := scopedProjectID(r.Context()); pid != 0 && p.ProjectID != nil && *p.ProjectID != pid {
+		reply(w, 403, map[string]string{"message": msgForbidden})
+		return
+	}
 	// The peer check needs the store, so it runs here, before any message about a later field.
 	if p.RelatedItems != nil && !h.requireEditOnRelatedPeerDiff(w, r, existing.RelatedItems, *p.RelatedItems) {
 		return

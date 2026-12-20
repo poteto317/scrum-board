@@ -31,7 +31,8 @@ func (t *revisionTicket) remember(etag string) {
 // deletion, user role or state) is a write that moves the revision.
 func (h handler) tryRevisionNotModified(w http.ResponseWriter, r *http.Request) (ticket *revisionTicket, done bool) {
 	user := requestUserPtr(r)
-	if user == nil || h.etagMemo == nil {
+	// The memo key has no credential scope. Never reuse a session response for a limited key.
+	if user == nil || h.etagMemo == nil || scopedProjectID(r.Context()) != 0 {
 		return nil, false
 	}
 	counter, ok := h.repo.(BoardRevisioner)

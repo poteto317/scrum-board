@@ -116,6 +116,18 @@ func (r MySQLRepository) InitializeUserAPIKeys(ctx context.Context) error {
 	if _, err := r.DB.ExecContext(ctx, userAPIKeysDDL); err != nil {
 		return fmt.Errorf("create user_api_keys: %w", err)
 	}
+	exists, err := r.columnExists(ctx, "user_api_keys", "project_id")
+	if err != nil {
+		return err
+	}
+	if !exists {
+		// Preserve the original scope after project deletion. NULL means unrestricted.
+		if _, err := r.DB.ExecContext(ctx, "ALTER TABLE user_api_keys ADD COLUMN project_id BIGINT NULL"); err != nil {
+			if ok, _ := r.columnExists(ctx, "user_api_keys", "project_id"); !ok {
+				return fmt.Errorf("add user_api_keys.project_id: %w", err)
+			}
+		}
+	}
 	return nil
 }
 

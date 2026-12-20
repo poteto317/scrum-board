@@ -81,6 +81,10 @@ func (r *smallRepo) UserByFirebaseUID(context.Context, string) (kanban.User, err
 	return kanban.User{}, kanban.ErrNotFound
 }
 
+func (r *smallRepo) CreateProjectAPIKey(context.Context, int64, int64, string) (kanban.APIKeyCreated, error) {
+	return kanban.APIKeyCreated{}, kanban.ErrNotFound
+}
+
 func (r *smallRepo) CreateAPIKey(context.Context, int64, string) (kanban.APIKeyCreated, error) {
 	return kanban.APIKeyCreated{}, kanban.ErrNotFound
 }

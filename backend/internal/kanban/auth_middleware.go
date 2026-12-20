@@ -72,10 +72,10 @@ func extractAPIKeyPlaintext(r *http.Request) (plaintext string, ok bool) {
 // Failures are rate limited on h.apiKeyAttempts (separate from login).
 // Rejection results in 401.
 // Does not update last_used_at; callers invoke recordAPIKeyUse after auth success.
-func (h handler) userFromAPIKey(r *http.Request) (User, int64, bool) {
+func (h handler) userFromAPIKey(r *http.Request) (User, APIKey, bool) {
 	plaintext, ok := extractAPIKeyPlaintext(r)
 	if !ok {
-		return User{}, 0, false
+		return User{}, APIKey{}, false
 	}
 	now := h.now().UTC()
 	ip := clientIP(r)
@@ -86,16 +86,16 @@ func (h handler) userFromAPIKey(r *http.Request) (User, int64, bool) {
 	loginKey := strings.ToLower(prefix)
 	if !h.apiKeyAttempts.Allow(loginKey, ip, now) {
 		auditAuthLoginWarn("locked", "api_key", loginKey, ip)
-		return User{}, 0, false
+		return User{}, APIKey{}, false
 	}
 	user, key, err := h.repo.UserByAPIKeyHash(r.Context(), hashAPIKeyPlaintext(plaintext))
-	if err != nil || user.Disabled {
+	if err != nil || user.Disabled || key.ProjectID < 0 || (key.ProjectID != 0) != strings.HasPrefix(plaintext, projectAPIKeyPrefix) {
 		h.apiKeyAttempts.RecordFailure(loginKey, ip, now)
 		auditAuthLoginWarn("failure", "api_key", loginKey, ip)
-		return User{}, 0, false
+		return User{}, APIKey{}, false
 	}
 	h.apiKeyAttempts.RecordSuccess(loginKey, ip)
-	return user, key.ID, true
+	return user, key, true
 }
 
 // recordAPIKeyUse updates last_used_at after successful API-key auth (best-effort).
@@ -135,21 +135,27 @@ func (h handler) requireCookieUser(w http.ResponseWriter, r *http.Request) (User
 
 func (h handler) withSessionAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if sessionExempt(r) {
+		plain, _ := extractAPIKeyPlaintext(r)
+		limited := strings.HasPrefix(plain, projectAPIKeyPrefix)
+		if sessionExempt(r) && (!limited || r.Method == http.MethodGet) {
 			next.ServeHTTP(w, r)
 			return
 		}
 		c, err := r.Cookie(SessionCookieName)
-		if err == nil && c.Value != "" {
+		if err == nil && c.Value != "" && !limited {
 			user, err := h.repo.UserBySessionID(r.Context(), c.Value, h.now().UTC())
 			if err == nil {
 				next.ServeHTTP(w, r.WithContext(withUser(r.Context(), user)))
 				return
 			}
 		}
-		if user, keyID, ok := h.userFromAPIKey(r); ok {
-			h.recordAPIKeyUse(r.Context(), keyID, h.now().UTC())
-			next.ServeHTTP(w, r.WithContext(withUser(r.Context(), user)))
+		if user, key, ok := h.userFromAPIKey(r); ok {
+			h.recordAPIKeyUse(r.Context(), key.ID, h.now().UTC())
+			ctx := withUser(r.Context(), user)
+			if key.ProjectID != 0 {
+				ctx = context.WithValue(ctx, keyProject, key.ProjectID)
+			}
+			next.ServeHTTP(w, r.WithContext(ctx))
 			return
 		}
 		reply(w, 401, map[string]string{"message": msgLoginRequired})
