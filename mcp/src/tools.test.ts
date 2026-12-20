@@ -458,7 +458,7 @@ describe('createToolHandlers with createHttpClient', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
 
-    const client = createHttpClient({ baseUrl: 'http://127.0.0.1:4200', authHeader: null, apiKey: null });
+    const client = createHttpClient({ baseUrl: 'http://127.0.0.1:4200', apiKey: null });
     const result = await createToolHandlers(client).create_item({
       title: 'New',
       description: 'desc',
@@ -491,7 +491,7 @@ describe('createToolHandlers with createHttpClient', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
 
-    const client = createHttpClient({ baseUrl: 'http://127.0.0.1:4200', authHeader: null, apiKey: 'test-key-value' });
+    const client = createHttpClient({ baseUrl: 'http://127.0.0.1:4200', apiKey: 'test-key-value' });
     const result = await createToolHandlers(client).create_item({ title: 'New', description: 'd', column: 'Doing' });
 
     expect(result.isError).toBeUndefined();

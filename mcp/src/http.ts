@@ -11,9 +11,6 @@ export function createHttpClient(config: Config): HttpClient {
   return {
     async request<T>(method: string, path: string, body?: unknown): Promise<ApiOk<T> | ApiErr> {
       const headers: Record<string, string> = {};
-      if (config.authHeader) {
-        headers.Authorization = config.authHeader;
-      }
       if (config.apiKey) {
         headers['X-Api-Key'] = config.apiKey;
       }

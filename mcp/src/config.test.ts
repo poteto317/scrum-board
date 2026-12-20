@@ -22,52 +22,11 @@ describe('loadConfig', () => {
     expect(loadConfig().baseUrl).toBe('http://example.test/board');
   });
 
-  it('builds Basic auth only when both user and password are set', () => {
-    process.env.SCRUM_BOARD_AUTH_USER = 'u';
-    process.env.SCRUM_BOARD_AUTH_PASSWORD = 'p';
-    const h = loadConfig().authHeader;
-    expect(h).toBe(`Basic ${Buffer.from('u:p').toString('base64')}`);
-  });
-
-  it('omits auth when only user is set', () => {
-    process.env.SCRUM_BOARD_AUTH_USER = 'u';
-    expect(loadConfig().authHeader).toBeNull();
-  });
-
   it('rejects non-http(s) base URLs', () => {
     process.env.SCRUM_BOARD_BASE_URL = 'file:///etc/passwd';
     expect(() => loadConfig()).toThrow('invalid_base_url');
   });
 
-  it('rejects Basic auth over http to non-loopback hosts', () => {
-    process.env.SCRUM_BOARD_BASE_URL = 'http://evil.example/board';
-    process.env.SCRUM_BOARD_AUTH_USER = 'u';
-    process.env.SCRUM_BOARD_AUTH_PASSWORD = 'p';
-    expect(() => loadConfig()).toThrow('insecure_auth_transport');
-  });
-
-  it('allows http to non-loopback hosts when Basic is unset', () => {
-    process.env.SCRUM_BOARD_BASE_URL = 'http://evil.example/board';
-    const cfg = loadConfig();
-    expect(cfg.baseUrl).toBe('http://evil.example/board');
-    expect(cfg.authHeader).toBeNull();
-  });
-
-  it('allows Basic auth over http to loopback hosts', () => {
-    process.env.SCRUM_BOARD_AUTH_USER = 'u';
-    process.env.SCRUM_BOARD_AUTH_PASSWORD = 'p';
-    for (const host of ['127.0.0.1', 'localhost', '[::1]']) {
-      process.env.SCRUM_BOARD_BASE_URL = `http://${host}:4200`;
-      expect(loadConfig().authHeader).toContain('Basic ');
-    }
-  });
-
-  it('allows Basic auth over https to remote hosts', () => {
-    process.env.SCRUM_BOARD_BASE_URL = 'https://scrum-board.example.run.app';
-    process.env.SCRUM_BOARD_AUTH_USER = 'u';
-    process.env.SCRUM_BOARD_AUTH_PASSWORD = 'p';
-    expect(loadConfig().authHeader).toContain('Basic ');
-  });
 });
 
 describe('loadConfig with an API key', () => {
@@ -77,7 +36,7 @@ describe('loadConfig with an API key', () => {
     process.env.SCRUM_BOARD_AUTH_PASSWORD = 'p';
     const cfg = loadConfig();
     expect(cfg.apiKey).toBe('sbk_abc123');
-    expect(cfg.authHeader).toBeNull();
+    expect(cfg).not.toHaveProperty('authHeader');
   });
 
   it('has no key by default', () => {
@@ -89,14 +48,14 @@ describe('loadConfig with an API key', () => {
     expect(loadConfig().apiKey).toBe('sbk_abc123');
   });
 
-  it('treats an empty or blank key as unset, so Basic still applies', () => {
+  it('treats an empty or blank key as unset, without falling back to Basic', () => {
     process.env.SCRUM_BOARD_AUTH_USER = 'u';
     process.env.SCRUM_BOARD_AUTH_PASSWORD = 'p';
     for (const blank of ['', '   ', '\n']) {
       process.env.SCRUM_BOARD_API_KEY = blank;
       const cfg = loadConfig();
       expect(cfg.apiKey).toBeNull();
-      expect(cfg.authHeader).toContain('Basic ');
+      expect(cfg).not.toHaveProperty('authHeader');
     }
   });
 
@@ -104,14 +63,6 @@ describe('loadConfig with an API key', () => {
     process.env.SCRUM_BOARD_BASE_URL = 'http://evil.example/board';
     process.env.SCRUM_BOARD_API_KEY = '   ';
     expect(loadConfig().apiKey).toBeNull();
-  });
-
-  it('still rejects Basic over plain http to a remote host when the key is blank', () => {
-    process.env.SCRUM_BOARD_BASE_URL = 'http://evil.example/board';
-    process.env.SCRUM_BOARD_API_KEY = '   ';
-    process.env.SCRUM_BOARD_AUTH_USER = 'u';
-    process.env.SCRUM_BOARD_AUTH_PASSWORD = 'p';
-    expect(() => loadConfig()).toThrowError(new Error('insecure_auth_transport'));
   });
 
   it('rejects keys that cannot be a header value, with a fixed message', () => {
