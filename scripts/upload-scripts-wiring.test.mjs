@@ -77,15 +77,15 @@ describe('upload scripts', () => {
     });
   }
 
-  it('measure-perf-record prefers PERF_PROJECT_ID and keeps its Basic message', async () => {
+  it('measure-perf-record prefers PERF_PROJECT_ID and ignores old gateway settings', async () => {
     const args = ['--out', join(dir, 'out.json'), '--tries', '1'];
     assert.deepEqual(await run('measure-perf-record', args, projects), { code: 0, stderr: '' });
     assert.ok(requests.length > 0);
     assert.ok(requests.every(([method, path, cookie]) => method === 'GET' && cookie === 'sb_session=s' && !path.includes('=3')));
     assert.ok(requests.some(([, path]) => path.includes('2')));
     assert.deepEqual(await run('measure-perf-record', args, { ...projects, SCRUM_BOARD_AUTH_USER: 'a' }), {
-      code: 1,
-      stderr: 'basic user/password must both be set or both omitted',
+      code: 0,
+      stderr: '',
     });
   });
 });

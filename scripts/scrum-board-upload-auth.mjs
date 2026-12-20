@@ -1,12 +1,12 @@
 /**
- * Login + optional gateway Basic helpers, used by scrum-board-upload-cli.mjs and by the upload and
+ * Session login helpers, used by scrum-board-upload-cli.mjs and by the upload and
  * measure scripts.
  * Does not log secrets.
  */
 export const SESSION_COOKIE = 'sb_session';
 
-export function assertSafeBasicTransport(baseUrl, _hasBasic, die) {
-  // Always enforce: upload scripts send login password + session cookie (not only Basic).
+export function assertSafeTransport(baseUrl, die) {
+  // Always enforce: upload scripts send login password + session cookie.
   let u;
   try {
     u = new URL(baseUrl);
@@ -19,10 +19,6 @@ export function assertSafeBasicTransport(baseUrl, _hasBasic, die) {
   if (u.protocol === 'https:') return;
   if (u.protocol === 'http:' && loopback) return;
   die('base URL must be https or loopback http (credentials are always sent)');
-}
-
-export function basicHeader(user, pass) {
-  return 'Basic ' + Buffer.from(`${user}:${pass}`, 'utf8').toString('base64');
 }
 
 export function cookieHeaderFromResponse(res) {

@@ -2,7 +2,6 @@
 # Required repository configuration (same family as coverage-upload):
 #   vars: SCRUM_BOARD_BASE_URL, SCRUM_BOARD_LOGIN_NAME, PERF_PROJECT_ID or COVERAGE_PROJECT_ID
 #   secrets: SCRUM_BOARD_LOGIN_PASSWORD
-#   optional secrets: SCRUM_BOARD_AUTH_USER, SCRUM_BOARD_AUTH_PASSWORD (gateway Basic)
 name: perf-upload
 
 on:
@@ -44,8 +43,6 @@ jobs:
           SCRUM_BOARD_BASE_URL: ${{ vars.SCRUM_BOARD_BASE_URL }}
           SCRUM_BOARD_LOGIN_NAME: ${{ vars.SCRUM_BOARD_LOGIN_NAME }}
           SCRUM_BOARD_LOGIN_PASSWORD: ${{ secrets.SCRUM_BOARD_LOGIN_PASSWORD }}
-          SCRUM_BOARD_AUTH_USER: ${{ secrets.SCRUM_BOARD_AUTH_USER }}
-          SCRUM_BOARD_AUTH_PASSWORD: ${{ secrets.SCRUM_BOARD_AUTH_PASSWORD }}
         run: |
           node scripts/measure-perf-record.mjs \
             --out /tmp/perf-record.json \
@@ -59,8 +56,6 @@ jobs:
           SCRUM_BOARD_BASE_URL: ${{ vars.SCRUM_BOARD_BASE_URL }}
           SCRUM_BOARD_LOGIN_NAME: ${{ vars.SCRUM_BOARD_LOGIN_NAME }}
           SCRUM_BOARD_LOGIN_PASSWORD: ${{ secrets.SCRUM_BOARD_LOGIN_PASSWORD }}
-          SCRUM_BOARD_AUTH_USER: ${{ secrets.SCRUM_BOARD_AUTH_USER }}
-          SCRUM_BOARD_AUTH_PASSWORD: ${{ secrets.SCRUM_BOARD_AUTH_PASSWORD }}
         run: |
           node scripts/upload-perf-record.mjs \
             --file /tmp/perf-record.json \

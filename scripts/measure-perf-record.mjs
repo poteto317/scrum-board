@@ -6,12 +6,12 @@
  *   node scripts/measure-perf-record.mjs --out record.json --project-id 1
  *
  * Env: SCRUM_BOARD_BASE_URL, SCRUM_BOARD_LOGIN_NAME, SCRUM_BOARD_LOGIN_PASSWORD,
- * PERF_PROJECT_ID or COVERAGE_PROJECT_ID, optional Basic auth.
+ * PERF_PROJECT_ID or COVERAGE_PROJECT_ID.
  */
 import { writeFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { pathToFileURL } from 'node:url';
-import { assertSafeBasicTransport } from './scrum-board-upload-auth.mjs';
+import { assertSafeTransport } from './scrum-board-upload-auth.mjs';
 import { die, openSession, parseUploadCli, resolveLoginConfig } from './scrum-board-upload-cli.mjs';
 
 const DEFAULT_TRIES = 5;
@@ -114,13 +114,12 @@ async function main() {
   const config = resolveLoginConfig(values, {
     projectIdEnv: ['PERF_PROJECT_ID', 'COVERAGE_PROJECT_ID'],
     required: 'out',
-    basicPairMessage: 'basic user/password must both be set or both omitted',
     die,
   });
   const { baseUrl, projectId } = config;
   const out = values.out;
   const tries = Math.max(1, Number.parseInt(values.tries || String(DEFAULT_TRIES), 10) || DEFAULT_TRIES);
-  assertSafeBasicTransport(baseUrl, Boolean(config.basicUser), die);
+  assertSafeTransport(baseUrl, die);
   const headers = await openSession(config, die);
 
   const paths = values.paths ? parsePathsCsv(values.paths) : defaultMeasurePaths(projectId);
