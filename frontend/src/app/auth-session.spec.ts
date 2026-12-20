@@ -58,6 +58,17 @@ describe('AuthSession', () => {
     TestBed.resetTestingModule();
   });
 
+  it('posts the Google credential and starts a clean session', () => {
+    const clear = vi.spyOn(auth, 'clearSubject');
+    auth.loginWithGoogle('credential').subscribe();
+    const request = http.expectOne({ method: 'POST', url: '/api/auth/google' });
+    expect(request.request.body).toEqual({ idToken: 'credential' });
+    request.flush({ id: 3 });
+    expect(clear).toHaveBeenCalledOnce();
+    expect(auth.user()?.id).toBe(3);
+    expect(auth.status()).toBe('authenticated');
+  });
+
   it('clearSubject drops the board ETag: the next conditional GET carries no If-None-Match', () => {
     const fetcher = TestBed.inject(BoardConditionalFetcher);
     const api = TestBed.inject(Api);

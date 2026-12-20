@@ -79,18 +79,19 @@ export class AuthSession {
   }
 
   login(loginName: string, password: string): Observable<UserPublic> {
-    return this.api.login(loginName, password).pipe(
-      tap((user) => {
-        this.clearSubject();
-        this.user.set(user);
-        this.status.set('authenticated');
-        this.loadError.set('');
-      }),
-    );
+    return this.startSession(this.api.login(loginName, password));
   }
 
   loginWithFirebase(idToken: string): Observable<UserPublic> {
-    return this.api.firebaseLogin(idToken).pipe(
+    return this.startSession(this.api.firebaseLogin(idToken));
+  }
+
+  loginWithGoogle(idToken: string): Observable<UserPublic> {
+    return this.startSession(this.api.googleLogin(idToken));
+  }
+
+  private startSession(request: Observable<UserPublic>) {
+    return request.pipe(
       tap((user) => {
         this.clearSubject();
         this.user.set(user);
