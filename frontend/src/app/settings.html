@@ -185,6 +185,17 @@
         {{ passwordSaving() ? '変更中…' : 'パスワードを変更' }}
       </button>
     </form>
+    <div class="logout-block">
+      <p>この端末からログアウトします。</p>
+      <button
+        class="secondary"
+        type="button"
+        [disabled]="logoutBusy()"
+        (click)="logout()"
+      >
+        {{ logoutSaving() ? 'ログアウト中…' : 'ログアウト' }}
+      </button>
+    </div>
     <div class="logout-all-block">
       <p>この端末を含むすべての端末からログアウトします。続行するには再度ログインが必要です。</p>
       @if (logoutAllError()) {
@@ -193,7 +204,7 @@
       <button
         class="secondary"
         type="button"
-        [disabled]="logoutAllSaving()"
+        [disabled]="logoutBusy()"
         (click)="logoutAllDevices()"
       >
         {{ logoutAllSaving() ? 'ログアウト中…' : 'すべての端末からログアウト' }}
