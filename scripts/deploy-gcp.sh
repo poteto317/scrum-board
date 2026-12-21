@@ -30,6 +30,8 @@
 #   max_allowed_packet to 32 MiB or more (33554432), e.g.
 #   gcloud sql instances patch INSTANCE --database-flags=max_allowed_packet=33554432
 #   (it restarts the instance; this script does not change the database flags).
+#   First start after this change also rebuilds project_ai_chat_images (bytes MEDIUMBLOB -> LONGBLOB,
+#   a table copy). On a large table run the ALTER by hand before deploying so startup stays short.
 # Post-deploy check (optional): describe serviceAccountName; IAM for cloudsql.client + accessors.
 set -euo pipefail
 
