@@ -127,7 +127,7 @@ Goの環境変数（ホストで`go run`する場合、ルートの`.env`は自�
 | `ANTHROPIC_API_KEY` | 空（未設定ならAI起票APIだけが503） |
 | `ANTHROPIC_MODEL` | 空（`claude-haiku-5-5`。`effort`に対応したモデルのみ） |
 | `AI_RATE_LIMIT_PER_MINUTE` ほか | 既定オフ／長さ・maxTokens 上書きは [docs/ai-ops-limits.md](docs/ai-ops-limits.md) |
-| `ATTACHMENT_GCS_BUCKET` | 空（未設定なら画像アップロードは503。ローカルテストは MemoryBlobStorage）。Cloud Run では `deploy-gcp.sh` が作成・権限付与・設定する（詳細はスクリプトの冒頭） |
+| `ATTACHMENT_GCS_BUCKET` | 空（未設定なら画像・動画のアップロードは503。ローカルテストは MemoryBlobStorage）。Cloud Run では `deploy-gcp.sh` が作成・権限付与・設定する（詳細はスクリプトの冒頭） |
 
 変更した値は`DB_PASSWORD=... DB_ADDRESS=127.0.0.1:3307 go run ./cmd/server`のように渡してください。APIのポートを変えた場合は`frontend/proxy.conf.json`も合わせます。
 
@@ -424,6 +424,8 @@ gcloud services enable \
   --project="$GCP_PROJECT"
 ```
 
+**`max_allowed_packet`（動画・AIチャットの添付）:** AI チャットの添付は動画（1 本 25MiB まで）も DB に保存し、その INSERT は `max_allowed_packet` に依存します。ローカル Compose の `mysql:8.4` の既定（64MiB）で足ります。Cloud SQL では 32MiB 以上にしてください（例: `gcloud sql instances patch scrumboard-mysql --database-flags=max_allowed_packet=33554432 --project="$GCP_PROJECT"`。再起動を伴います）。
+
 ### 2. Cloud SQL（MySQL 8・最小構成）
 
 小規模利用なら Enterprise エディションの `db-f1-micro` など最小ティアから始めます（新規プロジェクトでは `--edition=enterprise` が必要なことがあります）。**常時起動のためクレジットを継続消費**します。試験後はインスタンス停止または削除でコストを抑えてください（README 末尾「停止・削除」）。
@@ -452,6 +454,8 @@ gcloud sql users create scrum \
 ### 3. Artifact Registry とイメージのビルド・デプロイ
 
 リポジトリルートで `scripts/deploy-gcp.sh` を使います。必須環境変数（少なくとも `GCP_PROJECT`・`CLOUDSQL_INSTANCE`・DB/AUTH/ADMIN/SCHEDULER 系）が欠けると **即終了** します。`.env.example` の GCP 行は例示のみで、スクリプトの本番既定ではありません。
+
+**添付の上限とメモリ:** 添付は画像・PDF が 1 ファイル 5MiB、動画（MP4・WebM・MOV）が 25MiB までです。動画は縮小せずサーバーのメモリに読み込むため、Cloud Run のメモリは `deploy-gcp.sh` で 1Gi にしています（同時 4 枠 × 25MiB の約 3 倍に nginx の一時ファイルを含めた見積もり）。アップロードの本体上限は nginx `client_max_body_size` 27m、Cloud Run の 1 リクエスト上限 32MiB 以内です。
 
 **秘密の正本は Secret Manager です。** `export` した `DB_PASSWORD` / `ADMIN_INITIAL_PASSWORD` / `SCHEDULER_JOB_TOKEN`（および任意の `ANTHROPIC_API_KEY`）はスクリプトが SM に載せる一時入力であり、Cloud Run の平文環境変数には残りません（`--set-secrets` + 平文の `--remove-env-vars`）。必須 3 秘密は **再デプロイでも毎回 require**（シード後もキーを残し、値はローテ可）。`ANTHROPIC_API_KEY` は **任意**: 非空なら SM（既定 `scrum-board-anthropic-api-key`）へ載せてマウントし、空なら `--set-secrets` から除外して既存マウントも外れ AI は 503 のままです。
 
