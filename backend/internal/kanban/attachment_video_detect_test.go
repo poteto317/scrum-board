@@ -49,6 +49,8 @@ func TestDetectFtypMIMEBrands(t *testing.T) {
 	for brand, want := range map[string]string{
 		"qt  ": "video/quicktime", "isom": "video/mp4", "mp42": "video/mp4",
 		"hevc": "", "hevx": "", "heim": "", "heis": "", "heic": "", "heix": "", "avif": "", "avis": "",
+		"mif2": "", "avci": "", "avcs": "", "hevm": "", "hevs": "", "jp2 ": "", "jpx ": "", "jpm ": "",
+		"mjp2": "video/mp4",
 	} {
 		if got := detectFtypMIME([]byte(brand)); got != want {
 			t.Errorf("%q: got %q want %q", brand, got, want)

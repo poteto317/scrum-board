@@ -253,7 +253,8 @@ func detectAttachmentMIME(header []byte) string {
 // list on purpose: valid video brands (isom, mp41, mp42, avc1, M4V , dash, …) are too many.
 var notVideoFtypBrands = map[string]struct{}{
 	"heic": {}, "heix": {}, "hevc": {}, "hevx": {}, "heim": {}, "heis": {},
-	"mif1": {}, "msf1": {}, "avif": {}, "avis": {},
+	"mif1": {}, "mif2": {}, "msf1": {}, "avif": {}, "avis": {}, "avci": {}, "avcs": {},
+	"hevm": {}, "hevs": {}, "jp2 ": {}, "jpx ": {}, "jpm ": {},
 	"M4A ": {}, "M4B ": {}, "M4P ": {}, "f4a ": {}, "crx ": {},
 }
 
