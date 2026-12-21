@@ -380,10 +380,8 @@ export class SettingsPage implements OnInit {
       this.logoutSaving.set(false);
       void this.router.navigateByUrl('/login');
     };
-    this.auth
-      .logout()
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({ next: done, error: done });
+    // No takeUntilDestroyed: leaving the page must not abort the request or skip clearSubject().
+    this.auth.logout().subscribe({ next: done, error: done });
   }
 
   logoutAllDevices() {

@@ -659,6 +659,18 @@ describe('SettingsPage', () => {
       expect(nav).toHaveBeenCalledWith('/login');
     });
 
+    it('completes logout and navigates even if the page is destroyed while pending', () => {
+      const pending = new Subject<void>();
+      const { f } = setup({ logout: vi.fn(() => pending) });
+      const nav = spyNav(f);
+      btn(f, 'logout-block').click();
+      f.destroy();
+      expect(pending.observed).toBe(true);
+      pending.next();
+      pending.complete();
+      expect(nav).toHaveBeenCalledWith('/login');
+    });
+
     it('blocks logoutAll while logout is pending', () => {
       const logoutAll = vi.fn(() => of(undefined));
       const { f } = setup({ logout: vi.fn(() => new Subject<void>()), logoutAll });
