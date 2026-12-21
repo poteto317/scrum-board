@@ -41,6 +41,10 @@ AI は、頼まれたときに、アイテムの操作を **提案** します�
 
 アイテム単位の `/api/items/by-number/{number}/ai-chat` は非推奨です（動きは変えていません）。
 
+## 添付の種類と上限
+
+添付（`POST /api/items/by-number/{number}/attachments`）とプロジェクトの AI チャット画像（`POST /api/projects/{id}/ai-chat-images`）は、画像（jpeg・png・gif・webp）、PDF（添付のみ）、動画（`video/mp4`・`video/webm`・`video/quicktime`）を受け付けます。1 ファイルの上限は画像・PDF が 5MiB、動画が 25MiB です（動画は縮小しません）。形式は宣言された Content-Type と先頭バイトの両方で確かめ、一致しなければ 400 です。本文への記法は、動画だけ画像記法のタイトルに `video` を付けます（`![名前](/api/items/by-number/<番号>/attachments/<id>/content "video")`）。動画の配信（`GET …/content`）は `Range` に対応します。動画は本体をメモリに保持して返すため、保持できるのは同時に 8 本まで（添付とチャット動画の合計）で、上限に達したときの `GET …/content` は 503 です。`POST /api/items/by-number/{number}/attachments/from-ai-chat-images` は動画（.mp4/.webm/.mov）も対象です。詳しくは `docs/openapi.yaml` を参照してください。
+
 ## ETag と 304
 
 `GET /api/board`、`/api/board/meta`、`/api/backlog`、`/api/items/{id}`、`/api/items/by-number/{number}` は、応答ボディの SHA-256 を ETag として返し、`If-None-Match` が一致すれば 304 を返す。

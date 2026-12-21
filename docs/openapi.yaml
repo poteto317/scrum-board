@@ -1843,7 +1843,7 @@ paths:
         '400':
           description: |
             不正な multipart／許可外 MIME／マジック不一致／サイズ超過など。
-            例: 許可外 Content-Type、宣言とマジックの不一致、5MiB 超。
+            例: 許可外 Content-Type、宣言とマジックの不一致、画像・PDF は 5MiB 超、動画は 25MiB 超。
           content:
             application/json:
               schema:
@@ -1867,11 +1867,15 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       description: |
-        許可 MIME: image/jpeg, image/png, image/gif, image/webp, application/pdf。
-        1 ファイル最大 5 MiB・アイテム 20・プロジェクト合計 100 MiB。同時アップロード／配信はサーバ側で 4 並列まで（共有枠）。
+        許可 MIME: image/jpeg, image/png, image/gif, image/webp, application/pdf, video/mp4, video/webm, video/quicktime（MOV）。
+        形式は宣言（Content-Type）と先頭バイトの両方で確かめる（一致しなければ 400）。
+        1 ファイル最大: 画像・PDF は 5 MiB、動画は 25 MiB（動画は縮小しない）。アイテム 20・プロジェクト合計 100 MiB は共通。同時アップロード／配信はサーバ側で 4 並列まで（共有枠）。
         アップロードは枠が無いと即 503。本文取得（GET content）は最大数秒枠を待ち、待ち切れ／キャンセルも 503。
         クライアントは成功時のみ本文へ挿入する。画像は `![label](/api/items/by-number/{n}/attachments/{id}/content)`、
+        動画は画像記法のタイトルに `video` を付けた `![label](/api/items/by-number/{n}/attachments/{id}/content "video")`、
         非画像（PDF）は `[label](/api/items/by-number/{n}/attachments/{id}/content)`。
+        本文・解決策・コメントから添付を削除すると、タイトル付きの記法（`"video"`・`"sm"` など）も本文から取り除く。
+        アップロードの読み書き期限は 150 秒（動画 25 MiB を遅い回線で送れるように）。
       parameters:
       - name: number
         in: path
@@ -1904,11 +1908,11 @@ paths:
                   type: integer
   /api/items/by-number/{number}/attachments/from-ai-chat-images:
     post:
-      summary: AIチャット画像をアイテム添付へサーバコピー
+      summary: AIチャット画像・動画（.mp4/.webm/.mov）をアイテム添付へサーバコピー
       operationId: post_api_items_by_number_attachments_from_ai_chat_images
       description: >
-        認証ユーザーの project AI チャット画像を、アイテムの description 添付としてサーバ側でコピーする。
-        クライアントは画像バイトを往復させない。
+        認証ユーザーの project AI チャット画像（動画 .mp4/.webm/.mov も対象）を、アイテムの description 添付としてサーバ側でコピーする。
+        クライアントは画像・動画のバイトを往復させない。
       parameters:
         - $ref: '#/components/parameters/ItemNumber'
         - $ref: '#/components/parameters/ProjectIdQuery'
@@ -2005,13 +2009,16 @@ paths:
       operationId: get_api_items_by_number_number_attachments_id_content
       description: |
         アップロードと共有の同時実行枠（4）を使う。枠が無いときは最大数秒待ち、待ち切れ／キャンセルは 503。
+        動画は本体をメモリに保持して返すため、同時 8 本まで（添付とチャット動画の合計）の保持上限にも達したときも 503。
         ETag 一致の 304 は枠不要。
       responses:
         '200':
           description: |
-            バイナリ。画像 MIME は Content-Disposition 無し（インライン）。
+            バイナリ。画像・動画 MIME は Content-Disposition 無し（インライン）。
             画像以外（application/pdf）は `Content-Disposition: attachment`（filename / filename*）。
-            Content-Length は保存済みバイト数（Range 未対応）。本文はストリーム配信。
+            画像・PDF は Content-Length が保存済みバイト数で、本文はストリーム配信（Range 未対応）。
+            動画は本体をメモリに読んでから `Range`（206・`Content-Range`）と `If-Range` に対応して返す（シーク用）。
+            範囲外は 416。読み込みは同時実行枠の中で行い、枠を返してから書き出す。
           headers:
             Content-Length:
               schema:
@@ -2034,6 +2041,18 @@ paths:
                 type: string
               description: 非画像のみ attachment; filename=…; filename*=UTF-8''…
           content:
+            video/mp4:
+              schema:
+                type: string
+                format: binary
+            video/webm:
+              schema:
+                type: string
+                format: binary
+            video/quicktime:
+              schema:
+                type: string
+                format: binary
             image/jpeg:
               schema:
                 type: string
@@ -3721,9 +3740,12 @@ paths:
       summary: プロジェクト AI チャット用画像のアップロード
       operationId: post_api_projects_id_ai_chat_images
       description: |
-        ログインが必要。compose 用に jpeg/png/gif/webp を 1 件アップロードする（各 5MiB 以下）。
-        応答の `id` を続く `POST /api/projects/{id}/ai-chat` の `imageIds` に渡す。
+        ログインが必要。compose 用に jpeg/png/gif/webp の画像（5MiB 以下）、または video/mp4・video/webm・video/quicktime の動画（25MiB 以下）を 1 件アップロードする。
+        形式は宣言と先頭バイトの両方で確かめる。応答の `id` を続く `POST /api/projects/{id}/ai-chat` の `imageIds` に渡す。
         PDF 不可。フィールド名は `file` のみ。
+        未送信（メッセージに紐づけ前）のアップロードは、ユーザー×プロジェクトごとに 20 件・合計 100MiB まで（超えると 400）。
+        動画は AI（LLM）へは渡さず、「動画を添付しました」という文言だけが文脈に加わる。
+        添付と同じ同時実行枠（4）を使い、枠が無ければ即 503。アップロードの読み書き期限は 150 秒。
       parameters:
       - name: id
         in: path
@@ -3799,7 +3821,7 @@ paths:
         description: 前回応答の ETag。一致すれば 304
       responses:
         '200':
-          description: 画像バイト
+          description: 画像または動画のバイト（`Range` に対応し、動画のシークができる）
           headers:
             ETag:
               schema:
@@ -3827,6 +3849,18 @@ paths:
                 type: string
                 format: binary
             image/webp:
+              schema:
+                type: string
+                format: binary
+            video/mp4:
+              schema:
+                type: string
+                format: binary
+            video/webm:
+              schema:
+                type: string
+                format: binary
+            video/quicktime:
               schema:
                 type: string
                 format: binary
@@ -6005,7 +6039,7 @@ components:
       additionalProperties: false
     ProjectAIChatImage:
       type: object
-      description: プロジェクト AI チャット compose 用にアップロードした画像（未紐づけまたはメッセージ紐づけ後）。
+      description: プロジェクト AI チャット compose 用にアップロードした画像または動画（未紐づけまたはメッセージ紐づけ後）。
       required:
       - id
       - contentType
@@ -6017,7 +6051,7 @@ components:
           type: integer
         contentType:
           type: string
-          enum: [image/jpeg, image/png, image/gif, image/webp]
+          enum: [image/jpeg, image/png, image/gif, image/webp, video/mp4, video/webm, video/quicktime]
         byteSize:
           type: integer
         contentUrl:
