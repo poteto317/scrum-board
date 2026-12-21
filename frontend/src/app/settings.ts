@@ -72,8 +72,11 @@ export class SettingsPage implements OnInit {
   readonly passwordSaving = signal(false);
   readonly passwordError = signal('');
   readonly passwordOk = signal('');
+  readonly logoutSaving = signal(false);
   readonly logoutAllSaving = signal(false);
   readonly logoutAllError = signal('');
+  /** True while either logout action is in flight; both buttons and handlers share it. */
+  readonly logoutBusy = computed(() => this.logoutSaving() || this.logoutAllSaving());
   private passwordGeneration = 0;
   private logoutAllGeneration = 0;
 
@@ -369,8 +372,22 @@ export class SettingsPage implements OnInit {
       });
   }
 
+  /** Logs out this device only. Navigates to /login even on failure (local session is cleared). */
+  logout() {
+    if (this.logoutBusy()) return;
+    this.logoutSaving.set(true);
+    const done = () => {
+      this.logoutSaving.set(false);
+      void this.router.navigateByUrl('/login');
+    };
+    this.auth
+      .logout()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({ next: done, error: done });
+  }
+
   logoutAllDevices() {
-    if (this.logoutAllSaving()) return;
+    if (this.logoutBusy()) return;
     this.logoutAllError.set('');
     const generation = ++this.logoutAllGeneration;
     this.logoutAllSaving.set(true);

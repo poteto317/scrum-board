@@ -45,6 +45,7 @@ function setup(opts: {
   putAICredits?: ReturnType<typeof vi.fn>;
   changePassword?: ReturnType<typeof vi.fn>;
   logoutAll?: ReturnType<typeof vi.fn>;
+  logout?: ReturnType<typeof vi.fn>;
   boardMeta?: ReturnType<typeof vi.fn>;
   patchBoardSettings?: ReturnType<typeof vi.fn>;
   getSecurityAudit?: ReturnType<typeof vi.fn>;
@@ -54,6 +55,7 @@ function setup(opts: {
   const putAICredits = opts.putAICredits ?? vi.fn(() => of(credits({ limitTokens: 5000, remainingTokens: 4900 })));
   const changePassword = opts.changePassword ?? vi.fn(() => of({ id: 1, loginName: 'u', displayName: 'U', role: 'member' }));
   const logoutAll = opts.logoutAll ?? vi.fn(() => of(undefined));
+  const logout = opts.logout ?? vi.fn(() => of(undefined));
   const boardMeta =
     opts.boardMeta ??
     vi.fn(() =>
@@ -118,13 +120,14 @@ function setup(opts: {
           isAdmin: () => opts.isAdmin ?? false,
           user,
           logoutAll,
+          logout,
         },
       },
     ],
   });
   const f = TestBed.createComponent(SettingsPage);
   f.detectChanges();
-  return { f, getAIUsage, getAICredits, putAICredits, changePassword, logoutAll, listAPIKeys };
+  return { f, getAIUsage, getAICredits, putAICredits, changePassword, logoutAll, logout, listAPIKeys };
 }
 
 describe('SettingsPage', () => {
@@ -610,6 +613,73 @@ describe('SettingsPage', () => {
     btn.click();
     expect(logoutAll).toHaveBeenCalled();
     expect(navigateByUrl).toHaveBeenCalledWith('/login');
+  });
+
+  describe('logout (this device)', () => {
+    const btn = (f: { nativeElement: HTMLElement }, block: string) =>
+      f.nativeElement.querySelector(`.${block} button`) as HTMLButtonElement;
+    const spyNav = (f: { componentInstance: SettingsPage }) =>
+      vi
+        .spyOn(f.componentInstance['router'], 'navigateByUrl')
+        .mockImplementation(() => Promise.resolve(true));
+
+    it('logs out and navigates to /login', () => {
+      const logout = vi.fn(() => of(undefined));
+      const { f } = setup({ logout });
+      const nav = spyNav(f);
+      expect(btn(f, 'logout-block')?.textContent?.trim()).toBe('ログアウト');
+      btn(f, 'logout-block').click();
+      expect(logout).toHaveBeenCalledTimes(1);
+      expect(nav).toHaveBeenCalledWith('/login');
+    });
+
+    it('navigates to /login even when logout fails', () => {
+      const logout = vi.fn(() => throwError(() => ({ status: 500 })));
+      const { f } = setup({ logout });
+      const nav = spyNav(f);
+      btn(f, 'logout-block').click();
+      expect(nav).toHaveBeenCalledWith('/login');
+      expect(f.componentInstance.logoutSaving()).toBe(false);
+    });
+
+    it('disables and ignores re-entry while pending, then recovers', () => {
+      const pending = new Subject<void>();
+      const logout = vi.fn(() => pending);
+      const { f } = setup({ logout });
+      const nav = spyNav(f);
+      btn(f, 'logout-block').click();
+      f.detectChanges();
+      expect(btn(f, 'logout-block').disabled).toBe(true);
+      expect(btn(f, 'logout-block').textContent?.trim()).toBe('ログアウト中…');
+      f.componentInstance.logout();
+      expect(logout).toHaveBeenCalledTimes(1);
+      pending.next();
+      pending.complete();
+      expect(f.componentInstance.logoutSaving()).toBe(false);
+      expect(nav).toHaveBeenCalledWith('/login');
+    });
+
+    it('blocks logoutAll while logout is pending', () => {
+      const logoutAll = vi.fn(() => of(undefined));
+      const { f } = setup({ logout: vi.fn(() => new Subject<void>()), logoutAll });
+      spyNav(f);
+      btn(f, 'logout-block').click();
+      f.detectChanges();
+      expect(btn(f, 'logout-all-block').disabled).toBe(true);
+      f.componentInstance.logoutAllDevices();
+      expect(logoutAll).not.toHaveBeenCalled();
+    });
+
+    it('blocks logout while logoutAll is pending', () => {
+      const logout = vi.fn(() => of(undefined));
+      const { f } = setup({ logout, logoutAll: vi.fn(() => new Subject<void>()) });
+      spyNav(f);
+      btn(f, 'logout-all-block').click();
+      f.detectChanges();
+      expect(btn(f, 'logout-block').disabled).toBe(true);
+      f.componentInstance.logout();
+      expect(logout).not.toHaveBeenCalled();
+    });
   });
 
   it('shows AI chat reopen radios when AI is unconfigured', () => {
