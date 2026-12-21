@@ -3,6 +3,7 @@ package aichat
 import (
 	"context"
 	"encoding/base64"
+	"fmt"
 	"strings"
 	"unicode/utf8"
 
@@ -214,17 +215,43 @@ func turnParams(messages []kanban.ChatTurn, extra int) (params []anthropic.Messa
 }
 
 func userContentBlocks(m kanban.ChatTurn) []anthropic.ContentBlockParamUnion {
-	blocks := make([]anthropic.ContentBlockParamUnion, 0, 1+len(m.Images))
-	if m.Body != "" || len(m.Images) == 0 {
+	blocks := make([]anthropic.ContentBlockParamUnion, 0, 2+len(m.Images))
+	if m.Body != "" {
 		blocks = append(blocks, anthropic.NewTextBlock(m.Body))
 	}
+	// A video is not given to the model: it only learns that one was attached.
+	if note, ok := videoNoteBlock(m.Images); ok {
+		blocks = append(blocks, note)
+	}
 	for _, img := range m.Images {
+		// A video, or an image whose bytes were not loaded, is never sent as an image block.
+		if img.IsVideo() || len(img.Data) == 0 {
+			continue
+		}
 		blocks = append(blocks, anthropic.NewImageBlockBase64(
 			img.MediaType,
 			base64.StdEncoding.EncodeToString(img.Data),
 		))
 	}
+	if len(blocks) == 0 {
+		blocks = append(blocks, anthropic.NewTextBlock(m.Body))
+	}
 	return blocks
+}
+
+// videoNoteBlock is the text that tells the model how many videos were attached; ok is false when
+// there are none.
+func videoNoteBlock(images []kanban.ChatImage) (anthropic.ContentBlockParamUnion, bool) {
+	videos := 0
+	for _, img := range images {
+		if img.IsVideo() {
+			videos++
+		}
+	}
+	if videos == 0 {
+		return anthropic.ContentBlockParamUnion{}, false
+	}
+	return anthropic.NewTextBlock(fmt.Sprintf("動画を添付しました（%d本。動画の中身は見えません）。", videos)), true
 }
 
 // toolLoopRequest is the request of one model call of the loop. The last call keeps the tool
