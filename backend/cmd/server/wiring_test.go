@@ -581,15 +581,15 @@ func TestWithRouteTimeoutsPicksTheLimitByRoute(t *testing.T) {
 		{http.MethodGet, "/api/projects/1/ai-chat", kanban.RequestTimeout},
 		{http.MethodPost, "/api/items/by-number/1/ai-chat", kanban.RequestTimeout},
 		// L-1009: POST multipart stays under TimeoutHandler (copied Request cleanup path).
-		{http.MethodPost, "/api/items/1/attachments", 60 * time.Second},
-		{http.MethodGet, "/api/items/by-number/1/attachments", 60 * time.Second}, // list
-		{http.MethodDelete, "/api/items/1/attachments/2", 60 * time.Second},
-		{http.MethodPost, "/api/projects/1/ai-chat-images", 60 * time.Second},
+		{http.MethodPost, "/api/items/1/attachments", 150 * time.Second},
+		{http.MethodGet, "/api/items/by-number/1/attachments", 150 * time.Second}, // list
+		{http.MethodDelete, "/api/items/1/attachments/2", 150 * time.Second},
+		{http.MethodPost, "/api/projects/1/ai-chat-images", 150 * time.Second},
 		{http.MethodGet, "/api/board", kanban.RequestTimeout},
 		// #340: ここで見るのは期限だけ（ストリームが TimeoutHandler を通らないことは
 		// TestWithRouteTimeoutsDoesNotBufferTheProjectChatStream）。他の経路の stream=1 は何も変えない。
 		{http.MethodPost, "/api/projects/1/ai-chat?stream=1", kanban.ProjectChatRequestTimeout},
-		{http.MethodPost, "/api/projects/1/ai-chat-images?stream=1", 60 * time.Second},
+		{http.MethodPost, "/api/projects/1/ai-chat-images?stream=1", 150 * time.Second},
 		{http.MethodPost, "/api/items/by-number/1/ai-chat?stream=1", kanban.RequestTimeout},
 		{http.MethodGet, "/api/projects/1/ai-chat?stream=1", kanban.RequestTimeout},
 	}
@@ -619,6 +619,56 @@ func TestWithRouteTimeoutsPicksTheLimitByRoute(t *testing.T) {
 		}
 		if hadDeadline {
 			t.Fatalf("content GET %s must not get a TimeoutHandler context deadline", target)
+		}
+	}
+}
+
+// deadlineRecorder is a ResponseWriter that the ResponseController can set deadlines on.
+type deadlineRecorder struct {
+	*httptest.ResponseRecorder
+	read, write time.Time
+}
+
+func (d *deadlineRecorder) SetReadDeadline(t time.Time) error  { d.read = t; return nil }
+func (d *deadlineRecorder) SetWriteDeadline(t time.Time) error { d.write = t; return nil }
+
+// 添付・AI チャット画像のアップロード POST だけ、元の w の読み書き期限を 150 秒に延ばす
+// （http.Server の 60 秒は TimeoutHandler の内側からは延ばせない）。他の経路は触らない。
+func TestWithRouteTimeoutsExtendsTheServerDeadlinesOnlyForUploads(t *testing.T) {
+	h := withRouteTimeouts(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	cases := []struct {
+		method, target string
+		extended       bool
+	}{
+		{http.MethodPost, "/api/items/by-number/1/attachments", true},
+		{http.MethodPost, "/api/items/by-number/1/attachments/from-ai-chat-images", true},
+		{http.MethodPost, "/api/projects/1/ai-chat-images", true},
+		{http.MethodGet, "/api/items/by-number/1/attachments", false},
+		{http.MethodDelete, "/api/items/by-number/1/attachments/2", false},
+		{http.MethodGet, "/api/items/by-number/1/attachments/2/content", false},
+		{http.MethodGet, "/api/projects/1/ai-chat-images/2/content", false},
+		{http.MethodPost, "/api/projects/1/ai-chat", false},
+		{http.MethodGet, "/api/board", false},
+	}
+	for _, tc := range cases {
+		w := &deadlineRecorder{ResponseRecorder: httptest.NewRecorder()}
+		before := time.Now()
+		h.ServeHTTP(w, httptest.NewRequest(tc.method, tc.target, nil))
+		if w.Code != http.StatusNoContent {
+			t.Fatalf("%s %s: status=%d", tc.method, tc.target, w.Code)
+		}
+		if !tc.extended {
+			if !w.read.IsZero() || !w.write.IsZero() {
+				t.Fatalf("%s %s: deadlines must not be touched (read=%v write=%v)", tc.method, tc.target, w.read, w.write)
+			}
+			continue
+		}
+		for name, d := range map[string]time.Time{"read": w.read, "write": w.write} {
+			if got := d.Sub(before); got < 149*time.Second || got > 151*time.Second {
+				t.Fatalf("%s %s: %s deadline in %v, want about 150s", tc.method, tc.target, name, got)
+			}
 		}
 	}
 }
@@ -785,4 +835,12 @@ func (*smallRepo) GoogleLinked(context.Context, int64) (bool, error) {
 func (*smallRepo) LinkGoogle(context.Context, int64, string) error { return kanban.ErrNotFound }
 func (*smallRepo) UserByGoogleSubject(context.Context, string) (kanban.User, error) {
 	return kanban.User{}, kanban.ErrNotFound
+}
+
+// An upload may take longer than the server's default read/write deadlines; the upload routes
+// extend them (extendUploadDeadlines), so the extended budget must be the larger one.
+func TestUploadTimeoutExceedsServerDefaultDeadlines(t *testing.T) {
+	if uploadTimeout <= serverReadTimeout || uploadTimeout <= serverWriteTimeout {
+		t.Fatalf("uploadTimeout %v must exceed ReadTimeout %v and WriteTimeout %v", uploadTimeout, serverReadTimeout, serverWriteTimeout)
+	}
 }

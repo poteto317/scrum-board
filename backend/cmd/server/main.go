@@ -61,8 +61,8 @@ func run() error {
 		return err
 	}
 	handler := buildHandler(repo, os.Getenv)
-	// Read/Write timeouts allow ≤5 MiB multipart attachment uploads (see ATTACHMENT_GCS_BUCKET).
-	server := &http.Server{Addr: env("LISTEN_ADDRESS", "127.0.0.1:8080"), Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 60 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 60 * time.Second}
+	// Read/Write timeouts allow multipart attachment uploads of up to 25 MiB (see ATTACHMENT_GCS_BUCKET); the upload routes extend them to 150s (withRouteTimeouts).
+	server := &http.Server{Addr: env("LISTEN_ADDRESS", "127.0.0.1:8080"), Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: serverReadTimeout, WriteTimeout: serverWriteTimeout, IdleTimeout: 60 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	errCh := make(chan error, 1)
