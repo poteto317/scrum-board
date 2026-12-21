@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildAttachmentMarkup,
+  buildAttachmentMarkupForKind,
   buildFileAttachmentMarkup,
   parseDescriptionLinks,
 } from './description-link';
@@ -160,5 +161,25 @@ describe('descriptionEditorPreview', () => {
   it('keeps ordinary paragraphs when images occur only in lists or code', () => {
     const blocks = buildDescriptionView(['本文', '- ' + image, '```', image, '```'].join('\n'), 7, true);
     expect(descriptionEditorPreview(blocks)).toEqual(blocks);
+  });
+});
+
+describe('video segments', () => {
+  const video = buildAttachmentMarkupForKind('video', 7, 3, 'clip.mp4');
+
+  it('uses the video label for a task checkbox name', () => {
+    const [block] = buildDescriptionView(`- [ ] ${video}`, 7, true);
+    expect(block).toMatchObject({ kind: 'task-list', items: [{ label: 'clip.mp4' }] });
+  });
+
+  it('keeps a video segment in the editor preview even though text is dropped', () => {
+    const blocks = buildDescriptionView(`説明\n\n${video}`, 7, true);
+    const preview = descriptionEditorPreview(blocks);
+    expect(preview).toEqual([
+      {
+        kind: 'paragraph',
+        segments: [{ kind: 'video', label: 'clip.mp4', src: expect.any(String), attachmentId: 3 }],
+      },
+    ]);
   });
 });

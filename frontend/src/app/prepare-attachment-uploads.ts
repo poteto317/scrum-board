@@ -3,6 +3,7 @@ import {
   ATTACHMENT_IMAGE_MAX_BYTES,
   isAllowedImageFile,
   planImageUpload,
+  withVideoMimeFromExtension,
   type ImageUploadPlan,
 } from './attachment-image';
 import { isResizableImageType, resizeImageForUpload } from './resize-image-for-upload';
@@ -17,7 +18,7 @@ export type PrepareAttachmentUploadsOptions = {
 
 /**
  * 必要なら jpeg/png/webp を縮小し、結果に planImageUpload を適用する。
- * GIF/PDF はそのまま。縮小失敗は plan.rejected に加算する。
+ * GIF/PDF/動画はそのまま（動画は縮小せず、`File.type` が空なら拡張子から MIME を補う）。縮小失敗は plan.rejected に加算する。
  * 第2引数は従来どおり resize 関数、または `{ max?, resize? }`。
  * `max` があるときは、受け入れる枠が埋まったあとのファイルは resize しない。
  */
@@ -33,7 +34,8 @@ export async function prepareAttachmentUploads(
   let resizeRejected = 0;
   let skippedOverflow = 0;
   let typeRejected = 0;
-  for (const file of files) {
+  for (const original of files) {
+    const file = withVideoMimeFromExtension(original);
     if (!isAllowedImageFile(file)) {
       typeRejected += 1;
       continue;
