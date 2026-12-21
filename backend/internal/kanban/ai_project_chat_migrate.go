@@ -81,6 +81,10 @@ func (r MySQLRepository) initializeProjectAIChat(ctx context.Context, lockWaitSe
 	if _, err = conn.ExecContext(ctx, projectAIChatImagesDDL); err != nil {
 		return fmt.Errorf("create project_ai_chat_images: %w", err)
 	}
+	// A table from before videos has bytes as MEDIUMBLOB; a video needs LONGBLOB.
+	if err = migrateProjectAIChatImageBytes(ctx, conn); err != nil {
+		return err
+	}
 	// 3. – 5. a table from before the conversations gets the column, the index and the foreign key.
 	if err = migrateProjectAIMessages(ctx, conn); err != nil {
 		return err

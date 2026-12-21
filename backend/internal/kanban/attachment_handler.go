@@ -1,7 +1,10 @@
 package kanban
 
 import (
+	"bytes"
+	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -14,7 +17,16 @@ const (
 	attachmentMultipartMaxMemory = 1 << 20 // 1 MiB in memory; rest to temp
 	// Overhead for multipart boundaries / headers beyond the file payload.
 	attachmentMultipartOverhead = 64 * 1024
-	attachmentMaxMultipartRequestBytes = attachmentMaxBytes + attachmentMultipartMaxMemory + attachmentMultipartOverhead
+	// The body cap is applied before the type is known, so it is the video limit; a smaller
+	// limit of an image or PDF is checked by type once the part is read.
+	attachmentMaxMultipartRequestBytes = attachmentVideoMaxBytes + attachmentMultipartMaxMemory + attachmentMultipartOverhead
+)
+
+// msgAttachmentTooLarge is the wording when the size is over but the kind is not known.
+const (
+	msgAttachmentTooLarge      = "添付できるのは、画像・PDFは5MiB以下、動画は25MiB以下です。"
+	msgAttachmentImageTooLarge = "画像・PDFは5MiB以下にしてください。"
+	msgAttachmentVideoTooLarge = "動画は25MiB以下にしてください。"
 )
 
 func (h handler) listAttachments(w http.ResponseWriter, r *http.Request) {
@@ -51,7 +63,7 @@ func (h handler) createAttachmentBody(w http.ResponseWriter, r *http.Request, ca
 	if err != nil {
 		var maxBytes *http.MaxBytesError
 		if errors.As(err, &maxBytes) {
-			invalid(w, "添付は5MiB以下にしてください。")
+			invalid(w, msgAttachmentTooLarge)
 			return
 		}
 		invalid(w, "multipart の形式を確認してください。")
@@ -85,8 +97,8 @@ func (h handler) createAttachmentBody(w http.ResponseWriter, r *http.Request, ca
 		return
 	}
 	defer file.Close()
-	if header.Size > attachmentMaxBytes {
-		invalid(w, "添付は5MiB以下にしてください。")
+	if header.Size > attachmentVideoMaxBytes {
+		invalid(w, msgAttachmentTooLarge)
 		return
 	}
 	contentType := header.Header.Get("Content-Type")
@@ -96,6 +108,13 @@ func (h handler) createAttachmentBody(w http.ResponseWriter, r *http.Request, ca
 	// Strip parameters (e.g. charset) — still must be exact allowlist base type.
 	if i := strings.Index(contentType, ";"); i >= 0 {
 		contentType = strings.TrimSpace(contentType[:i])
+	}
+	contentType = strings.ToLower(contentType)
+	// header.Size is only a hint (CreateAttachment reads the bytes), but it spares reading a
+	// file that is already over the limit of its kind.
+	if _, known := allowedAttachmentMIME[contentType]; known && header.Size > attachmentMaxBytesFor(contentType) {
+		invalid(w, attachmentTooLargeMessage(contentType))
+		return
 	}
 	var userID *int64
 	if u := requestUserPtr(r); u != nil {
@@ -112,7 +131,9 @@ func (h handler) createAttachmentBody(w http.ResponseWriter, r *http.Request, ca
 
 // attachmentContentIOTimeout replaces TimeoutHandler for GET …/content so the body can stream
 // without buffering the whole response (card #188).
-const attachmentContentIOTimeout = 60 * time.Second
+// 300s: a video is fetched again by Range (seek) and over a slow line; the aim is only to cut a
+// connection that has stalled.
+const attachmentContentIOTimeout = 300 * time.Second
 
 func (h handler) getAttachmentContent(w http.ResponseWriter, r *http.Request) {
 	if !setAttachmentContentDeadlines(w) {
@@ -139,9 +160,57 @@ func (h handler) getAttachmentContent(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
+	// A video is read into memory inside the slot and written after the slot is given back
+	// (http.ServeContent: Range, If-Range), so one slow player does not hold a slot. What the
+	// slot no longer bounds is bounded by the video hold, taken before the read and kept until
+	// the write is over.
+	var video []byte
+	var videoType string
+	var loaded bool
+	release := func() {}
 	h.withAttachmentSlot(w, r, h.contentSlotWait(), func() {
-		h.serveAttachmentContent(w, r, card.ID, attachmentID, etag, attachment.ContentType, attachment.OriginalName, attachment.ByteSize)
+		if !isVideoAttachmentMIME(attachment.ContentType) {
+			h.serveAttachmentContent(w, r, card.ID, attachmentID, etag, attachment.ContentType, attachment.OriginalName, attachment.ByteSize)
+			return
+		}
+		rel, ok := h.acquireVideoHold(w)
+		if !ok {
+			return
+		}
+		data, ct, lerr := h.loadVideoAttachmentContent(r.Context(), card.ID, attachmentID, attachment.ContentType, attachment.ByteSize)
+		if lerr != nil {
+			rel()
+			failAttachment(w, lerr)
+			return
+		}
+		video, videoType, release, loaded = data, ct, rel, true
 	})
+	if !loaded {
+		return
+	}
+	defer release()
+	w.Header().Set("Content-Type", videoType)
+	setAttachmentCacheHeaders(w, etag)
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(video))
+}
+
+// maxHeldVideos is how many videos may sit in memory at once (read, not yet written out), for
+// attachments and AI chat videos together: 8 x 25 MiB = 200 MiB.
+const maxHeldVideos = 8
+
+// acquireVideoHold takes one place for a video held in memory; the returned func gives it back.
+// When none is free it answers the busy 503 and reports false.
+func (h handler) acquireVideoHold(w http.ResponseWriter) (func(), bool) {
+	if h.videoHold == nil {
+		return func() {}, true
+	}
+	select {
+	case h.videoHold <- struct{}{}:
+		return func() { <-h.videoHold }, true
+	default:
+		reply(w, http.StatusServiceUnavailable, map[string]string{"message": attachmentSlotBusyMsg})
+		return nil, false
+	}
 }
 
 // setAttachmentContentDeadlines sets Read/Write deadlines via ResponseController.
@@ -219,6 +288,33 @@ func etagMatches(header, etag string) bool {
 	return false
 }
 
+// loadVideoAttachmentContent reads a video blob into memory and returns it with its type. The
+// buffer is sized from the row's ByteSize and at most ByteSize+1 bytes are read, so a blob that
+// does not match the row (longer or shorter) is an error, not a larger allocation.
+func (h handler) loadVideoAttachmentContent(ctx context.Context, itemID, attachmentID int64, contentType string, byteSize int64) ([]byte, string, error) {
+	if byteSize < 0 || byteSize > attachmentVideoMaxBytes {
+		return nil, "", fmt.Errorf("attachment %d: byte size %d out of range", attachmentID, byteSize)
+	}
+	rc, storedType, err := h.repo.OpenAttachmentContent(ctx, h.blobs, itemID, attachmentID)
+	if err != nil {
+		return nil, "", err
+	}
+	defer rc.Close()
+	if storedType != "" {
+		contentType = storedType
+	}
+	var buf bytes.Buffer
+	buf.Grow(int(byteSize))
+	if _, err = buf.ReadFrom(io.LimitReader(rc, byteSize+1)); err != nil {
+		return nil, "", err
+	}
+	if int64(buf.Len()) != byteSize {
+		return nil, "", fmt.Errorf("attachment %d: blob is %d bytes, row says %d", attachmentID, buf.Len(), byteSize)
+	}
+	return buf.Bytes(), contentType, nil
+}
+
+// serveAttachmentContent streams an image or PDF blob.
 func (h handler) serveAttachmentContent(w http.ResponseWriter, r *http.Request, itemID, attachmentID int64, etag, contentType, originalName string, byteSize int64) {
 	rc, storedType, err := h.repo.OpenAttachmentContent(r.Context(), h.blobs, itemID, attachmentID)
 	if err != nil {
@@ -324,6 +420,14 @@ func attachmentUnknownMultipartFields(r *http.Request) string {
 	return ""
 }
 
+// attachmentTooLargeMessage words the size error of a known type: video or image/PDF.
+func attachmentTooLargeMessage(contentType string) string {
+	if isVideoAttachmentMIME(contentType) {
+		return msgAttachmentVideoTooLarge
+	}
+	return msgAttachmentImageTooLarge
+}
+
 func failAttachment(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, ErrNotFound):
@@ -332,6 +436,10 @@ func failAttachment(w http.ResponseWriter, err error) {
 		invalid(w, "添付はアイテムあたり20件までです。")
 	case errors.Is(err, ErrAttachmentQuota):
 		invalid(w, "このプロジェクトの添付容量の上限に達しています。")
+	case errors.Is(err, errAttachmentVideoTooLarge):
+		invalid(w, msgAttachmentVideoTooLarge)
+	case errors.Is(err, errAttachmentImageTooLarge):
+		invalid(w, msgAttachmentImageTooLarge)
 	case errors.Is(err, ErrAttachmentInvalid):
 		invalid(w, "添付の形式またはサイズを確認してください。")
 	case errors.Is(err, ErrBlobStorageUnavailable):

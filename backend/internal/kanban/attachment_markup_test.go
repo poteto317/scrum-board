@@ -101,3 +101,44 @@ func TestContentDispositionAttachment(t *testing.T) {
 		t.Fatalf("pdf must force .pdf suffix: %q", spoof)
 	}
 }
+
+// The text after the path decides whether the markup is stripped. The grammar is the frontend's
+// splitMarkdownLinkDestination (description-link.ts): /^(\S+)(?:\s+"([^"]*)")?\s*$/ on what is
+// between the parentheses (the first ")" ends it), so the same text is an attachment markup there
+// and here. The expectations are those of the frontend table in description-link.spec.ts.
+func TestStripAttachmentMarkupFollowsFrontendGrammar(t *testing.T) {
+	const path = "/api/items/by-number/7/attachments/3/content"
+	cases := []struct {
+		name  string
+		after string // between the path and the closing ")" (inclusive of any text before it)
+		strip bool
+	}{
+		{"no title", "", true},
+		{"standard title", ` "video"`, true},
+		{"size title", ` "lg"`, true},
+		{"two spaces before the title", `  "video"`, true},
+		{"tab before the title", "\t\"video\"", true},
+		{"space before the closing paren", ` "video" `, true},
+		{"spaces before the closing paren, no title", "  ", true},
+		{"tab before the closing paren", "\t", true},
+		{"newline inside the title", " \"vi\ndeo\"", true},
+		{"no space before the title", `"video"`, false},
+		{"unclosed title", ` "video`, false},
+		{"unclosed title before a later paren", ` "video) tail`, false},
+		{"text after the title", ` "video" x`, false},
+		{"empty title", ` ""`, true},
+		{"path continues", `2`, false},
+	}
+	for _, c := range cases {
+		for _, markup := range []string{"![a](%s%s)", "[a](%s%s)"} {
+			text := "x " + strings.Replace(strings.Replace(markup, "%s", path, 1), "%s", c.after, 1) + " y"
+			got := stripAttachmentMarkup(text, 7, 3)
+			if c.strip && got != "x  y" {
+				t.Errorf("%s %q: not stripped: %q", c.name, text, got)
+			}
+			if !c.strip && got != text {
+				t.Errorf("%s %q: stripped: %q", c.name, text, got)
+			}
+		}
+	}
+}

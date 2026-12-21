@@ -3,8 +3,10 @@ package kanban
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 )
@@ -20,16 +22,81 @@ WHERE project_id=? AND user_id=? AND message_id IS NULL`, projectID, userID).Sca
 	return n, err
 }
 
+// projectAIChatImageLockWaitSeconds is how long an upload waits for the lock of its user×project.
+const projectAIChatImageLockWaitSeconds = 5
+
+func projectAIChatImageLockName(projectID, userID int64) string {
+	return fmt.Sprintf("scrum:aichatimg:%d:%d", userID, projectID)
+}
+
+// acquireNamedLock takes the MySQL named lock on conn, waiting up to waitSeconds. It returns the
+// func that releases it on the same connection (it also runs when ctx is already cancelled). A
+// lock that is not free in time is errProjectAIChatImageBusy.
+func acquireNamedLock(ctx context.Context, conn *sql.Conn, name string, waitSeconds int) (func(), error) {
+	var got sql.NullInt64
+	if err := conn.QueryRowContext(ctx, `SELECT GET_LOCK(?, ?)`, name, waitSeconds).Scan(&got); err != nil {
+		return nil, fmt.Errorf("get lock: %w", err)
+	}
+	if !got.Valid || got.Int64 != 1 {
+		return nil, errProjectAIChatImageBusy
+	}
+	return func() {
+		releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		var released sql.NullInt64
+		if err := conn.QueryRowContext(releaseCtx, `SELECT RELEASE_LOCK(?)`, name).Scan(&released); err != nil || !released.Valid || released.Int64 != 1 {
+			slog.Error("release named lock", "name", name, "error", err)
+			// The lock may still be held by this session: a connection returned to the pool
+			// would carry it to the next user (and block that user×project until it ends). Mark
+			// the connection bad so database/sql closes it (which frees the lock) instead.
+			_ = conn.Raw(func(any) error { return driver.ErrBadConn })
+		}
+	}, nil
+}
+
 func (r MySQLRepository) CreateProjectAIChatImage(
 	ctx context.Context,
 	projectID, userID int64,
 	contentType string,
 	data []byte,
 ) (ProjectAIChatImage, error) {
-	if projectID <= 0 || userID <= 0 || len(data) == 0 || len(data) > int(projectAIChatImageMaxBytes) {
+	if projectID <= 0 || userID <= 0 || len(data) == 0 || int64(len(data)) > attachmentMaxBytesFor(contentType) {
 		return ProjectAIChatImage{}, ErrAttachmentInvalid
 	}
-	res, err := r.DB.ExecContext(ctx, `
+	// The limits of the unlinked uploads (count and bytes per user×project) are checked and the
+	// row inserted in one transaction, inside a named lock of that user×project: two uploads of
+	// one user×project run one after another and cannot both pass the check, while the projects
+	// row stays unlocked (a slow BLOB insert would otherwise hold up every write that needs the
+	// project's foreign key). The lock lives on one connection, so the transaction uses it too.
+	conn, err := r.DB.Conn(ctx)
+	if err != nil {
+		return ProjectAIChatImage{}, err
+	}
+	defer conn.Close()
+	release, err := acquireNamedLock(ctx, conn, projectAIChatImageLockName(projectID, userID), projectAIChatImageLockWaitSeconds)
+	if err != nil {
+		return ProjectAIChatImage{}, err
+	}
+	defer release()
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		return ProjectAIChatImage{}, err
+	}
+	defer tx.Rollback()
+	var existingProject int64
+	if err = tx.QueryRowContext(ctx, `SELECT id FROM projects WHERE id=?`, projectID).Scan(&existingProject); err != nil {
+		return ProjectAIChatImage{}, dbError(err)
+	}
+	var pendingCount, pendingBytes int64
+	if err = tx.QueryRowContext(ctx, `
+SELECT COUNT(*), COALESCE(SUM(OCTET_LENGTH(bytes)), 0) FROM project_ai_chat_images
+WHERE project_id=? AND user_id=? AND message_id IS NULL`, projectID, userID).Scan(&pendingCount, &pendingBytes); err != nil {
+		return ProjectAIChatImage{}, err
+	}
+	if err = checkPendingLimits(pendingCount, pendingBytes, int64(len(data))); err != nil {
+		return ProjectAIChatImage{}, err
+	}
+	res, err := tx.ExecContext(ctx, `
 INSERT INTO project_ai_chat_images (project_id, user_id, content_type, bytes)
 VALUES (?, ?, ?, ?)`, projectID, userID, contentType, data)
 	if err != nil {
@@ -37,6 +104,9 @@ VALUES (?, ?, ?, ?)`, projectID, userID, contentType, data)
 	}
 	id, err := res.LastInsertId()
 	if err != nil {
+		return ProjectAIChatImage{}, err
+	}
+	if err = tx.Commit(); err != nil {
 		return ProjectAIChatImage{}, err
 	}
 	return ProjectAIChatImage{
@@ -134,7 +204,9 @@ WHERE project_id=? AND user_id=? AND message_id IS NULL AND id IN (%s)`, strings
 	return nil
 }
 
-// ListProjectAIChatImagesByMessageIDs loads bytes for linked images of the given messages.
+// ListProjectAIChatImagesByMessageIDs loads bytes for linked images of the given messages. A
+// video comes back as a marker without bytes (its bytes are not selected: MySQL does not read
+// the blob of a row the CASE skips), since a video is never given to the model.
 func (r MySQLRepository) ListProjectAIChatImagesByMessageIDs(
 	ctx context.Context,
 	projectID, userID int64,
@@ -151,7 +223,9 @@ func (r MySQLRepository) ListProjectAIChatImagesByMessageIDs(
 		placeholders[i] = "?"
 		args = append(args, id)
 	}
-	q := fmt.Sprintf(`SELECT message_id, content_type, bytes FROM project_ai_chat_images
+	q := fmt.Sprintf(`SELECT message_id, content_type,
+  CASE WHEN content_type LIKE 'video/%%' THEN NULL ELSE bytes END
+FROM project_ai_chat_images
 WHERE project_id=? AND user_id=? AND message_id IN (%s) ORDER BY id`, strings.Join(placeholders, ","))
 	rows, err := r.DB.QueryContext(ctx, q, args...)
 	if err != nil {

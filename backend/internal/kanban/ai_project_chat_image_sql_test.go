@@ -1,6 +1,7 @@
 package kanban
 
 import (
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -49,5 +50,16 @@ func TestProjectAIChatImage304DoesNotSelectBytesMySQL(t *testing.T) {
 	}
 	if countBytesSelects(rec.Snapshot()) != 0 {
 		t.Fatalf("meta selects bytes: %v", rec.Snapshot())
+	}
+}
+
+// A video's bytes are skipped by the CASE (MySQL does not read the blob of a skipped branch).
+func TestListChatImagesSQLSkipsVideoBytes(t *testing.T) {
+	src, err := os.ReadFile("ai_project_chat_image_repo.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(src), "CASE WHEN content_type LIKE 'video/%%' THEN NULL ELSE bytes END") {
+		t.Fatal("the list query must skip the bytes of a video, not only keep the bytes of images")
 	}
 }
