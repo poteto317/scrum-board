@@ -1770,6 +1770,74 @@ describe('ProjectAiChat', () => {
       expect(api.uploadProjectAIChatImage).toHaveBeenCalledTimes(1);
     });
 
+    it('adds a dropped video (empty type, .mp4) as a muted video preview and uploads it with the MIME', async () => {
+      const { f, api } = setup();
+      f.detectChanges();
+      const mp4 = new File(['x'], 'clip.mp4', { type: '' });
+      drag('drop', root(f), fileDrag([mp4]));
+      await vi.waitFor(() => {
+        f.detectChanges();
+        expect(f.nativeElement.querySelectorAll('video.ai-chat-pending-thumb')).toHaveLength(1);
+      });
+      const sent = api.uploadProjectAIChatImage.mock.calls[0][1] as File;
+      expect(sent.type).toBe('video/mp4');
+      const video = f.nativeElement.querySelector('video.ai-chat-pending-thumb') as HTMLVideoElement;
+      expect(video.muted).toBe(true);
+      expect(video.getAttribute('preload')).toBe('metadata');
+      expect(f.nativeElement.querySelector('img.ai-chat-pending-thumb')).toBeNull();
+    });
+
+    it('offers videos in the file picker accept and keeps PDF out', () => {
+      const { f } = setup();
+      f.detectChanges();
+      const input = f.nativeElement.querySelector('label.ai-chat-attach input[type="file"]') as HTMLInputElement;
+      const accept = input.getAttribute('accept') ?? '';
+      expect(accept).toContain('video/mp4');
+      expect(accept).toContain('video/webm');
+      expect(accept).toContain('video/quicktime');
+      expect(accept).not.toContain('pdf');
+    });
+
+    it('shows a video thumbnail in a sent message history and counts it toward the 4-per-turn slots', () => {
+      const { f, c } = setup();
+      f.detectChanges();
+      c.messages.set([
+        {
+          ...m1,
+          images: [
+            { id: 5, contentType: 'video/mp4', contentUrl: '/api/x/5' },
+            { id: 6, contentType: 'image/png', contentUrl: '/api/x/6' },
+          ],
+        },
+      ]);
+      f.detectChanges();
+      const li = f.nativeElement.querySelector('.ai-chat-msg-images') as HTMLElement;
+      expect(li.querySelectorAll('video.ai-chat-msg-thumb')).toHaveLength(1);
+      expect(li.querySelectorAll('img.ai-chat-msg-thumb')).toHaveLength(1);
+    });
+
+    it('wraps a video thumbnail in a labelled button that toggles playback on click', () => {
+      const { f, c } = setup();
+      f.detectChanges();
+      c.messages.set([
+        { ...m1, images: [{ id: 5, contentType: 'video/mp4', contentUrl: '/api/x/5' }] },
+      ]);
+      f.detectChanges();
+      const btn = f.nativeElement.querySelector(
+        '.ai-chat-msg-images button.ai-chat-thumb-button',
+      ) as HTMLButtonElement;
+      expect(btn).not.toBeNull();
+      expect(btn.type).toBe('button');
+      expect(btn.getAttribute('aria-label')).toContain('動画を再生: ');
+      expect(btn.getAttribute('aria-label')).toContain('添付動画');
+      const video = btn.querySelector('video') as HTMLVideoElement;
+      const play = vi.spyOn(video, 'play').mockResolvedValue(undefined);
+      const spy = vi.spyOn(c, 'toggleThumbVideo');
+      btn.click();
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(play).toHaveBeenCalledTimes(1);
+    });
+
     it('accepts a file dragover by preventing the default', () => {
       const { f } = setup();
       f.detectChanges();

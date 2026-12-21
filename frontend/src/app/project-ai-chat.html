@@ -111,16 +111,33 @@
                 <span class="ai-chat-role">{{ msg.role === 'user' ? 'あなた' : 'AI' }}</span>
                 <pre class="ai-chat-body">{{ msg.body }}</pre>
                 @if (msg.images?.length) {
-                  <ul class="ai-chat-msg-images" aria-label="添付画像">
+                  <ul class="ai-chat-msg-images" aria-label="添付画像・動画">
                     @for (img of msg.images; track img.id) {
                       <li>
-                        <img
-                          class="ai-chat-msg-thumb"
-                          [src]="img.contentUrl"
-                          loading="lazy"
-                          decoding="async"
-                          [alt]="''"
-                        />
+                        @if (isVideo(img.contentType)) {
+                          <button
+                            type="button"
+                            class="ai-chat-thumb-button"
+                            [attr.aria-label]="'動画を再生: 添付動画'"
+                            (click)="toggleThumbVideo($event)"
+                          >
+                            <video
+                              class="ai-chat-msg-thumb ai-chat-msg-video"
+                              [src]="img.contentUrl"
+                              preload="metadata"
+                              [muted]="true"
+                              playsinline
+                            ></video>
+                          </button>
+                        } @else {
+                          <img
+                            class="ai-chat-msg-thumb"
+                            [src]="img.contentUrl"
+                            loading="lazy"
+                            decoding="async"
+                            [alt]="''"
+                          />
+                        }
                       </li>
                     }
                   </ul>
@@ -218,16 +235,33 @@
             (paste)="onComposePaste($event)"
           ></textarea>
           @if (pendingImages().length) {
-            <ul class="ai-chat-pending-images" aria-label="送信する画像">
+            <ul class="ai-chat-pending-images" aria-label="送信する画像・動画">
               @for (img of pendingImages(); track img.id) {
                 <li class="ai-chat-pending-image">
-                  <img class="ai-chat-pending-thumb" [src]="img.previewUrl" alt="" />
+                  @if (isVideo(img.contentType)) {
+                    <button
+                      type="button"
+                      class="ai-chat-thumb-button"
+                      [attr.aria-label]="'動画を再生: 添付動画'"
+                      (click)="toggleThumbVideo($event)"
+                    >
+                      <video
+                        class="ai-chat-pending-thumb ai-chat-pending-video"
+                        [src]="img.previewUrl"
+                        preload="metadata"
+                        [muted]="true"
+                        playsinline
+                      ></video>
+                    </button>
+                  } @else {
+                    <img class="ai-chat-pending-thumb" [src]="img.previewUrl" alt="" />
+                  }
                   <button
                     type="button"
                     class="secondary ai-chat-pending-remove"
                     (click)="removePendingImage(img.id)"
                     [attr.disabled]="composeInactive() || imageBusy() ? true : null"
-                    [attr.aria-label]="'画像を削除'"
+                    [attr.aria-label]="'添付を削除'"
                   >
                     削除
                   </button>
@@ -267,7 +301,7 @@
                 (change)="onComposeImageSelected($event)"
                 [attr.disabled]="imageAttachInactive() ? true : null"
               />
-              画像
+              画像・動画
             </label>
             @if (editing()) {
               <button
