@@ -81,6 +81,22 @@ import { buildDescriptionView, descriptionEditorPreview } from './description-vi
               </span>
             }
           </span>
+        } @else if (seg.kind === 'video') {
+          <span class="rich-video">
+            <video [src]="seg.src" [attr.aria-label]="seg.label" controls preload="metadata"></video>
+            @if (canDelete()) {
+              <span class="rich-image-actions">
+                <button
+                  type="button"
+                  class="secondary rich-attachment-delete"
+                  [attr.aria-label]="'動画を削除: ' + seg.label"
+                  (click)="onDelete(seg.attachmentId, $event)"
+                >
+                  削除
+                </button>
+              </span>
+            }
+          </span>
         } @else if (seg.kind === 'file') {
           <span class="rich-file">
             <a [href]="seg.src">{{ seg.label }}</a>
@@ -291,6 +307,18 @@ import { buildDescriptionView, descriptionEditorPreview } from './description-vi
     }
     .rich-image--lg img {
       max-width: min(100%, 48rem);
+    }
+    .rich-video {
+      display: inline-block;
+      vertical-align: top;
+      margin: 0.35rem 0;
+      max-width: 100%;
+    }
+    .rich-video video {
+      display: block;
+      max-width: min(100%, 28rem);
+      height: auto;
+      border-radius: 0.25rem;
     }
     .rich-image-actions {
       display: flex;

@@ -4,7 +4,11 @@ import {
   SCRUM_ATTACHMENT_MIME,
   encodeAttachmentDragPayload,
 } from './attachment-dnd';
-import { buildAttachmentMarkup, buildFileAttachmentMarkup } from './description-link';
+import {
+  buildAttachmentMarkup,
+  buildAttachmentMarkupForKind,
+  buildFileAttachmentMarkup,
+} from './description-link';
 import { DescriptionRichText } from './description-rich-text';
 
 describe('DescriptionRichText', () => {
@@ -302,5 +306,47 @@ describe('DescriptionRichText', () => {
     } finally {
       proto.showModal = origShow;
     }
+  });
+});
+
+describe('DescriptionRichText video', () => {
+  afterEach(() => {
+    TestBed.resetTestingModule();
+  });
+
+  function mountVideo(canDelete: boolean, canChangeImageSize: boolean) {
+    TestBed.configureTestingModule({ imports: [DescriptionRichText] });
+    const f = TestBed.createComponent(DescriptionRichText);
+    f.componentRef.setInput('text', buildAttachmentMarkupForKind('video', 7, 3, 'clip.mp4'));
+    f.componentRef.setInput('itemNumber', 7);
+    f.componentRef.setInput('canDelete', canDelete);
+    f.componentRef.setInput('canChangeImageSize', canChangeImageSize);
+    f.detectChanges();
+    return f;
+  }
+
+  it('renders a controls video with metadata preload and no size buttons', () => {
+    const f = mountVideo(true, true);
+    const el = f.nativeElement as HTMLElement;
+    const video = el.querySelector('video') as HTMLVideoElement;
+    expect(video).not.toBeNull();
+    expect(video.controls).toBe(true);
+    expect(video.getAttribute('preload')).toBe('metadata');
+    expect(video.getAttribute('src')).toBe('/api/items/by-number/7/attachments/3/content');
+    expect(el.querySelector('img')).toBeNull();
+    expect(el.querySelectorAll('.rich-image-size-btn')).toHaveLength(0);
+  });
+
+  it('emits delete for the video', () => {
+    const f = mountVideo(true, false);
+    const spy = vi.fn();
+    f.componentInstance.deleteImage.subscribe(spy);
+    (f.nativeElement.querySelector('.rich-attachment-delete') as HTMLButtonElement).click();
+    expect(spy).toHaveBeenCalledWith(3);
+  });
+
+  it('hides the delete button when not deletable', () => {
+    const f = mountVideo(false, false);
+    expect(f.nativeElement.querySelector('.rich-attachment-delete')).toBeNull();
   });
 });

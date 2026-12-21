@@ -36,6 +36,7 @@ function taskLabel(segments: DescriptionSegment[]): string {
         case 'link':
         case 'bookmark':
         case 'file':
+        case 'video':
           return seg.label;
         case 'image':
           return seg.alt;
@@ -112,12 +113,14 @@ export function buildDescriptionView(
   });
 }
 
-/** 画像付きの説明を編集中は、入力欄と重複する通常段落の本文だけを省く。 */
+/** 画像・動画付きの説明を編集中は、入力欄と重複する通常段落の本文だけを省く。 */
 export function descriptionEditorPreview(blocks: DescriptionViewBlock[]): DescriptionViewBlock[] {
-  const hasImage = blocks.some(
-    (block) => block.kind === 'paragraph' && block.segments.some((seg) => seg.kind === 'image'),
+  const hasMedia = blocks.some(
+    (block) =>
+      block.kind === 'paragraph' &&
+      block.segments.some((seg) => seg.kind === 'image' || seg.kind === 'video'),
   );
-  if (!hasImage) return blocks;
+  if (!hasMedia) return blocks;
 
   const preview: DescriptionViewBlock[] = [];
   for (const block of blocks) {

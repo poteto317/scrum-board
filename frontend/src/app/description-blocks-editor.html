@@ -116,6 +116,15 @@
               <img [src]="path" [alt]="a.originalName" loading="lazy" decoding="async" />
             </a>
           }
+          @if (attachmentVideoPreviews().get(a.id); as path) {
+            <video
+              class="attachment-video"
+              [src]="path"
+              [attr.aria-label]="a.originalName"
+              controls
+              preload="metadata"
+            ></video>
+          }
           <span>{{ a.originalName }} ({{ a.field }})</span>
           @if (imagesEnabled()) {
             <button
