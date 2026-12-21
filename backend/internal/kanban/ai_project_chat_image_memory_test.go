@@ -35,8 +35,19 @@ func (m *memoryRepo) CreateProjectAIChatImage(
 	data []byte,
 ) (ProjectAIChatImage, error) {
 	m.ensureProjectAIChatImages()
-	if projectID <= 0 || userID <= 0 || len(data) == 0 || len(data) > int(projectAIChatImageMaxBytes) {
+	if projectID <= 0 || userID <= 0 || len(data) == 0 || int64(len(data)) > attachmentMaxBytesFor(contentType) {
 		return ProjectAIChatImage{}, ErrAttachmentInvalid
+	}
+	var pendingCount int
+	var pendingBytes int64
+	for _, row := range m.projectAIChatImages {
+		if row.meta.ProjectID == projectID && row.meta.UserID == userID && row.meta.MessageID == nil {
+			pendingCount++
+			pendingBytes += int64(len(row.data))
+		}
+	}
+	if err := checkPendingLimits(int64(pendingCount), pendingBytes, int64(len(data))); err != nil {
+		return ProjectAIChatImage{}, err
 	}
 	m.nextProjectAIChatImageID++
 	id := m.nextProjectAIChatImageID
@@ -118,6 +129,10 @@ func (m *memoryRepo) ListProjectAIChatImagesByMessageIDs(
 			continue
 		}
 		mid := *row.meta.MessageID
+		if isVideoAttachmentMIME(row.meta.ContentType) {
+			out[mid] = append(out[mid], ChatImage{MediaType: row.meta.ContentType})
+			continue
+		}
 		out[mid] = append(out[mid], ChatImage{MediaType: row.meta.ContentType, Data: append([]byte(nil), row.data...)})
 	}
 	return out, nil

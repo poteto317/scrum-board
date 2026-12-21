@@ -39,6 +39,9 @@ type handler struct {
 	historyTurns      int
 	schedulerJobToken string
 	attachmentSlots   chan struct{}
+	// videoHold bounds the videos held in memory between the read and the end of the write (see
+	// getAttachmentContent). nil means no bound (a handler built by hand in a test).
+	videoHold chan struct{}
 	// attachmentSlotWait is how long GET content may wait for a slot when attachmentSlotWaitSet; unset
 	// (the zero value) means the default (see contentSlotWait).
 	attachmentSlotWait    time.Duration
@@ -205,6 +208,16 @@ func WithAttachmentConcurrency(n int) Option {
 	}
 }
 
+// withVideoHoldLimit sets how many videos may be held in memory at once (tests; n < 1 uses maxHeldVideos).
+func withVideoHoldLimit(n int) Option {
+	return func(h *handler) {
+		if n < 1 {
+			n = maxHeldVideos
+		}
+		h.videoHold = make(chan struct{}, n)
+	}
+}
+
 // WithAttachmentSlotWait sets how long GET content waits for a free attachment slot (tests).
 // d <= 0 means do not wait: respond 503 at once when every slot is busy.
 func WithAttachmentSlotWait(d time.Duration) Option {
@@ -250,6 +263,7 @@ func NewHandler(repo Repository, opts ...Option) http.Handler {
 		historyTurns:      maxAIChatHistoryTurns,
 		schedulerJobToken: HandlerTestSchedulerToken,
 		attachmentSlots:   make(chan struct{}, attachmentMaxConcurrent),
+		videoHold:         make(chan struct{}, maxHeldVideos),
 		// prTitleResolver / linkPreviewResolver nil by default so unit tests do not hit the network;
 		// wire in production via WithPRTitleResolver / WithLinkPreviewResolver.
 	}

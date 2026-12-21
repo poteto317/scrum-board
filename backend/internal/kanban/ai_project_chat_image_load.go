@@ -32,6 +32,16 @@ func (h handler) loadPendingChatImages(ctx context.Context, projectID, userID in
 	}
 	out := make([]ChatImage, 0, len(ids))
 	for _, id := range ids {
+		// The row without bytes first: a video is never given to the model, so its bytes are
+		// not read, only a marker is kept for the "a video was attached" note.
+		meta, err := h.repo.GetProjectAIChatImageMeta(ctx, projectID, userID, id)
+		if err != nil {
+			return nil, err
+		}
+		if isVideoAttachmentMIME(meta.ContentType) {
+			out = append(out, ChatImage{MediaType: meta.ContentType})
+			continue
+		}
 		img, data, err := h.repo.GetProjectAIChatImage(ctx, projectID, userID, id)
 		if err != nil {
 			return nil, err

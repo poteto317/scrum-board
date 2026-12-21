@@ -476,7 +476,7 @@ func TestCreateAttachmentRemovesMultipartTempFiles(t *testing.T) {
 		if rec.Code != http.StatusBadRequest {
 			t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 		}
-		if !strings.Contains(rec.Body.String(), "添付は5MiB以下にしてください。") {
+		if !strings.Contains(rec.Body.String(), "画像・PDFは5MiB以下、動画は25MiB以下です。") {
 			t.Fatalf("want MaxBytes message, got %s", rec.Body.String())
 		}
 		assertNoLeak(t, before)

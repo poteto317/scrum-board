@@ -329,7 +329,7 @@ CREATE TABLE IF NOT EXISTS project_ai_chat_images (
  project_id BIGINT NOT NULL,
  user_id BIGINT NOT NULL,
  content_type VARCHAR(64) NOT NULL,
- bytes MEDIUMBLOB NOT NULL,
+ bytes LONGBLOB NOT NULL,
  message_id BIGINT NULL,
  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
  CONSTRAINT fk_project_ai_chat_image_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,

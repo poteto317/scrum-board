@@ -44,19 +44,7 @@ func (h handler) createAttachmentsFromAIChatImages(w http.ResponseWriter, r *htt
 				continue
 			}
 			ct := strings.TrimSpace(strings.ToLower(img.ContentType))
-			name := "chat-image-" + strconv.FormatInt(imageID, 10)
-			switch ct {
-			case "image/png":
-				name += ".png"
-			case "image/jpeg":
-				name += ".jpg"
-			case "image/gif":
-				name += ".gif"
-			case "image/webp":
-				name += ".webp"
-			default:
-				name += ".bin"
-			}
+			name := "chat-image-" + strconv.FormatInt(imageID, 10) + attachmentExtensionForMIME(ct)
 			_, cerr := h.repo.CreateAttachment(
 				r.Context(), h.blobs, card.ID, "description", nil,
 				name, ct, int64(len(data)), bytes.NewReader(data), &u.ID,
@@ -78,6 +66,29 @@ func (h handler) createAttachmentsFromAIChatImages(w http.ResponseWriter, r *htt
 		}
 		reply(w, http.StatusOK, map[string]any{"attached": attached, "failed": failed})
 	})
+}
+
+// attachmentExtensionForMIME is the file extension (with the dot) for an allowed chat attachment
+// type; ".bin" for anything else.
+func attachmentExtensionForMIME(contentType string) string {
+	switch contentType {
+	case "image/png":
+		return ".png"
+	case "image/jpeg":
+		return ".jpg"
+	case "image/gif":
+		return ".gif"
+	case "image/webp":
+		return ".webp"
+	case "video/mp4":
+		return ".mp4"
+	case "video/webm":
+		return ".webm"
+	case "video/quicktime":
+		return ".mov"
+	default:
+		return ".bin"
+	}
 }
 
 // registerAttachmentFromAIChatRoutes registers the attachment-from-AI-chat-image routes.
