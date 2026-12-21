@@ -22,6 +22,14 @@
 #   (account-id = ${SERVICE_NAME}-runtime must be 6–30 chars). Grants: cloudsql.client +
 #   secretAccessor on mounted secrets. Deploy uses --service-account (not the Compute default).
 #   Deployer needs roles/iam.serviceAccountUser on that SA (grant manually if deploy fails).
+# Memory: Cloud Run runs with 1Gi. A video is up to 25 MiB and is held in memory. Downloads:
+#   at most 8 videos at once (attachments and AI chat together; 8 x 25 MiB = 200 MiB), the rest
+#   get a 503. Uploads: about 3 copies of a video each, 4 concurrent slots, on top of that.
+#   So 512Mi is not enough.
+# Cloud SQL: AI chat stores videos (up to 25 MiB) in a row, so set the instance flag
+#   max_allowed_packet to 32 MiB or more (33554432), e.g.
+#   gcloud sql instances patch INSTANCE --database-flags=max_allowed_packet=33554432
+#   (it restarts the instance; this script does not change the database flags).
 # Post-deploy check (optional): describe serviceAccountName; IAM for cloudsql.client + accessors.
 set -euo pipefail
 
@@ -455,7 +463,7 @@ gcloud run deploy "$SERVICE_NAME" \
   --min-instances=0 \
   --max-instances=2 \
   --cpu=1 \
-  --memory=512Mi \
+  --memory=1Gi \
   --cpu-boost \
   --timeout=300 \
   --startup-probe=tcpSocket.port=8080,periodSeconds=1,failureThreshold=240,timeoutSeconds=1
