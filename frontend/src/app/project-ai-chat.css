@@ -175,6 +175,17 @@
   border: 1px solid var(--line);
   background: var(--surface, #f6f6f6);
 }
+.ai-chat-thumb-button {
+  display: block;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border-radius: 0.35rem;
+}
 .ai-chat-pending-image {
   display: grid;
   gap: 0.25rem;

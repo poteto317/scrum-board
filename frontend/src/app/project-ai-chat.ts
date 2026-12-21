@@ -35,7 +35,11 @@ import { errorMessage, isNotFound } from './api-error';
 import { AuthSession } from './auth-session';
 import { blockedReason, isComposeBlocked, isLowRemaining } from './ai-credits-state';
 import { AI_LOW_REMAINING_MESSAGE } from './ai-unavailable-copy';
-import { isImageAttachmentType } from './attachment-image';
+import {
+  isAiChatAttachableType,
+  isVideoAttachmentType,
+  withVideoMimeFromExtension,
+} from './attachment-image';
 import { clipboardFilesToAttach, dataTransferHasFiles, filesFromDataTransfer } from './paste-content';
 import { Item } from './models';
 import { AI_CHAT_IMAGE_ACCEPT } from './prepare-ai-chat-image-uploads';
@@ -585,9 +589,12 @@ export class ProjectAiChat implements OnChanges {
   onComposePaste(event: ClipboardEvent, imagesOnly = false) {
     if (event.defaultPrevented || this.editing() || this.composeInactive()) return;
     if (imagesOnly && this.imageAttachLocked()) return;
-    // 入力欄以外からは画像だけを受け取り、入力欄では従来の添付エラーも表示する。
+    // 入力欄以外からは画像・動画だけを受け取り、入力欄では従来の添付エラーも表示する。
     const pasted = clipboardFilesToAttach(event.clipboardData);
-    const files = imagesOnly ? pasted.filter((file) => isImageAttachmentType(file.type)) : pasted;
+    // 拡張子から種類を補った結果だけで判定する。File.type の補完は prepareAiChatImageUploads に任せる。
+    const files = imagesOnly
+      ? pasted.filter((f) => isAiChatAttachableType(withVideoMimeFromExtension(f).type))
+      : pasted;
     if (!files.length) return;
     event.preventDefault();
     void this.attachImages(files);
@@ -620,6 +627,19 @@ export class ProjectAiChat implements OnChanges {
     input.value = '';
     if (!files.length) return;
     void this.attachImages(files);
+  }
+
+  /** 添付が動画か（サムネイルを `<video>` にする）。 */
+  isVideo(contentType: string): boolean {
+    return isVideoAttachmentType(contentType);
+  }
+
+  /** 動画サムネイルのボタン（クリック・Enter・Space）で再生・一時停止する。 */
+  toggleThumbVideo(event: Event) {
+    const video = (event.currentTarget as HTMLElement).querySelector('video');
+    if (!video) return;
+    if (video.paused) void video.play()?.catch(() => undefined);
+    else video.pause();
   }
 
   removePendingImage(id: number) {
