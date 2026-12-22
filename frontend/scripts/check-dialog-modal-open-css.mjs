@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Guard: styles.css shared chrome + dialog flex; app.css header project switcher center (#225); list-filter-bar.css label margin reset (#253); styles.css .layout-toggle label margin/nowrap/input width (#254); styles.css .primary background and the shared button nowrap (#256); recurring.css .checkbox-row checkbox flex/width/margin, no-wrap and top margin (#257); recurring.css .recurring-main flex + wrap so the cron label wraps on narrow screens (#260); recurring.css .recurring-date-hint list margin/indent/wrap (#261); settings.css .reopen-mode options layout (#262); settings.css .unlimited-label white-space and .unlimited-label input width/margin (#263); item-templates.css list layout (#264); project-ai-chat.css .ai-chat-cross-project nowrap + no shrink (#290). */
+/** Guard: styles.css shared chrome + dialog flex; app.css header project switcher center (#225); list-filter-bar.css label margin reset (#253); styles.css .layout-toggle label margin/nowrap/input width (#254); styles.css .primary background and the shared button nowrap (#256); recurring.css .checkbox-row checkbox flex/width/margin, no-wrap and top margin (#257); recurring.css .recurring-main flex + wrap so the cron label wraps on narrow screens (#260); recurring.css .recurring-date-hint list margin/indent/wrap (#261); settings.css .reopen-mode options layout (#262); settings.css .unlimited-label white-space and .unlimited-label input width/margin (#263); item-templates.css list layout (#264); project-ai-chat.css .ai-chat-cross-project nowrap (#290); project-ai-chat.css .ai-chat-options column layout and checkbox margin/width resets (#371). */
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -229,7 +229,11 @@ if (/\.page-topbar\s*>\s*app-project-switcher\s*\{/.test(styles)) {
 // Pin the AI chat "プロジェクト横断で検索" label to one line; narrow screens wrap the whole flex row (#290).
 for (const [selector, prop, value, card] of [
   ['.ai-chat-cross-project', 'white-space', 'nowrap', '#290'],
-  ['.ai-chat-cross-project', 'flex-shrink', '0', '#290'],
+  // The two compose checkboxes stack, without the global label margin and input width.
+  ['.ai-chat-options', 'display', 'flex', '#371'],
+  ['.ai-chat-options', 'flex-direction', 'column', '#371'],
+  ['.ai-chat-cross-project', 'margin', '0', '#371'],
+  ['.ai-chat-cross-project input', 'width', 'auto', '#371'],
 ]) {
   if (!ruleDeclares(projectAiChatCss, selector, prop, value)) {
     console.error(`project-ai-chat.css missing contract: ${selector} { ${prop}: ${value} } (${card})`);

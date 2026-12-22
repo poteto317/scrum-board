@@ -270,28 +270,30 @@
             </ul>
           }
           <div class="ai-chat-compose-actions">
-            <label class="ai-chat-cross-project">
-              <input
-                type="checkbox"
-                name="crossProjectSearch"
-                [attr.disabled]="todoMode() ? true : null"
-                [ngModel]="crossProjectSearch()"
-                (ngModelChange)="setCrossProjectSearch($event)"
-              />
-              プロジェクト横断で検索
-            </label>
-            <label class="ai-chat-cross-project">
-              <input
-                #todo
-                type="checkbox"
-                name="createTodo"
-                [checked]="todoMode()"
-                [disabled]="todoLocked()"
-                (change)="todoMode.set(todo.checked)"
-                (paste)="todoMode() ? onComposePaste($event, true) : undefined"
-              />
-              Todoアイテムの作成
-            </label>
+            <div class="ai-chat-options">
+              <label class="ai-chat-cross-project">
+                <input
+                  type="checkbox"
+                  name="crossProjectSearch"
+                  [attr.disabled]="todoMode() ? true : null"
+                  [ngModel]="crossProjectSearch()"
+                  (ngModelChange)="setCrossProjectSearch($event)"
+                />
+                プロジェクト横断で検索
+              </label>
+              <label class="ai-chat-cross-project">
+                <input
+                  #todo
+                  type="checkbox"
+                  name="createTodo"
+                  [checked]="todoMode()"
+                  [disabled]="todoLocked()"
+                  (change)="todoMode.set(todo.checked)"
+                  (paste)="todoMode() ? onComposePaste($event, true) : undefined"
+                />
+                Todoアイテムの作成
+              </label>
+            </div>
             <label class="secondary ai-chat-attach">
               <input
                 type="file"
