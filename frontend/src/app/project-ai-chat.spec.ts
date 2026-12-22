@@ -3302,7 +3302,7 @@ describe('チャットからTodoを作成', () => {
         id, contentType: 'image/png', contentUrl: '/' + id, previewUrl: 'blob:' + id,
       })));
       f.detectChanges();
-      expect(todoToggle(f).disabled).toBe(true);
+      expect(todoToggle(f).disabled).toBe(false);
       input(f)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
       c.send();
       expect(api.createItem).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
@@ -3354,14 +3354,71 @@ describe('チャットからTodoを作成', () => {
     expect(todoToggle(f).checked).toBe(false);
   });
 
-  it('画像あり・処理中・編集再送・AI送信中は切替不可', () => {
-    const { f, c } = setup();
+  it('画像を添付した後でもTodoを選べて、作成で添付にコピーする (#373)', () => {
+    const copy = vi.fn(() => of({ attached: 1, failed: 0 }));
+    const { f, c } = setup({ attachmentsFromAIChatImages: copy });
     c.pendingImages.set([
-      { id: 42, contentType: 'image/png', contentUrl: '/42', previewUrl: 'blob:pending' },
+      { id: 42, contentType: 'image/png', contentUrl: '/42', previewUrl: '/42' },
     ]);
     f.detectChanges();
-    expect(todoToggle(f).disabled).toBe(true);
-    c.pendingImages.set([]);
+    todoToggle(f).click();
+    f.detectChanges();
+    expect(c.todoMode()).toBe(true);
+    c.send();
+    expect(copy).toHaveBeenCalledExactlyOnceWith(348, [42], 1);
+  });
+
+  it('Todoの選択を外しても画像は残り、AIへの送信に載る (#373)', () => {
+    const { f, c, api } = setup();
+    c.pendingImages.set([
+      { id: 42, contentType: 'image/png', contentUrl: '/42', previewUrl: '/42' },
+    ]);
+    f.detectChanges();
+    todoToggle(f).click();
+    todoToggle(f).click();
+    f.detectChanges();
+    expect(c.pendingImages()).toHaveLength(1);
+    c.draft.set('この画像を見て');
+    c.send();
+    expect(api.createItem).not.toHaveBeenCalled();
+    expect(api.postProjectAIChatStream).toHaveBeenCalledOnce();
+    expect(api.postProjectAIChatStream.mock.calls[0][8]).toEqual([42]);
+  });
+
+  it('AIが使えない状態でチェックを外しても残った画像を削除できる (#373)', () => {
+    const { f, c } = setup({
+      getAICredits: vi.fn(() => of({ ...okCredits, unlimited: false, remainingTokens: 0 })),
+    });
+    todoToggle(f).click();
+    c.pendingImages.set([
+      { id: 42, contentType: 'image/png', contentUrl: '/42', previewUrl: '/42' },
+    ]);
+    f.detectChanges();
+    todoToggle(f).click();
+    f.detectChanges();
+    expect(c.composeInactive()).toBe(true);
+    const remove = f.nativeElement.querySelector('.ai-chat-pending-remove') as HTMLButtonElement;
+    expect(remove.disabled).toBe(false);
+    remove.click();
+    expect(c.pendingImages()).toEqual([]);
+  });
+
+  it('処理中は画像を削除できない (#373)', () => {
+    const { f, c } = setup();
+    c.pendingImages.set([
+      { id: 42, contentType: 'image/png', contentUrl: '/42', previewUrl: '/42' },
+    ]);
+    for (const busy of [c.creatingTodo, c.imageBusy, c.deleting, c.applying, c.switching]) {
+      busy.set(true);
+      f.detectChanges();
+      const remove = f.nativeElement.querySelector('.ai-chat-pending-remove') as HTMLButtonElement;
+      expect(remove.disabled).toBe(true);
+      busy.set(false);
+    }
+  });
+
+  it('処理中・編集再送・AI送信中は切替不可', () => {
+    const { f, c } = setup();
     c.imageBusy.set(true);
     f.detectChanges();
     expect(todoToggle(f).disabled).toBe(true);
