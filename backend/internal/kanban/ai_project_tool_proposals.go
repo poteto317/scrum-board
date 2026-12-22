@@ -98,29 +98,42 @@ func parseProposeColumnInput(raw json.RawMessage) (name string, ok, nameOK bool)
 		return "", false, false
 	}
 	name = strings.TrimSpace(*in.Name)
-	return name, true, validColumnName(name) && strings.IndexFunc(name, unseenRune) < 0
+	return name, true, validColumnName(name) && strings.IndexFunc(name, unseenRune) < 0 && columnNameKey(name) != ""
 }
 
 // unseenRune is a control, format (zero width, text direction), line/paragraph separator or
-// default-ignorable filler: none of them shows on the card.
+// default-ignorable filler, or the braille blank: none of them shows on the card.
 func unseenRune(r rune) bool {
-	return unicode.In(r, unicode.Cc, unicode.Cf, unicode.Zl, unicode.Zp, unicode.Other_Default_Ignorable_Code_Point)
+	return unicode.In(r, unicode.Cc, unicode.Cf, unicode.Zl, unicode.Zp, unicode.Other_Default_Ignorable_Code_Point) || r == '\u2800'
+}
+
+// columnNameKey is name without variation selectors, for comparing only: the DB collation
+// ignores them, but an emoji needs them to show as written.
+func columnNameKey(name string) string {
+	return strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Variation_Selector, r) {
+			return -1
+		}
+		return r
+	}, name))
 }
 
 // columnCreateDraft checks a new column against the columns the tool was given and the
 // column proposals already accepted for this question. Done and Close carry the completion
 // role, so the model may not propose them.
 func columnCreateDraft(columns []Column, pending []ProjectAIProposalDraft, name string) (ProjectAIProposalDraft, string) {
-	if strings.EqualFold(name, "Done") || strings.EqualFold(name, "Close") {
+	key := columnNameKey(name)
+	same := func(other string) bool { return strings.EqualFold(columnNameKey(other), key) }
+	if same("Done") || same("Close") {
 		return ProjectAIProposalDraft{}, toolErrColumnReserved
 	}
 	for _, c := range columns {
-		if strings.EqualFold(c.Name, name) {
+		if same(c.Name) {
 			return ProjectAIProposalDraft{}, toolErrColumnExists
 		}
 	}
 	for _, d := range pending {
-		if d.Kind == ProposalKindColumnCreate && strings.EqualFold(*d.ColumnName, name) {
+		if d.Kind == ProposalKindColumnCreate && same(*d.ColumnName) {
 			return ProjectAIProposalDraft{}, toolErrColumnExists
 		}
 	}

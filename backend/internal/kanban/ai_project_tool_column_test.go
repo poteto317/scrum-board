@@ -21,6 +21,8 @@ func TestParseProposeColumnInput(t *testing.T) {
 		`{"name":"\u200b"}`,
 		`{"name":"保\u202e留"}`,
 		`{"name":"\u3164"}`,
+		`{"name":"\u2800"}`,
+		`{"name":"\ufe0f"}`,
 		`{"name":"保留\u034f"}`,
 		`{"name":"保\n留"}`,
 		`{"name":"保\u2028留"}`,
@@ -40,11 +42,17 @@ func TestColumnCreateDraft(t *testing.T) {
 	}
 	for name, want := range map[string]string{
 		"Done": toolErrColumnReserved, "done": toolErrColumnReserved, "CLOSE": toolErrColumnReserved,
+		"Close\ufe0f": toolErrColumnReserved, "Done\U000E0100": toolErrColumnReserved,
+		"Review\ufe0f": toolErrColumnExists, "Blocked\ufe0f": toolErrColumnExists,
 		"todo": toolErrColumnExists, "Review": toolErrColumnExists, "blocked": toolErrColumnExists,
 	} {
 		if _, problem := columnCreateDraft(columns, pending, name); problem != want {
 			t.Errorf("%s: problem=%q want %q", name, problem, want)
 		}
+	}
+	// An emoji with a variation selector is a proper name and is kept as written.
+	if d, problem := columnCreateDraft(columns, nil, "⚠\ufe0f 注意"); problem != "" || *d.ColumnName != "⚠\ufe0f 注意" {
+		t.Fatalf("emoji: draft=%+v problem=%q", d, problem)
 	}
 	// Only a pending column proposal takes its name; an item proposal's column does not.
 	draft, problem := columnCreateDraft(columns, pending, "保留")
