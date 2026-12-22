@@ -84,4 +84,19 @@ fi
 [[ "${#ACCESSOR_SECRETS[@]}" -eq 4 ]]
 '
 
+# GitHub OAuth is optional too: both settings or neither, and the client secret only via SM.
+for want in 'MOUNT_GITHUB_OAUTH=0' \
+  'if [[ -n "$GITHUB_OAUTH_CLIENT_ID_TRIMMED" && -n "$GITHUB_OAUTH_CLIENT_SECRET_TRIMMED" ]]; then' \
+  'set both GITHUB_OAUTH_CLIENT_ID and GITHUB_OAUTH_CLIENT_SECRET' \
+  'OPT_SECRET_ENV+=(GITHUB_OAUTH_CLIENT_SECRET)'; do
+  grep -Fq "$want" "$DEPLOY" || {
+    echo "error: deploy-gcp.sh missing GitHub OAuth contract: $want" >&2
+    exit 1
+  }
+done
+if awk '/^} >"\$ENV_VARS_FILE"/{exit} /echo "GITHUB_OAUTH_CLIENT_SECRET/{found=1; exit} END{exit !found}' "$DEPLOY"; then
+  echo "error: deploy-gcp.sh writes GITHUB_OAUTH_CLIENT_SECRET to the plaintext env file" >&2
+  exit 1
+fi
+
 echo "ok: check-deploy-anthropic-optional"
