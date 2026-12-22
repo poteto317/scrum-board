@@ -109,7 +109,14 @@ func (h handler) gitHubCallback(w http.ResponseWriter, r *http.Request) {
 	if link {
 		page = "/settings"
 	}
-	finish := func(result string) { redirectAfterGitHub(w, r, page+"?github="+result) }
+	// returnURL is empty for a link and for an unmatched state.
+	finish := func(result string) {
+		location := page + "?github=" + result
+		if returnURL != "" {
+			location += "&returnUrl=" + url.QueryEscape(returnURL)
+		}
+		redirectAfterGitHub(w, r, location)
+	}
 	if !ok {
 		finish("failed")
 		return
