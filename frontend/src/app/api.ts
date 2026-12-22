@@ -77,6 +77,7 @@ export class Api {
   readonly backlogConditional = this.boardArea.backlogConditional;
   readonly reorderBacklog = this.boardArea.reorderBacklog;
 
+  readonly item = this.itemArea.item;
   readonly itemByNumber = this.itemArea.itemByNumber;
   readonly itemByNumberConditional = this.itemArea.itemByNumberConditional;
   readonly history = this.itemArea.history;

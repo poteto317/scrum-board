@@ -67,6 +67,7 @@ const CALLS: Record<string, ((api: Api) => unknown)[]> = {
   backlog: optional((a, p) => a.backlog(p)),
   backlogConditional: optional((a, p) => a.backlogConditional(p, '"e"')),
   reorderBacklog: one((a) => a.reorderBacklog([2, 1])),
+  item: one((a) => a.item(12)),
   itemByNumber: optional((a, p) => a.itemByNumber(11, p)),
   itemByNumberConditional: optional((a, p) => a.itemByNumberConditional(11, p, '"e"')),
   history: [...optional((a, p) => a.history(11, 0, p)), ...optional((a, p) => a.history(11, 3, p))],
@@ -372,6 +373,7 @@ const EXPECTED: Record<string, string[]> = {
     'GET /api/backlog If-None-Match:"e"',
   ],
   reorderBacklog: ['PUT /api/backlog/order {"itemIds":[2,1]}'],
+  item: ['GET /api/items/12'],
   itemByNumber: [
     'GET /api/items/by-number/11?projectId=7',
     'GET /api/items/by-number/11',

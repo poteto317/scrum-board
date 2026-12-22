@@ -25,6 +25,9 @@ export type ItemAttachment = {
 
 export function itemApi(http: HttpClient) {
   return {
+    item(id: number) {
+      return http.get<Item>(`/api/items/${id}`);
+    },
     itemByNumber(number: number, projectId?: number) {
       return http.get<Item>(`/api/items/by-number/${number}`, projectQuery(projectId));
     },
