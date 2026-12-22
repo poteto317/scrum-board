@@ -88,6 +88,7 @@ export class Api {
   readonly attachmentsFromAIChatImages = this.itemArea.attachmentsFromAIChatImages;
   readonly uploadAttachment = this.itemArea.uploadAttachment;
   readonly deleteAttachment = this.itemArea.deleteAttachment;
+  readonly itemTitles = this.itemArea.itemTitles;
   readonly prTitles = this.itemArea.prTitles;
   readonly linkPreviews = this.itemArea.linkPreviews;
   readonly proofreadItem = this.itemArea.proofreadItem;
