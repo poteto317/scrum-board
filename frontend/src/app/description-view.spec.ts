@@ -5,7 +5,12 @@ import {
   buildFileAttachmentMarkup,
   parseDescriptionLinks,
 } from './description-link';
-import { buildDescriptionView, collectBookmarkUrls, descriptionEditorPreview } from './description-view';
+import {
+  buildDescriptionView,
+  collectBookmarkUrls,
+  descriptionEditorPreview,
+  itemReferenceNumbers,
+} from './description-view';
 
 describe('buildDescriptionView', () => {
   it('keeps the whole text as one paragraph when block syntax is off', () => {
@@ -181,5 +186,18 @@ describe('video segments', () => {
         segments: [{ kind: 'video', label: 'clip.mp4', src: expect.any(String), attachmentId: 3 }],
       },
     ]);
+  });
+});
+
+describe('itemReferenceNumbers', () => {
+  it('collects from every block but code, ascending and unique', () => {
+    const text = '#5\n\n# #4\n\n- #3\n\n1. #2\n\n- [ ] #1\n\n> #5\n\n```\n#9\n```';
+    expect(itemReferenceNumbers(buildDescriptionView(text, 1, true))).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it('keeps the references in the preview of a description with media', () => {
+    const image = '![a](/api/items/by-number/1/attachments/2/content)';
+    const preview = descriptionEditorPreview(buildDescriptionView(`本文 #7\n${image}`, 1, true));
+    expect(itemReferenceNumbers(preview)).toEqual([7]);
   });
 });

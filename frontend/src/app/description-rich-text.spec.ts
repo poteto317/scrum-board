@@ -1,5 +1,7 @@
 import { TestBed } from '@angular/core/testing';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Subject, of } from 'rxjs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Api } from './api';
 import {
   SCRUM_ATTACHMENT_MIME,
   encodeAttachmentDragPayload,
@@ -348,5 +350,82 @@ describe('DescriptionRichText video', () => {
   it('hides the delete button when not deletable', () => {
     const f = mountVideo(false, false);
     expect(f.nativeElement.querySelector('.rich-attachment-delete')).toBeNull();
+  });
+
+  describe('item references', () => {
+    const itemTitles = vi.fn();
+
+    function mountRefs(text: string, projectId?: number) {
+      itemTitles.mockReset();
+      itemTitles.mockReturnValue(of({ items: [{ number: 3, title: '題名' }] }));
+      TestBed.configureTestingModule({
+        imports: [DescriptionRichText],
+        providers: [{ provide: Api, useValue: { itemTitles } }],
+      });
+      const f = TestBed.createComponent(DescriptionRichText);
+      f.componentRef.setInput('text', text);
+      f.componentRef.setInput('itemNumber', 1);
+      f.componentRef.setInput('projectId', projectId);
+      f.detectChanges();
+      return f;
+    }
+    const settle = async (f: ReturnType<typeof mountRefs>) => {
+      await vi.advanceTimersByTimeAsync(300);
+      f.detectChanges();
+    };
+
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    it('links a resolved number in a new tab and leaves the others as typed', async () => {
+      const f = mountRefs('#3 と #4', 2);
+      await settle(f);
+      const link = f.nativeElement.querySelector('a.rich-item-ref') as HTMLAnchorElement;
+      expect(link.getAttribute('href')).toBe('/items/3?project=2');
+      expect(link.target).toBe('_blank');
+      expect(link.textContent?.trim()).toBe('ITEM-003 · 題名');
+      expect(f.nativeElement.textContent).toContain('#4');
+    });
+
+    it('asks again only when the numbers or the project change', async () => {
+      const f = mountRefs('#3', 2);
+      await settle(f);
+      f.componentRef.setInput('text', '#3 追記');
+      await settle(f);
+      expect(itemTitles).toHaveBeenCalledTimes(1);
+      f.componentRef.setInput('projectId', 5);
+      f.detectChanges();
+      expect(f.nativeElement.querySelector('a.rich-item-ref')).toBeNull();
+      await settle(f);
+      expect(itemTitles).toHaveBeenLastCalledWith(5, [3]);
+    });
+
+    it('ignores a late answer for the previous project', async () => {
+      const f = mountRefs('#3', 2);
+      const late = new Subject<{ items: { number: number; title: string }[] }>();
+      itemTitles.mockReturnValue(late);
+      await settle(f);
+      f.componentRef.setInput('projectId', 5);
+      f.detectChanges();
+      late.next({ items: [{ number: 3, title: '旧' }] });
+      late.complete();
+      f.detectChanges();
+      expect(f.nativeElement.querySelector('a.rich-item-ref')).toBeNull();
+    });
+
+    it('does not call the API when destroyed before the wait ends', async () => {
+      const f = mountRefs('#3', 2);
+      f.destroy();
+      await vi.advanceTimersByTimeAsync(300);
+      expect(itemTitles).not.toHaveBeenCalled();
+    });
+
+    it('does not call the API without a project or without numbers', async () => {
+      await settle(mountRefs('#3'));
+      expect(itemTitles).not.toHaveBeenCalled();
+      TestBed.resetTestingModule();
+      await settle(mountRefs('本文', 2));
+      expect(itemTitles).not.toHaveBeenCalled();
+    });
   });
 });

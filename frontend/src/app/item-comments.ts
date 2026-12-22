@@ -651,7 +651,7 @@ export class ItemComments implements OnChanges {
     });
   }
 
-  private commentProjectId() {
+  commentProjectId() {
     return scopedProjectId(this.projectId);
   }
 

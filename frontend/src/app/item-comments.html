@@ -71,6 +71,7 @@
               class="comment-body"
               [text]="c.body"
               [itemNumber]="number"
+              [projectId]="commentProjectId()"
               [canDelete]="canModifyComment(c)"
               [canChangeImageSize]="canModifyComment(c)"
               (deleteImage)="deleteAttachment($event)"
