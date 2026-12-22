@@ -108,11 +108,15 @@ export class App implements OnInit {
     });
   }
 
+  /** ハンドルが消える操作（折りたたみ、専用画面への移動）では、ドラッグ中の幅の変更を取り消す。 */
+  private cancelSidebarResize() {
+    if (this.sidebarResizePointerId == null) return;
+    this.sidebarResizeLastWidthPx = this.sidebarResizeStartWidthPx;
+    this.finishSidebarResize();
+  }
+
   toggleSidebar() {
-    if (this.sidebarResizePointerId != null) {
-      this.sidebarResizeLastWidthPx = this.sidebarResizeStartWidthPx;
-      this.finishSidebarResize();
-    }
+    this.cancelSidebarResize();
     const next = !this.collapsed();
     this.collapsed.set(next);
     writeSidebarCollapsed(next);
@@ -189,6 +193,7 @@ export class App implements OnInit {
       .subscribe((e) => {
         this.loginPath.set(e.urlAfterRedirects.split('?')[0] === '/login');
         this.routeUrl.set(e.urlAfterRedirects);
+        if (!this.showSidebar()) this.cancelSidebarResize();
       });
     this.auth.ensureMe().subscribe({
       next: () => {
