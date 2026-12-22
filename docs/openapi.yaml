@@ -3529,6 +3529,65 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/WorkspaceListFilters'
+  /api/item-titles:
+    get:
+      summary: アイテム番号からタイトルを一括取得
+      operationId: get_api_item_titles
+      security:
+      - cookieAuth: []
+      - apiKeyAuth: []
+      description: ログイン必須。閲覧できる削除されていないアイテムだけを返す（存在しない番号と区別しない）。プロジェクト限定 API キーは使えない。
+      parameters:
+        - name: projectId
+          in: query
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: numbers
+          in: query
+          required: true
+          description: カンマ区切りの番号（100 件まで）
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [number, title]
+                      properties:
+                        number:
+                          type: integer
+                          format: int64
+                        title:
+                          type: string
+        '400':
+          description: 不正な入力
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未ログイン
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: プロジェクト限定 API キー
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/pr-titles:
     post:
       summary: PR タイトル一括取得

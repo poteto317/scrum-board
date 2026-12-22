@@ -460,7 +460,8 @@ type Repository interface {
 	// ListItemACLByIDs returns the CanView columns of living items keyed by id. Trashed and unknown ids are absent;
 	// archived items are returned. Chunked at relatedPeerBatchSize.
 	ListItemACLByIDs(context.Context, []int64) (map[int64]Item, error)
-	// ListRelatedPeersForView loads the columns needed for CanView, keyed by (project, number).
+	// ListRelatedPeersForView loads the columns needed for CanView, plus the title (GET /api/item-titles), keyed by
+	// (project, number).
 	// Missing and deleted peers are absent. Chunked; does not load description or nested relations.
 	ListRelatedPeersForView(context.Context, []RelatedPeerKey) (map[RelatedPeerKey]Item, error)
 	ReplaceItemACL(context.Context, int64, string, string, []int64, []int64) (Item, error)
