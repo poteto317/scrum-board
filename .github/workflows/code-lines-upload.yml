@@ -1,0 +1,36 @@
+name: code-lines-upload
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+# Records are ordered by arrival, so an older run must not finish after a newer one.
+concurrency:
+  group: code-lines-upload
+  cancel-in-progress: false
+
+jobs:
+  count-lines:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Upload code line record
+        env:
+          SCRUM_BOARD_BASE_URL: ${{ vars.SCRUM_BOARD_BASE_URL }}
+          SCRUM_BOARD_LOGIN_NAME: ${{ vars.SCRUM_BOARD_LOGIN_NAME }}
+          SCRUM_BOARD_LOGIN_PASSWORD: ${{ secrets.SCRUM_BOARD_LOGIN_PASSWORD }}
+          CODE_LINES_PROJECT_ID: ${{ vars.CODE_LINES_PROJECT_ID || vars.COVERAGE_PROJECT_ID }}
+        run: |
+          if [ -z "${SCRUM_BOARD_LOGIN_PASSWORD}" ] || [ -z "${CODE_LINES_PROJECT_ID}" ] || [ -z "${SCRUM_BOARD_BASE_URL}" ] || [ -z "${SCRUM_BOARD_LOGIN_NAME}" ]; then
+            echo "skip upload: SCRUM_BOARD_* / CODE_LINES_PROJECT_ID not fully configured"
+            exit 0
+          fi
+          node scripts/upload-code-lines-record.mjs \
+            --branch "${GITHUB_REF_NAME}" \
+            --commit "${GITHUB_SHA}" \
+            --note "ci"
