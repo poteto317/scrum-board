@@ -104,15 +104,11 @@ func (h handler) verifyFirebaseExchange(w http.ResponseWriter, r *http.Request, 
 // issueSessionAndReply creates a session cookie and returns UserPublic JSON.
 // Shared by password login and Firebase exchange after credentials are accepted.
 func (h handler) issueSessionAndReply(w http.ResponseWriter, r *http.Request, user User, authMethod string, now time.Time) {
-	ip := clientIP(r)
-	sess, err := h.repo.CreateSession(r.Context(), user.ID, now)
+	sess, err := h.startSession(r, user, authMethod, now)
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	auditAuthLoginSuccess(authMethod, user.LoginName, ip, user.ID)
-	// Opportunistic expired-session cleanup; failure is best-effort and must not block login.
-	h.purgeExpiredSessionsBestEffort(r.Context(), now)
 	pub, err := h.userPublic(r.Context(), user)
 	if err != nil {
 		_ = h.repo.DeleteSession(r.Context(), sess.ID)
@@ -121,6 +117,18 @@ func (h handler) issueSessionAndReply(w http.ResponseWriter, r *http.Request, us
 	}
 	setSessionCookie(w, r, sess.ID, sess.ExpiresAt)
 	reply(w, 200, pub)
+}
+
+// startSession creates the session of an accepted login. The caller sets the cookie.
+func (h handler) startSession(r *http.Request, user User, authMethod string, now time.Time) (Session, error) {
+	sess, err := h.repo.CreateSession(r.Context(), user.ID, now)
+	if err != nil {
+		return Session{}, err
+	}
+	auditAuthLoginSuccess(authMethod, user.LoginName, clientIP(r), user.ID)
+	// Opportunistic expired-session cleanup; failure is best-effort and must not block login.
+	h.purgeExpiredSessionsBestEffort(r.Context(), now)
+	return sess, nil
 }
 
 // credentialResult is the outcome of verifyCredentials.
