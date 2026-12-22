@@ -154,6 +154,16 @@ describe('App header and sidebar', () => {
     expect(headerSwitcherCount()).toBe(1);
   });
 
+  it('keeps both header lists matching the lift selectors (#372)', () => {
+    const { f } = setup();
+    const header = f.nativeElement.querySelector('.app-header') as HTMLElement;
+    openHeaderMenu(f);
+    expect(header.querySelector('.header-menu-popover')).toBeTruthy();
+    (header.querySelector('#project-select-trigger') as HTMLButtonElement).click();
+    f.detectChanges();
+    expect(header.querySelector('.project-select-list')).toBeTruthy();
+  });
+
   it('keeps the app header sticky above content but below dialogs', () => {
     const { f } = setup();
     const header = f.nativeElement.querySelector('.app-header') as HTMLElement;
