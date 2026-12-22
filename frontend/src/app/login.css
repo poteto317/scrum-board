@@ -29,3 +29,8 @@
 .login-form button {
   margin-top: 0.75rem;
 }
+
+.github-login {
+  margin-top: 1rem;
+  width: 100%;
+}

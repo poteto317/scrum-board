@@ -30,6 +30,16 @@
         }
         <button class="primary" type="submit" [disabled]="submitting()">ログイン</button>
       </form>
+      @if (githubLogin()) {
+        <button
+          type="button"
+          class="secondary github-login"
+          [disabled]="submitting()"
+          (click)="loginWithGitHub()"
+        >
+          GitHub でログイン
+        </button>
+      }
       @if (googleClientId(); as clientId) {
         <app-google-button [clientId]="clientId" [(busy)]="submitting" (signedIn)="finishLogin()" />
       }
