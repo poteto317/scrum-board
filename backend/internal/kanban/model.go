@@ -429,6 +429,9 @@ type Repository interface {
 	GoogleLinked(context.Context, int64) (bool, error)
 	LinkGoogle(context.Context, int64, string) error
 	UserByGoogleSubject(context.Context, string) (User, error)
+	GitHubLinked(context.Context, int64) (bool, error)
+	LinkGitHub(context.Context, int64, int64) error
+	UserByGitHubID(context.Context, int64) (User, error)
 	UserByFirebaseUID(context.Context, string) (User, error)
 	CreateUser(context.Context, UserCreateInput) (User, error)
 	UpdateUser(context.Context, int64, UserPatch, int64) (User, error)

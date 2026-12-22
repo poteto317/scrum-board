@@ -511,8 +511,8 @@ func (m *memoryRepo) enrichSecurityAuditLoginNames(ev *SecurityAuditEvent) {
 }
 
 func (m *memoryRepo) GoogleLinked(ctx context.Context, id int64) (bool, error) {
-	m.googleMu.Lock()
-	defer m.googleMu.Unlock()
+	m.accountLinkMu.Lock()
+	defer m.accountLinkMu.Unlock()
 	if u, err := m.GetUser(ctx, id); err != nil || u.Disabled {
 		return false, ErrNotFound
 	}
@@ -520,8 +520,8 @@ func (m *memoryRepo) GoogleLinked(ctx context.Context, id int64) (bool, error) {
 	return linked, nil
 }
 func (m *memoryRepo) LinkGoogle(ctx context.Context, id int64, subject string) error {
-	m.googleMu.Lock()
-	defer m.googleMu.Unlock()
+	m.accountLinkMu.Lock()
+	defer m.accountLinkMu.Unlock()
 	if u, err := m.GetUser(ctx, id); err != nil || u.Disabled || !validGoogleSubject(subject) {
 		return ErrNotFound
 	}
@@ -537,10 +537,49 @@ func (m *memoryRepo) LinkGoogle(ctx context.Context, id int64, subject string) e
 	return nil
 }
 func (m *memoryRepo) UserByGoogleSubject(ctx context.Context, subject string) (User, error) {
-	m.googleMu.Lock()
-	defer m.googleMu.Unlock()
+	m.accountLinkMu.Lock()
+	defer m.accountLinkMu.Unlock()
 	for id, sub := range m.googleSubjects {
 		if sub == subject {
+			if u, err := m.GetUser(ctx, id); err == nil && !u.Disabled {
+				return u, nil
+			}
+		}
+	}
+	return User{}, ErrNotFound
+}
+
+func (m *memoryRepo) GitHubLinked(ctx context.Context, id int64) (bool, error) {
+	m.accountLinkMu.Lock()
+	defer m.accountLinkMu.Unlock()
+	if u, err := m.GetUser(ctx, id); err != nil || u.Disabled {
+		return false, ErrNotFound
+	}
+	_, linked := m.githubIDs[id]
+	return linked, nil
+}
+func (m *memoryRepo) LinkGitHub(ctx context.Context, id, githubID int64) error {
+	m.accountLinkMu.Lock()
+	defer m.accountLinkMu.Unlock()
+	if u, err := m.GetUser(ctx, id); err != nil || u.Disabled || githubID <= 0 {
+		return ErrNotFound
+	}
+	for owner, linked := range m.githubIDs {
+		if owner == id || linked == githubID {
+			return ErrGitHubLinkConflict
+		}
+	}
+	if m.githubIDs == nil {
+		m.githubIDs = make(map[int64]int64)
+	}
+	m.githubIDs[id] = githubID
+	return nil
+}
+func (m *memoryRepo) UserByGitHubID(ctx context.Context, githubID int64) (User, error) {
+	m.accountLinkMu.Lock()
+	defer m.accountLinkMu.Unlock()
+	for id, linked := range m.githubIDs {
+		if linked == githubID {
 			if u, err := m.GetUser(ctx, id); err == nil && !u.Disabled {
 				return u, nil
 			}

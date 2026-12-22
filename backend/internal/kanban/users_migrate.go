@@ -30,6 +30,13 @@ const googleAccountsDDL = `CREATE TABLE IF NOT EXISTS user_google_accounts (
  CONSTRAINT fk_google_accounts_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB`
 
+// Keep in sync with database/init/001_schema.sql (user_github_accounts).
+const githubAccountsDDL = `CREATE TABLE IF NOT EXISTS user_github_accounts (
+ user_id BIGINT NOT NULL PRIMARY KEY,
+ github_id BIGINT NOT NULL UNIQUE,
+ CONSTRAINT fk_github_accounts_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB`
+
 // Keep in sync with database/init/001_schema.sql (sessions).
 const sessionsDDL = `CREATE TABLE IF NOT EXISTS sessions (
   id VARCHAR(64) NOT NULL PRIMARY KEY,
@@ -48,6 +55,9 @@ func (r MySQLRepository) InitializeUsers(ctx context.Context) error {
 	}
 	if _, err := r.DB.ExecContext(ctx, googleAccountsDDL); err != nil {
 		return fmt.Errorf("create user_google_accounts: %w", err)
+	}
+	if _, err := r.DB.ExecContext(ctx, githubAccountsDDL); err != nil {
+		return fmt.Errorf("create user_github_accounts: %w", err)
 	}
 	if err := r.ensureUsersPasswordChangedAt(ctx); err != nil {
 		return err
