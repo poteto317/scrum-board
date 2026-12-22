@@ -1163,6 +1163,15 @@ describe('ProjectAiChat', () => {
       expect(f.nativeElement.querySelector('.ai-chat-cross-project')).toBeTruthy();
     });
 
+    it('stacks the cross-project checkbox above the todo checkbox (#371)', () => {
+      const { f } = setup();
+      const boxes = f.nativeElement.querySelectorAll('.ai-chat-options input[type="checkbox"]');
+      expect([...boxes].map((box) => (box as HTMLInputElement).name)).toEqual([
+        'crossProjectSearch',
+        'createTodo',
+      ]);
+    });
+
     it('restores the checkbox from localStorage and posts the flag', () => {
       localStorage.setItem(CROSS_PROJECT_SEARCH_KEY, '1');
       const { f, c, api } = setup();
