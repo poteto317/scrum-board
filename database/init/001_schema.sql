@@ -337,7 +337,7 @@ CREATE TABLE IF NOT EXISTS project_ai_proposals (
  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
  CONSTRAINT fk_project_ai_proposal_message FOREIGN KEY (message_id) REFERENCES project_ai_messages(id) ON DELETE CASCADE,
- CONSTRAINT chk_project_ai_proposal_kind CHECK (kind IN ('status_change', 'description_edit', 'item_create', 'recurring_create', 'recurring_set_enabled', 'recurring_delete')),
+ CONSTRAINT chk_project_ai_proposal_kind CHECK (kind IN ('status_change', 'description_edit', 'item_create', 'recurring_create', 'recurring_set_enabled', 'recurring_delete', 'column_create')),
  CONSTRAINT chk_project_ai_proposal_state CHECK (state IN ('pending', 'applied', 'dismissed')),
  INDEX project_ai_proposals_message (message_id, id),
  INDEX project_ai_proposals_scope (project_id, user_id, id)
