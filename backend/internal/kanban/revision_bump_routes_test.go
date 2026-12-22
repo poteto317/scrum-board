@@ -65,6 +65,10 @@ func TestRevisionBumpExcludedSettingsAndRecordsLeaveTheRevisionAlone(t *testing.
 		`{"percent":88.5,"branch":"main","commitSha":"abc","note":"ok"}`, http.StatusCreated)
 	check("coverage-records delete", http.MethodDelete, "/api/coverage-records/"+createdID(t, cov)+"?projectId=1", "", http.StatusNoContent)
 
+	lines := check("code-line-records create", http.MethodPost, "/api/code-line-records?projectId=1",
+		`{"productLines":10,"testLines":5,"branch":"main"}`, http.StatusCreated)
+	check("code-line-records delete", http.MethodDelete, "/api/code-line-records/"+createdID(t, lines)+"?projectId=1", "", http.StatusNoContent)
+
 	key := check("api-keys create", http.MethodPost, "/api/users/me/api-keys", `{"name":"k"}`, http.StatusCreated)
 	check("api-keys delete", http.MethodDelete, "/api/users/me/api-keys/"+createdID(t, key), "", http.StatusNoContent)
 }

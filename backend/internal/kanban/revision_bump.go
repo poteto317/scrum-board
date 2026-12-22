@@ -30,6 +30,7 @@ var revisionBumpExclusions = []string{
 	// measurement records
 	"POST /api/perf-records", "DELETE /api/perf-records/{id}",
 	"POST /api/coverage-records", "DELETE /api/coverage-records/{id}",
+	"POST /api/code-line-records", "DELETE /api/code-line-records/{id}",
 	// the key list never appears in a board response, and the 304 check runs after authentication
 	"POST /api/users/me/api-keys", "POST /api/users/me/api-keys/projects/{projectId}", "DELETE /api/users/me/api-keys/{id}",
 }

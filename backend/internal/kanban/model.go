@@ -483,6 +483,7 @@ type Repository interface {
 	PutWeeklyReport(context.Context, int64, time.Time, WeeklyReportFields) (WeeklyReport, error)
 	ListWeeklyReportSuggestions(context.Context, User, time.Time) ([]WeeklyReportSuggestion, error)
 	CoverageRepository
+	CodeLineRepository
 	ListPerfRecords(context.Context, int64) ([]PerfRecord, error)
 	GetPerfRecord(context.Context, int64, int64) (PerfRecord, error)
 	CreatePerfRecord(context.Context, int64, int64, PreparedPerfInput) (PerfRecord, error)
