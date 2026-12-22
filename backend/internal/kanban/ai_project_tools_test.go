@@ -816,7 +816,14 @@ func TestProjectChatToolDefinitions(t *testing.T) {
 	if !strings.Contains(tools[4].Description, "応答直後に起票") || !strings.Contains(tools[4].Description, "Undo") {
 		t.Fatalf("propose_item_create description must mention immediate create and Undo: %q", tools[4].Description)
 	}
-	for _, i := range []int{2, 3, 5, 7, 8, 9} { // status, description, column, recurring_*
+	// #376: status_change auto-applies too (not for a cross-project search).
+	if !strings.Contains(tools[2].Description, "応答直後に変更") || !strings.Contains(tools[2].Description, "元に戻せる") {
+		t.Fatalf("propose_status_change description must mention immediate change and undo: %q", tools[2].Description)
+	}
+	if d := projectChatTools(true)[2].Description; !strings.Contains(d, "利用者が画面で適用するまで反映されない") {
+		t.Fatalf("a cross-project search keeps status_change manual: %q", d)
+	}
+	for _, i := range []int{3, 5, 7, 8, 9} { // description, column, recurring_*
 		if !strings.Contains(tools[i].Description, "利用者が画面で適用するまで反映されない") {
 			t.Fatalf("%s must stay manual-apply: %q", tools[i].Name, tools[i].Description)
 		}

@@ -109,8 +109,13 @@ func getItemSpec(crossProject bool) ChatTool {
 }
 
 func proposeStatusChangeSpec(crossProject bool) ChatTool {
+	// The screen applies it right after the answer, except after a cross-project search.
+	applied := "画面の応答直後に変更され、利用者は元に戻せる。"
+	if crossProject {
+		applied = "利用者が画面で適用するまで反映されない。"
+	}
 	return ChatTool{
-		Description: "アイテム 1 件のステータス（列）の変更を提案する。ツール実行時点ではアイテムは変わらない。利用者が画面で適用するまで反映されない。" +
+		Description: "アイテム 1 件のステータス（列）の変更を提案する。ツール実行時点ではアイテムは変わらない。" + applied +
 			"利用者が頼んだときだけ使う。結果は {proposed, kind}。" + proposeScopeNote(crossProject),
 		InputSchema: map[string]any{
 			"type":                 "object",
