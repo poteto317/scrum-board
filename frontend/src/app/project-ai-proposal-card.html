@@ -27,6 +27,8 @@
     }
   } @else if (proposal().kind === 'item_create' && proposal().description) {
     <pre class="ai-proposal-body">{{ proposal().description }}</pre>
+  } @else if (proposal().kind === 'column_create') {
+    <p class="ai-proposal-body">全プロジェクトに表示されます。追加した列は削除できません。</p>
   } @else if (proposal().kind === 'recurring_create') {
     <dl class="ai-proposal-meta">
       @if (proposal().title) {

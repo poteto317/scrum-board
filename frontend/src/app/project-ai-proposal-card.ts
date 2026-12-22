@@ -139,6 +139,7 @@ export class ProjectAiProposalCard {
     if (p.kind === 'recurring_create' && p.createdRecurringRuleId != null) {
       return createdRecurringSuffix;
     }
+    if (p.kind === 'column_create') return proposalCopy.columnCreated;
     return proposalCopy.applied;
   });
 
@@ -289,6 +290,7 @@ export class ProjectAiProposalCard {
     if (proposalAppliesRecurring(p)) {
       return this.applyRecurringProposal(p, scope, opts);
     }
+    if (p.kind === 'column_create') return this.applyColumnProposal(p, scope);
     // 1. 対象を読み直して確かめる（作成は対象が無い）。表示時に読んだ item は使わない（L-018）
     let item: Item | null = null;
     if (proposalTargetsItem(p)) {
@@ -370,6 +372,21 @@ export class ProjectAiProposalCard {
         this.status.set(createdUnrecordedMessage(created.number));
       }
     }
+    return true;
+  }
+
+  /** 列の追加。読み直す対象は無い。同じ名前の列があれば、列の API が 409 を返す */
+  private async applyColumnProposal(p: ProjectAIProposal, scope: CardScope): Promise<boolean> {
+    if (!(await this.updateState(p, scope, { state: 'applied' }))) return false;
+    try {
+      await firstValueFrom(this.api.createColumn(p.columnName ?? ''));
+    } catch (err) {
+      this.ensureCurrent(scope);
+      await this.release(p, scope, errorMessage(err));
+      return false;
+    }
+    this.ensureCurrent(scope);
+    this.itemsChanged.emit();
     return true;
   }
 

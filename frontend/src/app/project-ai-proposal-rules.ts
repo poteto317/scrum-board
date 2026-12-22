@@ -33,6 +33,7 @@ export const proposalCopy = {
   alreadyHandled: 'この提案は既に処理されています。',
   releaseFailed: '（提案の状態を戻せませんでした。再読み込みしてください。）',
   applied: '適用しました。',
+  columnCreated: '列を追加しました。',
   dismissed: '破棄しました。',
   applying: '適用中…',
   recurringActiveMismatch:
@@ -66,6 +67,8 @@ export function proposalHeading(p: ProjectAIProposal): string {
       return `説明の編集: ${target(p)}`;
     case 'item_create':
       return `アイテムの作成（${p.columnName ?? 'Todo'}）: ${p.title ?? ''}`;
+    case 'column_create':
+      return `列の追加: ${p.columnName ?? ''}`;
     case 'recurring_create':
       return `繰り返し登録: ${p.recurringName ?? p.title ?? ''}`;
     case 'recurring_set_enabled':
@@ -83,6 +86,8 @@ function action(p: ProjectAIProposal): string {
       return `#${p.itemNumber} の説明の編集`;
     case 'item_create':
       return `アイテム「${p.title ?? ''}」の作成`;
+    case 'column_create':
+      return `列「${p.columnName ?? ''}」の追加`;
     case 'recurring_create':
       return `繰り返しルール「${p.recurringName ?? p.title ?? ''}」の登録`;
     case 'recurring_set_enabled':

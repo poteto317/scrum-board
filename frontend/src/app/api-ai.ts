@@ -46,6 +46,7 @@ export type ProjectAIProposalKind =
   | 'status_change'
   | 'description_edit'
   | 'item_create'
+  | 'column_create'
   | 'recurring_create'
   | 'recurring_set_enabled'
   | 'recurring_delete';
