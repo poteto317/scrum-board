@@ -11,6 +11,7 @@ export type FirebasePublicConfig = {
 export type PublicConfig = {
   publicOrigin: string;
   googleClientId?: string;
+  githubLogin?: boolean;
   firebase?: FirebasePublicConfig;
 };
 
@@ -49,6 +50,12 @@ export function authApi(http: HttpClient) {
     },
     linkGoogle(idToken: string) {
       return http.post<{ linked: boolean }>('/api/users/me/google', { idToken });
+    },
+    githubStatus() {
+      return http.get<{ linked: boolean }>('/api/users/me/github');
+    },
+    githubLinkStart() {
+      return http.post<{ url: string }>('/api/users/me/github/start', {});
     },
     firebaseLogin(idToken: string) {
       return http.post<UserPublic>('/api/auth/firebase', { idToken });
