@@ -43,7 +43,7 @@ export class Roadmap implements OnInit {
 
   readonly isGuestViewer = computed(() => this.auth.user() == null);
   /** URL の project が引けない間は、アクティブなプロジェクトを見せず操作もさせない */
-  private readonly projectUnresolved = signal(false);
+  readonly projectUnresolved = signal(false);
   readonly activeProject = computed(() => {
     if (this.projectUnresolved()) return null;
     const id = this.projectId();

@@ -64,9 +64,11 @@
   } @else if (error()) {
     <div class="state-panel" role="alert">
       <p>{{ error() }}</p>
-      <button class="secondary" type="button" (click)="load()" [disabled]="projectSwitching()">
-        再読み込み
-      </button>
+      @if (!projectUnresolved()) {
+        <button class="secondary" type="button" (click)="load()" [disabled]="projectSwitching()">
+          再読み込み
+        </button>
+      }
     </div>
   } @else if (embedUrl(); as url) {
     <div class="roadmap-embed-wrap">
