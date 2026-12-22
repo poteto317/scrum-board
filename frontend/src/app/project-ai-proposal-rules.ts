@@ -122,10 +122,22 @@ export function proposalAppliesRecurring(p: ProjectAIProposal): boolean {
 
 /**
  * 応答直後に auto-apply するか（許可リスト。L-1598）。
- * #291: item_create（Todo 起票）のみ true。他 kind は #272 どおり手動適用。
+ * #291 の item_create（Todo 起票）と #376 の status_change。他 kind は #272 どおり手動適用。
  */
 export function shouldAutoApplyProposal(kind: ProjectAIProposal['kind']): boolean {
-  return kind === 'item_create';
+  return kind === 'item_create' || kind === 'status_change';
+}
+
+/** 回答そのものの提案のうち即時適用する ID。横断検索の回答は、番号の取り違えがあり得るので列を動かさない */
+export function autoApplyTargets(assistant: Pick<ProjectAIMessage, 'proposals'>, crossProject: boolean): number[] {
+  return (assistant.proposals ?? [])
+    .filter(
+      (p) =>
+        p.state === 'pending' &&
+        shouldAutoApplyProposal(p.kind) &&
+        !(crossProject && p.kind === 'status_change'),
+    )
+    .map((p) => p.id);
 }
 
 /** URL チャットの projectId と選択中 active が一致しないときの理由 */

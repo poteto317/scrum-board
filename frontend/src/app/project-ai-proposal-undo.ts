@@ -1,5 +1,6 @@
 import { firstValueFrom, type Observable } from 'rxjs';
 import type { ProjectAIProposal, RecurringRulePatch } from './api';
+import { errorMessage, serverErrorMessage } from './api-error';
 import type { Item, ItemPatch } from './models';
 
 /** タブ内 Undo 用。claim 前（status/description）または create 成功後（item_create）に固定する */
@@ -8,7 +9,10 @@ export type ProposalUndoSnapshot =
       kind: 'status_change';
       projectId: number;
       itemId: number;
+      itemNumber: number;
       columnId: number;
+      /** 適用で移した先。取り消す前に、まだそこにあるかを確かめる */
+      appliedColumnId: number;
     }
   | {
       kind: 'description_edit';
@@ -31,26 +35,48 @@ export type ProposalUndoSnapshot =
       enabled: boolean;
     };
 
-/** 単一スロット。次の即時適用で上書き */
+/** 1 回の回答の即時適用でできた取り消し対象。次の回の適用があれば置き換わる */
 export class ProposalUndoSlot {
-  private snap: ProposalUndoSnapshot | null = null;
+  private snaps: ProposalUndoSnapshot[] = [];
+  private fresh = true;
+  private generation = 0;
+
+  /** 次の set から新しい回にする（それまでは今の対象を残す） */
+  nextBatch() {
+    this.fresh = true;
+  }
+
+  /** clear のたびに変わる。前の世代の適用や取り消しの結果は、記録しない */
+  epoch(): number {
+    return this.generation;
+  }
 
   peek(): ProposalUndoSnapshot | null {
-    return this.snap;
+    return this.snaps.at(-1) ?? null;
   }
 
   set(next: ProposalUndoSnapshot) {
-    this.snap = next;
+    this.snaps = this.fresh ? [next] : [...this.snaps, next];
+    this.fresh = false;
   }
 
   clear() {
-    this.snap = null;
+    this.snaps = [];
+    this.fresh = true;
+    this.generation++;
   }
 
-  take(): ProposalUndoSnapshot | null {
-    const cur = this.snap;
-    this.snap = null;
-    return cur;
+  /** 適用した順の全件を取り出す */
+  takeAll(): ProposalUndoSnapshot[] {
+    const taken = this.snaps;
+    this.snaps = [];
+    this.fresh = true;
+    return taken;
+  }
+
+  /** 戻せなかった分を返す。その間に新しい記録や clear があれば、捨てる */
+  restore(snaps: ProposalUndoSnapshot[], epoch: number) {
+    if (epoch === this.generation && this.snaps.length === 0) this.snaps = snaps;
   }
 }
 
@@ -61,7 +87,14 @@ export function snapshotBeforeClaim(
   projectId: number,
 ): ProposalUndoSnapshot | null {
   if (p.kind === 'status_change' && item) {
-    return { kind: 'status_change', projectId, itemId: item.id, columnId: item.columnId };
+    return {
+      kind: 'status_change',
+      projectId,
+      itemId: item.id,
+      itemNumber: item.number,
+      columnId: item.columnId,
+      appliedColumnId: p.columnId!,
+    };
   }
   if (p.kind === 'description_edit' && item) {
     return {
@@ -93,6 +126,7 @@ export function snapshotBeforeRecurringSetEnabled(
 
 /** Undo 実行に必要な最小 API（循環 import 回避） */
 export type ProposalUndoApi = {
+  item(id: number): Observable<Item>;
   deleteItem(id: number): Observable<unknown>;
   updateItem(id: number, patch: ItemPatch): Observable<unknown>;
   deleteRecurringRule(id: number): Observable<unknown>;
@@ -110,7 +144,63 @@ export function executeProposalUndo(api: ProposalUndoApi, snap: ProposalUndoSnap
     return firstValueFrom(api.patchRecurringRule(snap.ruleId, { enabled: snap.enabled }));
   }
   if (snap.kind === 'status_change') {
-    return firstValueFrom(api.updateItem(snap.itemId, { columnId: snap.columnId }));
+    return undoStatusChange(api, snap);
   }
   return firstValueFrom(api.updateItem(snap.itemId, { description: snap.description }));
+}
+
+/** 取り消さないと決めたもの。message は画面に出す理由 */
+export class ProposalUndoSkipped extends Error {}
+
+/** 後から別の場所で移した列は、上書きしない */
+async function undoStatusChange(
+  api: ProposalUndoApi,
+  snap: Extract<ProposalUndoSnapshot, { kind: 'status_change' }>,
+): Promise<unknown> {
+  const current = await firstValueFrom(api.item(snap.itemId));
+  if (current.columnId !== snap.appliedColumnId) {
+    throw new ProposalUndoSkipped(`#${snap.itemNumber} は後から別の列へ移されたため戻しませんでした。`);
+  }
+  return firstValueFrom(api.updateItem(snap.itemId, { columnId: snap.columnId }));
+}
+
+/** この失敗を飛ばすときの理由。もう一度試せる失敗は null */
+export function undoSkipReason(error: unknown, snap: ProposalUndoSnapshot): string | null {
+  if (error instanceof ProposalUndoSkipped) return error.message;
+  const status = (error as { status?: unknown } | null)?.status;
+  const target = snap.kind === 'status_change' ? `#${snap.itemNumber} ` : '対象';
+  if (status === 404) return `${target}は見つからないため戻せませんでした。`;
+  if (status === 403) return `${target}は権限が無いため戻せませんでした。`;
+  // アーカイブ済み（409）や、戻し先の列がこのプロジェクトで使えない（400）も、繰り返しても戻せない
+  if (status === 400 || status === 409) {
+    const message = serverErrorMessage(error);
+    return message ? `${target}は戻せませんでした（${message}）。` : `${target}は戻せませんでした。`;
+  }
+  return null;
+}
+
+/** 適用した順の逆に戻す。戻せないものは理由を残して飛ばし、一時的な失敗は残りを remaining に残す */
+export async function executeProposalUndoAll(
+  api: ProposalUndoApi,
+  snaps: readonly ProposalUndoSnapshot[],
+): Promise<{ remaining: ProposalUndoSnapshot[]; reasons: string[]; undone: boolean }> {
+  const remaining = [...snaps];
+  const reasons: string[] = [];
+  let undone = false;
+  while (remaining.length > 0) {
+    const snap = remaining[remaining.length - 1];
+    try {
+      await executeProposalUndo(api, snap);
+      undone = true;
+    } catch (err) {
+      const reason = undoSkipReason(err, snap);
+      if (!reason) {
+        reasons.push(errorMessage(err) || 'Undo できませんでした');
+        break;
+      }
+      reasons.push(reason);
+    }
+    remaining.pop();
+  }
+  return { remaining, reasons, undone };
 }

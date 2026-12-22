@@ -19,6 +19,7 @@ import {
   replaceProposal,
   shouldAutoApplyProposal,
   proposalTargetsItem,
+  autoApplyTargets,
 } from './project-ai-proposal-rules';
 
 const base = { id: 1, messageId: 2, state: 'pending', createdAt: '', updatedAt: '' } as const;
@@ -115,9 +116,9 @@ describe('project-ai-proposal-rules', () => {
     expect(resolveItemCreateFields(p, null, [], { title: '', description: '' })).toEqual(p);
   });
 
-  it('auto-applies only item_create (Todo); other kinds stay manual (#291 / #272)', () => {
+  it('auto-applies item_create and status_change; other kinds stay manual (#291 / #376)', () => {
     expect(shouldAutoApplyProposal('item_create')).toBe(true);
-    expect(shouldAutoApplyProposal('status_change')).toBe(false);
+    expect(shouldAutoApplyProposal('status_change')).toBe(true);
     expect(shouldAutoApplyProposal('description_edit')).toBe(false);
     expect(shouldAutoApplyProposal('recurring_create')).toBe(false);
     expect(shouldAutoApplyProposal('recurring_set_enabled')).toBe(false);
@@ -146,5 +147,22 @@ describe('列の追加の提案', () => {
   it('アイテムを対象にせず、自動では適用しない', () => {
     expect(proposalTargetsItem(column)).toBe(false);
     expect(shouldAutoApplyProposal('column_create')).toBe(false);
+  });
+});
+
+describe('autoApplyTargets', () => {
+  const proposal = (id: number, kind: ProjectAIProposal['kind'], state: ProjectAIProposal['state'] = 'pending') =>
+    ({ ...base, id, kind, state });
+  const assistant = {
+    proposals: [proposal(1, 'item_create'), proposal(2, 'status_change'), proposal(3, 'description_edit'), proposal(4, 'status_change', 'applied')],
+  };
+
+  it('picks the pending auto-apply proposals of the answer', () => {
+    expect(autoApplyTargets(assistant, false)).toEqual([1, 2]);
+    expect(autoApplyTargets({}, false)).toEqual([]);
+  });
+
+  it('leaves status_change manual after a cross-project search', () => {
+    expect(autoApplyTargets(assistant, true)).toEqual([1]);
   });
 });
