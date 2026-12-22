@@ -128,6 +128,8 @@ export class Api {
   readonly getCoverageRecord = this.recordArea.getCoverageRecord;
   readonly listCoverageRecords = this.recordArea.listCoverageRecords;
   readonly deleteCoverageRecord = this.recordArea.deleteCoverageRecord;
+  readonly listCodeLineRecords = this.recordArea.listCodeLineRecords;
+  readonly deleteCodeLineRecord = this.recordArea.deleteCodeLineRecord;
   readonly listPerfRecords = this.recordArea.listPerfRecords;
   readonly getPerfRecord = this.recordArea.getPerfRecord;
   readonly deletePerfRecord = this.recordArea.deletePerfRecord;

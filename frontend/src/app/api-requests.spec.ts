@@ -152,6 +152,8 @@ const CALLS: Record<string, ((api: Api) => unknown)[]> = {
   getCoverageRecord: required((a, p) => a.getCoverageRecord(12, p)),
   listCoverageRecords: required((a, p) => a.listCoverageRecords(p)),
   deleteCoverageRecord: required((a, p) => a.deleteCoverageRecord(12, p)),
+  listCodeLineRecords: required((a, p) => a.listCodeLineRecords(p)),
+  deleteCodeLineRecord: required((a, p) => a.deleteCodeLineRecord(12, p)),
   listPerfRecords: required((a, p) => a.listPerfRecords(p)),
   getPerfRecord: required((a, p) => a.getPerfRecord(12, p)),
   deletePerfRecord: required((a, p) => a.deletePerfRecord(12, p)),
@@ -557,6 +559,14 @@ const EXPECTED: Record<string, string[]> = {
   deleteCoverageRecord: [
     'DELETE /api/coverage-records/12?projectId=7',
     'DELETE /api/coverage-records/12?projectId=0',
+  ],
+  listCodeLineRecords: [
+    'GET /api/code-line-records?projectId=7',
+    'GET /api/code-line-records?projectId=0',
+  ],
+  deleteCodeLineRecord: [
+    'DELETE /api/code-line-records/12?projectId=7',
+    'DELETE /api/code-line-records/12?projectId=0',
   ],
   listPerfRecords: ['GET /api/perf-records?projectId=7', 'GET /api/perf-records?projectId=0'],
   getPerfRecord: ['GET /api/perf-records/12?projectId=7', 'GET /api/perf-records/12?projectId=0'],

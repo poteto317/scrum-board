@@ -25,6 +25,19 @@ export type CoverageRecord = {
   createdAt: string;
 };
 
+export type CodeLineRecord = {
+  id: number;
+  projectId: number;
+  productLines: number;
+  testLines: number;
+  branch: string;
+  commitSha: string;
+  note: string;
+  createdByUserId: number;
+  createdByName: string;
+  createdAt: string;
+};
+
 export type PerfSample = {
   path: string;
   method?: string;
@@ -63,6 +76,16 @@ export function recordApi(http: HttpClient) {
     },
     deleteCoverageRecord(id: number, projectId: number) {
       return http.delete<void>(`/api/coverage-records/${id}`, {
+        params: projectParams(projectId),
+      });
+    },
+    listCodeLineRecords(projectId: number) {
+      return http.get<{ items: CodeLineRecord[] }>('/api/code-line-records', {
+        params: projectParams(projectId),
+      });
+    },
+    deleteCodeLineRecord(id: number, projectId: number) {
+      return http.delete<void>(`/api/code-line-records/${id}`, {
         params: projectParams(projectId),
       });
     },
