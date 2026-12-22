@@ -3,6 +3,7 @@ import {
   aiChatPageQueryParams,
   conversationQueryParams,
   detailChatAction,
+  isAiChatPageRoute,
   isAiChatRoute,
   isSameItem,
   isUnchangedItem,
@@ -73,6 +74,14 @@ describe('ai-chat-target', () => {
     it('leaves out the project when there is none', () => {
       expect(aiChatPageQueryParams(null, null)).toEqual({});
     });
+  });
+
+  it('recognizes the dedicated AI chat page with a query or a trailing slash (#374)', () => {
+    expect(isAiChatPageRoute('/ai-chat')).toBe(true);
+    expect(isAiChatPageRoute('/ai-chat/?project=1')).toBe(true);
+    expect(isAiChatPageRoute('/ai-chat#x')).toBe(true);
+    expect(isAiChatPageRoute('/')).toBe(false);
+    expect(isAiChatPageRoute('/items/12')).toBe(false);
   });
 
   it('is true except login, ai-chat, and solution routes', () => {
