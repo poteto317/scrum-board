@@ -49,6 +49,10 @@ AI は、頼まれたときに、アイテムの操作や列の追加を **提�
 
 `GET /api/item-titles?projectId=1&numbers=1,2,3` は、閲覧できる削除されていないアイテムの `{"items":[{"number","title"}]}` を返します（アーカイブ済みを含む）。閲覧できない番号は、存在しない番号と同じく含みません。番号は 100 件までです。画面は本文の `#123` / `ITEM-123` をリンクにするために使います。
 
+## 画面の URL の project
+
+画面の URL の `project` はプロジェクト名です（例: `/items/12?project=scrum-board`）。同名のプロジェクトがある場合と数字だけの名前は ID のままです。ID を指定した URL も開け、名前の形へ置き換わります。ボード、アイテム詳細、解決策、ロードマップは、引けない名前のときに「指定のプロジェクトが見つかりません。」を表示します。名前を変えると、変える前の名前を含む URL は開けなくなります。その名前を別のプロジェクトが使うと、そのプロジェクトを指します。API の `projectId` は ID のままで、変わりません。名前入りの URL を API に使うときは `GET /api/projects` の完全一致で ID にしてください。
+
 ## ETag と 304
 
 `GET /api/board`、`/api/board/meta`、`/api/backlog`、`/api/items/{id}`、`/api/items/by-number/{number}` は、応答ボディの SHA-256 を ETag として返し、`If-None-Match` が一致すれば 304 を返す。
