@@ -10,13 +10,14 @@ import {
   viewChild,
   ChangeDetectionStrategy,
 } from '@angular/core';
+import { Location } from '@angular/common';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
 import { RecentPages } from './recent-pages';
 import { SidebarHistoryMenu } from './sidebar-history-menu';
 import { AiChatFab } from './ai-chat-fab';
 import { BackToTop } from './back-to-top.component';
-import { isAiChatRoute } from './ai-chat-target';
+import { isAiChatPageRoute, isAiChatRoute } from './ai-chat-target';
 import { AuthSession } from './auth-session';
 import { FavoritesSession, displayFavoriteTitle } from './favorites-session';
 import { HeaderMenuSession } from './header-menu-session';
@@ -54,13 +55,16 @@ export class App implements OnInit {
   readonly displayFavoriteTitle = displayFavoriteTitle;
   private readonly router = inject(Router);
   private readonly loginPath = signal(false);
-  private readonly routeUrl = signal(this.router.url);
+  private readonly location = inject(Location);
+  private readonly routeUrl = signal(this.currentUrl());
   readonly showChrome = computed(() => {
     if (this.loginPath()) return false;
     const s = this.auth.status();
     return s === 'authenticated' || s === 'error';
   });
 
+  /** 専用の AI チャット画面は、左メニューを出さず横幅いっぱいに使う（#374） */
+  readonly showSidebar = computed(() => !isAiChatPageRoute(this.routeUrl()));
   readonly showAiChatFab = computed(() => isAiChatRoute(this.routeUrl()));
   private readonly aiChatFab = viewChild(AiChatFab);
   readonly dockOpen = computed(() => this.aiChatFab()?.open() === true);
@@ -172,9 +176,14 @@ export class App implements OnInit {
     this.sidebarResizePointerId = null;
   }
 
+  /** 最初の遷移が終わるまで router.url は '/' のままなので、ブラウザの URL を先に見る。 */
+  private currentUrl(): string {
+    return this.location.path() || this.router.url;
+  }
+
   ngOnInit() {
-    this.loginPath.set(this.router.url.split('?')[0] === '/login');
-    this.routeUrl.set(this.router.url);
+    this.loginPath.set(this.currentUrl().split('?')[0] === '/login');
+    this.routeUrl.set(this.currentUrl());
     this.router.events
       .pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd))
       .subscribe((e) => {

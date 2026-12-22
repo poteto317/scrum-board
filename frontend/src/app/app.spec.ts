@@ -1,3 +1,4 @@
+import { Location } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component } from '@angular/core';
@@ -56,7 +57,11 @@ function clickHeaderMenuItem(
   f.detectChanges();
 }
 
-function setupApp(extra: Record<string, unknown> = {}, routerRoutes: Routes = []) {
+function setupApp(
+  extra: Record<string, unknown> = {},
+  routerRoutes: Routes = [],
+  beforeCreate = () => {},
+) {
   const api = {
     me: vi.fn(() =>
       of({ id: 1, loginName: 'admin', displayName: 'admin', role: 'admin', disabled: false }),
@@ -83,6 +88,7 @@ function setupApp(extra: Record<string, unknown> = {}, routerRoutes: Routes = []
     imports: [App],
     providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(routerRoutes), { provide: Api, useValue: api }],
   });
+  beforeCreate();
   const f = TestBed.createComponent(App);
   f.detectChanges();
   return { f, api, session: TestBed.inject(ProjectSession) };
@@ -152,6 +158,27 @@ describe('App header and sidebar', () => {
     await router.navigateByUrl('/sprints');
     f.detectChanges();
     expect(headerSwitcherCount()).toBe(1);
+  });
+
+  it('hides the sidebar on the dedicated AI chat page and brings it back elsewhere (#374)', async () => {
+    const { f } = setup({}, [...chromeToggleRoutes, { path: 'ai-chat', component: SpecStubPage }]);
+    const has = (selector: string) => f.nativeElement.querySelector(selector) !== null;
+    for (const [url, sidebar] of [
+      ['/ai-chat?project=1', false],
+      ['/', true],
+    ] as const) {
+      await TestBed.inject(Router).navigateByUrl(url);
+      f.detectChanges();
+      expect(has('.app-sidebar'), url).toBe(sidebar);
+      expect(has('.app-main'), url).toBe(true);
+    }
+  });
+
+  it('does not flash the sidebar before the first navigation to the AI chat page (#374)', () => {
+    const { f } = setupApp({}, [], () => TestBed.inject(Location).go('/ai-chat?project=1'));
+    expect(f.nativeElement.querySelector('.app-header')).not.toBeNull();
+    expect(f.nativeElement.querySelector('.app-sidebar')).toBeNull();
+    expect(f.nativeElement.querySelector('app-ai-chat-fab')).toBeNull();
   });
 
   it('keeps both header lists matching the lift selectors (#372)', () => {
