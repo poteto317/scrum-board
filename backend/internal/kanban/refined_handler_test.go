@@ -313,8 +313,6 @@ func TestRefinedItemRejectsUnusableAIOutputWithoutCreatingACard(t *testing.T) {
 		"invalid UTF-8 title":        {`{"title":"x"}`, RefinedItem{Title: "\xff題名"}},
 		"description too long":       {`{"title":"x","description":"y"}`, RefinedItem{Title: "題名", Description: long(10001)}},
 		"invalid UTF-8 description":  {`{"title":"x","description":"y"}`, RefinedItem{Title: "題名", Description: "\xff"}},
-		"description lost":           {`{"title":"x","description":"y"}`, RefinedItem{Title: "題名", Description: ""}},
-		"description became blank":   {`{"title":"x","description":"y"}`, RefinedItem{Title: "題名", Description: " \n"}},
 		"derived title still absent": {`{"description":"y"}`, RefinedItem{Title: ""}},
 	} {
 		repo := &errRepo{memoryRepo: fresh()}
@@ -620,13 +618,44 @@ func TestProofreadWithoutCreatingItem(t *testing.T) {
 	}
 }
 
-func TestProofreadRejectsLostDescription(t *testing.T) {
-	repo := &errRepo{memoryRepo: fresh()}
-	w := request(newRefined(repo, &fakeFormatter{fn: ok("題", "")}), "POST", "/api/items/proofread", `{"description":"本文"}`)
-	if w.Code != 502 || decodeError(t, w).Code != "ai_failed" {
-		t.Fatalf("%d %s", w.Code, w.Body.String())
+func TestProofreadKeepsTheDraftDescriptionWhenTheAIReturnsNone(t *testing.T) {
+	for name, description := range map[string]string{"one line": "本文", "chat limit": strings.Repeat("あ", 4000)} {
+		logs := captureLogs(t)
+		repo := &errRepo{memoryRepo: fresh()}
+		w := request(newRefined(repo, &fakeFormatter{fn: ok("題", " \n")}), "POST", "/api/items/proofread", `{"description":"`+description+`"}`)
+		var got RefinedItem
+		_ = json.Unmarshal(w.Body.Bytes(), &got)
+		if w.Code != 200 || got.Title != "題" || got.Description != description {
+			t.Fatalf("%s: %d %s", name, w.Code, w.Body.String())
+		}
+		if !strings.Contains(logs.String(), "ai card formatting kept draft description") {
+			t.Fatalf("%s: log = %s", name, logs)
+		}
 	}
-	if _, writes := repo.counts(); writes != 0 {
-		t.Fatal("unexpected create")
+}
+
+func TestRefinedItemFilesTheDraftDescriptionWhenTheAIReturnsNone(t *testing.T) {
+	repo := &errRepo{memoryRepo: fresh()}
+	w := postJSON(newRefined(repo, &fakeFormatter{fn: ok("題名", "")}), `{"title":"x","description":"y"}`)
+	var card Item
+	_ = json.Unmarshal(w.Body.Bytes(), &card)
+	if w.Code != 201 || card.Title != "題名" || card.Description != "y" {
+		t.Fatalf("status=%d card=%+v", w.Code, card)
+	}
+}
+
+func TestProofreadLogsWhyTheOutputWasRejected(t *testing.T) {
+	for reason, formatter := range map[string]*fakeFormatter{
+		"title": {fn: ok("", "")},
+	} {
+		logs := captureLogs(t)
+		w := request(newRefined(fresh(), formatter), "POST", "/api/items/proofread", `{"description":"秘密の下書き"}`)
+		got := logs.String()
+		if w.Code != 502 || !strings.Contains(got, "reason="+reason) {
+			t.Fatalf("%s: %d log=%s", reason, w.Code, got)
+		}
+		if strings.Contains(got, "秘密の下書き") || strings.Contains(got, "kept draft description") {
+			t.Fatalf("%s: log=%s", reason, got)
+		}
 	}
 }

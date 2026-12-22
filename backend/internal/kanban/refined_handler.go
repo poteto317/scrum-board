@@ -62,8 +62,16 @@ func logFormatFailure(err error) {
 	if errors.As(err, &failure) {
 		kind, status = failure.FailureKind(), failure.UpstreamStatus()
 	}
-	// Only the kind and status are logged: error strings may carry the key, the draft or the upstream body.
-	slog.Error("ai card formatting failed", "kind", kind, "upstream_status", status)
+	logAIFailure(kind, status, "")
+}
+
+// logAIFailure logs only fixed words and the status: error strings may carry the key, the draft or the upstream body.
+func logAIFailure(kind string, status int, reason string) {
+	attrs := []any{"kind", kind, "upstream_status", status}
+	if reason != "" {
+		attrs = append(attrs, "reason", reason)
+	}
+	slog.Error("ai card formatting failed", attrs...)
 }
 
 // createRefinedItem files a Todo card whose title and description were tidied by the AI from the caller's draft.
@@ -143,11 +151,14 @@ func (h handler) formatItemDraft(w http.ResponseWriter, r *http.Request, create 
 		aiFailed(w)
 		return
 	}
-	stored, valid := normalizeRefined(draft, refined)
-	if !valid {
-		slog.Error("ai card formatting failed", "kind", "invalid_output", "upstream_status", 0)
+	stored, kept, reason := normalizeRefined(draft, refined)
+	if reason != "" {
+		logAIFailure("invalid_output", 0, reason)
 		aiFailed(w)
 		return
+	}
+	if kept {
+		slog.Info("ai card formatting kept draft description")
 	}
 	if !create {
 		reply(w, http.StatusOK, stored)
