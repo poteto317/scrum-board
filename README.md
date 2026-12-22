@@ -471,7 +471,7 @@ gcloud sql users create scrum \
 
 **添付の上限とメモリ:** 添付は画像・PDF が 1 ファイル 5MiB、動画（MP4・WebM・MOV）が 25MiB までです。動画は縮小せずサーバーのメモリに読み込むため、Cloud Run のメモリは `deploy-gcp.sh` で 1Gi にしています（同時 4 枠 × 25MiB の約 3 倍に nginx の一時ファイルを含めた見積もり）。アップロードの本体上限は nginx `client_max_body_size` 27m、Cloud Run の 1 リクエスト上限 32MiB 以内です。
 
-**秘密の正本は Secret Manager です。** `export` した `DB_PASSWORD` / `ADMIN_INITIAL_PASSWORD` / `SCHEDULER_JOB_TOKEN`（および任意の `ANTHROPIC_API_KEY`）はスクリプトが SM に載せる一時入力であり、Cloud Run の平文環境変数には残りません（`--set-secrets` + 平文の `--remove-env-vars`）。必須 3 秘密は **再デプロイでも毎回 require**（シード後もキーを残し、値はローテ可）。`ANTHROPIC_API_KEY` は **任意**: 非空なら SM（既定 `scrum-board-anthropic-api-key`）へ載せてマウントし、空なら `--set-secrets` から除外して既存マウントも外れ AI は 503 のままです。
+**秘密の正本は Secret Manager です。** `export` した `DB_PASSWORD` / `ADMIN_INITIAL_PASSWORD` / `SCHEDULER_JOB_TOKEN`（および任意の `ANTHROPIC_API_KEY`・`GITHUB_OAUTH_CLIENT_SECRET`）はスクリプトが SM に載せる一時入力であり、Cloud Run の平文環境変数には残りません（`--set-secrets` + 平文の `--remove-env-vars`）。必須 3 秘密は **再デプロイでも毎回 require**（シード後もキーを残し、値はローテ可）。`ANTHROPIC_API_KEY` は **任意**: 非空なら SM（既定 `scrum-board-anthropic-api-key`）へ載せてマウントし、空なら `--set-secrets` から除外して既存マウントも外れ AI は 503 のままです。`GITHUB_OAUTH_CLIENT_SECRET` も任意で、`GITHUB_OAUTH_CLIENT_ID` と両方あるときだけ SM（既定 `scrum-board-github-oauth-client-secret`）へ載せてマウントします。
 
 ```sh
 export GCP_PROJECT=YOUR_GCP_PROJECT_ID   # 必須。自分のプロジェクト ID に置き換える
@@ -484,10 +484,14 @@ export AUTH_USER=kanban
 export ADMIN_INITIAL_PASSWORD='STRONG_ADMIN_INITIAL_PASSWORD'  # 初期 admin。旧入口パスワードと別値 → SM scrum-board-admin-initial-password
 # 任意: AI を有効にするときだけ。→ SM scrum-board-anthropic-api-key（平文 Cloud Run env には残さない）
 # export ANTHROPIC_API_KEY='YOUR_ANTHROPIC_API_KEY'
+# 任意: GitHub ログインを有効にするときだけ（2 つとも指定する）。secret は → SM scrum-board-github-oauth-client-secret
+# export GITHUB_OAUTH_CLIENT_ID='YOUR_GITHUB_OAUTH_CLIENT_ID'
+# export GITHUB_OAUTH_CLIENT_SECRET='YOUR_GITHUB_OAUTH_CLIENT_SECRET'
 # 任意: SM リソース名の上書き
 # export SECRET_ID_DB_PASSWORD=...
 # export SECRET_ID_ADMIN_INITIAL_PASSWORD=...
 # export SECRET_ID_ANTHROPIC_API_KEY=...
+# export SECRET_ID_GITHUB_OAUTH_CLIENT_SECRET=...
 # 省略可: 未設定ならスクリプトが https://example.com で起動し、デプロイ後に実 URL へ自動更新する
 # export PUBLIC_ORIGIN='https://scrum-board-xxxxx.asia-northeast1.run.app'
 
@@ -497,7 +501,7 @@ gcloud services enable secretmanager.googleapis.com --project="$GCP_PROJECT"
 ./scripts/deploy-gcp.sh
 ```
 
-スクリプトは `secretmanager.googleapis.com` を有効化し、必須 3 秘密（DB / AUTH / ADMIN / SCHEDULER。と非空なら Anthropic）を create / versions add します。
+スクリプトは `secretmanager.googleapis.com` を有効化し、必須 3 秘密（DB / AUTH / ADMIN / SCHEDULER。と非空なら Anthropic・GitHub OAuth）を create / versions add します。
 
 **ランタイム SA:** 既定 `${SERVICE_NAME}-runtime@${GCP_PROJECT}.iam.gserviceaccount.com`（account-id 全体は 6-30 文字のため、`SERVICE_NAME` は `-runtime` 分を含めこの上限に収まる長さにする。収まらない／既存 SA を使う場合は `RUNTIME_SERVICE_ACCOUNT`）。付与は `roles/cloudsql.client` と各シークレットの `roles/secretmanager.secretAccessor`。`gcloud run deploy --service-account=…` で載せ、プロジェクト既定の Compute SA は使いません。デプロイ実行者にはその SA への `roles/iam.serviceAccountUser`（actAs）が必要です（不足時は手動付与）。
 
@@ -619,3 +623,13 @@ Artifact Registry の古いイメージも容量に応じて削除できます�
 1. [Google Identity Services の設定手順](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid)に沿って、ウェブアプリケーション用 OAuth クライアントを作成します。承認済みの JavaScript 生成元にアプリの正確なオリジンを登録します。ローカル開発ではポート番号も合わせてください。
 2. Compose の環境変数または Cloud Run のデプロイ時に `GOOGLE_CLIENT_ID` を設定します。クライアントシークレットは不要です。未設定ならボタンは表示されず、通常ログインと既存の Firebase 設定は変わりません。
 3. 設定画面で連携後、ログアウトして Google ログインを確認します。未連携の別アカウントでログインできないことも確認してください。
+
+### GitHub でログインする
+
+既存ユーザーが従来の方法でログインし、設定画面の「GitHub と連携」で自分の GitHub アカウントを連携します。次回からログイン画面の「GitHub でログイン」を使えます。連携先は1人1アカウントで、登録後の変更・解除は画面からはできません。ユーザーの自動作成とメールアドレスの一致による登録は行いません。
+
+1. GitHub の Settings → Developer settings → OAuth Apps で OAuth App を作成します。Authorization callback URL は `<PUBLIC_ORIGIN>/api/auth/github/callback` です（ローカル開発ではブラウザで開くオリジンをポート番号まで合わせます。Docker Compose ではそのオリジンを `COMPOSE_PUBLIC_ORIGIN` に指定します）。
+2. サーバーに `GITHUB_OAUTH_CLIENT_ID`・`GITHUB_OAUTH_CLIENT_SECRET`・`PUBLIC_ORIGIN` を設定します。3 つがそろわない間は無効です。`scripts/deploy-gcp.sh` で配備する場合は前の 2 つを環境変数で渡すと、client secret は Secret Manager に登録してマウントされます。渡さずに配備すると無効に戻ります。
+3. 設定画面で連携後、ログアウトして GitHub ログインを確認します。未連携の別アカウントでログインできないことも確認してください。
+
+アクセストークンは利用者の確認にだけ使い、保存しません。scope は要求しません。PR タイトル取得に使う `GITHUB_TOKEN` とは別の設定です。
