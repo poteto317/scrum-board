@@ -432,6 +432,27 @@ describe('App sidebar width resize', () => {
     expect(document.documentElement.style.getPropertyValue(SIDEBAR_WIDTH_CSS_VAR)).toBe('');
   });
 
+  it('cancels an in-progress resize when moving to the AI chat page (#374)', async () => {
+    const { f } = setupApp({}, [...chromeToggleRoutes, { path: 'ai-chat', component: SpecStubPage }]);
+    const handle = f.nativeElement.querySelector('.app-sidebar-resize-handle') as HTMLElement;
+    handle.setPointerCapture = vi.fn();
+    handle.releasePointerCapture = vi.fn();
+    handle.hasPointerCapture = vi.fn(() => true);
+    handle.dispatchEvent(
+      new PointerEvent('pointerdown', { bubbles: true, clientX: 220, pointerId: 4 }),
+    );
+    await TestBed.inject(Router).navigateByUrl('/ai-chat');
+    f.detectChanges();
+    expect(f.componentInstance['sidebarResizePointerId']).toBeNull();
+  });
+
+  it('reads the browser URL for login and ?project= before the first navigation (#374)', () => {
+    const at = (url: string) => setupApp({}, [], () => TestBed.inject(Location).go(url));
+    expect(at('/login').f.nativeElement.querySelector('.app-header')).toBeNull();
+    TestBed.resetTestingModule();
+    expect(at('/?project=2').session.activeId()).toBe(2);
+  });
+
   it('cancels an in-progress resize when the sidebar collapses', () => {
     const { f } = setupApp();
     const sidebar = f.nativeElement.querySelector('.app-sidebar') as HTMLElement;
