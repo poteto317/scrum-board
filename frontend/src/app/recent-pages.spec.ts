@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { routes } from './app.routes';
 import { AuthSession } from './auth-session';
 import { RecentPages } from './recent-pages';
+import { urlProjects } from './project-url-names';
 
 function setup() {
   const user = signal<{ id: number } | null>({ id: 7 });
@@ -13,6 +14,7 @@ function setup() {
 
 describe('RecentPages', () => {
   afterEach(() => {
+    urlProjects.set([]);
     vi.restoreAllMocks();
     localStorage.removeItem('scrumboard:recent-pages:7');
     TestBed.resetTestingModule();
@@ -26,6 +28,13 @@ describe('RecentPages', () => {
       pages.record(path + '?project=1&conversation=9#part', 1);
       expect(pages.forProject(1)[0]).toMatchObject({ path, projectId: 1 });
     }
+  });
+
+  it('records a URL that carries the project name', () => {
+    const { pages } = setup();
+    urlProjects.set([{ id: 1, name: 'scrum-board' }]);
+    pages.record('/backlog?project=scrum-board', 1);
+    expect(pages.forProject(1)[0]).toMatchObject({ path: '/backlog' });
   });
 
   it('keeps five distinct paths per project in most recent order, even while hidden', () => {

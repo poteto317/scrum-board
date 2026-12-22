@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { BehaviorSubject, map, of, Subject, throwError } from 'rxjs';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ItemDetail } from './item-detail';
@@ -146,7 +146,7 @@ describe('ItemDetail autosave', () => {
         { provide: AuthSession, useValue: authStub },
         {
           provide: ActivatedRoute,
-          useValue: { paramMap: params.asObservable(), queryParamMap: of(new Map()) },
+          useValue: { paramMap: params.asObservable(), queryParamMap: of(convertToParamMap({})) },
         },
         { provide: Router, useValue: router },
       ],
@@ -1111,7 +1111,7 @@ describe('ItemDetail copy card link', () => {
         { provide: AuthSession, useValue: authStub },
         {
           provide: ActivatedRoute,
-          useValue: { paramMap: params.asObservable(), queryParamMap: of(new Map()) },
+          useValue: { paramMap: params.asObservable(), queryParamMap: of(convertToParamMap({})) },
         },
         { provide: Router, useValue: { navigate: vi.fn() } },
       ],
@@ -1281,7 +1281,7 @@ describe('ItemDetail copy command menu and management', () => {
         { provide: AuthSession, useValue: auth },
         {
           provide: ActivatedRoute,
-          useValue: { paramMap: params.asObservable(), queryParamMap: of(new Map()) },
+          useValue: { paramMap: params.asObservable(), queryParamMap: of(convertToParamMap({})) },
         },
         { provide: Router, useValue: router },
       ],
@@ -1703,7 +1703,7 @@ describe('ItemDetail IME response handling', () => {
             provide: ActivatedRoute,
             useValue: {
               paramMap: of(new Map([['number', '3']])),
-              queryParamMap: of(new Map()),
+              queryParamMap: of(convertToParamMap({})),
             },
           },
           { provide: Router, useValue: { navigate: vi.fn() } },
@@ -1789,7 +1789,7 @@ describe('ItemDetail live refresh', () => {
         { provide: AuthSession, useValue: authStub },
         {
           provide: ActivatedRoute,
-          useValue: { paramMap: params.asObservable(), queryParamMap: of(new Map()) },
+          useValue: { paramMap: params.asObservable(), queryParamMap: of(convertToParamMap({})) },
         },
         { provide: Router, useValue: router },
       ],
@@ -1955,7 +1955,7 @@ describe('ItemDetail board meta wiring (#118)', () => {
           provide: ActivatedRoute,
           useValue: {
             paramMap: new BehaviorSubject(new Map([['number', '3']])).asObservable(),
-            queryParamMap: of(new Map()),
+            queryParamMap: of(convertToParamMap({})),
           },
         },
         { provide: Router, useValue: { navigate: vi.fn() } },
@@ -2088,7 +2088,7 @@ describe('ItemDetail Close reason', () => {
         { provide: AuthSession, useValue: authStub },
         {
           provide: ActivatedRoute,
-          useValue: { paramMap: params.asObservable(), queryParamMap: of(new Map()) },
+          useValue: { paramMap: params.asObservable(), queryParamMap: of(convertToParamMap({})) },
         },
         { provide: Router, useValue: { navigate: vi.fn(), navigateByUrl: vi.fn().mockResolvedValue(true) } },
       ],
@@ -2314,7 +2314,7 @@ describe('ItemDetail description text links', () => {
         { provide: AuthSession, useValue: authStub },
         {
           provide: ActivatedRoute,
-          useValue: { paramMap: params.asObservable(), queryParamMap: of(new Map()) },
+          useValue: { paramMap: params.asObservable(), queryParamMap: of(convertToParamMap({})) },
         },
         {
           provide: Router,
@@ -2560,7 +2560,7 @@ describe('ItemDetail dueAt picker', () => {
         { provide: AuthSession, useValue: authStub },
         {
           provide: ActivatedRoute,
-          useValue: { paramMap: params.asObservable(), queryParamMap: of(new Map()) },
+          useValue: { paramMap: params.asObservable(), queryParamMap: of(convertToParamMap({})) },
         },
         {
           provide: Router,
@@ -2946,7 +2946,7 @@ describe('ItemDetail labels integration', () => {
         { provide: AuthSession, useValue: authStub },
         {
           provide: ActivatedRoute,
-          useValue: { paramMap: params.asObservable(), queryParamMap: of(new Map()) },
+          useValue: { paramMap: params.asObservable(), queryParamMap: of(convertToParamMap({})) },
         },
         { provide: Router, useValue: { navigate: vi.fn() } },
         {
@@ -3072,7 +3072,7 @@ describe('ItemDetail labels integration', () => {
           provide: ActivatedRoute,
           useValue: {
             paramMap: new BehaviorSubject(new Map([['number', '7']])).asObservable(),
-            queryParamMap: of(new Map()),
+            queryParamMap: of(convertToParamMap({})),
           },
         },
         { provide: Router, useValue: { navigate: vi.fn() } },

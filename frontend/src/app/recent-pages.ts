@@ -1,6 +1,7 @@
 import { computed, effect, inject, Injectable, linkedSignal } from '@angular/core';
 import { AuthSession } from './auth-session';
 import { parseProjectQueryParam } from './project-query';
+import { projectIdUrlValue } from './project-url-names';
 
 interface RecentPage {
   path: string;
@@ -84,7 +85,8 @@ export class RecentPages {
     const [path, query] = url.split('#', 1)[0].split('?', 2);
     const label = pageLabel(path);
     if (!label) return;
-    const project = parseProjectQueryParam(new URLSearchParams(query).getAll('project'));
+    const values = new URLSearchParams(query).getAll('project').map((v) => projectIdUrlValue(v));
+    const project = parseProjectQueryParam(values);
     if (project.kind === 'invalid' || (project.kind === 'ok' && project.id !== projectId)) return;
 
     this.history.update((history) => {

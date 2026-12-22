@@ -1,8 +1,8 @@
-import { ActivatedRoute, provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { AuthSession } from './auth-session';
 import { TestBed } from '@angular/core/testing';
 import { HttpHeaders, HttpResponse } from '@angular/common/http';
-import { of, Subject, throwError } from 'rxjs';
+import { BehaviorSubject, of, Subject, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Api } from './api';
 import { ProjectSession } from './project-session';
@@ -36,6 +36,12 @@ describe('roadmap export helpers', () => {
 });
 
 describe('Roadmap page', () => {
+  let routeQuery = new BehaviorSubject(convertToParamMap({}));
+
+  beforeEach(() => {
+    routeQuery = new BehaviorSubject(convertToParamMap({}));
+  });
+
   afterEach(() => {
     TestBed.resetTestingModule();
     vi.restoreAllMocks();
@@ -75,7 +81,7 @@ describe('Roadmap page', () => {
         },
         {
           provide: ActivatedRoute,
-          useValue: { snapshot: { queryParamMap: { get: () => null as string | null } } },
+          useValue: { queryParamMap: routeQuery },
         },
       ],
     });
@@ -96,6 +102,27 @@ describe('Roadmap page', () => {
       downloadRoadmapExport: api.downloadRoadmapExport as ReturnType<typeof vi.fn>,
     };
   }
+
+  it('shows not found for an unresolved project name, then loads once it becomes an id', () => {
+    routeQuery.next(convertToParamMap({ project: 'old-name' }));
+    const { f, getRoadmapEmbed } = setup();
+    expect(getRoadmapEmbed).not.toHaveBeenCalled();
+    expect(f.nativeElement.textContent).toContain('指定のプロジェクトが見つかりません。');
+    routeQuery.next(convertToParamMap({ project: '1' }));
+    f.detectChanges();
+    expect(getRoadmapEmbed).toHaveBeenCalledWith(1);
+  });
+
+  it('keeps the active project out of reach while the project name is unresolved', () => {
+    routeQuery.next(convertToParamMap({ project: 'old-name' }));
+    const { f, getRoadmapEmbed } = setup();
+    f.componentInstance.load();
+    f.detectChanges();
+    expect(getRoadmapEmbed).not.toHaveBeenCalled();
+    expect(f.componentInstance.activeProject()).toBeNull();
+    f.componentInstance.reloadForProjectSwitch();
+    expect(getRoadmapEmbed).toHaveBeenCalledWith(1);
+  });
 
   it('shows iframe when embed URL is set', () => {
     const { f } = setup();
@@ -171,7 +198,7 @@ describe('Roadmap page', () => {
         },
         {
           provide: ActivatedRoute,
-          useValue: { snapshot: { queryParamMap: { get: () => null } } },
+          useValue: { queryParamMap: of(convertToParamMap({})) },
         },
       ],
     });

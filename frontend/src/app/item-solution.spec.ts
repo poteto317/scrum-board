@@ -318,4 +318,13 @@ describe('ItemSolution', () => {
     expect(cmp.descriptionEditor.open()).toBe(true);
     fixture.destroy();
   });
+
+  it('does not load another project item for a project name it cannot resolve', () => {
+    query.next(convertToParamMap({ project: 'old-name' }));
+    const fixture = create();
+    expect(api.itemByNumber).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.textContent).toContain('指定のプロジェクトが見つかりません。');
+    fixture.destroy();
+  });
+
 });
