@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, provideRouter } from '@angular/router';
+import { NAVIGATE_OUT } from './navigate-out';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { of } from 'rxjs';
@@ -184,5 +185,47 @@ describe('Login page', () => {
     });
     expect(f.componentInstance.error()).not.toContain('通信に失敗');
     expect(f.componentInstance.error()).not.toContain('INVALID_PASSWORD');
+  });
+});
+
+describe('Login page with GitHub', () => {
+  function setup(query: Record<string, string>, config: object = { githubLogin: true }) {
+    const navigate = vi.fn();
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { queryParamMap: { get: (k: string) => query[k] ?? null } } },
+        },
+        { provide: NAVIGATE_OUT, useValue: navigate },
+        { provide: AuthSession, useValue: {} },
+        { provide: ProjectSession, useValue: { load: () => undefined } },
+        { provide: HeaderMenuSession, useValue: { load: () => undefined } },
+        { provide: Api, useValue: { publicConfig: () => of({ publicOrigin: '', ...config }) } },
+      ],
+    });
+    const f = TestBed.createComponent(Login);
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    return { el, navigate, button: () => el.querySelector<HTMLButtonElement>('.github-login') };
+  }
+
+  it('starts the GitHub flow with the return URL', () => {
+    const { button, navigate } = setup({ returnUrl: '/items/1' });
+    button()!.click();
+    expect(navigate).toHaveBeenCalledWith('/api/auth/github/start?returnUrl=%2Fitems%2F1');
+  });
+
+  it('is offered together with the Firebase form and hidden when not configured', () => {
+    const firebase = { apiKey: 'k', authDomain: 'd', projectId: 'p' };
+    expect(setup({}, { githubLogin: true, firebase }).button()).toBeTruthy();
+    TestBed.resetTestingModule();
+    expect(setup({}, {}).button()).toBeNull();
+  });
+
+  it('shows why the GitHub login did not complete', () => {
+    const { el } = setup({ github: 'failed' });
+    expect(el.querySelector('[role="alert"]')!.textContent).toContain('GitHub ログインに失敗');
   });
 });

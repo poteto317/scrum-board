@@ -9,6 +9,9 @@ import { Api, FirebasePublicConfig } from './api';
 import { ProjectSession } from './project-session';
 import { HeaderMenuSession } from './header-menu-session';
 import { signInWithEmailPassword } from './firebase-sign-in';
+import { githubLoginUrl } from './github-login';
+import { githubNotice } from './github-notice';
+import { NAVIGATE_OUT } from './navigate-out';
 import { from, switchMap } from 'rxjs';
 
 @Component({
@@ -25,6 +28,7 @@ export class Login implements OnInit {
   private readonly router = inject(Router);
   private readonly projects = inject(ProjectSession);
   private readonly headerMenu = inject(HeaderMenuSession);
+  private readonly navigateOut = inject(NAVIGATE_OUT);
 
   readonly submitting = signal(false);
   readonly error = signal('');
@@ -38,10 +42,15 @@ export class Login implements OnInit {
 
   readonly googleClientId = signal('');
 
+  readonly githubLogin = signal(false);
+
   ngOnInit() {
+    const result = githubNotice(this.route.snapshot.queryParamMap.get('github'), 'login');
+    if (result) this.error.set(result.text);
     this.api.publicConfig().subscribe({
       next: (cfg) => {
         this.googleClientId.set(cfg.googleClientId?.trim() ?? '');
+        this.githubLogin.set(cfg.githubLogin === true);
         this.firebase.set(cfg.firebase ?? null);
         this.configLoaded.set(true);
       },
@@ -62,6 +71,10 @@ export class Login implements OnInit {
     const dest = safeReturnUrl(this.route.snapshot.queryParamMap.get('returnUrl')) ?? '/';
     void this.router.navigateByUrl(dest);
     this.submitting.set(false);
+  }
+
+  loginWithGitHub() {
+    this.navigateOut(githubLoginUrl(this.route.snapshot.queryParamMap.get('returnUrl')));
   }
 
   submit() {
