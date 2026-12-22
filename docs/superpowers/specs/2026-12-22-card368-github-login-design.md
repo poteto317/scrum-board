@@ -42,8 +42,8 @@ Google ログインと並んで、GitHub アカウントでもログインでき
 | 状況 | 遷移先 |
 | --- | --- |
 | ログイン成功 | `/login?returnUrl=<元の URL>`（ログイン済みなので、既存の guestGuard が検証して移動する） |
-| ログイン失敗（未連携・無効な利用者・state 不一致・GitHub の拒否や通信失敗） | `/login?github=failed` |
-| ログインの回数制限 | `/login?github=limited` |
+| ログイン失敗（未連携・無効な利用者・state 不一致・GitHub の拒否や通信失敗） | `/login?github=failed`（`returnUrl` があれば付ける） |
+| ログインの回数制限 | `/login?github=limited`（`returnUrl` があれば付ける） |
 | 連携成功 | `/settings?github=linked` |
 | 連携の競合（利用者か GitHub アカウントが連携済み） | `/settings?github=conflict` |
 | 連携の失敗 | `/settings?github=failed` |

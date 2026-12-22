@@ -12,6 +12,8 @@ import (
 	"time"
 )
 
+const failedLogin = "/login?github=failed&returnUrl=%2Fitems%2F1"
+
 type gitHubTest struct {
 	h       http.Handler
 	repo    *memoryRepo
@@ -150,7 +152,7 @@ func TestGitHubLinkThenLogin(t *testing.T) {
 
 	state, c := g.start(t, "")
 	w, to := g.callback("code=good&state="+state, "", c)
-	if w.Code != 302 || to != "/login?github=failed" || sessionCookieOf(w) != "" || w.Header().Get("Cache-Control") != "no-store" {
+	if w.Code != 302 || to != failedLogin || sessionCookieOf(w) != "" || w.Header().Get("Cache-Control") != "no-store" {
 		t.Fatal("unlinked", w.Code, to)
 	}
 
@@ -190,7 +192,7 @@ func TestGitHubLinkThenLogin(t *testing.T) {
 
 	g.repo.users[0].Disabled = true
 	state, c = g.start(t, "")
-	if w, to := g.callback("code=good&state="+state, "", c); to != "/login?github=failed" || sessionCookieOf(w) != "" {
+	if w, to := g.callback("code=good&state="+state, "", c); to != failedLogin || sessionCookieOf(w) != "" {
 		t.Fatal("disabled", to)
 	}
 }
@@ -214,7 +216,7 @@ func TestGitHubCallbackFailures(t *testing.T) {
 	if g.calls != 0 || g.limiter.failures != 0 {
 		t.Fatal("unmatched state must not reach GitHub or the limiter", g.calls, g.limiter.failures)
 	}
-	if _, to := g.callback("error=access_denied&state="+state, "", c); to != "/login?github=failed" || g.calls != 0 {
+	if _, to := g.callback("error=access_denied&state="+state, "", c); to != failedLogin || g.calls != 0 {
 		t.Fatal(to, g.calls)
 	}
 	if _, to := g.callback("state="+linkState+"&code=bad", HandlerTestSessionID, lc); to != "/settings?github=failed" {
@@ -222,13 +224,13 @@ func TestGitHubCallbackFailures(t *testing.T) {
 	}
 	for range 3 {
 		state, c = g.start(t, "")
-		if _, to := g.callback("code=bad&state="+state, "", c); to != "/login?github=failed" {
+		if _, to := g.callback("code=bad&state="+state, "", c); to != failedLogin {
 			t.Fatal(to)
 		}
 	}
 	calls := g.calls
 	state, c = g.start(t, "")
-	if _, to := g.callback("code=good&state="+state, "", c); to != "/login?github=limited" {
+	if _, to := g.callback("code=good&state="+state, "", c); to != "/login?github=limited&returnUrl=%2Fitems%2F1" {
 		t.Fatal(to)
 	}
 	linkState, lc = g.start(t, HandlerTestSessionID)
@@ -331,7 +333,7 @@ func TestGitHubRepositoryFailures(t *testing.T) {
 					t.Fatal(err)
 				}
 				state, c := g.start(t, "")
-				if w, to := g.callback("code=good&state="+state, "", c); to != "/login?github=failed" || sessionCookieOf(w) != "" {
+				if w, to := g.callback("code=good&state="+state, "", c); to != failedLogin || sessionCookieOf(w) != "" {
 					t.Fatal(to)
 				}
 			}
