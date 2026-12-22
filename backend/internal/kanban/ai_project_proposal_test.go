@@ -290,7 +290,7 @@ func TestProjectAIChatStoresProposalsWithTheAnswer(t *testing.T) {
 	if len(out.Assistant.Proposals) != maxProposalsPerQuestion || out.Assistant.Proposals[0].ID == 0 || out.Messages[1].Proposals == nil {
 		t.Fatalf("assistant=%+v", out.Assistant)
 	}
-	if len(chatter.tools) != 9 {
+	if len(chatter.tools) != 10 {
 		t.Fatalf("tools=%d", len(chatter.tools))
 	}
 	for _, path := range []string{projectChatPath(1), fmt.Sprintf("/api/projects/1/ai-conversations/%d", out.Conversation.ID)} {

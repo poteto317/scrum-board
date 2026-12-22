@@ -78,6 +78,19 @@ func (e *projectToolExecutor) itemCreateProposal(raw json.RawMessage) (ProjectAI
 	return draft, problem, nil
 }
 
+// columnCreateProposal needs no item either.
+func (e *projectToolExecutor) columnCreateProposal(raw json.RawMessage) (ProjectAIProposalDraft, string, error) {
+	name, ok, nameOK := parseProposeColumnInput(raw)
+	switch {
+	case !ok:
+		return ProjectAIProposalDraft{}, toolErrInvalidInput, nil
+	case !nameOK:
+		return ProjectAIProposalDraft{}, toolErrColumnName, nil
+	}
+	draft, problem := columnCreateDraft(e.columns, e.proposals, name)
+	return draft, problem, nil
+}
+
 // editableItem loads the item a proposal is about. Missing, trashed, in another project and
 // hidden are all "not found" (whether a hidden item exists must not leak). One that may be
 // viewed but not edited, or is archived, gets its own fixed text.

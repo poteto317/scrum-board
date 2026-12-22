@@ -803,9 +803,9 @@ func TestToolRepositoryFailuresStopTheLoopInsteadOfAnswering(t *testing.T) {
 
 func TestProjectChatToolDefinitions(t *testing.T) {
 	tools := projectChatTools(false)
-	if len(tools) != 9 || tools[0].Name != toolSearchItems || tools[1].Name != toolGetItem || tools[2].Name != toolProposeStatusChange ||
-		tools[3].Name != toolProposeDescriptionEdit || tools[4].Name != toolProposeItemCreate || tools[5].Name != toolListRecurringRules ||
-		tools[6].Name != toolProposeRecurringCreate || tools[7].Name != toolProposeRecurringSetEn || tools[8].Name != toolProposeRecurringDelete {
+	if len(tools) != 10 || tools[0].Name != toolSearchItems || tools[1].Name != toolGetItem || tools[2].Name != toolProposeStatusChange ||
+		tools[3].Name != toolProposeDescriptionEdit || tools[4].Name != toolProposeItemCreate || tools[5].Name != toolProposeColumnCreate || tools[6].Name != toolListRecurringRules ||
+		tools[7].Name != toolProposeRecurringCreate || tools[8].Name != toolProposeRecurringSetEn || tools[9].Name != toolProposeRecurringDelete {
 		t.Fatalf("tools=%+v", tools)
 	}
 	// propose_item_create cannot name a column: the item always goes to Todo.
@@ -816,7 +816,7 @@ func TestProjectChatToolDefinitions(t *testing.T) {
 	if !strings.Contains(tools[4].Description, "応答直後に起票") || !strings.Contains(tools[4].Description, "Undo") {
 		t.Fatalf("propose_item_create description must mention immediate create and Undo: %q", tools[4].Description)
 	}
-	for _, i := range []int{2, 3, 6, 7, 8} { // status, description, recurring_*
+	for _, i := range []int{2, 3, 5, 7, 8, 9} { // status, description, column, recurring_*
 		if !strings.Contains(tools[i].Description, "利用者が画面で適用するまで反映されない") {
 			t.Fatalf("%s must stay manual-apply: %q", tools[i].Name, tools[i].Description)
 		}

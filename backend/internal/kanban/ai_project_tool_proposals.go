@@ -3,6 +3,7 @@ package kanban
 import (
 	"encoding/json"
 	"strings"
+	"unicode"
 )
 
 // The proposal tools: reading their input and checking it against what was loaded. No I/O
@@ -13,6 +14,7 @@ const (
 	toolProposeStatusChange    = "propose_status_change"
 	toolProposeDescriptionEdit = "propose_description_edit"
 	toolProposeItemCreate      = "propose_item_create"
+	toolProposeColumnCreate    = "propose_column_create"
 )
 
 type proposeStatusInput struct {
@@ -29,6 +31,10 @@ type proposeDescriptionInput struct {
 type proposeCreateInput struct {
 	Title       *string `json:"title"`
 	Description *string `json:"description"`
+}
+
+type proposeColumnInput struct {
+	Name *string `json:"name"`
 }
 
 // positiveItemNumber reads an item number that must be a positive integer.
@@ -81,6 +87,44 @@ func parseProposeCreateInput(raw json.RawMessage) (title, description string, ok
 		description = *in.Description
 	}
 	return title, description, true, validTitle(title) && validDescription(description)
+}
+
+// parseProposeColumnInput returns the column name (trimmed, as the column API stores it).
+// ok is false for a malformed input; nameOK is false for a name the column API refuses, or
+// one with characters that do not show as written (a column cannot be deleted afterwards).
+func parseProposeColumnInput(raw json.RawMessage) (name string, ok, nameOK bool) {
+	var in proposeColumnInput
+	if !decodeToolInput(raw, &in) || in.Name == nil {
+		return "", false, false
+	}
+	name = strings.TrimSpace(*in.Name)
+	return name, true, validColumnName(name) && strings.IndexFunc(name, unseenRune) < 0
+}
+
+// unseenRune is a control, format (zero width, text direction), line/paragraph separator or
+// default-ignorable filler: none of them shows on the card.
+func unseenRune(r rune) bool {
+	return unicode.In(r, unicode.Cc, unicode.Cf, unicode.Zl, unicode.Zp, unicode.Other_Default_Ignorable_Code_Point)
+}
+
+// columnCreateDraft checks a new column against the columns the tool was given and the
+// column proposals already accepted for this question. Done and Close carry the completion
+// role, so the model may not propose them.
+func columnCreateDraft(columns []Column, pending []ProjectAIProposalDraft, name string) (ProjectAIProposalDraft, string) {
+	if strings.EqualFold(name, "Done") || strings.EqualFold(name, "Close") {
+		return ProjectAIProposalDraft{}, toolErrColumnReserved
+	}
+	for _, c := range columns {
+		if strings.EqualFold(c.Name, name) {
+			return ProjectAIProposalDraft{}, toolErrColumnExists
+		}
+	}
+	for _, d := range pending {
+		if d.Kind == ProposalKindColumnCreate && strings.EqualFold(*d.ColumnName, name) {
+			return ProjectAIProposalDraft{}, toolErrColumnExists
+		}
+	}
+	return ProjectAIProposalDraft{Kind: ProposalKindColumnCreate, ColumnName: ptrTo(name)}, ""
 }
 
 // columnByName finds the column of that exact name (the name is already trimmed).

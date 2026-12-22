@@ -156,6 +156,21 @@ func proposeItemCreateSpec(_ bool) ChatTool {
 	}
 }
 
+func proposeColumnCreateSpec(_ bool) ChatTool {
+	return ChatTool{
+		Description: "ボードの列の追加を提案する。ツール実行時点では作られない。利用者が画面で適用するまで反映されない。" +
+			"追加した列は全プロジェクトに表示され、削除できない。利用者が頼んだときだけ使う。結果は {proposed, kind}。",
+		InputSchema: map[string]any{
+			"type":                 "object",
+			"additionalProperties": false,
+			"properties": map[string]any{
+				"name": stringProperty("列の名前（1〜60 文字）。Done と Close は使えない。"),
+			},
+			"required": []string{"name"},
+		},
+	}
+}
+
 func listRecurringRulesSpec(_ bool) ChatTool {
 	return ChatTool{
 		Description: "このプロジェクトの繰り返しルール一覧を返す（id, name, title, cron, timezone, enabled, lastFiredAt, columnId）。停止・削除の提案の前に必ず呼ぶ。" + recurringToolsDescription(),
