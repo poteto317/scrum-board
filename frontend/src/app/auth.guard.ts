@@ -1,18 +1,21 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
-import { catchError, map, of } from 'rxjs';
+import { catchError, map, of, switchMap } from 'rxjs';
+import { Api } from './api';
+import { resolveProjectUrl } from './project-url-resolve';
 import { AuthSession } from './auth-session';
 import { isUnauthorized, safeReturnUrl } from './auth';
 
 export const authGuard: CanActivateFn = (_route, state) => {
   const auth = inject(AuthSession);
   const router = inject(Router);
+  const api = inject(Api);
   return auth.ensureMe().pipe(
-    map((user) => {
+    switchMap((user) => {
       if (user?.passwordExpired && !state.url.startsWith('/settings')) {
-        return router.createUrlTree(['/settings']);
+        return of(router.createUrlTree(['/settings']));
       }
-      return true;
+      return resolveProjectUrl(state.url, api, router);
     }),
     catchError((err) => {
       if (isUnauthorized(err)) {

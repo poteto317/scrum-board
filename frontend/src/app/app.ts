@@ -11,6 +11,7 @@ import {
   ChangeDetectionStrategy,
 } from '@angular/core';
 import { Location } from '@angular/common';
+import { initProjectUrlSync } from './project-url-sync';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
 import { RecentPages } from './recent-pages';
@@ -83,6 +84,8 @@ export class App implements OnInit {
       const stopDockWidthSync = initAiChatDockWidthSync(document);
       this.destroyRef.onDestroy(stopDockWidthSync);
     }
+    // 下の deep link と最近のページより先に登録する（古い一覧で URL を読ませない）
+    initProjectUrlSync(this.projectSession.projects, this.projectSession.bootstrapped, this.router, this.location, this.destroyRef);
     effect(() => {
       if (!this.projectSession.bootstrapped()) return;
       if (this.projectDeepLinkApplied) return;
