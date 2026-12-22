@@ -61,16 +61,20 @@ func normalizeDraftLimit(d Draft, limit int) (Draft, string) {
 }
 
 // normalizeRefined applies the storage rules to what the AI returned for a draft: trimmed values, the stored title and
-// description limits, no invented description for an empty draft description, and no lost description otherwise.
-func normalizeRefined(draft Draft, refined RefinedItem) (RefinedItem, bool) {
+// description limits, and no invented description for an empty draft description. An empty description for a non-empty
+// draft keeps the draft's own text, reported as kept. A non-empty reason names the check that rejected the output.
+func normalizeRefined(draft Draft, refined RefinedItem) (item RefinedItem, kept bool, reason string) {
 	title, description := strings.TrimSpace(refined.Title), strings.TrimSpace(refined.Description)
 	if draft.Description == "" {
 		description = ""
 	} else if description == "" {
-		return RefinedItem{}, false
+		description, kept = draft.Description, true
 	}
-	if !validTitle(title) || !validDescription(description) {
-		return RefinedItem{}, false
+	if !validTitle(title) {
+		return RefinedItem{}, false, "title"
 	}
-	return RefinedItem{Title: title, Description: description}, true
+	if !validDescription(description) {
+		return RefinedItem{}, false, "description"
+	}
+	return RefinedItem{Title: title, Description: description}, kept, ""
 }

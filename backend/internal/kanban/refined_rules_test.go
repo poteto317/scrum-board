@@ -34,23 +34,24 @@ func TestNormalizeRefined(t *testing.T) {
 		draft   Draft
 		refined RefinedItem
 		want    RefinedItem
-		valid   bool
+		reason  string
+		kept    bool
 	}{
-		"trims":                     {Draft{Description: "d"}, RefinedItem{Title: " T ", Description: "\nD\n"}, RefinedItem{Title: "T", Description: "D"}, true},
-		"empty draft description":   {Draft{Title: "t"}, RefinedItem{Title: "T", Description: "invented"}, RefinedItem{Title: "T"}, true},
-		"lost description":          {Draft{Description: "d"}, RefinedItem{Title: "T"}, RefinedItem{}, false},
-		"blank description":         {Draft{Description: "d"}, RefinedItem{Title: "T", Description: " \n"}, RefinedItem{}, false},
-		"empty title":               {Draft{Title: "t"}, RefinedItem{}, RefinedItem{}, false},
-		"title 200":                 {Draft{Title: "t"}, RefinedItem{Title: long(200)}, RefinedItem{Title: long(200)}, true},
-		"title 201":                 {Draft{Title: "t"}, RefinedItem{Title: long(201)}, RefinedItem{}, false},
-		"description 10000":         {Draft{Description: "d"}, RefinedItem{Title: "T", Description: long(10000)}, RefinedItem{Title: "T", Description: long(10000)}, true},
-		"description 10001":         {Draft{Description: "d"}, RefinedItem{Title: "T", Description: long(10001)}, RefinedItem{}, false},
-		"invalid UTF-8 title":       {Draft{Title: "t"}, RefinedItem{Title: "\xff"}, RefinedItem{}, false},
-		"invalid UTF-8 description": {Draft{Description: "d"}, RefinedItem{Title: "T", Description: "\xff"}, RefinedItem{}, false},
+		"trims":                     {Draft{Description: "d"}, RefinedItem{Title: " T ", Description: "\nD\n"}, RefinedItem{Title: "T", Description: "D"}, "", false},
+		"empty draft description":   {Draft{Title: "t"}, RefinedItem{Title: "T", Description: "invented"}, RefinedItem{Title: "T"}, "", false},
+		"lost description":          {Draft{Description: "d"}, RefinedItem{Title: "T"}, RefinedItem{Title: "T", Description: "d"}, "", true},
+		"blank description":         {Draft{Description: "d"}, RefinedItem{Title: "T", Description: " \n"}, RefinedItem{Title: "T", Description: "d"}, "", true},
+		"empty title":               {Draft{Title: "t"}, RefinedItem{}, RefinedItem{}, "title", false},
+		"title 200":                 {Draft{Title: "t"}, RefinedItem{Title: long(200)}, RefinedItem{Title: long(200)}, "", false},
+		"title 201":                 {Draft{Title: "t"}, RefinedItem{Title: long(201)}, RefinedItem{}, "title", false},
+		"description 10000":         {Draft{Description: "d"}, RefinedItem{Title: "T", Description: long(10000)}, RefinedItem{Title: "T", Description: long(10000)}, "", false},
+		"description 10001":         {Draft{Description: "d"}, RefinedItem{Title: "T", Description: long(10001)}, RefinedItem{}, "description", false},
+		"invalid UTF-8 title":       {Draft{Title: "t"}, RefinedItem{Title: "\xff"}, RefinedItem{}, "title", false},
+		"invalid UTF-8 description": {Draft{Description: "d"}, RefinedItem{Title: "T", Description: "\xff"}, RefinedItem{}, "description", false},
 	} {
-		got, valid := normalizeRefined(tc.draft, tc.refined)
-		if valid != tc.valid || (valid && got != tc.want) {
-			t.Fatalf("%s: got %+v valid=%v", name, got, valid)
+		got, kept, reason := normalizeRefined(tc.draft, tc.refined)
+		if reason != tc.reason || kept != tc.kept || (reason == "" && got != tc.want) {
+			t.Fatalf("%s: got %+v kept=%v reason=%q", name, got, kept, reason)
 		}
 	}
 }
