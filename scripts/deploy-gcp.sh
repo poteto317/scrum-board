@@ -10,6 +10,8 @@
 #   e.g. openssl rand -hex 32 — the server refuses to start with a shorter one)
 # Optional: GCP_REGION (default asia-northeast1), AR_REPO, SERVICE_NAME, PUBLIC_ORIGIN,
 #   ANTHROPIC_API_KEY (non-empty → SM mount; empty → omit from --set-secrets, clears prior mount),
+#   GITHUB_OAUTH_CLIENT_ID and GITHUB_OAUTH_CLIENT_SECRET (both non-empty → GitHub login on;
+#   the secret is SM mounted),
 #   SECRET_ID_*,
 #   RUNTIME_SERVICE_ACCOUNT (full email; skip create; must already exist),
 #   ATTACHMENT_GCS_BUCKET (default ${GCP_PROJECT}-attachments; created if missing; the runtime SA gets
@@ -55,6 +57,16 @@ SECRET_ID_DB_PASSWORD="${SECRET_ID_DB_PASSWORD:-scrum-board-db-password}"
 SECRET_ID_ADMIN_INITIAL_PASSWORD="${SECRET_ID_ADMIN_INITIAL_PASSWORD:-scrum-board-admin-initial-password}"
 SECRET_ID_SCHEDULER_JOB_TOKEN="${SECRET_ID_SCHEDULER_JOB_TOKEN:-scrum-board-scheduler-job-token}"
 SECRET_ID_ANTHROPIC_API_KEY="${SECRET_ID_ANTHROPIC_API_KEY:-scrum-board-anthropic-api-key}"
+SECRET_ID_GITHUB_OAUTH_CLIENT_SECRET="${SECRET_ID_GITHUB_OAUTH_CLIENT_SECRET:-scrum-board-github-oauth-client-secret}"
+
+GITHUB_OAUTH_CLIENT_ID_TRIMMED="$(printf '%s' "${GITHUB_OAUTH_CLIENT_ID:-}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+GITHUB_OAUTH_CLIENT_SECRET_TRIMMED="$(printf '%s' "${GITHUB_OAUTH_CLIENT_SECRET:-}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+MOUNT_GITHUB_OAUTH=0
+if [[ -n "$GITHUB_OAUTH_CLIENT_ID_TRIMMED" && -n "$GITHUB_OAUTH_CLIENT_SECRET_TRIMMED" ]]; then
+  MOUNT_GITHUB_OAUTH=1
+elif [[ -n "$GITHUB_OAUTH_CLIENT_ID_TRIMMED$GITHUB_OAUTH_CLIENT_SECRET_TRIMMED" ]]; then
+  echo "warning: set both GITHUB_OAUTH_CLIENT_ID and GITHUB_OAUTH_CLIENT_SECRET; GitHub login stays off" >&2
+fi
 
 ANTHROPIC_API_KEY_TRIMMED="$(printf '%s' "${ANTHROPIC_API_KEY:-}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
 MOUNT_ANTHROPIC=0
@@ -384,7 +396,7 @@ if [[ "${#REQ_SECRET_ENV[@]}" -ne "${#REQ_SECRET_ID[@]}" || "${#REQ_SECRET_ENV[@
   echo "error: REQ_SECRET_* parallel arrays length mismatch" >&2
   exit 1
 fi
-# Optional secrets (same shape); empty when ANTHROPIC_API_KEY unset.
+# Optional secrets (same shape); empty when their settings are unset.
 OPT_SECRET_ENV=()
 OPT_SECRET_ID=()
 OPT_SECRET_VAL=()
@@ -392,6 +404,11 @@ if [[ "$MOUNT_ANTHROPIC" -eq 1 ]]; then
   OPT_SECRET_ENV+=(ANTHROPIC_API_KEY)
   OPT_SECRET_ID+=("$SECRET_ID_ANTHROPIC_API_KEY")
   OPT_SECRET_VAL+=("$ANTHROPIC_API_KEY_TRIMMED")
+fi
+if [[ "$MOUNT_GITHUB_OAUTH" -eq 1 ]]; then
+  OPT_SECRET_ENV+=(GITHUB_OAUTH_CLIENT_SECRET)
+  OPT_SECRET_ID+=("$SECRET_ID_GITHUB_OAUTH_CLIENT_SECRET")
+  OPT_SECRET_VAL+=("$GITHUB_OAUTH_CLIENT_SECRET_TRIMMED")
 fi
 if [[ "${#OPT_SECRET_ENV[@]}" -ne "${#OPT_SECRET_ID[@]}" || "${#OPT_SECRET_ENV[@]}" -ne "${#OPT_SECRET_VAL[@]}" ]]; then
   echo "error: OPT_SECRET_* parallel arrays length mismatch" >&2
@@ -433,6 +450,9 @@ trap 'rm -f "$ENV_VARS_FILE" "$ENV_YAML_FILE" ${KEYS_STATE_FILE:+"$KEYS_STATE_FI
   echo "PUBLIC_ORIGIN: $(yaml_env_value "$PUBLIC_ORIGIN")"
   if [[ -n "${GOOGLE_CLIENT_ID:-}" ]]; then
     echo "GOOGLE_CLIENT_ID: $(yaml_env_value "$GOOGLE_CLIENT_ID")"
+  fi
+  if [[ "$MOUNT_GITHUB_OAUTH" -eq 1 ]]; then
+    echo "GITHUB_OAUTH_CLIENT_ID: $(yaml_env_value "$GITHUB_OAUTH_CLIENT_ID_TRIMMED")"
   fi
   echo "AUTH_USER: $(yaml_env_value "$AUTH_USER")"
   echo "ATTACHMENT_GCS_BUCKET: $(yaml_env_value "$ATTACHMENT_GCS_BUCKET")"
