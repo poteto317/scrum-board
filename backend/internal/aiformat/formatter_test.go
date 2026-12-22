@@ -114,8 +114,8 @@ func assertReason(t *testing.T, label string, err error, want string) {
 	if !errors.As(err, &failure) {
 		t.Fatalf("%s: error is not a *Failure: %v", label, err)
 	}
-	if failure.Reason != want {
-		t.Fatalf("%s: reason=%q, want %q", label, failure.Reason, want)
+	if got := failure.FailureReason(); got != want {
+		t.Fatalf("%s: reason=%q, want %q", label, got, want)
 	}
 }
 
