@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, type ParamMap } from '@angular/router';
 import { BehaviorSubject, of, Subject, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { signal } from '@angular/core';
@@ -57,7 +57,7 @@ const authStub = {
 
 describe('ItemDetail project move', () => {
   let params: BehaviorSubject<Map<string, string>>;
-  let query: BehaviorSubject<Map<string, string>>;
+  let query: BehaviorSubject<ParamMap>;
   let current: Item;
   let api: {
     history: ReturnType<typeof vi.fn>;
@@ -79,7 +79,7 @@ describe('ItemDetail project move', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     params = new BehaviorSubject(new Map([['number', '3']]));
-    query = new BehaviorSubject(new Map());
+    query = new BehaviorSubject(convertToParamMap({}));
     current = card(1);
     api = {
       history: vi.fn(() => of({ events: [], nextBefore: 0 })),
@@ -155,7 +155,7 @@ describe('ItemDetail project move', () => {
   });
 
   it('switches active project then loads by number when project query is set', () => {
-    query.next(new Map([['project', '2']]));
+    query.next(convertToParamMap({ project: '2' }));
     const { session } = create(1);
     expect(api.patchBoardSettings).toHaveBeenCalledWith({ activeProjectId: 2 });
     expect(api.itemByNumber).toHaveBeenCalledWith(3, 2);
@@ -167,7 +167,7 @@ describe('ItemDetail project move', () => {
     api.patchBoardSettings.mockReturnValue(
       throwError(() => ({ error: { message: '切替失敗' } })),
     );
-    query.next(new Map([['project', '2']]));
+    query.next(convertToParamMap({ project: '2' }));
     create(1);
     expect(api.itemByNumber).not.toHaveBeenCalled();
   });
@@ -175,7 +175,7 @@ describe('ItemDetail project move', () => {
   it('includes project switching in busy until load completes', () => {
     const pending = new Subject<Item>();
     api.itemByNumber.mockReturnValue(pending.asObservable());
-    query.next(new Map([['project', '2']]));
+    query.next(convertToParamMap({ project: '2' }));
     const { f, session } = create(1);
     expect(session.switching()).toBe(true);
     expect(f.componentInstance.busy()).toBe(true);
@@ -230,5 +230,12 @@ describe('ItemDetail project move', () => {
     expect(api.updateItem).toHaveBeenCalledWith(18, { projectId: 2 });
     expect(api.patchBoardSettings).not.toHaveBeenCalled();
     expect(session.activeId()).toBe(2);
+  });
+
+  it('does not load another project item for a project name it cannot resolve', () => {
+    query.next(convertToParamMap({ project: 'old-name' }));
+    const { f } = create(1);
+    expect(api.itemByNumber).not.toHaveBeenCalled();
+    expect(f.nativeElement.textContent).toContain('指定のプロジェクトが見つかりません。');
   });
 });

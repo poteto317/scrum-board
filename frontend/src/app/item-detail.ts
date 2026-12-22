@@ -82,6 +82,7 @@ import { LabelManagerDialog } from './label-manager-dialog';
 import { LabelsSession } from './labels-session';
 import { ItemLabels } from './item-labels';
 import { scopedProjectId } from './api-query';
+import { parseProjectQueryParam, PROJECT_QUERY_NOT_FOUND } from './project-query';
 import { isInsideCommandMenu } from './command-menu';
 import { CommandMenuList } from './command-menu-list';
 
@@ -222,6 +223,8 @@ export class ItemDetail implements OnInit {
   /** True while a PR/related list item is being dragged (pause live refresh). */
   readonly listDragging = signal(false);
   private deleted = false;
+  /** URL の project が引けず、何も読まない状態 */
+  private projectUnresolved = false;
 
   prLabel(url: string, index: number) {
     return prDisplayLabel(url, this.item()?.prTitles, index);
@@ -453,8 +456,16 @@ export class ItemDetail implements OnInit {
           this.projectMoveError.set('');
           this.loading.set(true);
           this.error.set('');
+          const requested = parseProjectQueryParam(query.getAll('project'));
+          this.projectUnresolved = requested.kind === 'invalid';
+          if (this.projectUnresolved) {
+            // アクティブなプロジェクトの同じ番号は別のアイテムなので、読まない
+            this.loading.set(false);
+            this.error.set(PROJECT_QUERY_NOT_FOUND);
+            return EMPTY;
+          }
           const num = Number(params.get('number'));
-          const queryProjectId = Number(query.get('project'));
+          const queryProjectId = requested.kind === 'ok' ? requested.id : 0;
           return this.loadCardForRoute(num, queryProjectId).pipe(
             map((data) => ({ ...data, query })),
           );
@@ -476,6 +487,7 @@ export class ItemDetail implements OnInit {
       });
     const stop = startLiveRefresh({
       enabled: () =>
+        !this.projectUnresolved &&
         !this.loading() &&
         this.routeNumber() > 0 &&
         !this.autosave.hasChanges() &&
