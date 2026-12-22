@@ -310,6 +310,7 @@ func registerAllRoutes(mux routeRegistrar, h handler) {
 	registerProjectRoutes(mux, h)
 	registerSprintRoutes(mux, h)
 	registerCoverageRoutes(mux, h)
+	registerCodeLineRoutes(mux, h)
 	registerPerfRoutes(mux, h)
 	registerArchiveRoutes(mux, h)
 	registerCommentRoutes(mux, h)

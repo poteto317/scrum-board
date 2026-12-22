@@ -1,3 +1,4 @@
+DELETE /api/code-line-records/{id}	codeLineHandler.deleteCodeLineRecord
 DELETE /api/command-templates/{id}	handler.deleteCommandTemplate
 DELETE /api/coverage-records/{id}	coverageHandler.deleteCoverageRecord
 DELETE /api/item-templates/{id}	handler.deleteItemTemplate
@@ -22,6 +23,7 @@ GET /api/auth/me	handler.me
 GET /api/backlog	handler.backlog
 GET /api/board	handler.board
 GET /api/board/meta	handler.boardMeta
+GET /api/code-line-records	codeLineHandler.listCodeLineRecords
 GET /api/command-template-defaults	handler.listCommandTemplateDefaults
 GET /api/command-templates	handler.listCommandTemplates
 GET /api/coverage-records	coverageHandler.listCoverageRecords
@@ -85,6 +87,7 @@ POST /api/auth/google	handler.googleLogin
 POST /api/auth/login	handler.login
 POST /api/auth/logout	handler.logout
 POST /api/auth/logout-all	handler.logoutAll
+POST /api/code-line-records	codeLineHandler.createCodeLineRecord
 POST /api/columns	handler.createColumn
 POST /api/command-templates	handler.createCommandTemplate
 POST /api/command-templates/apply-to-all-items	handler.applyCommandTemplatesToAllItems
