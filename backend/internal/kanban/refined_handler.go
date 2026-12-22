@@ -62,7 +62,12 @@ func logFormatFailure(err error) {
 	if errors.As(err, &failure) {
 		kind, status = failure.FailureKind(), failure.UpstreamStatus()
 	}
-	logAIFailure(kind, status, "")
+	reason := ""
+	var reasoned interface{ FailureReason() string }
+	if errors.As(err, &reasoned) {
+		reason = reasoned.FailureReason()
+	}
+	logAIFailure(kind, status, reason)
 }
 
 // logAIFailure logs only fixed words and the status: error strings may carry the key, the draft or the upstream body.
