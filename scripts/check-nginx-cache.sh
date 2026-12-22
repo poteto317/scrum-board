@@ -90,6 +90,20 @@ check_conf() {
   return 0
 }
 
+# The OAuth callback carries code and state in the query, so it must not be logged.
+check_oauth_callback_not_logged() {
+  local conf="$1" label="$2"
+  sed 's/^[[:space:]]*#.*//' "$conf" | awk '
+    /location[[:space:]]*=[[:space:]]*\/api\/auth\/github\/callback[[:space:]]*\{/ { in_loc=1; next }
+    in_loc && /access_log[[:space:]]+off;/ { access=1 }
+    in_loc && /error_log[[:space:]]+\/dev\/null[[:space:]]+crit;/ { error=1 }
+    in_loc && /\}/ { in_loc=0 }
+    END { exit (access && error) ? 0 : 1 }
+  ' || {
+    echo "error: $label must not log /api/auth/github/callback (access_log off; error_log /dev/null crit;)" >&2; return 1
+  }
+}
+
 if [[ "${1:-}" == "--selftest" ]]; then
   tmp="$(mktemp)"
   trap 'rm -f "$tmp" "$tmp.b"' EXIT
@@ -133,10 +147,20 @@ CONF
   awk '/\^\/api\//{h=$0;next} {print} /immutable/{print h}' "$tmp" > "$tmp.b"
   if check_conf "$tmp.b" "selftest-api-after-js" 2>/dev/null; then rm -f "$tmp.b"; echo "error: --selftest expected failure: api-after-js" >&2; exit 1; fi
   rm -f "$tmp.b"
+  printf 'location = /api/auth/github/callback {\n    access_log off;\n    error_log /dev/null crit;\n}\n' >"$tmp"
+  check_oauth_callback_not_logged "$tmp" "selftest-callback" || { echo "error: --selftest expected success: callback" >&2; exit 1; }
+  for line in access_log error_log; do
+    sed "/$line/d" "$tmp" >"$tmp.b"
+    if check_oauth_callback_not_logged "$tmp.b" "selftest-no-$line" 2>/dev/null; then
+      echo "error: --selftest expected failure: no-$line" >&2; exit 1
+    fi
+  done
   echo "ok: check-nginx-cache --selftest"
   exit 0
 fi
 
 check_conf "$ROOT/deploy/nginx.conf" "deploy/nginx.conf"
 check_conf "$ROOT/frontend/nginx.conf" "frontend/nginx.conf"
+check_oauth_callback_not_logged "$ROOT/deploy/nginx.conf" "deploy/nginx.conf"
+check_oauth_callback_not_logged "$ROOT/frontend/nginx.conf" "frontend/nginx.conf"
 echo "ok: nginx static Cache-Control + 404 for missing bundles + no HTTP Basic (deploy + frontend)"
