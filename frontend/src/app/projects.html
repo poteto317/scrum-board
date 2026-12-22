@@ -75,9 +75,6 @@
                 </button>
               </div>
             </div>
-            @if (repoErrors()[project.id]; as err) {
-              <p class="project-repo-error" role="alert">{{ err }}</p>
-            }
           </div>
           <div class="project-actions">
             <button
@@ -118,6 +115,9 @@
               削除
             </button>
           </div>
+          @if (repoErrors()[project.id]; as err) {
+            <p class="project-repo-error" role="alert">{{ err }}</p>
+          }
         </li>
       }
     </ul>
