@@ -3081,6 +3081,54 @@ describe('ProjectAiChat', () => {
         expect(c.undoAvailable()).toBe(true);
       });
 
+      it('切り替えてすぐ戻っても、ボードに変更を知らせる', async () => {
+        const pending = new Subject<{ id: number }>();
+        const { f, c, stubs } = start([change(1, 7)], {
+          getProjectAIConversation: vi.fn(() => of({ conversation: c5, messages: [] })),
+        });
+        stubs.updateItem.mockImplementationOnce(() => pending as never);
+        let changed = 0;
+        c.itemsChanged.subscribe(() => changed++);
+        await sendOne(f, c);
+        button(f, '.ai-chat-new').click();
+        f.detectChanges();
+        c.selectConversation(5);
+        f.detectChanges();
+        expect(c.conversationId()).toBe(5);
+        pending.next({ id: 70 });
+        pending.complete();
+        await flushSend(f);
+        expect(changed).toBe(1);
+      });
+
+      it('次の回答の適用は、前の適用や取り消しが終わってから始め、取り消し対象を混ぜない', async () => {
+        const held = new Subject<{ id: number }>();
+        const { f, c, stubs, columns } = start([change(1, 7)]);
+        const second = { ...m2, id: 4, proposals: [{ ...change(2, 8), messageId: 4 }] };
+        stubs.updateProjectAIProposal.mockImplementation((_p: number, id: number, body: { state: string }) =>
+          of({ ...change(id, id === 1 ? 7 : 8), messageId: id === 1 ? 2 : 4, state: body.state as never }),
+        );
+        await sendOne(f, c);
+        stubs.updateItem.mockClear();
+        stubs.updateItem.mockImplementationOnce(() => held as never);
+        const undoing = c.undoLastProposalApply();
+        await flushSend(f);
+        stubs.postProjectAIChat.mockReturnValueOnce(of({ conversation: c5, assistant: second, messages: [m1, second] }));
+        await sendOne(f, c);
+        expect(stubs.updateItem.mock.calls.map(([id]) => id)).toEqual([70]);
+        expect(c.undoAvailable()).toBe(false);
+        columns.set(70, 1);
+        held.next({ id: 70 });
+        held.complete();
+        await undoing;
+        await flushSend(f);
+        await flushSend(f);
+        expect(stubs.updateItem.mock.calls.map(([id]) => id)).toEqual([70, 80]);
+        stubs.updateItem.mockClear();
+        await c.undoLastProposalApply();
+        expect(stubs.updateItem.mock.calls).toEqual([[80, { columnId: 1 }]]);
+      });
+
       it('適用が終わるまで「元に戻す」を出さない', async () => {
         const second = new Subject<{ id: number }>();
         const { f, c, stubs } = start([change(1, 7), change(2, 8)]);

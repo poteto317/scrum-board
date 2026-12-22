@@ -43,7 +43,7 @@ import {
 import { clipboardFilesToAttach, dataTransferHasFiles, filesFromDataTransfer } from './paste-content';
 import { Item } from './models';
 import { AI_CHAT_IMAGE_ACCEPT } from './prepare-ai-chat-image-uploads';
-import { executeProposalUndoAll, ProposalUndoSlot } from './project-ai-proposal-undo';
+import { executeProposalUndoAll, ProposalUndoSlot, type ProposalUndoSnapshot } from './project-ai-proposal-undo';
 import {
   AI_CHAT_IMAGE_BUSY_HINT,
   AI_CHAT_IMAGE_TURN_MAX,
@@ -1067,16 +1067,24 @@ export class ProjectAiChat implements OnChanges {
     } finally {
       const last = this.proposalUndo.peek();
       this.undoAvailable.set(last != null);
-      // 会話を切り替えるとカードは破棄され、変更を知らせられないので、ここで知らせる
-      if (last !== before && !sameConversation(sentTo, this.conversationId())) this.itemsChanged.emit();
+      // 会話を切り替えたカードは破棄されて変更を知らせられない（戻っても同じ）ので、ここでも知らせる
+      if (last !== before) this.itemsChanged.emit();
     }
   }
 
-  async undoLastProposalApply() {
+  /** 取り出すのは押した時点の対象。戻すのは、実行中の適用の後で、次の適用の前 */
+  undoLastProposalApply(): Promise<void> {
     const epoch = this.proposalUndo.epoch();
     const snaps = this.proposalUndo.takeAll();
     this.undoAvailable.set(false);
-    if (snaps.length === 0) return;
+    if (snaps.length === 0) return this.autoApplyTail;
+    this.autoApplyTail = this.autoApplyTail
+      .then(() => this.runUndo(snaps, epoch))
+      .catch((err) => this.error.set(errorMessage(err) || 'Undo できませんでした'));
+    return this.autoApplyTail;
+  }
+
+  private async runUndo(snaps: ProposalUndoSnapshot[], epoch: number) {
     const result = await executeProposalUndoAll(this.api, snaps);
     if (result.undone) this.itemsChanged.emit();
     // 途中でプロジェクトやユーザーが変わった
