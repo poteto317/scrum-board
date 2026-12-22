@@ -1019,6 +1019,24 @@ describe('ProjectAiChat', () => {
       expect(c.conversationId()).toBeNull();
     });
 
+    it('discards images attached before checking Todo when the shown conversation is deleted (#373)', () => {
+      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      const { f, c } = setup({}, { layout: 'page' });
+      c.pendingImages.set([
+        { id: 42, contentType: 'image/png', contentUrl: '/42', previewUrl: '/42' },
+      ]);
+      f.detectChanges();
+      todoToggle(f).click();
+      f.detectChanges();
+      expect(c.todoMode()).toBe(true);
+      openHistory(f);
+      rowDeletes(f)[0].click();
+      f.detectChanges();
+      expect(c.conversationId()).toBeNull();
+      expect(c.todoMode()).toBe(false);
+      expect(c.pendingImages()).toEqual([]);
+    });
+
     it('reloads the list instead of patching it when the list was not read yet', () => {
       vi.spyOn(window, 'confirm').mockReturnValue(true);
       const first = new Subject<ProjectAIConversation[]>();
