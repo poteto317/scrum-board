@@ -444,6 +444,7 @@ func TestWithAKeyTheProjectChatUsesToolsThroughTheRealChatter(t *testing.T) {
 	wantTools := []string{
 		"search_items", "get_item",
 		"propose_status_change", "propose_description_edit", "propose_item_create",
+		"propose_column_create",
 		"list_recurring_rules", "propose_recurring_create", "propose_recurring_set_enabled", "propose_recurring_delete",
 	}
 	gotNames := make([]string, 0, len(tools))

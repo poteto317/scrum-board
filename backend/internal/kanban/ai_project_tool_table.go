@@ -25,6 +25,7 @@ var projectTools = []projectTool{
 	{name: toolProposeStatusChange, spec: proposeStatusChangeSpec, draft: (*projectToolExecutor).statusChangeProposal},
 	{name: toolProposeDescriptionEdit, spec: proposeDescriptionEditSpec, draft: (*projectToolExecutor).descriptionEditProposal},
 	{name: toolProposeItemCreate, spec: proposeItemCreateSpec, draft: withoutContext((*projectToolExecutor).itemCreateProposal)},
+	{name: toolProposeColumnCreate, spec: proposeColumnCreateSpec, draft: withoutContext((*projectToolExecutor).columnCreateProposal)},
 	{name: toolListRecurringRules, spec: listRecurringRulesSpec, run: func(e *projectToolExecutor, ctx context.Context, _ json.RawMessage, _ int) (string, error) {
 		return e.listRecurringRules(ctx)
 	}},
