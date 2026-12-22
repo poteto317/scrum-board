@@ -1,4 +1,5 @@
 import { GoogleButton } from './google-button';
+import { GitHubLink } from './github-link';
 import { ColumnScopeSettings } from './column-scope-settings';
 import { NgTemplateOutlet } from '@angular/common';
 import {
@@ -36,7 +37,7 @@ import { createApiKeysSettings } from './api-keys-settings';
 
 @Component({
   selector: 'app-settings',
-  imports: [GoogleButton, RouterLink, NgTemplateOutlet, ColumnScopeSettings],
+  imports: [GoogleButton, GitHubLink, RouterLink, NgTemplateOutlet, ColumnScopeSettings],
   templateUrl: './settings.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './settings.css',
@@ -121,9 +122,14 @@ export class SettingsPage implements OnInit {
 
   readonly googleClientId = signal('');
 
+  readonly githubLogin = signal(false);
+
   ngOnInit() {
     this.api.publicConfig().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: cfg => this.googleClientId.set(cfg.googleClientId?.trim() ?? ''),
+      next: cfg => {
+        this.googleClientId.set(cfg.googleClientId?.trim() ?? '');
+        this.githubLogin.set(cfg.githubLogin === true);
+      },
       error: () => this.googleClientId.set(''),
     });
     this.reload();
