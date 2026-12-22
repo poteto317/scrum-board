@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Guard: styles.css shared chrome + dialog flex; app.css header project switcher center (#225); list-filter-bar.css label margin reset (#253); styles.css .layout-toggle label margin/nowrap/input width (#254); styles.css .primary background and the shared button nowrap (#256); recurring.css .checkbox-row checkbox flex/width/margin, no-wrap and top margin (#257); recurring.css .recurring-main flex + wrap so the cron label wraps on narrow screens (#260); recurring.css .recurring-date-hint list margin/indent/wrap (#261); settings.css .reopen-mode options layout (#262); settings.css .unlimited-label white-space and .unlimited-label input width/margin (#263); item-templates.css list layout (#264); project-ai-chat.css .ai-chat-cross-project nowrap (#290); project-ai-chat.css .ai-chat-options column layout and checkbox margin/width resets (#371). */
+/** Guard: styles.css shared chrome + dialog flex; app.css header project switcher center (#225); list-filter-bar.css label margin reset (#253); styles.css .layout-toggle label margin/nowrap/input width (#254); styles.css .primary background and the shared button nowrap (#256); recurring.css .checkbox-row checkbox flex/width/margin, no-wrap and top margin (#257); recurring.css .recurring-main flex + wrap so the cron label wraps on narrow screens (#260); recurring.css .recurring-date-hint list margin/indent/wrap (#261); settings.css .reopen-mode options layout (#262); settings.css .unlimited-label white-space and .unlimited-label input width/margin (#263); item-templates.css list layout (#264); project-ai-chat.css .ai-chat-cross-project nowrap (#290); project-ai-chat.css .ai-chat-options column layout and checkbox margin/width resets (#371); app.css header lists above the AI chat dock (#372). */
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -237,6 +237,16 @@ for (const [selector, prop, value, card] of [
 ]) {
   if (!ruleDeclares(projectAiChatCss, selector, prop, value)) {
     console.error(`project-ai-chat.css missing contract: ${selector} { ${prop}: ${value} } (${card})`);
+    failed = true;
+  }
+}
+// The header lists must open above the AI chat dock: the header stacking context is lifted while one is open (#372).
+for (const [css, file, selector, value] of [
+  [withoutAtRuleBlocks(appCss), 'app.css', '.app-header:has(.header-menu-popover, .project-select-list)', '14'],
+  [withoutAtRuleBlocks(readCss('src/app/ai-chat-fab.css')), 'ai-chat-fab.css', '.ai-chat-fab-root', '13'],
+]) {
+  if (!ruleDeclares(css, selector, 'z-index', value)) {
+    console.error(`${file} missing contract: ${selector} { z-index: ${value} } (#372)`);
     failed = true;
   }
 }
