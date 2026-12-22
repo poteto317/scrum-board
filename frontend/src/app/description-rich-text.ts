@@ -12,6 +12,7 @@ import {
 import { SCRUM_ATTACHMENT_MIME, encodeAttachmentDragPayload } from './attachment-dnd';
 import { ImageDisplaySize, hostnameFallback, normalizeImageDisplaySize } from './description-link';
 import { buildDescriptionView, descriptionEditorPreview } from './description-view';
+import { injectItemReferenceLinks } from './item-reference-links';
 
 @Component({
   selector: 'app-description-rich-text',
@@ -21,6 +22,14 @@ import { buildDescriptionView, descriptionEditorPreview } from './description-vi
       @for (seg of segments; track $index) {
         @if (seg.kind === 'text') {
           <span class="rich-text-plain">{{ seg.text }}</span>
+        } @else if (seg.kind === 'item-ref') {
+          @if (itemLink(seg.number); as item) {
+            <a class="rich-item-ref" [href]="item.href" target="_blank" rel="noopener">{{
+              item.label
+            }}</a>
+          } @else {
+            <span class="rich-text-plain">{{ seg.text }}</span>
+          }
         } @else if (seg.kind === 'link') {
           <a [href]="seg.url" target="_blank" rel="noopener noreferrer">{{ seg.label }}</a>
         } @else if (seg.kind === 'bookmark') {
@@ -388,6 +397,8 @@ import { buildDescriptionView, descriptionEditorPreview } from './description-vi
 export class DescriptionRichText {
   readonly text = input.required<string>();
   readonly itemNumber = input.required<number>();
+  /** Project of the item that owns the text; `#12` is left as typed without it. */
+  readonly projectId = input<number | undefined>(undefined);
   /** Render headings/lists/tasks/quotes/code/rules (description only). */
   readonly blockSyntax = input(false);
   readonly editorPreview = input(false);
@@ -416,6 +427,8 @@ export class DescriptionRichText {
     });
     return this.editorPreview() ? descriptionEditorPreview(blocks) : blocks;
   });
+
+  readonly itemLink = injectItemReferenceLinks(this.projectId, this.blocks);
 
   sizeLabel(size: ImageDisplaySize): string {
     return size === 'sm' ? '小' : size === 'lg' ? '大' : '中';

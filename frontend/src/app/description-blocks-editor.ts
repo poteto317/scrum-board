@@ -138,7 +138,8 @@ export class DescriptionBlocksEditor {
         seg.kind === 'link' ||
         seg.kind === 'image' ||
         seg.kind === 'video' ||
-        seg.kind === 'file',
+        seg.kind === 'file' ||
+        seg.kind === 'item-ref',
     );
   });
 

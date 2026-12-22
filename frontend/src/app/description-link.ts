@@ -1,3 +1,4 @@
+import { splitItemReferences } from './item-reference';
 export type ImageDisplaySize = 'sm' | 'md' | 'lg';
 
 export type DescriptionSegment =
@@ -13,6 +14,7 @@ export type DescriptionSegment =
       displaySize: ImageDisplaySize;
     }
   | { kind: 'file'; label: string; src: string; attachmentId: number }
+  | { kind: 'item-ref'; number: number; text: string }
   /** `![name](path "video")`; shown with `<video controls>`, no display size. */
   | { kind: 'video'; label: string; src: string; attachmentId: number };
 
@@ -233,7 +235,7 @@ export function parseDescriptionLinks(
 
   const pushText = (end: number) => {
     if (end > textStart) {
-      segments.push({ kind: 'text', text: text.slice(textStart, end) });
+      segments.push(...splitItemReferences(text, textStart, end));
     }
   };
 

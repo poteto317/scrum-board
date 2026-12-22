@@ -32,6 +32,7 @@ function taskLabel(segments: DescriptionSegment[]): string {
     .map((seg) => {
       switch (seg.kind) {
         case 'text':
+        case 'item-ref':
           return seg.text;
         case 'link':
         case 'bookmark':
@@ -57,6 +58,31 @@ export function collectBookmarkUrls(blocks: DescriptionViewBlock[]): string[] {
     }
   }
   return urls;
+}
+
+/** Item numbers written anywhere in the blocks, ascending and unique. */
+export function itemReferenceNumbers(blocks: DescriptionViewBlock[]): number[] {
+  const numbers = new Set<number>();
+  const collect = (segments: DescriptionSegment[]) => {
+    for (const seg of segments) if (seg.kind === 'item-ref') numbers.add(seg.number);
+  };
+  for (const block of blocks) {
+    switch (block.kind) {
+      case 'paragraph':
+      case 'heading':
+      case 'quote':
+        collect(block.segments);
+        break;
+      case 'bullet-list':
+      case 'ordered-list':
+        block.items.forEach(collect);
+        break;
+      case 'task-list':
+        block.items.forEach((item) => collect(item.segments));
+        break;
+    }
+  }
+  return [...numbers].sort((a, b) => a - b);
 }
 
 function promoteParagraphBookmarks(segments: DescriptionSegment[]): DescriptionSegment[] {

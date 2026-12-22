@@ -1,3 +1,5 @@
+import { DescriptionRichText } from './description-rich-text';
+import { By } from '@angular/platform-browser';
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Observable, of, Subject, throwError } from 'rxjs';
@@ -77,6 +79,16 @@ describe('DescriptionBlocksEditor', () => {
 
   const gaps = (f: ReturnType<typeof mount>['f']) =>
     f.nativeElement.querySelectorAll('.block-gap') as NodeListOf<HTMLElement>;
+
+  it('previews item references and passes the project to the preview', () => {
+    const f = TestBed.createComponent(DescriptionBlocksEditor);
+    f.componentRef.setInput('value', '#3 を参照');
+    f.componentRef.setInput('itemNumber', 1);
+    f.componentRef.setInput('projectId', 2);
+    f.detectChanges();
+    const preview = f.debugElement.query(By.directive(DescriptionRichText));
+    expect(preview.componentInstance.projectId()).toBe(2);
+  });
 
   it('does not set placeholder on empty description blocks', () => {
     const { f } = mount('');
