@@ -28,6 +28,13 @@
     </section>
   }
 
+  @if (githubLogin()) {
+    <section class="settings-section" aria-labelledby="github-heading">
+      <h2 id="github-heading">GitHub アカウント連携</h2>
+      <app-github-link />
+    </section>
+  }
+
   <section class="settings-section" aria-labelledby="api-keys-heading">
     <h2 id="api-keys-heading">API キー</h2>
     <p>

@@ -48,6 +48,7 @@ function setup(opts: {
   logout?: ReturnType<typeof vi.fn>;
   boardMeta?: ReturnType<typeof vi.fn>;
   patchBoardSettings?: ReturnType<typeof vi.fn>;
+  githubLogin?: boolean;
   getSecurityAudit?: ReturnType<typeof vi.fn>;
 } = {}) {
   const getAIUsage = opts.getAIUsage ?? vi.fn(() => of(okUsage));
@@ -100,7 +101,8 @@ function setup(opts: {
       {
         provide: Api,
         useValue: {
-          publicConfig: () => of({ publicOrigin: '' }),
+          publicConfig: () => of({ publicOrigin: '', githubLogin: opts.githubLogin }),
+          githubStatus: () => of({ linked: false }),
           getAIUsage,
           getAICredits,
           putAICredits,
@@ -137,6 +139,12 @@ describe('SettingsPage', () => {
     localStorage.removeItem('scrumboard:recent-pages:1');
     TestBed.resetTestingModule();
     vi.restoreAllMocks();
+  });
+
+  it('shows the GitHub section only when GitHub login is configured', () => {
+    expect(setup().f.nativeElement.querySelector('app-github-link')).toBeNull();
+    TestBed.resetTestingModule();
+    expect(setup({ githubLogin: true }).f.nativeElement.textContent).toContain('GitHub と連携');
   });
 
   it('shows the issued scope in the one-time result and key list', () => {
