@@ -203,11 +203,8 @@ export class ProjectAiChat implements OnChanges {
   readonly todoMode = signal(false);
   readonly creatingTodo = signal(false);
   readonly todoNotice = signal('');
-  private readonly todoCreateLocked = computed(
-    () => this.actionsLocked() || this.applying() || this.editing() || this.imageBusy(),
-  );
   readonly todoLocked = computed(
-    () => this.todoCreateLocked() || this.pendingImages().length > 0,
+    () => this.actionsLocked() || this.applying() || this.editing() || this.imageBusy(),
   );
   readonly sending = signal(false);
   readonly applying = signal(false);
@@ -231,12 +228,13 @@ export class ProjectAiChat implements OnChanges {
       switching: this.switching(),
     }),
   );
+  /** Loading, deleting, applying or creating a Todo. Excludes image processing, sending and AI availability. */
+  readonly composeBusy = computed(
+    () => !this.settled() || this.deleting() || this.applying() || this.creatingTodo(),
+  );
   readonly composeInactive = computed(
     () =>
-      !this.settled() ||
-      this.deleting() ||
-      this.applying() ||
-      this.creatingTodo() ||
+      this.composeBusy() ||
       (!this.todoMode() && (this.creditsLoading() || this.composeBlocked())),
   );
   /**
@@ -782,7 +780,7 @@ export class ProjectAiChat implements OnChanges {
     }
     this.todoNotice.set('');
     if (this.todoMode()) {
-      if (!this.todoCreateLocked()) this.createTodo(draft.text);
+      if (!this.todoLocked()) this.createTodo(draft.text);
       return;
     }
     const target = this.resolveSendTarget();

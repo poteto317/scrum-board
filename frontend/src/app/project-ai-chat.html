@@ -260,7 +260,7 @@
                     type="button"
                     class="secondary ai-chat-pending-remove"
                     (click)="removePendingImage(img.id)"
-                    [attr.disabled]="composeInactive() || imageBusy() ? true : null"
+                    [attr.disabled]="composeBusy() || imageBusy() ? true : null"
                     [attr.aria-label]="'添付を削除'"
                   >
                     削除
