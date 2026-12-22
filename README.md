@@ -238,6 +238,20 @@ node scripts/upload-coverage-record.mjs \
 
 環境変数: `SCRUM_BOARD_BASE_URL`、`SCRUM_BOARD_LOGIN_NAME`、`SCRUM_BOARD_LOGIN_PASSWORD`、`COVERAGE_PROJECT_ID`。GitHub Actions は `.github/workflows/coverage-upload.yml`（ステップ内で env が揃っているときだけ upload。未設定は skip）。詳細は `node scripts/upload-coverage-record.mjs --help`。
 
+## コード行数の記録
+
+画面 `/code-lines`（表示と削除のみ）に、プロジェクトをリポジトリとみなしてプロダクトコードとテストコードの行数を記録します。数えるのは git の追跡中ファイルの、空白だけの行を除いた行です。
+
+```sh
+# 数えるだけ（ログインも送信もしない）
+node scripts/upload-code-lines-record.mjs --dry-run --dir /path/to/repository
+
+# 投稿（ブランチとコミットは git から取る。未コミットの変更があれば --commit が必要）
+node scripts/upload-code-lines-record.mjs --dir /path/to/repository --project-id 1
+```
+
+環境変数: `SCRUM_BOARD_BASE_URL`、`SCRUM_BOARD_LOGIN_NAME`、`SCRUM_BOARD_LOGIN_PASSWORD`、`CODE_LINES_PROJECT_ID`。このリポジトリは `.github/workflows/code-lines-upload.yml` で `main` への push ごとに記録します（プロジェクト ID は `CODE_LINES_PROJECT_ID`、無ければ `COVERAGE_PROJECT_ID`。未設定は skip）。対象の拡張子と除外、テストコードの判定は `scripts/count-code-lines.mjs` を参照してください。
+
 ## パフォーマンス計測記録のアップロード
 
 計測ツールから `POST /api/perf-records?projectId=` へ投稿できます（画面 `/perf` は表示専用）。
