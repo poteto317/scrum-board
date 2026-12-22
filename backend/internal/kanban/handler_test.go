@@ -86,6 +86,8 @@ type memoryRepo struct {
 	nextRecurringID          int64
 	coverageRecords          map[int64]CoverageRecord
 	nextCoverageID           int64
+	codeLineRecords          map[int64]CodeLineRecord
+	nextCodeLineID           int64
 	perfRecords              map[int64]PerfRecord
 	nextPerfID               int64
 	attachments              map[int64]memoryAttachment

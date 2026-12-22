@@ -27,6 +27,7 @@ var startupOrder = []string{
 	"InitializeRecurringRules",
 	"InitializeColumnScopes",
 	"InitializeCoverageRecords",
+	"InitializeCodeLineRecords",
 	"InitializePerfRecords",
 	"InitializeBoardSettings",
 	"InitializeBacklogPositions",
