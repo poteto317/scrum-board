@@ -26,6 +26,8 @@ func sessionExempt(r *http.Request) bool {
 	switch {
 	case r.Method == http.MethodGet && path == "/api/auth/google/challenge", r.Method == http.MethodPost && path == "/api/auth/google":
 		return true
+	case r.Method == http.MethodGet && (path == "/api/auth/github/start" || path == gitHubCallbackPath):
+		return true
 	case r.Method == http.MethodPost && path == "/api/auth/login":
 		return true
 	case r.Method == http.MethodPost && path == "/api/auth/firebase":

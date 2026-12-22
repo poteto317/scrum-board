@@ -852,3 +852,15 @@ func (*smallRepo) LinkGitHub(context.Context, int64, int64) error { return kanba
 func (*smallRepo) UserByGitHubID(context.Context, int64) (kanban.User, error) {
 	return kanban.User{}, kanban.ErrNotFound
 }
+
+func TestBuildHandlerGitHubLogin(t *testing.T) {
+	env := map[string]string{
+		"GITHUB_OAUTH_CLIENT_ID": "cid", "GITHUB_OAUTH_CLIENT_SECRET": "sec", "PUBLIC_ORIGIN": "https://board.example",
+	}
+	w := httptest.NewRecorder()
+	buildHandler(&smallRepo{}, func(k string) string { return env[k] }).
+		ServeHTTP(w, httptest.NewRequest("GET", "/api/public-config", nil))
+	if !strings.Contains(w.Body.String(), `"githubLogin":true`) {
+		t.Fatal(w.Body)
+	}
+}

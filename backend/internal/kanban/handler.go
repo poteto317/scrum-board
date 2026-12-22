@@ -10,6 +10,7 @@ import (
 
 type handler struct {
 	google              googleAuth
+	github              gitHubAuth
 	repo                Repository
 	formatter           ItemFormatter
 	chatter             ItemChatter
@@ -301,6 +302,7 @@ func registerAllRoutes(mux routeRegistrar, h handler) {
 	registerItemRoutes(mux, h)
 	registerAuthRoutes(mux, h)
 	registerGoogleRoutes(mux, h)
+	registerGitHubRoutes(mux, h)
 	registerAPIKeyRoutes(mux, h)
 	registerUserRoutes(mux, h)
 	registerProjectAIChatRoutes(mux, h)

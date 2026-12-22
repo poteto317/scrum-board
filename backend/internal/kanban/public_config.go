@@ -22,6 +22,9 @@ func (h handler) publicConfig(w http.ResponseWriter, _ *http.Request) {
 	if h.google.clientID != "" {
 		out["googleClientId"] = h.google.clientID
 	}
+	if h.gitHubConfigured() {
+		out["githubLogin"] = true
+	}
 	if h.firebasePublic != nil {
 		out["firebase"] = h.firebasePublic
 	}

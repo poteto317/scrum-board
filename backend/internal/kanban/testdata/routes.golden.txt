@@ -18,6 +18,8 @@ DELETE /api/users/me/api-keys/{id}	handler.revokeMyAPIKey
 GET /api/ai/credits	handler.getAICredits
 GET /api/ai/usage	handler.getAIUsage
 GET /api/archive	handler.listArchivedItems
+GET /api/auth/github/callback	handler.gitHubCallback
+GET /api/auth/github/start	handler.gitHubLoginStart
 GET /api/auth/google/challenge	handler.googleLoginChallenge
 GET /api/auth/me	handler.me
 GET /api/backlog	handler.backlog
@@ -60,6 +62,7 @@ GET /api/todo-count	handler.todoCount
 GET /api/trash	handler.listTrash
 GET /api/users	handler.listUsers
 GET /api/users/me/api-keys	handler.listMyAPIKeys
+GET /api/users/me/github	handler.gitHubLinkStatus
 GET /api/users/me/google	handler.googleLinkStatus
 GET /api/weekly-reports	handler.getWeeklyReport
 GET /api/weekly-reports/suggestions	handler.listWeeklyReportSuggestions
@@ -121,6 +124,7 @@ POST /api/trash/purge	handler.purgeTrash
 POST /api/users	handler.createUser
 POST /api/users/me/api-keys	handler.createMyAPIKey
 POST /api/users/me/api-keys/projects/{projectId}	handler.createProjectAPIKey
+POST /api/users/me/github/start	handler.gitHubLinkStart
 POST /api/users/me/google	handler.googleLink
 PUT /api/ai/credits	handler.putAICredits
 PUT /api/backlog/order	handler.reorderBacklog
