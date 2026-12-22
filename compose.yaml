@@ -30,6 +30,11 @@ services:
       DB_NAME: scrumboard
       LISTEN_ADDRESS: 0.0.0.0:8080
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      # Not ${PUBLIC_ORIGIN}: a production value exported for deploys would make the
+      # origin guard reject the local UI.
+      PUBLIC_ORIGIN: ${COMPOSE_PUBLIC_ORIGIN:-}
+      GITHUB_OAUTH_CLIENT_ID: ${GITHUB_OAUTH_CLIENT_ID:-}
+      GITHUB_OAUTH_CLIENT_SECRET: ${GITHUB_OAUTH_CLIENT_SECRET:-}
       AUTH_USER: ${AUTH_USER:-admin}
       ADMIN_INITIAL_PASSWORD: ${ADMIN_INITIAL_PASSWORD:-local_dev_admin}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
