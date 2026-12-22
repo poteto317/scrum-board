@@ -83,7 +83,7 @@ SELECT cc.CHECK_CLAUSE
 	if err != nil {
 		return fmt.Errorf("read %s: %w", projectAIProposalKindConstraint, err)
 	}
-	if clause.Valid && strings.Contains(strings.ToLower(clause.String), "recurring_create") {
+	if clause.Valid && strings.Contains(strings.ToLower(clause.String), ProposalKindColumnCreate) {
 		return nil
 	}
 	if _, err = conn.ExecContext(ctx, `ALTER TABLE project_ai_proposals DROP CHECK `+projectAIProposalKindConstraint); err != nil {

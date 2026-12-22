@@ -7,19 +7,21 @@ import (
 
 // Proposals of the project chat: the model never changes an item. Its proposal tools collect
 // what it proposes; the proposals are stored with the answer, and the user applies one with a
-// button (the screen then calls the item APIs with the user's own rights). This file is the
-// model of a proposal and the rule of its state; storing it is ai_project_proposal_repo.go.
+// button (the screen then calls the item, column or recurring rule APIs with the user's own
+// rights). This file is the model of a proposal and the rule of its state; storing it is
+// ai_project_proposal_repo.go.
 
 const (
 	ProposalKindStatusChange       = "status_change"
 	ProposalKindDescriptionEdit    = "description_edit"
 	ProposalKindItemCreate         = "item_create"
+	ProposalKindColumnCreate       = "column_create"
 	ProposalKindRecurringCreate    = "recurring_create"
 	ProposalKindRecurringSetEnabled = "recurring_set_enabled"
 
 	// projectAIProposalKindCheck is the CHECK body for kind (no CONSTRAINT wrapper).
 	// Keep database/init/001_schema.sql in sync manually.
-	projectAIProposalKindCheck = `kind IN ('status_change', 'description_edit', 'item_create', 'recurring_create', 'recurring_set_enabled', 'recurring_delete')`
+	projectAIProposalKindCheck = `kind IN ('status_change', 'description_edit', 'item_create', 'recurring_create', 'recurring_set_enabled', 'recurring_delete', 'column_create')`
 	ProposalKindRecurringDelete    = "recurring_delete"
 
 	ProposalStatePending   = "pending"
@@ -34,7 +36,8 @@ const (
 var ErrProposalConflict = errors.New("project ai proposal conflict")
 
 // ProjectAIProposalDraft is a proposal a tool accepted, not stored yet. The column and the
-// item are the ones the tool resolved (ids); the names are for showing only.
+// item are the ones the tool resolved (ids); the names are for showing only
+// (but the ColumnName of a column_create is the name of the column to create).
 type ProjectAIProposalDraft struct {
 	Kind            string
 	ItemNumber      *int64

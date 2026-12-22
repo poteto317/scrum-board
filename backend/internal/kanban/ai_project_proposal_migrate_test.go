@@ -2,6 +2,7 @@ package kanban
 
 import (
 	"context"
+	"strings"
 	"testing"
 )
 
@@ -59,5 +60,20 @@ SELECT cc.CHECK_CLAUSE FROM information_schema.TABLE_CONSTRAINTS tc
 		if err := db.QueryRow(`SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'project_ai_proposals' AND COLUMN_NAME = ?`, col).Scan(&count); err != nil || count != 1 {
 			t.Fatalf("column %s: count=%d err=%v", col, count, err)
 		}
+	}
+}
+
+// A table migrated before column proposals has the recurring kinds only: the CHECK is rebuilt.
+func TestMigrateProjectAIProposalsAllowsColumnCreate(t *testing.T) {
+	db := mysqlTestDB(t, "")
+	repo := MySQLRepository{DB: db}
+	mustExec(t, db, `ALTER TABLE project_ai_proposals DROP CHECK chk_project_ai_proposal_kind`)
+	mustExec(t, db, `ALTER TABLE project_ai_proposals ADD CONSTRAINT chk_project_ai_proposal_kind CHECK (kind IN ('status_change', 'description_edit', 'item_create', 'recurring_create', 'recurring_set_enabled', 'recurring_delete'))`)
+	if err := repo.InitializeProjectAIChat(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	clause := scalar[string](t, db, `SELECT CHECK_CLAUSE FROM information_schema.CHECK_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE() AND CONSTRAINT_NAME = 'chk_project_ai_proposal_kind'`)
+	if !strings.Contains(clause, ProposalKindColumnCreate) {
+		t.Fatalf("kind check=%q", clause)
 	}
 }
