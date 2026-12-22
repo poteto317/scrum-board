@@ -2908,7 +2908,7 @@ describe('ProjectAiChat', () => {
       expect(api.postProjectAIChat).toHaveBeenCalled();
     });
 
-    it('auto-applies multiple item_create pendings in order and keeps only the latest undo slot', async () => {
+    it('auto-applies multiple item_create pendings in order and undoes all of them in reverse order', async () => {
       const p1: ProjectAIProposal = {
         id: 61,
         messageId: 2,
@@ -2963,8 +2963,135 @@ describe('ProjectAiChat', () => {
       expect(createOrder).toEqual(['一件目', '二件目']);
       expect(c.undoAvailable()).toBe(true);
       await c.undoLastProposalApply();
-      expect(deleteItem).toHaveBeenCalledWith(102);
-      expect(deleteItem).not.toHaveBeenCalledWith(101);
+      expect(deleteItem.mock.calls).toEqual([[102], [101]]);
+      expect(c.undoAvailable()).toBe(false);
+    });
+
+    describe('status_change の自動適用（#376）', () => {
+      const change = (id: number, itemNumber: number): ProjectAIProposal => ({
+        id,
+        messageId: 2,
+        kind: 'status_change',
+        state: 'pending',
+        itemNumber,
+        itemTitle: `t${itemNumber}`,
+        columnId: 2,
+        columnName: 'Doing',
+        createdAt: '',
+        updatedAt: '',
+      });
+
+      function start(proposals: ProjectAIProposal[], over: Record<string, unknown> = {}, older: ProjectAIProposal[] = []) {
+        const assistant = { ...m2, proposals };
+        const messages = older.length ? [{ ...m2, id: 90, proposals: older }, m1, assistant] : [m1, assistant];
+        const columns = new Map<number, number>();
+        const stubs = {
+          postProjectAIChat: vi.fn(() => of({ conversation: c5, assistant, messages })),
+          itemByNumber: vi.fn((n: number) => of({ id: n * 10, number: n, columnId: 1, canEdit: true, description: '' })),
+          item: vi.fn((id: number) => of({ id, columnId: columns.get(id) ?? 1, canEdit: true })),
+          updateItem: vi.fn((id: number, patch: { columnId: number }) => {
+            columns.set(id, patch.columnId);
+            return of({ id });
+          }),
+          updateProjectAIProposal: vi.fn((_p: number, id: number, body: { state: string }) =>
+            of({ ...[...older, ...proposals].find((p) => p.id === id)!, state: body.state }),
+          ),
+          ...over,
+        };
+        const r = setup(stubs as never);
+        return { ...r, stubs, columns };
+      }
+
+      async function sendOne(f: ComponentFixture<ProjectAiChat>, c: ProjectAiChat) {
+        c.draft.set('Doing にして');
+        c.send();
+        await flushSend(f);
+        await flushSend(f);
+      }
+
+      it('回答の直後に変え、まとめて逆の順に戻す', async () => {
+        const { f, c, stubs } = start([change(1, 7), change(2, 8)]);
+        await sendOne(f, c);
+        expect(stubs.updateItem.mock.calls).toEqual([[70, { columnId: 2 }], [80, { columnId: 2 }]]);
+        stubs.updateItem.mockClear();
+        await c.undoLastProposalApply();
+        expect(stubs.updateItem.mock.calls).toEqual([[80, { columnId: 1 }], [70, { columnId: 1 }]]);
+        expect(c.undoAvailable()).toBe(false);
+      });
+
+      it('以前の回答に残っている提案は適用しない', async () => {
+        const { f, c, stubs } = start([change(2, 8)], {}, [change(1, 7)]);
+        await sendOne(f, c);
+        expect(stubs.updateItem.mock.calls).toEqual([[80, { columnId: 2 }]]);
+      });
+
+      it('横断検索をオンにして送った回答は、自動で変えない', async () => {
+        const { f, c, stubs } = start([change(1, 7)]);
+        c.crossProjectSearch.set(true);
+        await sendOne(f, c);
+        expect(stubs.updateItem).not.toHaveBeenCalled();
+      });
+
+      it('後から別の列へ移されたアイテムは飛ばして理由を出し、ほかは戻す', async () => {
+        const { f, c, stubs, columns } = start([change(1, 7), change(2, 8)]);
+        await sendOne(f, c);
+        columns.set(80, 3);
+        stubs.updateItem.mockClear();
+        await c.undoLastProposalApply();
+        expect(stubs.updateItem.mock.calls).toEqual([[70, { columnId: 1 }]]);
+        expect(c.error()).toContain('#8 は後から別の列へ移されたため戻しませんでした。');
+        expect(c.undoAvailable()).toBe(false);
+      });
+
+      it('一時的な失敗では残りを残し、もう一度押せる', async () => {
+        const { f, c, stubs } = start([change(1, 7), change(2, 8)]);
+        await sendOne(f, c);
+        stubs.updateItem.mockClear();
+        stubs.updateItem.mockImplementationOnce(() => throwError(() => ({ status: 500, error: { message: '戻し失敗' } })) as never);
+        await c.undoLastProposalApply();
+        expect(c.error()).toBe('戻し失敗');
+        expect(c.undoAvailable()).toBe(true);
+        await c.undoLastProposalApply();
+        expect(stubs.updateItem.mock.calls.map(([id]) => id)).toEqual([80, 80, 70]);
+        expect(c.undoAvailable()).toBe(false);
+      });
+
+      it('新しい会話の最初の回答でも適用する', async () => {
+        const { f, c, stubs } = start([change(1, 7)]);
+        button(f, '.ai-chat-new').click();
+        f.detectChanges();
+        expect(c.conversationId()).toBeNull();
+        await sendOne(f, c);
+        expect(stubs.updateItem.mock.calls).toEqual([[70, { columnId: 2 }]]);
+      });
+
+      it('適用の途中で会話を切り替えても、ボードに変更を知らせる', async () => {
+        const pending = new Subject<{ id: number }>();
+        const { f, c, stubs } = start([change(1, 7)]);
+        stubs.updateItem.mockImplementationOnce(() => pending as never);
+        let changed = 0;
+        c.itemsChanged.subscribe(() => changed++);
+        await sendOne(f, c);
+        button(f, '.ai-chat-new').click();
+        f.detectChanges();
+        pending.next({ id: 70 });
+        pending.complete();
+        await flushSend(f);
+        expect(changed).toBe(1);
+        expect(c.undoAvailable()).toBe(true);
+      });
+
+      it('適用が終わるまで「元に戻す」を出さない', async () => {
+        const second = new Subject<{ id: number }>();
+        const { f, c, stubs } = start([change(1, 7), change(2, 8)]);
+        stubs.updateItem.mockImplementationOnce(() => of({ id: 70 })).mockImplementationOnce(() => second as never);
+        await sendOne(f, c);
+        expect(c.undoAvailable()).toBe(false);
+        second.next({ id: 80 });
+        second.complete();
+        await flushSend(f);
+        expect(c.undoAvailable()).toBe(true);
+      });
     });
 
     it('skips auto-apply when the proposal is stale', async () => {

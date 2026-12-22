@@ -227,7 +227,14 @@ describe('ProjectAiProposalCard', () => {
     f.detectChanges();
     expect(await c.applyFromAuto()).toBe(true);
     expect(api.updateItem).toHaveBeenCalledWith(70, { columnId: 2 });
-    expect(slot.peek()).toEqual({ kind: 'status_change', projectId: 1, itemId: 70, columnId: 3 });
+    expect(slot.peek()).toEqual({
+      kind: 'status_change',
+      projectId: 1,
+      itemId: 70,
+      itemNumber: 7,
+      columnId: 3,
+      appliedColumnId: 2,
+    });
   });
 
   it('applyFromAuto snapshots description before claim for description_edit', async () => {
@@ -665,5 +672,35 @@ describe('ProjectAiProposalCard: 列の追加', () => {
     });
     await c.apply();
     expect(api.createColumn).not.toHaveBeenCalled();
+  });
+});
+
+describe('ProjectAiProposalCard: 適用中の中断と取り消しの記録', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  async function applyWhileInterrupted(interrupt: (slot: ProposalUndoSlot, destroy: () => void) => void) {
+    const slot = new ProposalUndoSlot();
+    const done = new Subject<Item>();
+    const { f, c, api } = setup(status, { updateItem: vi.fn(() => done) });
+    f.componentRef.setInput('undoSlot', slot);
+    f.detectChanges();
+    const applied = c.applyFromAuto();
+    await flush();
+    expect(api.updateItem).toHaveBeenCalled();
+    interrupt(slot, () => f.destroy());
+    done.next(item());
+    done.complete();
+    await applied;
+    return slot;
+  }
+
+  it('API が成功した分は、カードが破棄された後でも記録する', async () => {
+    const slot = await applyWhileInterrupted((_slot, destroy) => destroy());
+    expect(slot.peek()?.kind).toBe('status_change');
+  });
+
+  it('取り消し対象を空にした後は記録しない', async () => {
+    const slot = await applyWhileInterrupted((s) => s.clear());
+    expect(slot.peek()).toBeNull();
   });
 });

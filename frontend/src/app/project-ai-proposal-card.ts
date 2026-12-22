@@ -317,6 +317,7 @@ export class ProjectAiProposalCard {
     // Undo 理由は即時適用（auto）のみ。手動 apply では snap 計算もスロットも触らない。
     const recordUndo = opts.proposalFieldsOnly;
     const undoSlot = recordUndo ? this.undoSlot() : undefined;
+    const undoEpoch = undoSlot?.epoch();
     const beforeSnap =
       recordUndo && undoSlot && proposalTargetsItem(p)
         ? snapshotBeforeClaim(p, item, scope.projectId)
@@ -332,6 +333,14 @@ export class ProjectAiProposalCard {
       await this.release(p, scope, errorMessage(err));
       return false;
     }
+    // 変更は済んでいる。カードが破棄されても取り消せるよう、中断の確認より先に記録する
+    if (undoSlot && undoSlot.epoch() === undoEpoch) {
+      if (p.kind === 'item_create' && created) {
+        undoSlot.set(snapshotAfterCreate(scope.projectId, created));
+      } else if (beforeSnap) {
+        undoSlot.set(beforeSnap);
+      }
+    }
     this.ensureCurrent(scope);
     // 3b. item_create: attach chat images after create, before recording createdItemNumber.
     if (p.kind === 'item_create' && created) {
@@ -346,13 +355,6 @@ export class ProjectAiProposalCard {
         const attachMsg = attachImagesFailureMessage(failed, total, reason);
         if (attachMsg) this.failure.set(attachMsg);
         this.ensureCurrent(scope);
-      }
-    }
-    if (undoSlot) {
-      if (p.kind === 'item_create' && created) {
-        undoSlot.set(snapshotAfterCreate(scope.projectId, created));
-      } else if (beforeSnap) {
-        undoSlot.set(beforeSnap);
       }
     }
     this.itemsChanged.emit();

@@ -43,7 +43,7 @@ import {
 import { clipboardFilesToAttach, dataTransferHasFiles, filesFromDataTransfer } from './paste-content';
 import { Item } from './models';
 import { AI_CHAT_IMAGE_ACCEPT } from './prepare-ai-chat-image-uploads';
-import { executeProposalUndo, ProposalUndoSlot } from './project-ai-proposal-undo';
+import { executeProposalUndoAll, ProposalUndoSlot } from './project-ai-proposal-undo';
 import {
   AI_CHAT_IMAGE_BUSY_HINT,
   AI_CHAT_IMAGE_TURN_MAX,
@@ -79,7 +79,7 @@ import {
 } from './project-ai-chat-rules';
 import { ProjectAiConversationList } from './project-ai-conversation-list';
 import { ProjectAiProposalCard } from './project-ai-proposal-card';
-import { attachImagesFailureMessage, replaceProposal, shouldAutoApplyProposal } from './project-ai-proposal-rules';
+import { attachImagesFailureMessage, autoApplyTargets, replaceProposal } from './project-ai-proposal-rules';
 import {
   conversationActionsLocked,
   conversationListView,
@@ -147,8 +147,9 @@ export class ProjectAiChat implements OnChanges {
   private readonly inputRef = viewChild<ElementRef<HTMLTextAreaElement>>('messageInput');
   private readonly messageList = viewChild<ElementRef<HTMLElement>>('messageList');
   private readonly proposalCards = viewChildren(ProjectAiProposalCard);
-  /** 即時適用の Undo（タブ内・単一スロット） */
+  /** 即時適用の Undo（タブ内・直近の回答の分） */
   readonly proposalUndo = new ProposalUndoSlot();
+  private autoApplyTail: Promise<void> = Promise.resolve();
   readonly undoAvailable = signal(false);
   /** 最下部付近にいるときだけ自動スクロールする */
   private stickToBottom = true;
@@ -908,7 +909,7 @@ export class ProjectAiChat implements OnChanges {
             }
             this.streamRestoreMessages = null;
             this.clearStreamingPlaceholder();
-            this.onSent(job.sentTo, res);
+            this.onSent(job.sentTo, res, cross);
             this.releaseJobPreviews(job);
             this.drainSendQueue();
           },
@@ -1016,7 +1017,7 @@ export class ProjectAiChat implements OnChanges {
   }
 
   /** 回答が保存された。一覧に反映し、送った先がまだ表示中なら、やりとりも出す */
-  private onSent(sentTo: number | null, res: ProjectAIChatPostResponse) {
+  private onSent(sentTo: number | null, res: ProjectAIChatPostResponse, crossProject: boolean) {
     this.setSending(false);
     if (storedInSentConversation(sentTo, res.conversation.id)) {
       this.patchConversations((list) => upsertConversationFirst(list, res.conversation));
@@ -1026,57 +1027,63 @@ export class ProjectAiChat implements OnChanges {
     }
     // 表示中の会話が送ったときと違えば、回答は別の会話のものなので表示しない
     if (!sameConversation(sentTo, this.conversationId())) return;
-    const before = this.messages();
     this.messages.set(res.messages);
     this.draft.set('');
     this.clearPendingImages();
     this.clearEditing();
     this.showConversation(res.conversation.id);
-    void this.autoApplyNewPendings(sentTo, before, res.messages).catch((err) => {
-      this.error.set(errorMessage(err) || '提案の即時適用に失敗しました');
-    });
+    this.queueAutoApply(res.conversation.id, autoApplyTargets(res.assistant, crossProject));
   }
 
-  /** onDone で新たに付いた pending だけ直列即時適用（履歴 GET では呼ばない） */
-  private async autoApplyNewPendings(
-    sentTo: number | null,
-    before: ProjectAIMessage[],
-    after: ProjectAIMessage[],
-  ) {
-    const beforeIds = pendingProposalIds(before);
-    const newIds = [...pendingProposalIds(after)].filter((id) => !beforeIds.has(id));
-    if (newIds.length === 0) return;
+  /** 即時適用は回答ごとに順番に行い、取り消し対象が 2 回分混ざらないようにする */
+  private queueAutoApply(sentTo: number | null, ids: number[]) {
+    if (ids.length === 0) return;
+    this.autoApplyTail = this.autoApplyTail
+      .then(() => this.autoApply(sentTo, ids))
+      .catch((err) => {
+        this.error.set(errorMessage(err) || '提案の即時適用に失敗しました');
+      });
+  }
+
+  /** onDone の回答の提案を直列に即時適用する（履歴 GET では呼ばない） */
+  private async autoApply(sentTo: number | null, ids: number[]) {
     await new Promise<void>((resolve) => {
       afterNextRender(() => resolve(), { injector: this.injector });
     });
     if (!sameConversation(sentTo, this.conversationId())) return;
-    for (const id of newIds) {
-      if (!sameConversation(sentTo, this.conversationId())) return;
-      const proposal = findProposalById(after, id);
-      if (proposal && !shouldAutoApplyProposal(proposal.kind)) continue;
-      const card = this.proposalCards().find((c) => c.proposal().id === id);
-      if (!card) {
-        this.error.set('提案カードを表示できず、即時適用できませんでした');
-        continue;
+    this.proposalUndo.nextBatch();
+    this.undoAvailable.set(false);
+    const before = this.proposalUndo.peek();
+    try {
+      for (const id of ids) {
+        if (!sameConversation(sentTo, this.conversationId())) return;
+        const card = this.proposalCards().find((c) => c.proposal().id === id);
+        if (!card) {
+          this.error.set('提案カードを表示できず、即時適用できませんでした');
+          continue;
+        }
+        await card.applyFromAuto();
       }
-      await card.applyFromAuto();
-      this.undoAvailable.set(this.proposalUndo.peek() != null);
+    } finally {
+      const last = this.proposalUndo.peek();
+      this.undoAvailable.set(last != null);
+      // 会話を切り替えるとカードは破棄され、変更を知らせられないので、ここで知らせる
+      if (last !== before && !sameConversation(sentTo, this.conversationId())) this.itemsChanged.emit();
     }
   }
 
   async undoLastProposalApply() {
-    const snap = this.proposalUndo.take();
+    const epoch = this.proposalUndo.epoch();
+    const snaps = this.proposalUndo.takeAll();
     this.undoAvailable.set(false);
-    if (!snap) return;
-    try {
-      await executeProposalUndo(this.api, snap);
-      this.error.set('');
-      this.itemsChanged.emit();
-    } catch (err) {
-      this.error.set(errorMessage(err) || 'Undo できませんでした');
-      this.proposalUndo.set(snap);
-      this.undoAvailable.set(true);
-    }
+    if (snaps.length === 0) return;
+    const result = await executeProposalUndoAll(this.api, snaps);
+    if (result.undone) this.itemsChanged.emit();
+    // 途中でプロジェクトやユーザーが変わった
+    if (this.proposalUndo.epoch() !== epoch) return;
+    this.proposalUndo.restore(result.remaining, epoch);
+    this.undoAvailable.set(this.proposalUndo.peek() != null);
+    this.error.set(result.reasons.join(' '));
   }
 
   /** 送信が失敗した。送った先がまだ表示中なら、理由を出す */
@@ -1228,26 +1235,4 @@ export class ProjectAiChat implements OnChanges {
     this.crossProjectSearch.set(on);
     writeCrossProjectSearch(on);
   }
-}
-
-function pendingProposalIds(messages: readonly ProjectAIMessage[]): Set<number> {
-  const ids = new Set<number>();
-  for (const msg of messages) {
-    for (const p of msg.proposals ?? []) {
-      if (p.state === 'pending') ids.add(p.id);
-    }
-  }
-  return ids;
-}
-
-function findProposalById(
-  messages: readonly ProjectAIMessage[],
-  proposalId: number,
-): ProjectAIProposal | undefined {
-  for (const msg of messages) {
-    for (const p of msg.proposals ?? []) {
-      if (p.id === proposalId) return p;
-    }
-  }
-  return undefined;
 }
