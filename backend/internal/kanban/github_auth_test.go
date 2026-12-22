@@ -340,3 +340,19 @@ func TestGitHubRepositoryFailures(t *testing.T) {
 		})
 	}
 }
+
+func TestGitHubLoginWithoutReturnURL(t *testing.T) {
+	g := newGitHubTest(t)
+	if err := g.repo.LinkGitHub(context.Background(), 1, g.id); err != nil {
+		t.Fatal(err)
+	}
+	start := g.do("GET", "/api/auth/github/start", "")
+	u, err := url.Parse(start.Header().Get("Location"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, to := g.callback("code=good&state="+u.Query().Get("state"), "", start.Result().Cookies()...)
+	if to != "/login" || sessionCookieOf(w) == "" {
+		t.Fatal(to)
+	}
+}
