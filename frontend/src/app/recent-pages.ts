@@ -20,6 +20,7 @@ const labels = new Map([
   ['/recurring', '繰り返し'],
   ['/coverage', 'カバレッジ'],
   ['/perf', '計測'],
+  ['/code-lines', 'コード行数'],
   ['/settings', '設定'],
   ['/item-templates', 'チケットテンプレート'],
   ['/weekly-report', '週報'],
