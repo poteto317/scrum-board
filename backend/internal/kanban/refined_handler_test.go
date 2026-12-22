@@ -644,9 +644,16 @@ func TestRefinedItemFilesTheDraftDescriptionWhenTheAIReturnsNone(t *testing.T) {
 	}
 }
 
+type reasonFailure struct{ statusFailure }
+
+func (reasonFailure) FailureReason() string { return "parse" }
+
 func TestProofreadLogsWhyTheOutputWasRejected(t *testing.T) {
 	for reason, formatter := range map[string]*fakeFormatter{
 		"title": {fn: ok("", "")},
+		"parse": {fn: func(context.Context, Draft) (RefinedItem, int64, int64, error) {
+			return RefinedItem{}, 0, 0, reasonFailure{statusFailure{kind: "invalid_output"}}
+		}},
 	} {
 		logs := captureLogs(t)
 		w := request(newRefined(fresh(), formatter), "POST", "/api/items/proofread", `{"description":"秘密の下書き"}`)
