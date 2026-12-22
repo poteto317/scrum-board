@@ -36,7 +36,7 @@ type output struct {
 func (f *Formatter) Format(ctx context.Context, draft kanban.Draft) (kanban.RefinedItem, int64, int64, error) {
 	input, err := json.Marshal(draft)
 	if err != nil {
-		return kanban.RefinedItem{}, 0, 0, &Failure{Kind: kindInvalidOutput}
+		return kanban.RefinedItem{}, 0, 0, &Failure{Kind: kindInvalidOutput, Reason: "encode"}
 	}
 	message, err := f.client.Messages.New(ctx, anthropic.MessageNewParams{
 		Model:     anthropic.Model(f.model),
@@ -52,7 +52,7 @@ func (f *Formatter) Format(ctx context.Context, draft kanban.Draft) (kanban.Refi
 		return kanban.RefinedItem{}, 0, 0, classify(err)
 	}
 	if message == nil { // a gateway can answer 200 with a JSON null body
-		return kanban.RefinedItem{}, 0, 0, &Failure{Kind: kindInvalidOutput}
+		return kanban.RefinedItem{}, 0, 0, &Failure{Kind: kindInvalidOutput, Reason: "empty_body"}
 	}
 	switch message.StopReason {
 	case anthropic.StopReasonEndTurn:
@@ -61,13 +61,16 @@ func (f *Formatter) Format(ctx context.Context, draft kanban.Draft) (kanban.Refi
 	case anthropic.StopReasonMaxTokens:
 		return kanban.RefinedItem{}, message.Usage.InputTokens, message.Usage.OutputTokens, &Failure{Kind: kindTruncated}
 	default:
-		return kanban.RefinedItem{}, message.Usage.InputTokens, message.Usage.OutputTokens, &Failure{Kind: kindInvalidOutput}
+		return kanban.RefinedItem{}, message.Usage.InputTokens, message.Usage.OutputTokens, &Failure{Kind: kindInvalidOutput, Reason: "stop_reason"}
 	}
 	var text strings.Builder
 	for _, block := range message.Content {
 		if block.Type == "text" {
 			text.WriteString(block.Text)
 		}
+	}
+	if text.Len() == 0 {
+		return kanban.RefinedItem{}, message.Usage.InputTokens, message.Usage.OutputTokens, &Failure{Kind: kindInvalidOutput, Reason: "no_text"}
 	}
 	item, err := parse(text.String())
 	if err != nil {
@@ -81,10 +84,10 @@ func parse(text string) (kanban.RefinedItem, error) {
 	decoder := json.NewDecoder(bytes.NewReader([]byte(text)))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&out); err != nil || out.Title == nil || out.Description == nil {
-		return kanban.RefinedItem{}, &Failure{Kind: kindInvalidOutput}
+		return kanban.RefinedItem{}, &Failure{Kind: kindInvalidOutput, Reason: "parse"}
 	}
 	if _, err := decoder.Token(); err != io.EOF {
-		return kanban.RefinedItem{}, &Failure{Kind: kindInvalidOutput}
+		return kanban.RefinedItem{}, &Failure{Kind: kindInvalidOutput, Reason: "parse"}
 	}
 	return kanban.RefinedItem{Title: *out.Title, Description: *out.Description}, nil
 }
