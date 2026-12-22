@@ -45,6 +45,8 @@ export class Api {
   readonly googleLogin = this.authArea.googleLogin;
   readonly googleStatus = this.authArea.googleStatus;
   readonly linkGoogle = this.authArea.linkGoogle;
+  readonly githubStatus = this.authArea.githubStatus;
+  readonly githubLinkStart = this.authArea.githubLinkStart;
   readonly firebaseLogin = this.authArea.firebaseLogin;
   readonly listAPIKeys = this.authArea.listAPIKeys;
   readonly createAPIKey = this.authArea.createAPIKey;
