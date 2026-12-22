@@ -18,6 +18,7 @@ import {
   proposalPrecheck,
   replaceProposal,
   shouldAutoApplyProposal,
+  proposalTargetsItem,
 } from './project-ai-proposal-rules';
 
 const base = { id: 1, messageId: 2, state: 'pending', createdAt: '', updatedAt: '' } as const;
@@ -130,5 +131,20 @@ describe('conflictBody', () => {
     expect(conflictBody<{ proposal: number }>({ status: 409, error: { proposal: 1 } })).toEqual({ proposal: 1 });
     expect(conflictBody({ status: 500, error: { proposal: 1 } })).toBeNull();
     expect(conflictBody(null)).toBeNull();
+  });
+});
+
+describe('列の追加の提案', () => {
+  const column = { id: 1, messageId: 2, kind: 'column_create', state: 'pending', columnName: '保留', createdAt: '', updatedAt: '' } as const;
+
+  it('見出しと読み上げに列の名前を含める', () => {
+    expect(proposalHeading(column)).toBe('列の追加: 保留');
+    expect(applyLabel(column)).toBe('列「保留」の追加を適用');
+    expect(dismissLabel(column)).toBe('列「保留」の追加を破棄');
+  });
+
+  it('アイテムを対象にせず、自動では適用しない', () => {
+    expect(proposalTargetsItem(column)).toBe(false);
+    expect(shouldAutoApplyProposal('column_create')).toBe(false);
   });
 });

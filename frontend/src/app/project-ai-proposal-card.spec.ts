@@ -43,6 +43,7 @@ type Stubs = {
   patchRecurringRule: Stub;
   deleteRecurringRule: Stub;
   attachmentsFromAIChatImages: Stub;
+  createColumn: Stub;
 };
 
 function setup(proposal: ProjectAIProposal, api: Partial<Stubs> = {}, admin = false) {
@@ -75,6 +76,7 @@ function setup(proposal: ProjectAIProposal, api: Partial<Stubs> = {}, admin = fa
     patchRecurringRule: vi.fn(() => of({ id: 3, enabled: false })),
     deleteRecurringRule: vi.fn(() => of(undefined)),
     attachmentsFromAIChatImages: vi.fn(() => of({ attached: 1, failed: 0 })),
+    createColumn: vi.fn(() => of({ id: 9, name: '保留' })),
     ...api,
   };
   const activeId = signal<number | null>(1);
@@ -621,5 +623,47 @@ describe('ProjectAiProposalCard', () => {
     await running;
     expect(changed).toEqual([]);
     expect(api.updateItem).not.toHaveBeenCalled();
+  });
+});
+
+describe('ProjectAiProposalCard: 列の追加', () => {
+  afterEach(() => TestBed.resetTestingModule());
+  const column: ProjectAIProposal = { ...base, kind: 'column_create', columnName: '保留' };
+
+  it('全プロジェクトに表示され削除できないことを出す', () => {
+    const { f } = setup(column);
+    expect(f.nativeElement.textContent).toContain('列の追加: 保留');
+    expect(f.nativeElement.textContent).toContain('全プロジェクトに表示されます。追加した列は削除できません。');
+  });
+
+  it('適用すると、確保してから列を作る。アイテムは読まない', async () => {
+    const { f, c, api } = setup(column);
+    await c.apply();
+    f.detectChanges();
+    expect(api.updateProjectAIProposal).toHaveBeenCalledExactlyOnceWith(1, 1, { state: 'applied' });
+    expect(api.createColumn).toHaveBeenCalledExactlyOnceWith('保留');
+    expect(api.updateProjectAIProposal.mock.invocationCallOrder[0]).toBeLessThan(api.createColumn.mock.invocationCallOrder[0]);
+    expect(api.itemByNumber).not.toHaveBeenCalled();
+    expect(f.nativeElement.textContent).toContain('列を追加しました。');
+  });
+
+  it('列の API が失敗したら、pending に戻して理由を出す', async () => {
+    const { f, c, api } = setup(column, {
+      createColumn: vi.fn(() =>
+        throwError(() => new HttpErrorResponse({ status: 409, error: { message: '同じ名前の列がすでにあります。' } })),
+      ),
+    });
+    await c.apply();
+    f.detectChanges();
+    expect(api.updateProjectAIProposal).toHaveBeenLastCalledWith(1, 1, { state: 'pending' });
+    expect(f.nativeElement.textContent).toContain('同じ名前の列がすでにあります。');
+  });
+
+  it('確保できなければ列を作らない', async () => {
+    const { c, api } = setup(column, {
+      updateProjectAIProposal: vi.fn(() => httpError(409, { proposal: { ...column, state: 'applied' } })),
+    });
+    await c.apply();
+    expect(api.createColumn).not.toHaveBeenCalled();
   });
 });
