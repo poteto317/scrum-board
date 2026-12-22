@@ -33,6 +33,7 @@ GET /api/coverage-records/{id}	coverageHandler.getCoverageRecord
 GET /api/header-menu	handler.getHeaderMenu
 GET /api/health	inline
 GET /api/item-templates	handler.listItemTemplates
+GET /api/item-titles	handler.itemTitles
 GET /api/items/by-number/{number}	handler.getItemByNumber
 GET /api/items/by-number/{number}/ai-chat	handler.listAIChat
 GET /api/items/by-number/{number}/attachments	handler.listAttachments

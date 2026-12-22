@@ -389,6 +389,7 @@ func (m *memoryRepo) ListRelatedPeersForView(_ context.Context, keys []RelatedPe
 		out[key] = Item{
 			ID: card.ID, Number: card.Number, ProjectID: key.ProjectID,
 			ViewAccess: card.ViewAccess, EditAccess: card.EditAccess, CreatedByUserID: card.CreatedByUserID,
+			Title: card.Title,
 		}
 	}
 	return out, nil

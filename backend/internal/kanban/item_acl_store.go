@@ -162,7 +162,7 @@ FROM items WHERE deleted_at IS NULL AND id IN (` + strings.Join(placeholders, ",
 	return out, nil
 }
 
-// ListRelatedPeersForView loads CanView columns for (project, number) keys.
+// ListRelatedPeersForView loads CanView columns and the title for (project, number) keys.
 // Deleted and unknown keys are omitted. Queries are chunked at relatedPeerBatchSize.
 func (r MySQLRepository) ListRelatedPeersForView(ctx context.Context, keys []RelatedPeerKey) (map[RelatedPeerKey]Item, error) {
 	out := make(map[RelatedPeerKey]Item)
@@ -181,7 +181,7 @@ func (r MySQLRepository) ListRelatedPeersForView(ctx context.Context, keys []Rel
 			placeholders[i] = "(?,?)"
 			args = append(args, k.ProjectID, k.Number)
 		}
-		q := `SELECT c.id, n.item_number, n.project_id, c.view_access, c.edit_access, c.created_by_user_id
+		q := `SELECT c.id, n.item_number, n.project_id, c.view_access, c.edit_access, c.created_by_user_id, c.title
 FROM items c JOIN item_numbers n ON n.item_id=c.id
 WHERE c.deleted_at IS NULL AND (n.project_id, n.item_number) IN (` + strings.Join(placeholders, ",") + `)`
 		rows, err := r.DB.QueryContext(ctx, q, args...)
@@ -191,7 +191,7 @@ WHERE c.deleted_at IS NULL AND (n.project_id, n.item_number) IN (` + strings.Joi
 		for rows.Next() {
 			var it Item
 			var created sql.NullInt64
-			if err := rows.Scan(&it.ID, &it.Number, &it.ProjectID, &it.ViewAccess, &it.EditAccess, &created); err != nil {
+			if err := rows.Scan(&it.ID, &it.Number, &it.ProjectID, &it.ViewAccess, &it.EditAccess, &created, &it.Title); err != nil {
 				rows.Close()
 				return nil, err
 			}
