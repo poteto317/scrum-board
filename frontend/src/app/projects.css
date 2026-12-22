@@ -28,6 +28,7 @@
   background: color-mix(in srgb, var(--accent, #2a6) 8%, transparent);
 }
 .drag-handle {
+  width: 1.5rem;
   cursor: grab;
   border: none;
   background: transparent;
@@ -75,11 +76,16 @@
   background: var(--paper);
 }
 .project-repo-error {
+  flex-basis: 100%;
+  /* URL の欄の左端にそろえる（ハンドル幅 + 行の gap） */
+  padding-left: calc(1.5rem + 0.75rem);
   margin: 0;
   color: var(--danger, #b33);
   font-size: 0.85rem;
 }
 .project-actions {
+  /* リポジトリ URL の「保存」と同じ段にそろえる */
+  align-self: flex-end;
   display: flex;
   flex-wrap: wrap;
   gap: 0.35rem;

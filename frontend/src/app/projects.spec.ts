@@ -275,4 +275,13 @@ describe('ProjectsPage', () => {
     expect(api.patchProject).not.toHaveBeenCalled();
     expect(f.componentInstance.repoErrors()[1]).toContain('https');
   });
+
+  it('renders the URL error as a direct child of the row, outside the name column (#378)', () => {
+    const { f } = setup();
+    f.componentInstance.onRepoDraft(1, 'http://github.com/acme/app');
+    f.componentInstance.saveRepositoryUrl(projects[0]);
+    f.detectChanges();
+    const host = f.nativeElement as HTMLElement;
+    expect(host.querySelectorAll('.project-row > .project-repo-error')).toHaveLength(1);
+  });
 });
