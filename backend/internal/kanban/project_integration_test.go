@@ -51,6 +51,7 @@ func TestInitializeProjectsSeedsMainAndKeepsItemIdentity(t *testing.T) {
 	mustExec(t, db, `DROP TABLE IF EXISTS sprint_weekly_rules`)
 	mustExec(t, db, `DROP TABLE IF EXISTS recurring_rules`)
 	mustExec(t, db, `DROP TABLE IF EXISTS coverage_records`)
+	mustExec(t, db, `DROP TABLE IF EXISTS code_line_records`)
 	mustExec(t, db, `DROP TABLE IF EXISTS perf_records`)
 	mustExec(t, db, `DROP TABLE IF EXISTS project_ai_chat_images`)
 	mustExec(t, db, `DROP TABLE IF EXISTS project_ai_proposals`)

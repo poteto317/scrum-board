@@ -65,6 +65,7 @@ func mysqlTestDB(t *testing.T, suffix string) *sql.DB {
 		"sprint_weekly_rules",
 		"recurring_rules",
 		"coverage_records",
+		"code_line_records",
 		"perf_records",
 		"item_labels", "labels",
 		"item_numbers", "card_numbers",
@@ -106,6 +107,9 @@ func mysqlTestDB(t *testing.T, suffix string) *sql.DB {
 		t.Fatal(err)
 	}
 	if err = (MySQLRepository{DB: db}).InitializeCoverageRecords(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err = (MySQLRepository{DB: db}).InitializeCodeLineRecords(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if err = (MySQLRepository{DB: db}).InitializePerfRecords(t.Context()); err != nil {
