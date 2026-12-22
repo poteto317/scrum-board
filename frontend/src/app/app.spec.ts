@@ -1,9 +1,12 @@
 import { Location } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter, Router, Routes } from '@angular/router';
+import { provideRouter, Router, Routes, UrlSerializer } from '@angular/router';
+import { urlProjects } from './project-url-names';
+import { resolveProjectUrl } from './project-url-resolve';
+import { ProjectUrlSerializer } from './project-url-serializer';
 import { of, Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Api } from './api';
@@ -724,6 +727,58 @@ async function setupAppAtUrl(url: string, extra: Record<string, unknown> = {}) {
   f.detectChanges();
   return { f, api, session: TestBed.inject(ProjectSession), router };
 }
+
+describe('App project name deep link', () => {
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    urlProjects.set([]);
+  });
+
+  it('waits for the guard that resolves the name before reading the deep link', async () => {
+    const guardList = new Subject<{ projects: typeof projects }>();
+    const guardApi = { listProjects: () => guardList } as unknown as Api;
+    const target = projects.find((p) => p.id === 2)!;
+    const url = `/?project=${encodeURIComponent(target.name)}`;
+    const api = {
+      me: vi.fn(() => of({ id: 1, loginName: 'a', displayName: 'a', role: 'admin', disabled: false })),
+      listProjects: vi.fn(() => of({ projects })),
+      board: vi.fn(() => of({ columns: [], items: [], settings: { cardLayout: 'pack', activeProjectId: 1 } })),
+      headerMenu: vi.fn(() => of(headerMenuPrefs)),
+      listUsers: vi.fn(() => of([])),
+    };
+    TestBed.configureTestingModule({
+      imports: [App],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([
+          {
+            path: '',
+            component: SpecStubPage,
+            canActivate: [(_r, state) => resolveProjectUrl(state.url, guardApi, inject(Router))],
+          },
+        ]),
+        { provide: UrlSerializer, useClass: ProjectUrlSerializer },
+        { provide: Api, useValue: api },
+      ],
+    });
+    const router = TestBed.inject(Router);
+    TestBed.inject(Location).go(url);
+    const navigation = router.navigateByUrl(url);
+    const f = TestBed.createComponent(App);
+    f.detectChanges();
+    const session = TestBed.inject(ProjectSession);
+    expect(session.error()).toBe('');
+    await vi.waitFor(() => expect(guardList.observed).toBe(true));
+    guardList.next({ projects });
+    guardList.complete();
+    await navigation;
+    await f.whenStable();
+    f.detectChanges();
+    expect(session.error()).toBe('');
+    expect(session.activeId()).toBe(2);
+  });
+});
 
 describe('App project URL deep link', () => {
   afterEach(() => {

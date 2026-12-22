@@ -92,6 +92,8 @@ export class App implements OnInit {
       // Wait until board: load may finish on /login before returnUrl navigate (L-044 race).
       const path = this.routeUrl().split('?')[0];
       if (!isBoardPath(path)) return;
+      // 名前を解決するガードが終わるまで待つ（先に読むと「見つかりません」のまま再適用されない）
+      if (this.router.currentNavigation()) return;
       this.projectDeepLinkApplied = true;
       untracked(() => this.applyProjectDeepLink());
     });
