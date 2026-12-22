@@ -15,6 +15,8 @@ OPENAPI = ROOT / "docs" / "openapi.yaml"
 EXEMPT = {
     ("GET", "/api/auth/google/challenge"),
     ("POST", "/api/auth/google"),
+    ("GET", "/api/auth/github/start"),
+    ("GET", "/api/auth/github/callback"),
     ("POST", "/api/auth/login"),
     ("POST", "/api/auth/firebase"),
     ("POST", "/api/auth/logout"),
@@ -39,6 +41,8 @@ SCHEDULER_EXEMPT = {
 COOKIE_ONLY = {
     ("GET", "/api/users/me/google"),
     ("POST", "/api/users/me/google"),
+    ("GET", "/api/users/me/github"),
+    ("POST", "/api/users/me/github/start"),
     ("POST", "/api/auth/change-password"),
     ("POST", "/api/auth/logout-all"),
     ("GET", "/api/users/me/api-keys"),

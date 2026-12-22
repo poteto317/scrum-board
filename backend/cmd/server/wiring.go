@@ -66,6 +66,7 @@ func newChatter(getenv func(string) string, maxTokens int64, opts ...option.Requ
 func buildHandler(repo kanban.Repository, getenv func(string) string, opts ...option.RequestOption) http.Handler {
 	limits := kanban.ParseAILimits(getenv)
 	handlerOpts := []kanban.Option{kanban.WithGoogleClientID(getenv("GOOGLE_CLIENT_ID"))}
+	handlerOpts = append(handlerOpts, kanban.WithGitHubLogin(getenv("GITHUB_OAUTH_CLIENT_ID"), getenv("GITHUB_OAUTH_CLIENT_SECRET")))
 	if formatter := newFormatter(getenv, opts...); formatter != nil {
 		handlerOpts = append(handlerOpts, kanban.WithItemFormatter(formatter))
 	}

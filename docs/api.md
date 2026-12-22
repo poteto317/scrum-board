@@ -136,6 +136,14 @@ curl --fail-with-body -b 'sb_session=SESSION_ID' \
 
 詳細は OpenAPI の各 operation を参照してください。
 
+### GitHub アカウント連携
+
+`GET /api/public-config` の `githubLogin` が `true` のときに使えます。
+
+- `GET /api/auth/github/start?returnUrl=…` は state の Cookie を付けて GitHub の認可画面へ 302 します。
+- 本人連携は、ログイン中のセッション Cookie で `GET /api/users/me/github`（`{"linked":…}`）を確認し、`POST /api/users/me/github/start` が返す `url` へ移動します。
+- `GET /api/auth/github/callback` は常に 302 です。ログイン成功は `/login`（`returnUrl` があれば付ける）、失敗は `/login?github=failed` か `limited`、連携の結果は `/settings?github=linked`・`conflict`・`failed`・`limited` へ移動します。
+
 ### Google アカウント連携
 
 `GET /api/public-config` の `googleClientId` がある場合に Google Identity Services を使用します。各 GET の直後に、応答の `nonce` を指定して取得した Google ID トークンを同じブラウザから `{"idToken":"…"}` として POST します。チャレンジは5分間有効です。失敗時は再取得してください。
