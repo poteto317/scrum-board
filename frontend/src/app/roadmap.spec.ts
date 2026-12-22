@@ -108,6 +108,7 @@ describe('Roadmap page', () => {
     const { f, getRoadmapEmbed } = setup();
     expect(getRoadmapEmbed).not.toHaveBeenCalled();
     expect(f.nativeElement.textContent).toContain('指定のプロジェクトが見つかりません。');
+    expect(f.nativeElement.querySelector('.state-panel button')).toBeNull();
     routeQuery.next(convertToParamMap({ project: '1' }));
     f.detectChanges();
     expect(getRoadmapEmbed).toHaveBeenCalledWith(1);
