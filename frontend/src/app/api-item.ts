@@ -128,6 +128,11 @@ export function itemApi(http: HttpClient) {
         projectQuery(projectId),
       );
     },
+    itemTitles(projectId: number, numbers: number[]) {
+      return http.get<{ items: { number: number; title: string }[] }>(
+        `/api/item-titles?projectId=${projectId}&numbers=${numbers.join(',')}`,
+      );
+    },
     prTitles(urls: string[]) {
       return http.post<{ titles: Record<string, string> }>('/api/pr-titles', { urls });
     },
