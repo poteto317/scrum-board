@@ -844,3 +844,11 @@ func TestUploadTimeoutExceedsServerDefaultDeadlines(t *testing.T) {
 		t.Fatalf("uploadTimeout %v must exceed ReadTimeout %v and WriteTimeout %v", uploadTimeout, serverReadTimeout, serverWriteTimeout)
 	}
 }
+
+func (*smallRepo) GitHubLinked(context.Context, int64) (bool, error) {
+	return false, kanban.ErrNotFound
+}
+func (*smallRepo) LinkGitHub(context.Context, int64, int64) error { return kanban.ErrNotFound }
+func (*smallRepo) UserByGitHubID(context.Context, int64) (kanban.User, error) {
+	return kanban.User{}, kanban.ErrNotFound
+}

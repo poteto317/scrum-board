@@ -25,6 +25,7 @@ func dropUsersTables(t *testing.T, db *sql.DB) {
 	// project_ai_conversations references users too, and project_ai_messages references it.
 	mustExec(t, db, `DROP TABLE IF EXISTS project_ai_conversations`)
 	mustExec(t, db, `ALTER TABLE items DROP FOREIGN KEY fk_items_created_by`)
+	mustExec(t, db, `DROP TABLE IF EXISTS user_github_accounts`)
 	mustExec(t, db, `DROP TABLE IF EXISTS user_google_accounts`)
 	mustExec(t, db, `DROP TABLE IF EXISTS user_api_keys`)
 	mustExec(t, db, `DROP TABLE IF EXISTS sessions`)

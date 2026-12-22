@@ -94,6 +94,11 @@ CREATE TABLE IF NOT EXISTS user_google_accounts (
  subject VARBINARY(255) NOT NULL UNIQUE,
  CONSTRAINT fk_google_accounts_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS user_github_accounts (
+ user_id BIGINT NOT NULL PRIMARY KEY,
+ github_id BIGINT NOT NULL UNIQUE,
+ CONSTRAINT fk_github_accounts_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
 -- sessions.id stores SHA-256 hex of the cookie session ID (not the raw value).
 -- Keep in sync with backend/internal/kanban/users_migrate.go (sessionsDDL / sessionIDHashMarkerDDL).
 CREATE TABLE IF NOT EXISTS sessions (
