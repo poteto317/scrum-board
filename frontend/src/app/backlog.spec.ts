@@ -1585,31 +1585,39 @@ describe('Backlog item templates', () => {
       showModal?: () => void;
       close?: () => void;
     };
+    const origShow = proto.showModal;
+    const origClose = proto.close;
     proto.showModal = function () {
       this.open = true;
     };
     proto.close = function () {
       this.open = false;
     };
-    f.componentInstance.openItem();
-    f.detectChanges();
-    await f.whenStable();
-    f.detectChanges();
-    expect(f.nativeElement.querySelector('#backlog-item-template')).toBeTruthy();
-    expect(f.nativeElement.textContent).not.toContain('テンプレート管理');
-    f.componentInstance.itemTemplates.onSelect('5');
-    const applied = f.componentInstance.itemTemplates.appliedFields();
-    expect(applied.title).not.toContain('{{url}}');
-    expect(applied.description).not.toContain('{{url}}');
-    f.componentInstance.onItemTemplateApplied(applied);
-    expect(f.componentInstance.itemForm.getRawValue()).toEqual({
-      title: '[調査] ',
-      description: '## 目的\n',
-    });
-    expect(f.componentInstance.itemTemplates.templates()[0]?.titleTemplate).toContain('{{url}}');
-    const before = f.componentInstance.itemTemplates.list().slice();
-    f.componentInstance.itemTemplates.reorder(1, before.slice().reverse(), f.componentInstance.saving);
-    expect(f.componentInstance.itemTemplates.list()[0]?.id).toBe(6);
+    try {
+      f.componentInstance.openItem();
+      f.detectChanges();
+      await f.whenStable();
+      f.detectChanges();
+      expect(f.nativeElement.querySelector('#backlog-item-template')).toBeTruthy();
+      expect(f.nativeElement.textContent).not.toContain('テンプレート管理');
+      f.componentInstance.itemTemplates.onSelect('5');
+      const applied = f.componentInstance.itemTemplates.appliedFields();
+      expect(applied.title).not.toContain('{{url}}');
+      expect(applied.description).not.toContain('{{url}}');
+      f.componentInstance.onItemTemplateApplied(applied);
+      expect(f.componentInstance.itemForm.getRawValue()).toEqual({
+        title: '[調査] ',
+        description: '## 目的\n',
+      });
+      expect(f.componentInstance.itemTemplates.templates()[0]?.titleTemplate).toContain('{{url}}');
+      const before = f.componentInstance.itemTemplates.list().slice();
+      f.componentInstance.itemTemplates.reorder(1, before.slice().reverse(), f.componentInstance.saving);
+      expect(f.componentInstance.itemTemplates.list()[0]?.id).toBe(6);
+    } finally {
+      f.destroy();
+      proto.showModal = origShow;
+      proto.close = origClose;
+    }
   });
 });
 
@@ -1836,9 +1844,9 @@ describe('Backlog create-item pending attachments (#251)', () => {
       this.open = false;
     };
     return { f, createItem, uploadAttachment, restore: () => {
+      f.destroy();
       proto.showModal = origShow;
       proto.close = origClose;
-      f.destroy();
     } };
   }
 
