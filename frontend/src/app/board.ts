@@ -95,21 +95,15 @@ import { ProjectBoardCache } from './project-board-cache';
 import { itemsForActiveProject } from './project-items';
 import { ProjectSession } from './project-session';
 import { bindProjectSwitchReload } from './project-switch-reload';
-import { TODO_COLUMN_MISSING, todoColumnId } from './todo-column';
 import { AuthSession } from './auth-session';
 import { isDoneColumnName } from './column-role';
 import { ItemTemplatesCreateSession } from './item-templates-create-session';
 import { ATTACHMENT_IMAGE_ACCEPT } from './attachment-image';
-import {
-  CreateItemPendingAttachments,
-  resolveCreateAttachProjectId,
-  uploadCreateItemPendingAttachments,
-} from './create-item-pending-attachments';
-import { clipboardFilesToAttach } from './paste-content';
 import { scopedProjectId } from './api-query';
 import { ColumnDragDirective } from './column-drag.directive';
 import { AddColumnPanel } from './add-column-panel';
 import { AddItemPanel } from './add-item-panel';
+import { AddItemDraft } from './add-item-draft';
 import { CommandMenu } from './command-menu';
 import { CommandMenuList } from './command-menu-list';
 
@@ -168,12 +162,6 @@ export class Board implements OnInit {
   readonly listFilter = inject(ListFilterSession);
   readonly labelsSession = inject(LabelsSession);
   readonly managingLabels = signal(false);
-  readonly newItemLabelIds = signal<number[]>([]);
-  readonly createPending = new CreateItemPendingAttachments();
-  readonly pendingFiles = this.createPending.pendingFiles;
-  readonly pendingHint = this.createPending.pendingHint;
-  readonly pendingBusy = this.createPending.pendingBusy;
-  readonly createAttachError = signal('');
   readonly attachmentAccept = ATTACHMENT_IMAGE_ACCEPT;
   private readonly boardScroll = viewChild<ElementRef<HTMLElement>>('boardScroll');
   private readonly columnsContainer = viewChild<ElementRef<HTMLElement>>('columnsContainer');
@@ -231,6 +219,21 @@ export class Board implements OnInit {
   readonly dropSlot = signal<number | null>(null);
   readonly modal = signal<'column' | 'item' | null>(null);
   readonly formError = signal('');
+  private readonly addDraft = new AddItemDraft({
+    api: this.api,
+    projectSession: this.projectSession,
+    itemTemplates: this.itemTemplates,
+    saving: this.saving,
+    formError: this.formError,
+  });
+  readonly itemForm = this.addDraft.form;
+  readonly titleErrorArmed = this.addDraft.titleErrorArmed;
+  readonly newItemLabelIds = this.addDraft.labelIds;
+  readonly createPending = this.addDraft.pending;
+  readonly pendingFiles = this.createPending.pendingFiles;
+  readonly pendingHint = this.createPending.pendingHint;
+  readonly pendingBusy = this.createPending.pendingBusy;
+  readonly createAttachError = this.addDraft.attachError;
   readonly isBoardMobile = signal(false);
   readonly canReorder = computed(
     () =>
@@ -296,12 +299,6 @@ export class Board implements OnInit {
   readonly columnForm = new FormGroup({
     name: new FormControl('', { nonNullable: true, validators: [textLimit(60, true)] }),
   });
-  readonly itemForm = new FormGroup({
-    title: new FormControl('', { nonNullable: true, validators: [textLimit(200, true)] }),
-    description: new FormControl('', { nonNullable: true, validators: [textLimit(10000)] }),
-  });
-  /** The title error is armed only when the add button was pressed with an invalid title, never by blur (#255). */
-  readonly titleErrorArmed = signal(false);
   readonly appliedFilter = computed(() =>
     appliedListFilter(
       this.listFilter.filter('board'),
@@ -684,13 +681,7 @@ export class Board implements OnInit {
 
   openItem(_columnId?: number) {
     if (this.loading() || this.reordering() || this.projectSession.switching()) return;
-    this.itemForm.reset({ title: '', description: '' });
-    this.titleErrorArmed.set(false);
-    this.formError.set('');
-    this.newItemLabelIds.set([]);
-    this.createPending.clear();
-    this.itemTemplates.resetSelection();
-    this.itemTemplates.load(this.projectSession.activeId());
+    this.addDraft.reset();
     this.modal.set('item');
   }
 
@@ -715,23 +706,15 @@ export class Board implements OnInit {
   }
 
   onCreateDescriptionPaste(event: ClipboardEvent) {
-    const files = clipboardFilesToAttach(event.clipboardData);
-    if (!files.length) return;
-    event.preventDefault();
-    void this.createPending.queue(files, this.saving());
+    this.addDraft.paste(event);
   }
 
   onCreateAttachmentSelected(event: Event) {
-    const input = event.target as HTMLInputElement | null;
-    const list = input?.files;
-    if (!list?.length) return;
-    const files = Array.from(list);
-    if (input) input.value = '';
-    void this.createPending.queue(files, this.saving());
+    this.addDraft.selectFiles(event);
   }
 
   removeCreatePendingAt(index: number) {
-    this.createPending.removeAt(index, this.saving());
+    this.addDraft.removeFile(index);
   }
 
   addColumn() {
@@ -762,62 +745,18 @@ export class Board implements OnInit {
   }
 
   addItem() {
-    if (this.itemForm.controls.title.invalid) this.titleErrorArmed.set(true);
-    if (
-      this.itemForm.invalid ||
-      this.saving() ||
-      this.reordering() ||
-      this.projectSession.switching()
-    ) {
-      return;
-    }
-    if (this.createPending.blockSubmitIfBusy()) return;
-    const todoId = todoColumnId(this.data().columns);
-    if (todoId == null) {
-      this.formError.set(TODO_COLUMN_MISSING);
-      return;
-    }
-    this.saving.set(true);
-    this.formError.set('');
-    const value = this.itemForm.getRawValue();
-    const labelIds = this.newItemLabelIds();
-    this.itemForm.disable({ emitEvent: false });
-    this.api
-      .createItem({
-        ...value,
-        title: value.title.trim(),
-        columnId: todoId,
-        ...(labelIds.length > 0 ? { labelIds } : {}),
-      })
-      .pipe(
-        finalize(() => {
-          this.saving.set(false);
-          this.itemForm.enable({ emitEvent: false });
-        }),
-      )
-      .subscribe({
-        next: (card) => {
-          const normalized = normalizeItem(card);
-          this.data.update((d) => ({ ...d, items: [...d.items, normalized] }));
-          this.rememberBoardCache(this.data());
-          this.newItemLabelIds.set([]);
-          const files = this.createPending.takeSnapshotAndClear();
-          const itemNumber = normalized.number;
-          const projectId = resolveCreateAttachProjectId(
-            normalized.projectId,
-            this.projectSession.activeId(),
-          );
-          this.modal.set(null);
-          this.scheduleCardHeightMeasure();
-          uploadCreateItemPendingAttachments({
-            files,
-            upload: (file) =>
-              this.api.uploadAttachment(itemNumber, file, 'description', projectId),
-            onFailure: (message) => this.createAttachError.set(message),
-          });
-        },
-        error: (e) => this.formError.set(errorMessage(e)),
-      });
+    this.addDraft.submit({
+      blocked: () => this.reordering() || this.projectSession.switching(),
+      columns: () => this.data().columns,
+      created: (card) => {
+        const normalized = normalizeItem(card);
+        this.data.update((d) => ({ ...d, items: [...d.items, normalized] }));
+        this.rememberBoardCache(this.data());
+        return normalized;
+      },
+      closeDialog: () => this.modal.set(null),
+      afterClose: () => this.scheduleCardHeightMeasure(),
+    });
   }
 
   private applyCatalogLabelChange(change: LabelCatalogChange) {
