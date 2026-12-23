@@ -95,10 +95,7 @@ WHERE deleted_at IS NULL AND archived_at IS NULL ORDER BY id FOR UPDATE`)
 		return tx.Commit()
 	}
 	in := placeholders(len(cardIDs))
-	args := make([]any, len(cardIDs))
-	for i, id := range cardIDs {
-		args[i] = id
-	}
+	args := int64Args(cardIDs)
 	if _, err = tx.ExecContext(ctx, `DELETE FROM item_command_templates WHERE item_id IN (`+in+`)`, args...); err != nil {
 		return err
 	}

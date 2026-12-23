@@ -23,14 +23,8 @@ func (r MySQLRepository) ListACLEntriesForItems(ctx context.Context, itemIDs []i
 	if len(itemIDs) == 0 {
 		return out, nil
 	}
-	placeholders := make([]string, len(itemIDs))
-	args := make([]any, len(itemIDs))
-	for i, id := range itemIDs {
-		placeholders[i] = "?"
-		args[i] = id
-	}
-	q := `SELECT item_id, user_id, capability FROM item_acl_entries WHERE item_id IN (` + strings.Join(placeholders, ",") + `)`
-	rows, err := r.DB.QueryContext(ctx, q, args...)
+	q := `SELECT item_id, user_id, capability FROM item_acl_entries WHERE item_id IN (` + placeholders(len(itemIDs)) + `)`
+	rows, err := r.DB.QueryContext(ctx, q, int64Args(itemIDs)...)
 	if err != nil {
 		return nil, err
 	}
@@ -122,15 +116,9 @@ func (r MySQLRepository) ListItemACLByIDs(ctx context.Context, ids []int64) (map
 			end = len(ids)
 		}
 		chunk := ids[start:end]
-		placeholders := make([]string, len(chunk))
-		args := make([]any, len(chunk))
-		for i, id := range chunk {
-			placeholders[i] = "?"
-			args[i] = id
-		}
 		q := `SELECT id, view_access, edit_access, created_by_user_id
-FROM items WHERE deleted_at IS NULL AND id IN (` + strings.Join(placeholders, ",") + `)`
-		rows, err := r.DB.QueryContext(ctx, q, args...)
+FROM items WHERE deleted_at IS NULL AND id IN (` + placeholders(len(chunk)) + `)`
+		rows, err := r.DB.QueryContext(ctx, q, int64Args(chunk)...)
 		if err != nil {
 			return nil, err
 		}

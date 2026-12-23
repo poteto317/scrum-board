@@ -3,7 +3,6 @@ package kanban
 import (
 	"context"
 	"database/sql"
-	"strings"
 )
 
 // attachLabels sets Labels (id ASC) on every item; items without labels get an empty slice.
@@ -18,15 +17,13 @@ func attachLabels(ctx context.Context, q queryable, items []Item) error {
 	}
 	ids := make([]any, len(items))
 	index := make(map[int64]int, len(items))
-	holders := make([]string, len(items))
 	for i, it := range items {
 		ids[i] = it.ID
 		index[it.ID] = i
-		holders[i] = "?"
 	}
 	rows, err := q.QueryContext(ctx, `SELECT il.item_id, l.id, l.name, l.color
 FROM item_labels il JOIN labels l ON l.id=il.label_id
-WHERE il.item_id IN (`+strings.Join(holders, ",")+`) ORDER BY il.item_id, l.id`, ids...)
+WHERE il.item_id IN (`+placeholders(len(items))+`) ORDER BY il.item_id, l.id`, ids...)
 	if err != nil {
 		return err
 	}
@@ -182,13 +179,7 @@ func verifyLabelsExistForShareTx(ctx context.Context, tx *sql.Tx, ids []int64) e
 	if len(ids) == 0 {
 		return nil
 	}
-	holders := make([]string, len(ids))
-	args := make([]any, len(ids))
-	for i, id := range ids {
-		holders[i] = "?"
-		args[i] = id
-	}
-	rows, err := tx.QueryContext(ctx, `SELECT id FROM labels WHERE id IN (`+strings.Join(holders, ",")+`) FOR SHARE`, args...)
+	rows, err := tx.QueryContext(ctx, `SELECT id FROM labels WHERE id IN (`+placeholders(len(ids))+`) FOR SHARE`, int64Args(ids)...)
 	if err != nil {
 		return err
 	}
