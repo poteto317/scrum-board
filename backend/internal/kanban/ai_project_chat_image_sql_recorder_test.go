@@ -85,6 +85,7 @@ func (c *recordingConn) QueryContext(ctx context.Context, q string, args []drive
 }
 
 func (c *recordingConn) ExecContext(ctx context.Context, q string, args []driver.NamedValue) (driver.Result, error) {
+	c.rec.add(q) // with InterpolateParams an Exec never reaches PrepareContext
 	if p, ok := c.inner.(driver.ExecerContext); ok {
 		return p.ExecContext(ctx, q, args)
 	}
