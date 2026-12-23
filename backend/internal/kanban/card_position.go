@@ -6,37 +6,16 @@ import (
 	"fmt"
 )
 
-// InitializeItemPositions adds cards.position when missing and backfills only columns
+// InitializeItemPositions adds items.position when missing and backfills only columns
 // that still have identical positions (so restart never wipes DnD order).
 func (r MySQLRepository) InitializeItemPositions(ctx context.Context) error {
-	var count int
-	err := r.DB.QueryRowContext(ctx, `
-SELECT COUNT(*) FROM information_schema.COLUMNS
- WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'items' AND COLUMN_NAME = 'position'`).Scan(&count)
-	if err != nil {
-		return fmt.Errorf("check cards.position: %w", err)
-	}
-	if count == 0 {
-		if _, err = r.DB.ExecContext(ctx, "ALTER TABLE items ADD COLUMN position INT NOT NULL DEFAULT 0"); err != nil {
-			return fmt.Errorf("add cards.position: %w", err)
-		}
-	}
-	if err = backfillIdenticalColumnPositions(ctx, r.DB); err != nil {
+	if _, err := r.addColumnIfMissing(ctx, "items", "position", "ALTER TABLE items ADD COLUMN position INT NOT NULL DEFAULT 0"); err != nil {
 		return err
 	}
-	var idx int
-	err = r.DB.QueryRowContext(ctx, `
-SELECT COUNT(*) FROM information_schema.STATISTICS
- WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'items' AND INDEX_NAME = 'items_column_position'`).Scan(&idx)
-	if err != nil {
-		return fmt.Errorf("check items_column_position: %w", err)
+	if err := backfillIdenticalColumnPositions(ctx, r.DB); err != nil {
+		return err
 	}
-	if idx == 0 {
-		if _, err = r.DB.ExecContext(ctx, "ALTER TABLE items ADD INDEX items_column_position (column_id, position, id)"); err != nil {
-			return fmt.Errorf("add items_column_position: %w", err)
-		}
-	}
-	return nil
+	return r.addIndexIfMissing(ctx, "items", "items_column_position", "ALTER TABLE items ADD INDEX items_column_position (column_id, position, id)")
 }
 
 func backfillIdenticalColumnPositions(ctx context.Context, db *sql.DB) error {

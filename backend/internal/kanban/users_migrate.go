@@ -66,19 +66,10 @@ func (r MySQLRepository) InitializeUsers(ctx context.Context) error {
 }
 
 func (r MySQLRepository) ensureUsersPasswordChangedAt(ctx context.Context) error {
-	var count int
-	err := r.DB.QueryRowContext(ctx, `
-SELECT COUNT(*) FROM information_schema.COLUMNS
- WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'password_changed_at'`).Scan(&count)
-	if err != nil {
-		return fmt.Errorf("check users.password_changed_at: %w", err)
-	}
-	if count > 0 {
-		return nil
-	}
-	if _, err = r.DB.ExecContext(ctx, `
-ALTER TABLE users ADD COLUMN password_changed_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)`); err != nil {
-		return fmt.Errorf("add users.password_changed_at: %w", err)
+	added, err := r.addColumnIfMissing(ctx, "users", "password_changed_at", `
+ALTER TABLE users ADD COLUMN password_changed_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)`)
+	if err != nil || !added {
+		return err
 	}
 	if _, err = r.DB.ExecContext(ctx, `UPDATE users SET password_changed_at = created_at`); err != nil {
 		return fmt.Errorf("backfill users.password_changed_at: %w", err)
@@ -87,18 +78,9 @@ ALTER TABLE users ADD COLUMN password_changed_at DATETIME(6) NOT NULL DEFAULT CU
 }
 
 func (r MySQLRepository) ensureUsersFirebaseUID(ctx context.Context) error {
-	var count int
-	err := r.DB.QueryRowContext(ctx, `
-SELECT COUNT(*) FROM information_schema.COLUMNS
- WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'firebase_uid'`).Scan(&count)
-	if err != nil {
-		return fmt.Errorf("check users.firebase_uid: %w", err)
-	}
-	if count == 0 {
-		if _, err = r.DB.ExecContext(ctx, `
+	if _, err := r.addColumnIfMissing(ctx, "users", "firebase_uid", `
 ALTER TABLE users ADD COLUMN firebase_uid VARCHAR(128) NULL`); err != nil {
-			return fmt.Errorf("add users.firebase_uid: %w", err)
-		}
+		return err
 	}
 	return r.ensureUsersFirebaseUIDUnique(ctx)
 }
@@ -106,21 +88,8 @@ ALTER TABLE users ADD COLUMN firebase_uid VARCHAR(128) NULL`); err != nil {
 // ensureUsersFirebaseUIDUnique adds uq_users_firebase_uid when the column exists without the UNIQUE key
 // (e.g. ADD COLUMN succeeded but ADD UNIQUE failed, or the column was added manually).
 func (r MySQLRepository) ensureUsersFirebaseUIDUnique(ctx context.Context) error {
-	var idx int
-	err := r.DB.QueryRowContext(ctx, `
-SELECT COUNT(*) FROM information_schema.STATISTICS
- WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND INDEX_NAME = 'uq_users_firebase_uid'`).Scan(&idx)
-	if err != nil {
-		return fmt.Errorf("check uq_users_firebase_uid: %w", err)
-	}
-	if idx > 0 {
-		return nil
-	}
-	if _, err = r.DB.ExecContext(ctx, `
-ALTER TABLE users ADD UNIQUE KEY uq_users_firebase_uid (firebase_uid)`); err != nil {
-		return fmt.Errorf("add uq_users_firebase_uid: %w", err)
-	}
-	return nil
+	return r.addIndexIfMissing(ctx, "users", "uq_users_firebase_uid", `
+ALTER TABLE users ADD UNIQUE KEY uq_users_firebase_uid (firebase_uid)`)
 }
 
 // InitializeSessions creates the sessions table when missing (idempotent).

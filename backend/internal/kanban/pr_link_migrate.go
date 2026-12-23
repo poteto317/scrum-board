@@ -5,22 +5,6 @@ import (
 	"fmt"
 )
 
-func tableExists(ctx context.Context, r MySQLRepository, name string) (bool, error) {
-	var n int
-	err := r.DB.QueryRowContext(ctx, `
-SELECT COUNT(*) FROM information_schema.tables
- WHERE table_schema = DATABASE() AND table_name = ?`, name).Scan(&n)
-	return n > 0, err
-}
-
-func hasPositionColumn(ctx context.Context, r MySQLRepository) (bool, error) {
-	var n int
-	err := r.DB.QueryRowContext(ctx, `
-SELECT COUNT(*) FROM information_schema.columns
- WHERE table_schema = DATABASE() AND table_name = 'item_pr_links' AND column_name = 'position'`).Scan(&n)
-	return n > 0, err
-}
-
 // InitializePRLinks is additive for card/number data. It migrates the old
 // single-URL schema (item_id PK) to multi-row (item_id, position).
 // MySQL DDL auto-commits, so a crashed RENAME can leave item_pr_links__new
@@ -35,11 +19,11 @@ func (r MySQLRepository) InitializePRLinks(ctx context.Context) error {
 	}
 	defer r.DB.ExecContext(ctx, "SELECT RELEASE_LOCK('scrumboard_item_pr_links_migrate')")
 
-	hasMain, err := tableExists(ctx, r, "item_pr_links")
+	hasMain, err := r.tableExists(ctx, "item_pr_links")
 	if err != nil {
 		return err
 	}
-	hasNew, err := tableExists(ctx, r, "item_pr_links__new")
+	hasNew, err := r.tableExists(ctx, "item_pr_links__new")
 	if err != nil {
 		return err
 	}
@@ -56,7 +40,7 @@ func (r MySQLRepository) InitializePRLinks(ctx context.Context) error {
 		}
 		return r.ensurePRURLLookupIndex(ctx)
 	}
-	ready, err := hasPositionColumn(ctx, r)
+	ready, err := r.columnExists(ctx, "item_pr_links", "position")
 	if err != nil {
 		return err
 	}
@@ -93,15 +77,5 @@ SELECT item_id, 0, pr_url FROM item_pr_links WHERE pr_url <> ''`); err != nil {
 }
 
 func (r MySQLRepository) ensurePRURLLookupIndex(ctx context.Context) error {
-	ok, err := r.indexExists(ctx, "item_pr_links", "idx_item_pr_links_pr_url")
-	if err != nil {
-		return fmt.Errorf("check idx_item_pr_links_pr_url: %w", err)
-	}
-	if ok {
-		return nil
-	}
-	if _, err = r.DB.ExecContext(ctx, `ALTER TABLE item_pr_links ADD INDEX idx_item_pr_links_pr_url (pr_url)`); err != nil {
-		return fmt.Errorf("add idx_item_pr_links_pr_url: %w", err)
-	}
-	return nil
+	return r.addIndexIfMissing(ctx, "item_pr_links", "idx_item_pr_links_pr_url", `ALTER TABLE item_pr_links ADD INDEX idx_item_pr_links_pr_url (pr_url)`)
 }

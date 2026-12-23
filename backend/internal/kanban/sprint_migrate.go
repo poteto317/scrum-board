@@ -100,15 +100,9 @@ WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sprints' AND COLUMN_NAME = 'en
 }
 
 func (r MySQLRepository) migrateSprintsWeeklyRuleID(ctx context.Context) error {
-	ok, err := r.columnExists(ctx, "sprints", "weekly_rule_id")
-	if err != nil {
-		return fmt.Errorf("check sprints.weekly_rule_id: %w", err)
-	}
-	if ok {
-		return nil
-	}
-	if _, err = r.DB.ExecContext(ctx, `ALTER TABLE sprints ADD COLUMN weekly_rule_id BIGINT NULL`); err != nil {
-		return fmt.Errorf("add sprints.weekly_rule_id: %w", err)
+	added, err := r.addColumnIfMissing(ctx, "sprints", "weekly_rule_id", `ALTER TABLE sprints ADD COLUMN weekly_rule_id BIGINT NULL`)
+	if err != nil || !added {
+		return err
 	}
 	// FK added on greenfield DDL; existing DB may add column before sprint_weekly_rules exists (ordering above).
 	if _, err = r.DB.ExecContext(ctx, `

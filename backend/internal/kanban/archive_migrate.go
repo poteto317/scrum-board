@@ -14,15 +14,8 @@ func (r MySQLRepository) InitializeArchive(ctx context.Context) error {
 		{"done_at", "ALTER TABLE items ADD COLUMN done_at DATETIME(6) NULL"},
 		{"archived_at", "ALTER TABLE items ADD COLUMN archived_at DATETIME(6) NULL"},
 	} {
-		var count int
-		if err := r.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM information_schema.COLUMNS
-WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='items' AND COLUMN_NAME=?`, column.name).Scan(&count); err != nil {
-			return fmt.Errorf("check items.%s: %w", column.name, err)
-		}
-		if count == 0 {
-			if _, err := r.DB.ExecContext(ctx, column.ddl); err != nil {
-				return fmt.Errorf("add items.%s: %w", column.name, err)
-			}
+		if _, err := r.addColumnIfMissing(ctx, "items", column.name, column.ddl); err != nil {
+			return err
 		}
 	}
 	for _, index := range []struct {
@@ -32,14 +25,8 @@ WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='items' AND COLUMN_NAME=?`, column.
 		{"idx_items_project_archived", "ALTER TABLE items ADD INDEX idx_items_project_archived (project_id, archived_at, id)"},
 		{"idx_items_done_archived_deleted", "ALTER TABLE items ADD INDEX idx_items_done_archived_deleted (done_at, archived_at, deleted_at)"},
 	} {
-		exists, err := r.indexExists(ctx, "items", index.name)
-		if err != nil {
-			return fmt.Errorf("check %s: %w", index.name, err)
-		}
-		if !exists {
-			if _, err = r.DB.ExecContext(ctx, index.ddl); err != nil {
-				return fmt.Errorf("add %s: %w", index.name, err)
-			}
+		if err := r.addIndexIfMissing(ctx, "items", index.name, index.ddl); err != nil {
+			return err
 		}
 	}
 	if err := r.prepareHistory(ctx); err != nil {

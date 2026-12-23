@@ -3,39 +3,17 @@ package kanban
 import (
 	"context"
 	"database/sql"
-	"fmt"
 )
 
-// InitializeBacklogPositions adds cards.backlog_position when missing and backfills once.
+// InitializeBacklogPositions adds items.backlog_position when missing and backfills once.
 func (r MySQLRepository) InitializeBacklogPositions(ctx context.Context) error {
-	var count int
-	err := r.DB.QueryRowContext(ctx, `
-SELECT COUNT(*) FROM information_schema.COLUMNS
- WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'items' AND COLUMN_NAME = 'backlog_position'`).Scan(&count)
-	if err != nil {
-		return fmt.Errorf("check cards.backlog_position: %w", err)
-	}
-	if count == 0 {
-		if _, err = r.DB.ExecContext(ctx, "ALTER TABLE items ADD COLUMN backlog_position INT NOT NULL DEFAULT 0"); err != nil {
-			return fmt.Errorf("add cards.backlog_position: %w", err)
-		}
-	}
-	if err = backfillIdenticalBacklogPositions(ctx, r.DB); err != nil {
+	if _, err := r.addColumnIfMissing(ctx, "items", "backlog_position", "ALTER TABLE items ADD COLUMN backlog_position INT NOT NULL DEFAULT 0"); err != nil {
 		return err
 	}
-	var idx int
-	err = r.DB.QueryRowContext(ctx, `
-SELECT COUNT(*) FROM information_schema.STATISTICS
- WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'items' AND INDEX_NAME = 'items_backlog_position'`).Scan(&idx)
-	if err != nil {
-		return fmt.Errorf("check items_backlog_position: %w", err)
+	if err := backfillIdenticalBacklogPositions(ctx, r.DB); err != nil {
+		return err
 	}
-	if idx == 0 {
-		if _, err = r.DB.ExecContext(ctx, "ALTER TABLE items ADD INDEX items_backlog_position (backlog_position, id)"); err != nil {
-			return fmt.Errorf("add items_backlog_position: %w", err)
-		}
-	}
-	return nil
+	return r.addIndexIfMissing(ctx, "items", "items_backlog_position", "ALTER TABLE items ADD INDEX items_backlog_position (backlog_position, id)")
 }
 
 const backlogPositionCountSQL = "SELECT COUNT(*), COUNT(DISTINCT backlog_position) FROM items"
