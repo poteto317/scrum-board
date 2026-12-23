@@ -3,7 +3,6 @@ package kanban
 import (
 	"errors"
 	"net/http"
-	"strconv"
 )
 
 // codeLineCreateMaxBodyBytes fits the largest valid create body (a fully \u-escaped note).
@@ -68,9 +67,8 @@ func (h codeLineHandler) deleteCodeLineRecord(w http.ResponseWriter, r *http.Req
 		reply(w, 401, map[string]string{"message": msgLoginRequired})
 		return
 	}
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id <= 0 {
-		invalid(w, "コード行数の記録IDが不正です。")
+	id, ok := pathID(w, r, "id", "コード行数の記録IDが不正です。")
+	if !ok {
 		return
 	}
 	projectID, ok := h.requireProjectID(w, r)

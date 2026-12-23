@@ -5,16 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strconv"
 )
 
 func sprintPathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	n, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || n <= 0 {
-		invalid(w, "スプリントIDが不正です。")
-		return 0, false
-	}
-	return n, true
+	return pathID(w, r, "id", "スプリントIDが不正です。")
 }
 
 func failSprint(w http.ResponseWriter, err error) {

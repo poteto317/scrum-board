@@ -118,19 +118,14 @@ func decodeWithLimit(w http.ResponseWriter, r *http.Request, v any, maxBytes int
 	return true
 }
 func id(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	n, e := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if e != nil || n <= 0 {
-		invalid(w, "アイテムIDが不正です。")
-		return 0, false
-	}
-	return n, true
+	return pathID(w, r, "id", "アイテムIDが不正です。")
 }
 
-func pathPositiveInt64(w http.ResponseWriter, r *http.Request, name string) (int64, bool) {
-	raw := r.PathValue(name)
-	n, err := strconv.ParseInt(raw, 10, 64)
+// pathID reads the path value name as a positive id. It answers 400 with message itself.
+func pathID(w http.ResponseWriter, r *http.Request, name, message string) (int64, bool) {
+	n, err := strconv.ParseInt(r.PathValue(name), 10, 64)
 	if err != nil || n <= 0 {
-		invalid(w, "IDが不正です。")
+		invalid(w, message)
 		return 0, false
 	}
 	return n, true
@@ -174,10 +169,5 @@ func parsePositiveIDList(raw json.RawMessage, maxRaw int, dedupe bool) ([]int64,
 }
 
 func taskNumber(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	n, err := strconv.ParseInt(r.PathValue("number"), 10, 64)
-	if err != nil || n <= 0 {
-		invalid(w, "タスク番号が不正です。")
-		return 0, false
-	}
-	return n, true
+	return pathID(w, r, "number", "タスク番号が不正です。")
 }

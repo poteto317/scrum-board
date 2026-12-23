@@ -183,12 +183,7 @@ func (h handler) requireCommentModifyACL(w http.ResponseWriter, r *http.Request,
 }
 
 func commentPathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	commentID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || commentID <= 0 {
-		invalid(w, "コメントIDが不正です。")
-		return 0, false
-	}
-	return commentID, true
+	return pathID(w, r, "id", "コメントIDが不正です。")
 }
 
 func commentCreateUnknownFields(raw map[string]json.RawMessage) string {
