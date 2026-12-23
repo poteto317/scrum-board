@@ -585,13 +585,11 @@ FROM sprints WHERE id=?`, id)
 // row is aliased c, its number n.
 const sprintMemberColumns = "c.id, n.item_number, c.title, c.column_id, c.view_access, c.edit_access, c.created_by_user_id"
 
-// scanSprintItem scans one row of sprintMemberColumns; lead are the destinations of the columns
-// selected before them, in the same order as in the SELECT.
-func scanSprintItem(rows *sql.Rows, lead ...any) (SprintItem, error) {
+// scanSprintItem scans one row of sprintMemberColumns.
+func scanSprintItem(rows *sql.Rows) (SprintItem, error) {
 	var it SprintItem
 	var createdBy sql.NullInt64
-	dest := slices.Concat(lead, []any{&it.ID, &it.Number, &it.Title, &it.ColumnID, &it.ViewAccess, &it.EditAccess, &createdBy})
-	if err := rows.Scan(dest...); err != nil {
+	if err := rows.Scan(&it.ID, &it.Number, &it.Title, &it.ColumnID, &it.ViewAccess, &it.EditAccess, &createdBy); err != nil {
 		return SprintItem{}, err
 	}
 	it.CreatedByUserID = nullInt64Ptr(createdBy)
@@ -624,47 +622,13 @@ ORDER BY si.position ASC, c.id ASC`, sprintID, sprintID)
 	return out, rows.Err()
 }
 
-// loadSprintItemsBySprint reads the members of all the given sprints in one statement, in
-// position order, keyed by sprint id. A sprint without members has no entry.
-func loadSprintItemsBySprint(ctx context.Context, q interface {
-	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
-}, sprintIDs []int64) (map[int64][]SprintItem, error) {
-	out := map[int64][]SprintItem{}
-	for chunk := range slices.Chunk(sprintIDs, sprintBatchSize) {
-		rows, err := q.QueryContext(ctx, `
-SELECT si.sprint_id, `+sprintMemberColumns+`
-FROM sprint_items si
-JOIN sprints s ON s.id=si.sprint_id
-JOIN items c ON c.id=si.item_id AND c.project_id=s.project_id
-JOIN item_numbers n ON n.item_id=c.id
-WHERE si.sprint_id IN (`+placeholders(len(chunk))+`) AND c.deleted_at IS NULL
-ORDER BY si.sprint_id, si.position ASC, c.id ASC`, int64Args(chunk)...)
-		if err != nil {
-			return nil, err
-		}
-		for rows.Next() {
-			var sprintID int64
-			it, err := scanSprintItem(rows, &sprintID)
-			if err != nil {
-				rows.Close()
-				return nil, err
-			}
-			out[sprintID] = append(out[sprintID], it)
-		}
-		err = rows.Err()
-		rows.Close()
-		if err != nil {
-			return nil, err
-		}
-	}
-	return out, nil
-}
-
 // sprintACLStubColumns are enough for list ItemCount after ACL (see visibleSprintItemIDs).
 const sprintACLStubColumns = "c.id, c.view_access, c.edit_access, c.created_by_user_id"
 
-// loadSprintItemACLStubsBySprint loads ACL fields only (no title/number/column, no item_numbers).
-// Chunking matches loadSprintItemsBySprint.
+// loadSprintItemACLStubsBySprint loads ACL fields only (no title/number/column); item_numbers is
+// joined to keep the same members as the detail, but not read. It reads the members of all the
+// given sprints, sprintBatchSize sprint ids per statement, keyed by sprint id in position order.
+// A sprint without members has no entry.
 func loadSprintItemACLStubsBySprint(ctx context.Context, q interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }, sprintIDs []int64) (map[int64][]SprintItem, error) {
