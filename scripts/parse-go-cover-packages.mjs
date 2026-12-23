@@ -6,6 +6,7 @@
  */
 
 import { MAX_BREAKDOWN_ENTRIES, MAX_NAME_RUNES } from './coverage-limits.mjs';
+import { isPercent, roundPercent } from './coverage-percent.mjs';
 
 function addSample(map, name, percent) {
   const cur = map.get(name) || { sum: 0, n: 0 };
@@ -18,7 +19,7 @@ function toSortedLines(map, kind) {
   return [...map.entries()]
     .map(([name, { sum, n }]) => ({
       name,
-      percent: Math.round((sum / n) * 10) / 10,
+      percent: roundPercent(sum / n),
       kind,
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -41,7 +42,7 @@ export function parseGoCoverBreakdown(text, { maxEntries = MAX_BREAKDOWN_ENTRIES
     if (!m) continue;
     const filePath = m[1];
     const percent = Number(m[2]);
-    if (!Number.isFinite(percent) || percent < 0 || percent > 100) continue;
+    if (!isPercent(percent)) continue;
     const slash = Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\'));
     const dir = slash >= 0 ? filePath.slice(0, slash) : filePath;
     if (dir && [...dir].length <= MAX_NAME_RUNES) addSample(dirs, dir, percent);
