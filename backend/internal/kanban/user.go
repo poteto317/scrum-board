@@ -33,7 +33,6 @@ const (
 
 var (
 	ErrUnauthorized            = errors.New("unauthorized")
-	ErrForbidden               = errors.New("forbidden")
 	ErrLastAdmin               = errors.New("last admin")
 	ErrSelfDisable             = errors.New("self disable")
 	ErrLoginNameTaken          = errors.New("login name taken")

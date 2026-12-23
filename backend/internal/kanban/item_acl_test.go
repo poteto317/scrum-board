@@ -2,8 +2,6 @@ package kanban
 
 import "testing"
 
-func ptrID(id int64) *int64 { return &id }
-
 func TestApplyViewerACLFlags(t *testing.T) {
 	creatorID := int64(10)
 	member := &User{ID: 2, Role: RoleMember}

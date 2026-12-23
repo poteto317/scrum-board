@@ -18,14 +18,6 @@ func (h handler) loadRoadmapProject(w http.ResponseWriter, r *http.Request, proj
 	return p, true
 }
 
-func (h handler) requireRoadmapView(w http.ResponseWriter, r *http.Request, projectID int64) bool {
-	p, ok := h.loadRoadmapProject(w, r, projectID)
-	if !ok {
-		return false
-	}
-	return h.allowRoadmapView(w, r, p)
-}
-
 func (h handler) allowRoadmapView(w http.ResponseWriter, r *http.Request, p Project) bool {
 	if p.RoadmapView == RoadmapViewPublic {
 		return true

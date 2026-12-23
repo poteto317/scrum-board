@@ -7,7 +7,6 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -287,12 +286,4 @@ func scanUserAndAPIKey(s userScanner) (User, APIKey, error) {
 	applyUserScan(&u, disabled, firebase)
 	applyAPIKeyScan(&k, lastUsed, revoked)
 	return u, k, nil
-}
-
-// mintAPIKeyForTests derives prefix/hash for an already-formatted plaintext key.
-func mintAPIKeyForTests(plaintext string) (prefix, hash string) {
-	if !strings.HasPrefix(plaintext, apiKeyPrefix) {
-		panic(fmt.Sprintf("test key must start with %s", apiKeyPrefix))
-	}
-	return plaintext[:apiKeyPrefixLen], hashAPIKeyPlaintext(plaintext)
 }

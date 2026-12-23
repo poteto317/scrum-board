@@ -19,11 +19,6 @@ func validPRURL(value string) bool {
 	return len(parts) == 3 && parts[1] != "." && parts[1] != ".." && parts[2] != "." && parts[2] != ".."
 }
 
-func normalizePRURL(value string) (string, bool) {
-	value = strings.TrimSpace(value)
-	return value, validPRURL(value)
-}
-
 // normalizePRURLs trims each element. Empty or whitespace-only elements fail.
 // Duplicates (exact match after trim) fail. Nil or empty input yields a non-nil empty slice.
 func normalizePRURLs(values []string) ([]string, bool) {
