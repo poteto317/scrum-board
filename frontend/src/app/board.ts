@@ -70,10 +70,8 @@ import { formatItemNumber } from './item-number';
 import { viewAccessLabel } from './item-acl';
 import { BoardData, BoardSettings, CardLayout, Item, Column } from './models';
 import { AppOrigin } from './app-origin';
-import { CopyCommandFeedback } from './copy-command-feedback';
 import { CopyFeedbackBanner } from './copy-feedback-banner';
-import { CopyLinkFeedback } from './copy-link-feedback';
-import { LatestCopyFeedback } from './latest-copy-feedback';
+import { createItemCopyActions } from './item-copy-actions';
 import { ConditionalGetResult, etagFetchKey, resolveBoardConditional } from './conditional-get';
 import { sameJson, startLiveRefresh, zoneAwareTimers } from './live-refresh';
 import { scheduleScrollRestore } from './list-scroll-restore';
@@ -104,7 +102,6 @@ import { ColumnDragDirective } from './column-drag.directive';
 import { AddColumnPanel } from './add-column-panel';
 import { AddItemPanel } from './add-item-panel';
 import { AddItemDraft } from './add-item-draft';
-import { CommandMenu } from './command-menu';
 import { CommandMenuList } from './command-menu-list';
 
 @Component({
@@ -153,7 +150,6 @@ export class Board implements OnInit {
   /** ETag by fetchKey (projectId query or 0). */
   private boardEtags = new Map<number, string>();
   private projectSwitchSub?: Subscription;
-  private readonly appOrigin = inject(AppOrigin);
   private readonly router = inject(Router);
   private readonly location = inject(Location);
   private readonly injector = inject(Injector);
@@ -183,9 +179,6 @@ export class Board implements OnInit {
   readonly reorderError = signal('');
   readonly reorderConflict = signal(false);
   readonly reorderAnnouncement = signal('');
-  private readonly copyStatus = new LatestCopyFeedback(this.destroyRef);
-  private readonly linkCopy = new CopyLinkFeedback(this.destroyRef, this.copyStatus);
-  private readonly commandCopy = new CopyCommandFeedback(this.destroyRef, this.copyStatus);
   private autoScrollTimer: ReturnType<typeof setInterval> | null = null;
   private dragPointer: { x: number; y: number } | null = null;
   private dragMovedSub: Subscription | null = null;
@@ -198,17 +191,18 @@ export class Board implements OnInit {
     this.stopAutoScrollTimer();
     this.stopDragMoved();
   });
-  readonly copyLinkAnnouncement = this.linkCopy.message;
-  readonly copyCommandAnnouncement = this.commandCopy.message;
-  readonly copyFeedback = this.copyStatus.message;
-  readonly copyFeedbackKind = this.copyStatus.kind;
-  readonly commandMenu = new CommandMenu({
+  private readonly copyActions = createItemCopyActions({
     api: this.api,
-    appOrigin: this.appOrigin,
-    commandCopy: this.commandCopy,
+    appOrigin: inject(AppOrigin),
+    destroyRef: this.destroyRef,
     zone: this.zone,
     injector: this.injector,
   });
+  readonly copyLinkAnnouncement = this.copyActions.copyLinkAnnouncement;
+  readonly copyCommandAnnouncement = this.copyActions.copyCommandAnnouncement;
+  readonly copyFeedback = this.copyActions.copyFeedback;
+  readonly copyFeedbackKind = this.copyActions.copyFeedbackKind;
+  readonly commandMenu = this.copyActions.commandMenu;
   readonly draggingColumnId = signal<number | null>(null);
   /**
    * The card CDK is dragging: from (cdkDragStarted) until (cdkDragEnded), which CDK emits only after the preview has
@@ -466,10 +460,8 @@ export class Board implements OnInit {
     return resolveBoardConditional(this.api, projectId, etag);
   }
 
-  async copyItemLink(number: number, projectId?: number) {
-    const origin = await this.appOrigin.resolve();
-    const scopedId = scopedProjectId(projectId);
-    return this.linkCopy.copyItemNumber(number, origin, scopedId);
+  copyItemLink(number: number, projectId?: number) {
+    return this.copyActions.copyItemLink(number, projectId);
   }
 
   @HostListener('document:click', ['$event'])
