@@ -4,6 +4,8 @@ import { Item, SPRINT_GOAL_MAX_SCALARS, Sprint } from './models';
 import {
   buildSprintMemberCandidates,
   buildSprintMetaPatch,
+  carryOverSprintMetaDraft,
+  hasUnsavedSprintMeta,
   sprintMetaDraftFromSprint,
   parseOptionalSprintVelocityInput,
   validateSprintCompleteVelocity,
@@ -83,6 +85,81 @@ describe('sprint-detail-helpers', () => {
     const draft = sprintMetaDraftFromSprint(s);
     expect(buildSprintMetaPatch(s, draft)).toBeNull();
     expect(buildSprintMetaPatch(s, { ...draft, goal: 'new' })).toEqual({ goal: 'new' });
+  });
+
+  describe('unsaved input across a reload', () => {
+    const before = sprint({
+      id: 1,
+      name: 'S',
+      status: 'completed',
+      goal: 'old',
+      startDate: '2026-01-01',
+      endDate: '2026-01-14',
+      velocity: 3,
+    });
+    const after: Sprint = {
+      ...before,
+      name: 'server',
+      goal: 'server',
+      startDate: '2026-02-01',
+      endDate: '2026-02-14',
+      velocity: 5,
+    };
+    const typed = {
+      name: 'typed',
+      goal: 'typed',
+      startDate: '2026-03-01',
+      endDate: '2026-03-14',
+      velocity: '9',
+    };
+    const untouched = sprintMetaDraftFromSprint(before);
+    const loaded = sprintMetaDraftFromSprint(after);
+
+    it('follows the server when nothing was typed', () => {
+      expect(carryOverSprintMetaDraft(before, after, untouched)).toEqual(loaded);
+    });
+
+    it.each(['name', 'goal', 'startDate', 'endDate', 'velocity'] as const)(
+      'keeps only the typed %s',
+      (field) => {
+        const draft = { ...untouched, [field]: typed[field] };
+
+        const kept = carryOverSprintMetaDraft(before, after, draft);
+
+        expect(kept).toEqual({ ...loaded, [field]: typed[field] });
+        expect(hasUnsavedSprintMeta(after, kept)).toBe(true);
+        expect(hasUnsavedSprintMeta(after, loaded)).toBe(false);
+      },
+    );
+
+    it('keeps input that is not valid yet', () => {
+      const draft = { ...untouched, name: '', velocity: '-1' };
+
+      expect(carryOverSprintMetaDraft(before, after, draft)).toEqual({
+        ...loaded,
+        name: '',
+        velocity: '-1',
+      });
+    });
+
+    it('shows a saved field the way the server stored it', () => {
+      const draft = { ...untouched, name: ' server ', velocity: '05' };
+
+      expect(carryOverSprintMetaDraft(before, after, draft)).toEqual(loaded);
+    });
+
+    it('follows the server for an emptied end date, which is never sent', () => {
+      const draft = { ...untouched, endDate: '' };
+
+      expect(carryOverSprintMetaDraft(before, after, draft)).toEqual(loaded);
+    });
+
+    it('treats a missing velocity as an empty one', () => {
+      const none = { ...before, velocity: undefined as unknown as null };
+
+      expect(hasUnsavedSprintMeta(none, sprintMetaDraftFromSprint(none))).toBe(false);
+      expect(hasUnsavedSprintMeta(before, { ...untouched, velocity: '' })).toBe(true);
+    });
   });
 
   it('buildSprintMemberCandidates filters project + edit and retains members', () => {
