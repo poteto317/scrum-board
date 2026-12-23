@@ -260,11 +260,7 @@ func lockCardsInColumns(ctx context.Context, tx *sql.Tx, columnIDs []int64, proj
 		return nil, ErrItemOrder
 	}
 	query := "SELECT id, column_id, project_id, position, offset_y, done_at, updated_at FROM items WHERE project_id=? AND deleted_at IS NULL AND archived_at IS NULL AND column_id IN (" + placeholders(len(columnIDs)) + ") ORDER BY id FOR UPDATE"
-	args := make([]any, 0, len(columnIDs)+1)
-	args = append(args, projectID)
-	for _, id := range columnIDs {
-		args = append(args, id)
-	}
+	args := append([]any{projectID}, int64Args(columnIDs)...)
 	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err

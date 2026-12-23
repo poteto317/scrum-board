@@ -54,16 +54,11 @@ func attachPRURLs(ctx context.Context, q queryable, cards []Item) error {
 	}
 	ids := make([]any, len(cards))
 	index := make(map[int64]int, len(cards))
-	placeholders := make([]byte, 0, len(cards)*2)
 	for i, c := range cards {
 		ids[i] = c.ID
 		index[c.ID] = i
-		if i > 0 {
-			placeholders = append(placeholders, ',')
-		}
-		placeholders = append(placeholders, '?')
 	}
-	rows, err := q.QueryContext(ctx, "SELECT item_id, pr_url FROM item_pr_links WHERE item_id IN ("+string(placeholders)+") ORDER BY item_id, position", ids...)
+	rows, err := q.QueryContext(ctx, "SELECT item_id, pr_url FROM item_pr_links WHERE item_id IN ("+placeholders(len(cards))+") ORDER BY item_id, position", ids...)
 	if err != nil {
 		return err
 	}

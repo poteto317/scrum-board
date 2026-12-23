@@ -41,8 +41,6 @@ func buildIntCaseColumnUpdateSQL(column string, ids []int64, values []int) (stri
 	}
 	expr += " END"
 	query := "UPDATE items SET " + column + "=" + expr + ", updated_at=updated_at WHERE id IN (" + placeholders(n) + ")"
-	for _, id := range ids {
-		args = append(args, id)
-	}
+	args = append(args, int64Args(ids)...)
 	return query, args
 }

@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
 	"time"
 )
 
@@ -185,15 +184,9 @@ func (r MySQLRepository) AssertProjectAIChatImagesPending(ctx context.Context, p
 	if len(ids) == 0 {
 		return nil
 	}
-	placeholders := make([]string, len(ids))
-	args := make([]any, 0, len(ids)+2)
-	args = append(args, projectID, userID)
-	for i, id := range ids {
-		placeholders[i] = "?"
-		args = append(args, id)
-	}
+	args := append([]any{projectID, userID}, int64Args(ids)...)
 	q := fmt.Sprintf(`SELECT COUNT(*) FROM project_ai_chat_images
-WHERE project_id=? AND user_id=? AND message_id IS NULL AND id IN (%s)`, strings.Join(placeholders, ","))
+WHERE project_id=? AND user_id=? AND message_id IS NULL AND id IN (%s)`, placeholders(len(ids)))
 	var n int
 	if err := r.DB.QueryRowContext(ctx, q, args...).Scan(&n); err != nil {
 		return err
@@ -216,17 +209,11 @@ func (r MySQLRepository) ListProjectAIChatImagesByMessageIDs(
 	if len(messageIDs) == 0 {
 		return out, nil
 	}
-	placeholders := make([]string, len(messageIDs))
-	args := make([]any, 0, len(messageIDs)+2)
-	args = append(args, projectID, userID)
-	for i, id := range messageIDs {
-		placeholders[i] = "?"
-		args = append(args, id)
-	}
+	args := append([]any{projectID, userID}, int64Args(messageIDs)...)
 	q := fmt.Sprintf(`SELECT message_id, content_type,
   CASE WHEN content_type LIKE 'video/%%' THEN NULL ELSE bytes END
 FROM project_ai_chat_images
-WHERE project_id=? AND user_id=? AND message_id IN (%s) ORDER BY id`, strings.Join(placeholders, ","))
+WHERE project_id=? AND user_id=? AND message_id IN (%s) ORDER BY id`, placeholders(len(messageIDs)))
 	rows, err := r.DB.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list project ai chat image bytes: %w", err)
@@ -300,15 +287,9 @@ func (r MySQLRepository) attachProjectAIChatImages(ctx context.Context, projectI
 	if len(ids) == 0 {
 		return nil
 	}
-	placeholders := make([]string, len(ids))
-	args := make([]any, 0, len(ids)+2)
-	args = append(args, projectID, userID)
-	for i, id := range ids {
-		placeholders[i] = "?"
-		args = append(args, id)
-	}
+	args := append([]any{projectID, userID}, int64Args(ids)...)
 	q := fmt.Sprintf(`SELECT id, message_id, content_type FROM project_ai_chat_images
-WHERE project_id=? AND user_id=? AND message_id IN (%s) ORDER BY id`, strings.Join(placeholders, ","))
+WHERE project_id=? AND user_id=? AND message_id IN (%s) ORDER BY id`, placeholders(len(ids)))
 	rows, err := r.DB.QueryContext(ctx, q, args...)
 	if err != nil {
 		return fmt.Errorf("list project ai chat images: %w", err)
