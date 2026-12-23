@@ -498,7 +498,8 @@ func TestPerfRecordReadsKeepFields(t *testing.T) {
 	db := mysqlTestDB(t, "")
 	r := MySQLRepository{DB: db}
 	ctx := t.Context()
-	u := scalar[int64](t, db, `SELECT id FROM users WHERE login_name='admin'`)
+	// A second user, so that the creator id differs from the project id (both are 1 for the seeded admin).
+	u := must(r.CreateUser(ctx, UserCreateInput{LoginName: "second", DisplayName: "second", Password: "test-password"}))(t).ID
 	note1, source1, note2, source2 := "note1", "source1", "note2", "source2"
 	samples := []PerfSample{{Path: "/a", MedianMs: 10}, {Path: "/b", MedianMs: 30}}
 	var created []PerfRecord
