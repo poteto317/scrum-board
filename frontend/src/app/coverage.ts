@@ -10,11 +10,11 @@ import {
   ChangeDetectionStrategy,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Subscription, finalize } from 'rxjs';
+import { Subscription } from 'rxjs';
 import { Api, CoverageRecord } from './api';
 import { errorMessage } from './api-error';
+import { ProjectRecordList } from './project-record-list';
 import { ProjectSession } from './project-session';
-import { bindProjectSwitchReload } from './project-switch-reload';
 import { buildCoverageChartModel } from './coverage-chart';
 import {
   hasBreakdown,
@@ -37,14 +37,25 @@ export class CoveragePage implements OnInit {
   private readonly projectSession = inject(ProjectSession);
   private readonly destroyRef = inject(DestroyRef);
 
-  readonly projectSwitching = computed(() => this.projectSession.switching());
-  readonly items = signal<CoverageRecord[]>([]);
-  readonly loading = signal(true);
-  readonly error = signal('');
-  readonly actionError = signal('');
-  readonly busyId = signal<number | null>(null);
+  private readonly list = new ProjectRecordList<CoverageRecord>({
+    projectSession: this.projectSession,
+    destroyRef: this.destroyRef,
+    list: (projectId) => this.api.listCoverageRecords(projectId),
+    remove: (id, projectId) => this.api.deleteCoverageRecord(id, projectId),
+    onLoadStart: () => this.cancelBreakdownFetch(),
+    onSwitchReloadStart: () => this.cancelBreakdownFetch(),
+    onLoaded: () => this.ensureBreakdownForCurrent(),
+    onRemoved: () => this.ensureBreakdownForCurrent(),
+  });
+
+  readonly projectSwitching = this.list.projectSwitching;
+  readonly items = this.list.items;
+  readonly loading = this.list.loading;
+  readonly error = this.list.error;
+  readonly actionError = this.list.actionError;
+  readonly busyId = this.list.busyId;
   readonly breakdownLoading = signal(false);
-  readonly pageBusy = computed(() => this.busyId() !== null || this.projectSwitching());
+  readonly pageBusy = this.list.pageBusy;
   readonly chart = computed(() => {
     if (this.loading() || this.error() || this.projectSession.activeId() == null) return null;
     return buildCoverageChartModel(this.items());
@@ -65,25 +76,14 @@ export class CoveragePage implements OnInit {
     return picked;
   });
 
-  private loadGeneration = 0;
   private breakdownGeneration = 0;
-  private actionGeneration = 0;
-  private projectSwitchSub?: Subscription;
   private breakdownSub?: Subscription;
-  private actionLocked = false;
 
   ngOnInit() {
-    this.load();
-    bindProjectSwitchReload(this.projectSession, this.destroyRef, () =>
-      this.reloadForProjectSwitch(),
-    );
+    this.list.start();
     this.destroyRef.onDestroy(() => {
-      this.projectSwitchSub?.unsubscribe();
       this.breakdownSub?.unsubscribe();
-      this.loadGeneration++;
       this.breakdownGeneration++;
-      this.actionGeneration++;
-      this.actionLocked = false;
     });
   }
 
@@ -94,74 +94,12 @@ export class CoveragePage implements OnInit {
   }
 
   load() {
-    this.cancelBreakdownFetch();
-    const generation = ++this.loadGeneration;
-    this.loading.set(true);
-    this.error.set('');
-    this.actionError.set('');
-    const projectId = this.projectSession.activeId();
-    if (projectId == null) {
-      this.items.set([]);
-      this.loading.set(false);
-      return;
-    }
-    this.api
-      .listCoverageRecords(projectId)
-      .pipe(
-        finalize(() => {
-          if (generation === this.loadGeneration) this.loading.set(false);
-        }),
-      )
-      .subscribe({
-        next: (res) => {
-          if (generation !== this.loadGeneration) return;
-          this.items.set(res.items ?? []);
-          this.projectSession.endSwitch();
-          this.ensureBreakdownForCurrent();
-        },
-        error: (err) => {
-          if (generation !== this.loadGeneration) return;
-          this.items.set([]);
-          this.error.set(errorMessage(err));
-          this.projectSession.endSwitch();
-        },
-      });
+    this.list.load();
   }
 
   /** @internal project-switch reload with stale-response protection. */
   reloadForProjectSwitch() {
-    this.projectSwitchSub?.unsubscribe();
-    this.cancelBreakdownFetch();
-    const generation = ++this.loadGeneration;
-    ++this.actionGeneration;
-    this.busyId.set(null);
-    this.actionLocked = false;
-    this.loading.set(true);
-    this.error.set('');
-    this.actionError.set('');
-    const projectId = this.projectSession.activeId();
-    if (projectId == null) {
-      this.items.set([]);
-      this.loading.set(false);
-      this.projectSession.endSwitch();
-      return;
-    }
-    this.projectSwitchSub = this.api.listCoverageRecords(projectId).subscribe({
-      next: (res) => {
-        if (generation !== this.loadGeneration) return;
-        this.items.set(res.items ?? []);
-        this.loading.set(false);
-        this.projectSession.endSwitch();
-        this.ensureBreakdownForCurrent();
-      },
-      error: (err) => {
-        if (generation !== this.loadGeneration) return;
-        this.items.set([]);
-        this.error.set(errorMessage(err));
-        this.loading.set(false);
-        this.projectSession.endSwitch();
-      },
-    });
+    this.list.reloadForProjectSwitch();
   }
 
   selectRecord(id: number) {
@@ -230,33 +168,6 @@ export class CoveragePage implements OnInit {
   }
 
   remove(record: CoverageRecord) {
-    if (this.actionLocked || this.pageBusy()) return;
-    const projectId = this.projectSession.activeId();
-    if (projectId == null) return;
-    const generation = ++this.actionGeneration;
-    this.actionLocked = true;
-    this.busyId.set(record.id);
-    this.actionError.set('');
-    this.api
-      .deleteCoverageRecord(record.id, projectId)
-      .pipe(
-        finalize(() => {
-          if (generation === this.actionGeneration) {
-            this.actionLocked = false;
-            this.busyId.set(null);
-          }
-        }),
-      )
-      .subscribe({
-        next: () => {
-          if (generation !== this.actionGeneration) return;
-          this.items.update((rows) => rows.filter((row) => row.id !== record.id));
-          this.ensureBreakdownForCurrent();
-        },
-        error: (err) => {
-          if (generation !== this.actionGeneration) return;
-          this.actionError.set(errorMessage(err));
-        },
-      });
+    this.list.remove(record);
   }
 }
