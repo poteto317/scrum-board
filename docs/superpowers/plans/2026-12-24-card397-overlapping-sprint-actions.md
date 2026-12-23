@@ -198,7 +198,7 @@ Expected: 重なりのテスト（`settles each on its own`）などが失敗す
 - [ ] **Step 2: diff の残りを当て、通ることを確かめる**
 
 Run: `node scripts/run-ng-test.mjs --watch=false --include='src/app/sprint-detail*.spec.ts'`
-Expected: 4 ファイル、194 件すべて成功
+Expected: 4 ファイル、195 件すべて成功
 
 - [ ] **Step 3: 実装を 1 か所ずつ壊し、テストが落ちることを確かめる**
 
@@ -208,7 +208,7 @@ Expected: どれも 1 件以上が失敗する
 - [ ] **Step 4: 全件のテストとビルド**
 
 Run: `npm test -- --watch=false` と `npm run build`
-Expected: 202 ファイル、2977 件すべて成功。ビルドは終了コード 0
+Expected: 202 ファイル、2978 件すべて成功。ビルドは終了コード 0
 
 ```diff
 --- a/frontend/src/app/sprint-detail.ts
@@ -281,7 +281,7 @@ Expected: 202 ファイル、2977 件すべて成功。ビルドは終了コー�
      if (this.routeId <= 0) {
        this.loading.set(false);
        this.projectSession.endSwitch();
-@@ -192,29 +205,36 @@ export class SprintDetail implements OnInit {
+@@ -192,29 +205,37 @@ export class SprintDetail implements OnInit {
      });
    }
  
@@ -289,6 +289,7 @@ Expected: 202 ファイル、2977 件すべて成功。ビルドは終了コー�
 +  /** Shows a loaded sprint. Unsaved input is discarded, unless it was made on `previous`. */
 +  private applyLoaded(sprint: Sprint, boardItems: Item[], previous: Sprint | null = null) {
 +    this.reloadError.set('');
++    if (!previous) this.saveError.set('');
      if (!this.sprintBelongsToActiveProject(sprint)) {
        return;
      }
@@ -331,7 +332,7 @@ Expected: 202 ファイル、2977 件すべて成功。ビルドは終了コー�
    }
  
    private sprintBelongsToActiveProject(sprint: Sprint): boolean {
-@@ -228,37 +248,44 @@ export class SprintDetail implements OnInit {
+@@ -228,37 +249,44 @@ export class SprintDetail implements OnInit {
      return false;
    }
  
@@ -389,7 +390,7 @@ Expected: 202 ファイル、2977 件すべて成功。ビルドは終了コー�
      busy.set(true);
      errorTarget.set('');
      const projectId = this.projectSession.activeId() ?? undefined;
-@@ -272,11 +299,15 @@ export class SprintDetail implements OnInit {
+@@ -272,11 +300,15 @@ export class SprintDetail implements OnInit {
          next: () => {
            if (generation !== this.actionGeneration) return;
            onSaved?.();
@@ -407,7 +408,7 @@ Expected: 202 ファイル、2977 件すべて成功。ビルドは終了コー�
          },
        });
    }
-@@ -322,13 +353,7 @@ export class SprintDetail implements OnInit {
+@@ -322,13 +354,7 @@ export class SprintDetail implements OnInit {
    saveMeta() {
      const sprint = this.sprint();
      if (!sprint || this.savingMeta() || this.projectSwitching()) return;
@@ -422,7 +423,7 @@ Expected: 202 ファイル、2977 件すべて成功。ビルドは終了コー�
      const validationError = validateSprintMetaForSave(
        draft.name,
        draft.goal,
-@@ -365,7 +390,7 @@ export class SprintDetail implements OnInit {
+@@ -365,7 +391,7 @@ export class SprintDetail implements OnInit {
        return;
      }
      const velocity = parsed.velocity;
@@ -431,7 +432,7 @@ Expected: 202 ファイル、2977 件すべて成功。ビルドは終了コー�
        this.metaDirty.set(false);
        return;
      }
-@@ -379,8 +404,11 @@ export class SprintDetail implements OnInit {
+@@ -379,8 +405,11 @@ export class SprintDetail implements OnInit {
      if (!sprint || !this.membersEditable() || this.savingMembers() || this.projectSwitching()) {
        return;
      }
@@ -566,7 +567,7 @@ Expected: 202 ファイル、2977 件すべて成功。ビルドは終了コー�
      });
  
      it.each(OUTCOMES)('ignores a %s after the page is destroyed', (outcome) => {
-@@ -378,31 +391,278 @@ describe('SprintDetail actions', () => {
+@@ -378,31 +391,296 @@ describe('SprintDetail actions', () => {
    ] as const;
  
    describe.each(OVERLAPS)('%s then %s on a %s sprint', (earlier, later, status) => {
@@ -675,12 +676,15 @@ Expected: 202 ファイル、2977 件すべて成功。ビルドは終了コー�
 +    expect(c.reloadError()).toBe('');
 +  });
 +
-+  it.each(['load', 'reloadForProjectSwitch'] as const)('%s clears a reload failure', (name) => {
-+    const { c } = setup('planned');
++  it.each(['load', 'reloadForProjectSwitch'] as const)('%s clears old failures at once', (name) => {
++    const { c, api } = setup('planned');
++    api.getSprint.mockReturnValue(new Subject<Sprint>());
++    c.saveError.set('保存の失敗');
 +    c.reloadError.set('読み直しの失敗');
 +
 +    c[name]();
 +
++    expect(c.saveError()).toBe('');
 +    expect(c.reloadError()).toBe('');
 +  });
 +
@@ -699,6 +703,21 @@ Expected: 202 ファイル、2977 件すべて成功。ビルドは終了コー�
 +
 +    expect(c.sprint()?.id).toBe(9);
 +    expect(c.reloadError()).toBe('');
++  });
++
++  it('clears an action failure that came before another sprint finished loading', () => {
++    const { c, api, seed, responses, paramMap } = setup('planned');
++    c.activate();
++    const load = new Subject<Sprint>();
++    api.getSprint.mockReturnValueOnce(load);
++    paramMap.next(new Map([['id', '9']]));
++    settle(responses[0], 'failure', seed, '前のスプリントの失敗');
++    expect(c.saveError()).toBe('前のスプリントの失敗');
++
++    settle(load, 'success', { ...seed, id: 9 });
++
++    expect(c.sprint()?.id).toBe(9);
++    expect(c.saveError()).toBe('');
 +  });
 +
 +  it('lets the page be used again after overlapping actions', () => {

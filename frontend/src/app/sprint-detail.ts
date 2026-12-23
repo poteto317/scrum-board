@@ -208,6 +208,7 @@ export class SprintDetail implements OnInit {
   /** Shows a loaded sprint. Unsaved input is discarded, unless it was made on `previous`. */
   private applyLoaded(sprint: Sprint, boardItems: Item[], previous: Sprint | null = null) {
     this.reloadError.set('');
+    if (!previous) this.saveError.set('');
     if (!this.sprintBelongsToActiveProject(sprint)) {
       return;
     }

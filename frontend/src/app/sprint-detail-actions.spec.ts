@@ -504,6 +504,21 @@ describe('SprintDetail actions', () => {
     expect(c.reloadError()).toBe('');
   });
 
+  it('clears an action failure that came before another sprint finished loading', () => {
+    const { c, api, seed, responses, paramMap } = setup('planned');
+    c.activate();
+    const load = new Subject<Sprint>();
+    api.getSprint.mockReturnValueOnce(load);
+    paramMap.next(new Map([['id', '9']]));
+    settle(responses[0], 'failure', seed, '前のスプリントの失敗');
+    expect(c.saveError()).toBe('前のスプリントの失敗');
+
+    settle(load, 'success', { ...seed, id: 9 });
+
+    expect(c.sprint()?.id).toBe(9);
+    expect(c.saveError()).toBe('');
+  });
+
   it('lets the page be used again after overlapping actions', () => {
     const { f, c, api, seed, responses } = setup('planned');
     const el = f.nativeElement as HTMLElement;
