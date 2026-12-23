@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strconv"
 )
 
 const (
@@ -23,12 +22,7 @@ func failLabel(w http.ResponseWriter, err error) {
 }
 
 func labelPathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	n, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || n <= 0 {
-		invalid(w, "ラベルIDが不正です。")
-		return 0, false
-	}
-	return n, true
+	return pathID(w, r, "id", "ラベルIDが不正です。")
 }
 
 func (h handler) listLabels(w http.ResponseWriter, r *http.Request) {

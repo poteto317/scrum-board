@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strconv"
 )
 
 func failItemTemplate(w http.ResponseWriter, err error) {
@@ -73,12 +72,7 @@ func (h handler) requireItemTemplateProjectID(w http.ResponseWriter, r *http.Req
 }
 
 func itemTemplatePathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	n, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || n <= 0 {
-		invalid(w, "テンプレートIDが不正です。")
-		return 0, false
-	}
-	return n, true
+	return pathID(w, r, "id", "テンプレートIDが不正です。")
 }
 
 func (h handler) listItemTemplates(w http.ResponseWriter, r *http.Request) {

@@ -99,7 +99,7 @@ func (h handler) getProjectAIChatImageContent(w http.ResponseWriter, r *http.Req
 	if !ok {
 		return
 	}
-	imageID, ok := pathPositiveInt64(w, r, "iid")
+	imageID, ok := pathID(w, r, "iid", "IDが不正です。")
 	if !ok {
 		return
 	}

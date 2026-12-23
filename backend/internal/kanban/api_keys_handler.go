@@ -27,9 +27,8 @@ func (h handler) createMyAPIKey(w http.ResponseWriter, r *http.Request) {
 	h.issueAPIKey(w, r, 0)
 }
 func (h handler) createProjectAPIKey(w http.ResponseWriter, r *http.Request) {
-	projectID, err := strconv.ParseInt(r.PathValue("projectId"), 10, 64)
-	if err != nil || projectID <= 0 {
-		invalid(w, "プロジェクトIDが不正です。")
+	projectID, ok := pathID(w, r, "projectId", "プロジェクトIDが不正です。")
+	if !ok {
 		return
 	}
 	h.issueAPIKey(w, r, projectID)

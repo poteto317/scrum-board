@@ -7,7 +7,6 @@ package kanban
 import (
 	"errors"
 	"net/http"
-	"strconv"
 )
 
 const (
@@ -17,12 +16,7 @@ const (
 
 // projectAIConversationPathID reads {cid}. It answers 400 itself.
 func projectAIConversationPathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	n, err := strconv.ParseInt(r.PathValue("cid"), 10, 64)
-	if err != nil || n <= 0 {
-		invalid(w, msgProjectAIConversationInvalidID)
-		return 0, false
-	}
-	return n, true
+	return pathID(w, r, "cid", msgProjectAIConversationInvalidID)
 }
 
 // failProjectAIConversation answers a repository error of a conversation: ErrNotFound is the

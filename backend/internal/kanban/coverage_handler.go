@@ -3,7 +3,6 @@ package kanban
 import (
 	"errors"
 	"net/http"
-	"strconv"
 )
 
 func failCoverage(w http.ResponseWriter, err error) {
@@ -15,12 +14,7 @@ func failCoverage(w http.ResponseWriter, err error) {
 }
 
 func coveragePathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	n, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || n <= 0 {
-		invalid(w, "カバレッジ記録IDが不正です。")
-		return 0, false
-	}
-	return n, true
+	return pathID(w, r, "id", "カバレッジ記録IDが不正です。")
 }
 
 // coverageHandler serves the coverage records. The project check is shared with other features,
