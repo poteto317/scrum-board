@@ -9,11 +9,9 @@
  * Env defaults: SCRUM_BOARD_BASE_URL, SCRUM_BOARD_LOGIN_NAME, SCRUM_BOARD_LOGIN_PASSWORD,
  * CODE_LINES_PROJECT_ID.
  */
-import { realpathSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
 import { countCodeLines, git } from './count-code-lines.mjs';
 import { assertSafeTransport } from './scrum-board-upload-auth.mjs';
-import { die, openSession, parseUploadCli, postRecord, resolveLoginConfig } from './scrum-board-upload-cli.mjs';
+import { die, isDirectRun, openSession, parseUploadCli, postRecord, resolveLoginConfig } from './scrum-board-upload-cli.mjs';
 
 const OWN_OPTIONS = {
   dir: { type: 'string' },
@@ -97,19 +95,6 @@ async function main() {
   );
 }
 
-// Importing must not upload. realpath: import.meta.url has symlinks resolved but argv[1] does not,
-// and a mismatch would exit 0 without uploading.
-function isDirectRun(entry) {
-  if (!entry) return false;
-  try {
-    return import.meta.url === pathToFileURL(realpathSync(entry)).href;
-  } catch (error) {
-    // With node -e the first argument can be arbitrary data instead of a script path.
-    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return false;
-    throw error;
-  }
-}
-
-if (isDirectRun(process.argv[1])) {
+if (isDirectRun(import.meta.url)) {
   main().catch((err) => die(err?.message || String(err)));
 }

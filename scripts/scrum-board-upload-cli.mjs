@@ -1,13 +1,32 @@
 /**
- * Command line, environment defaults, login and POST shared by the upload scripts and
- * measure-perf-record.mjs. Does not log secrets.
+ * Direct-run check, command line, environment defaults, login and POST shared by the upload
+ * scripts and measure-perf-record.mjs. Does not log secrets.
  */
+import { realpathSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { loginSession } from './scrum-board-upload-auth.mjs';
 
 export function die(msg, code = 1) {
   console.error(msg);
   process.exit(code);
+}
+
+/**
+ * True when the module at moduleUrl (pass import.meta.url) is the script node was started with.
+ * Importing must not upload. realpath: import.meta.url has symlinks resolved but argv[1] does not,
+ * and a mismatch would exit 0 without uploading.
+ */
+export function isDirectRun(moduleUrl) {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  try {
+    return moduleUrl === pathToFileURL(realpathSync(entry)).href;
+  } catch (error) {
+    // With node -e the first argument can be arbitrary data instead of a script path.
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return false;
+    throw error;
+  }
 }
 
 export function parseUploadCli(ownOptions, args) {
