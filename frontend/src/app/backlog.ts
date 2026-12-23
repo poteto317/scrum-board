@@ -38,10 +38,8 @@ import { formatItemNumber } from './item-number';
 import { viewAccessLabel } from './item-acl';
 import { itemAppPath } from './item-link';
 import { AppOrigin } from './app-origin';
-import { CopyCommandFeedback } from './copy-command-feedback';
 import { CopyFeedbackBanner } from './copy-feedback-banner';
-import { CopyLinkFeedback } from './copy-link-feedback';
-import { LatestCopyFeedback } from './latest-copy-feedback';
+import { createItemCopyActions } from './item-copy-actions';
 import { scheduleScrollRestore } from './list-scroll-restore';
 import { isUnmodifiedPrimaryClick } from './primary-click';
 import {
@@ -66,7 +64,6 @@ import { AuthSession } from './auth-session';
 import { ItemTemplatesCreateSession } from './item-templates-create-session';
 import { ATTACHMENT_IMAGE_ACCEPT } from './attachment-image';
 import { scopedProjectId } from './api-query';
-import { CommandMenu } from './command-menu';
 import { CommandMenuList } from './command-menu-list';
 import { AddItemPanel } from './add-item-panel';
 import { AddItemDraft } from './add-item-draft';
@@ -111,21 +108,18 @@ export class Backlog implements OnInit {
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
   private readonly zone = inject(NgZone);
-  private readonly appOrigin = inject(AppOrigin);
-  private readonly copyStatus = new LatestCopyFeedback(this.destroyRef);
-  private readonly linkCopy = new CopyLinkFeedback(this.destroyRef, this.copyStatus);
-  private readonly commandCopy = new CopyCommandFeedback(this.destroyRef, this.copyStatus);
-  readonly copyLinkAnnouncement = this.linkCopy.message;
-  readonly copyCommandAnnouncement = this.commandCopy.message;
-  readonly copyFeedback = this.copyStatus.message;
-  readonly copyFeedbackKind = this.copyStatus.kind;
-  readonly commandMenu = new CommandMenu({
+  private readonly copyActions = createItemCopyActions({
     api: this.api,
-    appOrigin: this.appOrigin,
-    commandCopy: this.commandCopy,
+    appOrigin: inject(AppOrigin),
+    destroyRef: this.destroyRef,
     zone: this.zone,
     injector: this.injector,
   });
+  readonly copyLinkAnnouncement = this.copyActions.copyLinkAnnouncement;
+  readonly copyCommandAnnouncement = this.copyActions.copyCommandAnnouncement;
+  readonly copyFeedback = this.copyActions.copyFeedback;
+  readonly copyFeedbackKind = this.copyActions.copyFeedbackKind;
+  readonly commandMenu = this.copyActions.commandMenu;
   /** An alias of commandMenu.openItemId that backlog.spec reads. */
   readonly openCommandItemId = this.commandMenu.openItemId;
   readonly listFilter = inject(ListFilterSession);
@@ -471,10 +465,8 @@ export class Backlog implements OnInit {
     }
   }
 
-  async copyItemLink(number: number, projectId?: number) {
-    const origin = await this.appOrigin.resolve();
-    const scopedId = scopedProjectId(projectId);
-    return this.linkCopy.copyItemNumber(number, origin, scopedId);
+  copyItemLink(number: number, projectId?: number) {
+    return this.copyActions.copyItemLink(number, projectId);
   }
 
   @HostListener('document:click', ['$event'])
