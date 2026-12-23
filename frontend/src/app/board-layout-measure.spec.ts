@@ -2,28 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { applyMeasuredOffsets, measurePackOffsets, measurePackOffsetsAsItems, sameCardHeights } from './board-layout-measure';
 import { dropListIdForColumn } from './item-order';
 import { Item } from './models';
+import { itemFixture } from './test/item-fixture';
 
 function card(id: number, columnId: number, position: number, offsetY = 0): Item {
-  return {
+  return itemFixture({
     id,
-    projectId: 1,
-    number: id,
     columnId,
     title: `c${id}`,
-    description: '',
     position,
     backlogPosition: position,
     offsetY,
-    prUrls: [],
-    relatedItems: [],
-    assignee: '',
-    closeReason: '',
-    solution: '',
-    favorite: false,
-    dueAt: null,
-    createdAt: '',
-    updatedAt: '',
-  };
+  });
 }
 
 describe('applyMeasuredOffsets', () => {

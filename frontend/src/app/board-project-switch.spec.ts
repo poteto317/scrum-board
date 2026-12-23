@@ -8,30 +8,19 @@ import { normalizeBoardData } from './board-data';
 import { BoardData, Item } from './models';
 import { ProjectBoardCache } from './project-board-cache';
 import { ProjectSession } from './project-session';
+import { itemFixture } from './test/item-fixture';
 
 const POLL_MS = 5000;
 
 function card(id: number, title: string, projectId: number): Item {
-  return {
+  return itemFixture({
     id,
-    number: id,
     projectId,
     columnId: 1,
     title,
-    description: '',
     position: id - 1,
     backlogPosition: id - 1,
-    offsetY: 0,
-    prUrls: [],
-    relatedItems: [],
-    assignee: '',
-    closeReason: '',
-    solution: '',
-    favorite: false,
-    dueAt: null,
-    createdAt: '',
-    updatedAt: '',
-  };
+  });
 }
 
 function boardFor(projectId: number, title: string): BoardData {

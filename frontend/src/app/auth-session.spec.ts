@@ -9,30 +9,12 @@ import { BoardConditionalFetcher } from './board-conditional-fetcher';
 import { LabelsSession } from './labels-session';
 import { ProjectBoardCache } from './project-board-cache';
 import { ProjectSession } from './project-session';
+import { itemFixture } from './test/item-fixture';
 
 const cols: Column[] = [{ id: 1, name: 'Todo', position: 0 }];
 
 function item(id: number): Item {
-  return {
-    id,
-    number: id,
-    projectId: 1,
-    columnId: 1,
-    title: `t${id}`,
-    description: '',
-    position: 0,
-    backlogPosition: 0,
-    offsetY: 0,
-    prUrls: [],
-    relatedItems: [],
-    assignee: '',
-    closeReason: '',
-    solution: '',
-    favorite: false,
-    dueAt: null,
-    createdAt: '',
-    updatedAt: '',
-  };
+  return itemFixture({ id, columnId: 1, title: `t${id}`, position: 0 });
 }
 
 describe('AuthSession', () => {

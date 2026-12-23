@@ -9,28 +9,18 @@ import {
   dropListIdForColumn,
 } from './item-order';
 import { Item } from './models';
+import { itemFixture } from './test/item-fixture';
 
 function card(id: number, columnId: number, position: number, offsetY = 0): Item {
-  return {
+  return itemFixture({
     id,
     projectId: 0,
-    number: id,
     columnId,
     title: `c${id}`,
-    description: '',
     position,
     backlogPosition: position,
     offsetY,
-    prUrls: [],
-    relatedItems: [],
-    assignee: '',
-    closeReason: '',
-    solution: '',
-    favorite: false,
-    dueAt: null,
-    createdAt: '',
-    updatedAt: '',
-  };
+  });
 }
 
 describe('card-order helpers', () => {

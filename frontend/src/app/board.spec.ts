@@ -27,6 +27,7 @@ import { pageScrollElement } from './page-scroll';
 import { TODO_COLUMN_MISSING } from './todo-column';
 import { ITEM_TEMPLATE_LIST_LOAD_FAILURE } from './item-template';
 import { stubDialog } from './test/dialog-stub';
+import { itemFixture } from './test/item-fixture';
 
 describe('Board create requests', () => {
   it('freezes card inputs while creating and retains them on failure', () => {
@@ -258,26 +259,7 @@ const singleCardBoard = (assignee = '') =>
     columns: [{ id: 1, name: 'Todo', position: 0 }],
     settings: { cardLayout: 'pack' as const, activeProjectId: 1 },
     items: [
-      {
-        id: 17,
-        projectId: 1,
-        number: 2,
-        columnId: 1,
-        title: 'Task',
-        description: '',
-        position: 0,
-        backlogPosition: 0,
-        offsetY: 0,
-        prUrls: [],
-        relatedItems: [],
-        assignee,
-        closeReason: '',
-        solution: '',
-        favorite: false,
-        dueAt: null,
-        createdAt: '',
-        updatedAt: '',
-      },
+      itemFixture({ id: 17, number: 2, columnId: 1, title: 'Task', position: 0, assignee }),
     ],
   });
 
@@ -820,26 +802,7 @@ function sampleBoard(columns: Column[]) {
   return normalizeBoardData({
     columns: columns.map((c) => ({ ...c })),
     items: [
-      {
-        id: 1,
-        projectId: 1,
-        number: 1,
-        columnId: columns[0].id,
-        title: 'Card 1',
-        description: '',
-        position: 0,
-        backlogPosition: 0,
-        offsetY: 0,
-        prUrls: [],
-        relatedItems: [],
-        assignee: '',
-        closeReason: '',
-        solution: '',
-        favorite: false,
-        dueAt: null,
-        createdAt: '',
-        updatedAt: '',
-      },
+      itemFixture({ id: 1, columnId: columns[0].id, title: 'Card 1', position: 0 }),
     ],
     settings: { cardLayout: 'pack', activeProjectId: 1 },
   });
@@ -1331,66 +1294,9 @@ describe('Board card reordering', () => {
       columns: makeColumns().slice(0, 2),
       settings: { cardLayout: 'pack', activeProjectId: 1 },
       items: [
-        {
-          id: 1,
-          projectId: 1,
-          number: 1,
-          columnId: 1,
-          title: 'A',
-          description: '',
-          position: 0,
-          backlogPosition: 0,
-    offsetY: 0,
-          prUrls: [],
-          relatedItems: [],
-          assignee: '',
-          closeReason: '',
-          solution: '',
-          favorite: false,
-          dueAt: null,
-          createdAt: '',
-          updatedAt: '',
-        },
-        {
-          id: 2,
-          projectId: 1,
-          number: 2,
-          columnId: 1,
-          title: 'B',
-          description: '',
-          position: 1,
-          backlogPosition: 1,
-    offsetY: 0,
-          prUrls: [],
-          relatedItems: [],
-          assignee: '',
-          closeReason: '',
-          solution: '',
-          favorite: false,
-          dueAt: null,
-          createdAt: '',
-          updatedAt: '',
-        },
-        {
-          id: 3,
-          projectId: 1,
-          number: 3,
-          columnId: 2,
-          title: 'C',
-          description: '',
-          position: 0,
-          backlogPosition: 0,
-    offsetY: 0,
-          prUrls: [],
-          relatedItems: [],
-          assignee: '',
-          closeReason: '',
-          solution: '',
-          favorite: false,
-          dueAt: null,
-          createdAt: '',
-          updatedAt: '',
-        },
+        itemFixture({ id: 1, columnId: 1, title: 'A', position: 0 }),
+        itemFixture({ id: 2, columnId: 1, title: 'B', position: 1, backlogPosition: 1 }),
+        itemFixture({ id: 3, columnId: 2, title: 'C', position: 0 }),
       ],
     };
   }
@@ -2116,28 +2022,13 @@ describe('Board card reordering', () => {
 // even cross over: card 1 is ITEM-002, card 2 is ITEM-003 and card 3 is ITEM-001.
 describe('Board card identity', () => {
   const crossed = (): BoardData => {
-    const base = {
-      description: '',
-      projectId: 1,
-      backlogPosition: 0,
-    offsetY: 0,
-      prUrls: [] as string[],
-      relatedItems: [],
-      assignee: '',
-      closeReason: '',
-      solution: '',
-      favorite: false,
-      dueAt: null,
-      createdAt: '',
-      updatedAt: '',
-    };
     return {
       columns: makeColumns().slice(0, 2),
       settings: { cardLayout: 'pack', activeProjectId: 1 },
       items: [
-        { ...base, id: 1, number: 2, columnId: 1, title: 'A', position: 0 },
-        { ...base, id: 2, number: 3, columnId: 1, title: 'B', position: 1 },
-        { ...base, id: 3, number: 1, columnId: 2, title: 'C', position: 0 },
+        itemFixture({ id: 1, number: 2, columnId: 1, title: 'A', position: 0 }),
+        itemFixture({ id: 2, number: 3, columnId: 1, title: 'B', position: 1 }),
+        itemFixture({ id: 3, number: 1, columnId: 2, title: 'C', position: 0 }),
       ],
     };
   };

@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { Api } from './api';
 import { Board } from './board';
 import { ITEM_TOUCH_DRAG_DELAY_MS } from './item-order';
+import { itemFixture } from './test/item-fixture';
 
 // Dragging is restricted to the left-center handle (.card-drag-handle) so clicking or selecting the card body
 // never starts an accidental drag, while swiping quickly on the handle still lets the page/list scroll.
@@ -26,26 +27,7 @@ describe('Board card drag start', () => {
     const board = {
       columns: [{ id: 1, name: 'Todo', position: 0 }],
       items: [
-        {
-          id: 1,
-          projectId: 1,
-          number: 1,
-          columnId: 1,
-          title: 'A',
-          description: '',
-          position: 0,
-          backlogPosition: 0,
-          offsetY: 0,
-          prUrls: [],
-          relatedItems: [],
-          assignee: '',
-          closeReason: '',
-          solution: '',
-          favorite: false,
-          dueAt: null,
-          createdAt: '',
-          updatedAt: '',
-        },
+        itemFixture({ id: 1, columnId: 1, title: 'A', position: 0 }),
       ],
       settings: { cardLayout: 'pack' as const, activeProjectId: 1 },
     };

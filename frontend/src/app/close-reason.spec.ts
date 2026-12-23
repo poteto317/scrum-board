@@ -1,27 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_CLOSE_REASON_LEN, mergeCloseTransitionItem, normalizeCloseReason } from './close-reason';
 import { Item } from './models';
+import { itemFixture } from './test/item-fixture';
 
-const base: Item = {
+const base: Item = itemFixture({
   id: 1,
   projectId: 0,
-  number: 1,
   columnId: 1,
   title: 't',
-  description: '',
   position: 0,
-  backlogPosition: 0,
-  offsetY: 0,
   prUrls: ['https://github.com/a/b/pull/1'],
-  relatedItems: [],
   assignee: 'Cursor',
-  closeReason: '',
-  solution: '',
-  favorite: false,
-  dueAt: null,
-  createdAt: '',
-  updatedAt: '',
-};
+});
 
 describe('normalizeCloseReason', () => {
   it('trims and allows empty', () => {

@@ -26,6 +26,7 @@ import {
   saveReturnTo,
 } from './list-scroll-session';
 import { stubDialog } from './test/dialog-stub';
+import { itemFixture } from './test/item-fixture';
 
 const testUser = {
   id: 1,
@@ -46,7 +47,7 @@ const authStub = {
   logout: () => of(undefined),
 };
 
-const card: Item = {
+const card: Item = itemFixture({
   id: 18,
   projectId: 0,
   number: 3,
@@ -54,20 +55,9 @@ const card: Item = {
   title: '学習',
   description: '元の説明',
   position: 0,
-  backlogPosition: 0,
-  offsetY: 0,
-  prUrls: [],
-  relatedItems: [],
-  assignee: '',
-  closeReason: '',
-  solution: '',
-  favorite: false,
-  dueAt: null,
-  createdAt: '',
-  updatedAt: '',
   canEdit: true,
   canManage: true,
-};
+});
 describe('ItemDetail autosave', () => {
   let params: BehaviorSubject<Map<string, string>>;
   let api: {

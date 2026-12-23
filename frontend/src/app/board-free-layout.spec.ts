@@ -7,28 +7,17 @@ import { describe, expect, it, vi } from 'vitest';
 import { Api } from './api';
 import { Board } from './board';
 import { BoardData, Item } from './models';
+import { itemFixture } from './test/item-fixture';
 
 function card(id: number, columnId: number, position: number, offsetY = 0): Item {
-  return {
+  return itemFixture({
     id,
-    projectId: 1,
-    number: id,
     columnId,
     title: `c${id}`,
-    description: '',
     position,
     backlogPosition: position,
     offsetY,
-    prUrls: [],
-    relatedItems: [],
-    assignee: '',
-    closeReason: '',
-    solution: '',
-    favorite: false,
-    dueAt: null,
-    createdAt: '',
-    updatedAt: '',
-  };
+  });
 }
 
 function board(layout: 'pack' | 'free', items: Item[]): BoardData {

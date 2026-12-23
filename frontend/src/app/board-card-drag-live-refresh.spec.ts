@@ -6,32 +6,14 @@ import { Api } from './api';
 import { Board } from './board';
 import { normalizeBoardData, NormalizedBoardData } from './board-data';
 import { Item } from './models';
+import { itemFixture } from './test/item-fixture';
 
 // The board polls every 5 seconds (live-refresh.ts). CDK reports previousIndex / currentIndex against the list
 // as it was when the drag began, so a poll that swaps the board's data mid-drag makes onItemDrop move the wrong card.
 const POLL_MS = 5000;
 
 function card(id: number, position: number, title: string): Item {
-  return {
-    id,
-    projectId: 1,
-    number: id,
-    columnId: 1,
-    title,
-    description: '',
-    position,
-    backlogPosition: position,
-    offsetY: 0,
-    prUrls: [],
-    relatedItems: [],
-    assignee: '',
-    closeReason: '',
-    solution: '',
-    favorite: false,
-    dueAt: null,
-    createdAt: '',
-    updatedAt: '',
-  };
+  return itemFixture({ id, columnId: 1, title, position, backlogPosition: position });
 }
 
 const A = card(1, 0, 'A');

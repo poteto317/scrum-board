@@ -6,31 +6,12 @@ import { LabelsSession } from './labels-session';
 import { ListFilterSession } from './list-filter-session';
 import { ProjectBoardCache } from './project-board-cache';
 import { Column, Item } from './models';
+import { itemFixture } from './test/item-fixture';
 
 const cols: Column[] = [{ id: 1, name: 'Todo', position: 0 }];
 
 function itemWithLabels(labels: { id: number; name: string; color: string }[]): Item {
-  return {
-    id: 1,
-    number: 1,
-    projectId: 1,
-    columnId: 1,
-    title: 'A',
-    description: '',
-    solution: '',
-    position: 0,
-    backlogPosition: 0,
-    offsetY: 0,
-    prUrls: [],
-    relatedItems: [],
-    labels,
-    assignee: '',
-    closeReason: '',
-    favorite: false,
-    dueAt: null,
-    createdAt: '',
-    updatedAt: '',
-  };
+  return itemFixture({ id: 1, columnId: 1, title: 'A', position: 0, labels });
 }
 
 describe('LabelsSession', () => {

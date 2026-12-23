@@ -7,6 +7,7 @@ import { Board } from './board';
 import { ITEM_AUTO_SCROLL_INTERVAL_MS } from './item-order';
 import { normalizeBoardData, normalizeItem, NormalizedBoardData } from './board-data';
 import { Item } from './models';
+import { itemFixture } from './test/item-fixture';
 
 function mockPageScroller() {
   const page = { scrollTop: 0, scrollHeight: 5000 };
@@ -21,26 +22,7 @@ function mockPageScroller() {
 }
 
 function card(id: number, columnId: number, position: number, title: string): Item {
-  return normalizeItem({
-    id,
-    projectId: 1,
-    number: id,
-    columnId,
-    title,
-    description: '',
-    position,
-    backlogPosition: position,
-    offsetY: 0,
-    prUrls: [],
-    relatedItems: [],
-    assignee: '',
-    closeReason: '',
-    solution: '',
-    favorite: false,
-    dueAt: null,
-    createdAt: '',
-    updatedAt: '',
-  });
+  return normalizeItem(itemFixture({ id, columnId, title, position, backlogPosition: position }));
 }
 
 function initialBoard(): NormalizedBoardData {

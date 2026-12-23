@@ -8,9 +8,10 @@ import { AuthSession } from './auth-session';
 import { ItemDetail } from './item-detail';
 import { Item } from './models';
 import { ProjectSession } from './project-session';
+import { itemFixture } from './test/item-fixture';
 
 function card(projectId: number): Item {
-  return {
+  return itemFixture({
     id: 18,
     number: 3,
     projectId,
@@ -18,22 +19,11 @@ function card(projectId: number): Item {
     title: '学習',
     description: '元の説明',
     position: 0,
-    backlogPosition: 0,
-    offsetY: 0,
-    prUrls: [],
-    relatedItems: [],
-    assignee: '',
-    closeReason: '',
-    solution: '',
-    favorite: false,
-    dueAt: null,
-    createdAt: '',
-    updatedAt: '',
     canEdit: true,
     canManage: true,
     viewAccess: 'open',
     editAccess: 'open',
-  };
+  });
 }
 
 

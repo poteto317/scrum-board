@@ -7,30 +7,12 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { Api } from './api';
 import { Board } from './board';
 import { BoardData, Item } from './models';
+import { itemFixture } from './test/item-fixture';
 
 // board.spec.ts feeds onItemDrop hand-made events; this drives the real CdkDropList / CdkDrag instances the
 // template creates, so a broken binding (ids, connections, disabled state, output wiring) is caught too.
 function card(id: number, columnId: number, position: number): Item {
-  return {
-    id,
-    projectId: 1,
-    number: id,
-    columnId,
-    title: `card ${id}`,
-    description: '',
-    position,
-    backlogPosition: position,
-    offsetY: 0,
-    prUrls: [],
-    relatedItems: [],
-    assignee: '',
-    closeReason: '',
-    solution: '',
-    favorite: false,
-    dueAt: null,
-    createdAt: '',
-    updatedAt: '',
-  };
+  return itemFixture({ id, columnId, title: `card ${id}`, position, backlogPosition: position });
 }
 
 describe('Board template CDK wiring', () => {
