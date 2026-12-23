@@ -1,5 +1,4 @@
 import { formatItemNumber } from './item-number';
-import { AbstractControl, ValidationErrors, ValidatorFn } from '@angular/forms';
 import { RelatedItem } from './models';
 
 export type RelatedDraft =
@@ -30,14 +29,6 @@ export function isHttpUrl(value: string): boolean {
   } catch {
     return false;
   }
-}
-
-export function httpUrlValidator(): ValidatorFn {
-  return (control: AbstractControl): ValidationErrors | null => {
-    const value = String(control.value ?? '').trim();
-    if (!value) return null;
-    return isHttpUrl(value) ? null : { httpUrl: true };
-  };
 }
 
 export function displayLabel(item: RelatedItem): string {

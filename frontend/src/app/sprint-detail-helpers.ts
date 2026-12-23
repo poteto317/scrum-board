@@ -23,18 +23,6 @@ export function sprintMetaDraftFromSprint(sprint: Sprint): SprintMetaDraft {
   };
 }
 
-/** True when meta drafts differ from persisted sprint (incl. velocity draft). */
-export function isSprintMetaDirty(sprint: Sprint, draft: SprintMetaDraft): boolean {
-  const name = draft.name.trim();
-  if (name !== sprint.name) return true;
-  if (draft.goal !== (sprint.goal ?? '')) return true;
-  if (draft.startDate !== sprint.startDate) return true;
-  if (draft.endDate !== (sprint.endDate ?? '')) return true;
-  const vel = draft.velocity.trim();
-  const saved = sprint.velocity == null ? '' : String(sprint.velocity);
-  return vel !== saved;
-}
-
 /** Empty string when valid; otherwise user-facing error (matches saveMeta). */
 export const SPRINT_VELOCITY_INPUT_ERROR = 'ベロシティは0以上の整数で入力してください。';
 

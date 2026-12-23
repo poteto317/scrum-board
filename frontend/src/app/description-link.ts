@@ -85,10 +85,6 @@ export function sanitizeAttachmentName(name: string, fallback: string): string {
   return text;
 }
 
-export function sanitizeAttachmentAlt(name: string): string {
-  return sanitizeAttachmentName(name, 'image');
-}
-
 export function attachmentContentPath(itemNumber: number, attachmentId: number): string {
   return `/api/items/by-number/${itemNumber}/attachments/${attachmentId}/content`;
 }

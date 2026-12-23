@@ -1,7 +1,5 @@
-import { FormControl } from '@angular/forms';
 import {
   displayLabel,
-  httpUrlValidator,
   parseRelatedDraft,
   sameRelatedItem,
 } from './related-item';
@@ -27,12 +25,7 @@ describe('related-item helpers', () => {
     );
   });
 
-  it('validates http URLs and compares items by identity', () => {
-    const control = new FormControl('', { validators: [httpUrlValidator()] });
-    control.setValue('https://ok.example');
-    expect(control.valid).toBe(true);
-    control.setValue('notaurl');
-    expect(control.invalid).toBe(true);
+  it('compares items by identity', () => {
     expect(
       sameRelatedItem({ kind: 'item', number: 1 }, { kind: 'item', number: 1, title: 'x' }),
     ).toBe(true);
