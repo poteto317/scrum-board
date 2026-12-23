@@ -271,6 +271,37 @@ func TestMySQLSprintMembersCarryWhatVisibilityTakes(t *testing.T) {
 	}
 }
 
+// The list members are ACL stubs; only the detail reads the number, title and column.
+func TestMySQLSprintDetailMembersKeepTheirColumns(t *testing.T) {
+	db := mysqlTestDB(t, "")
+	r := MySQLRepository{DB: db}
+	ctx := context.Background()
+	mustInit(t, r)
+	// New items get the same id and number; move the numbers so that a swap of the two shows.
+	if _, err := db.Exec("UPDATE item_number_sequence SET next_number=100"); err != nil {
+		t.Fatal(err)
+	}
+	sprint, ids := mysqlSprintWithItems(t, r, "columns", 2)
+	// The two access levels differ too, for the same reason.
+	if _, err := db.Exec("UPDATE items SET view_access='open', edit_access='restricted' WHERE id=?", ids[0]); err != nil {
+		t.Fatal(err)
+	}
+	members := mysqlSprintDetailItems(t, r, sprint.ID)
+	if len(members) != len(ids) {
+		t.Fatalf("members: %+v", members)
+	}
+	for i, member := range members {
+		want, err := r.GetItem(ctx, ids[i])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if member.ID != want.ID || member.Number != want.Number || member.Title != want.Title || member.ColumnID != want.ColumnID ||
+			member.ViewAccess != want.ViewAccess || member.EditAccess != want.EditAccess {
+			t.Fatalf("detail member %d: %+v, want id=%d number=%d title=%q column=%d view=%s edit=%s", i, member, want.ID, want.Number, want.Title, want.ColumnID, want.ViewAccess, want.EditAccess)
+		}
+	}
+}
+
 func mysqlSprintDetailItems(t *testing.T, r MySQLRepository, id int64) []SprintItem {
 	t.Helper()
 	s, err := r.GetSprint(context.Background(), id)
