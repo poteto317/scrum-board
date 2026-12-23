@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Api, TrashItem } from './api';
 import { ProjectSession } from './project-session';
 import { Trash, trashRemainingDays } from './trash';
+import { stubDialog } from './test/dialog-stub';
 
 function trashItem(partial: Partial<TrashItem> & Pick<TrashItem, 'id' | 'title'>): TrashItem {
   return {
@@ -28,22 +29,7 @@ describe('Trash page', () => {
   let restoreDialog: () => void;
 
   beforeEach(() => {
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShowModal = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
-    restoreDialog = () => {
-      proto.showModal = origShowModal;
-      proto.close = origClose;
-    };
+    restoreDialog = stubDialog();
   });
 
   afterEach(() => {

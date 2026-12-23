@@ -7,6 +7,7 @@ import { DESCRIPTION_MAX_LEN } from './description-blocks';
 import { ItemSolution } from './item-solution';
 import type { Item } from './models';
 import { ProjectSession } from './project-session';
+import { stubDialog } from './test/dialog-stub';
 
 const card: Item = {
   id: 18,
@@ -46,22 +47,7 @@ describe('ItemSolution', () => {
 
   beforeEach(async () => {
     vi.useFakeTimers();
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShowModal = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
-    restoreDialog = () => {
-      proto.showModal = origShowModal;
-      proto.close = origClose;
-    };
+    restoreDialog = stubDialog();
     params = new BehaviorSubject(convertToParamMap({ number: '3' }));
     query = new BehaviorSubject(convertToParamMap({ project: '1' }));
     api = {

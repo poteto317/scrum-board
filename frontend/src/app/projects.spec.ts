@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Api } from './api';
 import { ProjectSession } from './project-session';
 import { ProjectsPage } from './projects';
+import { stubDialog } from './test/dialog-stub';
 
 const projects = [
   { id: 1, name: 'メイン', position: 0, repositoryUrl: null as string | null },
@@ -57,26 +58,14 @@ describe('ProjectsPage', () => {
   }
 
   function withDialogPolyfill(f: ReturnType<typeof setup>['f'], run: () => void) {
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShowModal = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
+    const restoreDialog = stubDialog();
     try {
       run();
     } finally {
       f.componentInstance.saving.set(false);
       f.componentInstance.modalOpen.set(false);
       f.detectChanges();
-      proto.showModal = origShowModal;
-      proto.close = origClose;
+      restoreDialog();
     }
   }
 
