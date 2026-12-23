@@ -21,14 +21,11 @@ const workspaceListFilterDDL = `CREATE TABLE IF NOT EXISTS workspace_list_filter
 
 // InitializeListFilter creates/migrates the singleton workspace list-filter prefs table and seeds defaults.
 func (r MySQLRepository) InitializeListFilter(ctx context.Context) error {
-	var locked int
-	if err := r.DB.QueryRowContext(ctx, "SELECT GET_LOCK('scrumboard_workspace_list_filter_migrate', 30)").Scan(&locked); err != nil {
+	release, err := r.acquireMigrateLock(ctx, "scrumboard_workspace_list_filter_migrate", migrateLockWaitSeconds, "workspace_list_filter migrate lock busy")
+	if err != nil {
 		return err
 	}
-	if locked != 1 {
-		return fmt.Errorf("workspace_list_filter migrate lock busy")
-	}
-	defer r.DB.ExecContext(ctx, "SELECT RELEASE_LOCK('scrumboard_workspace_list_filter_migrate')")
+	defer release()
 
 	hasLegacy, err := r.columnExists(ctx, "workspace_list_filter", "query_text")
 	if err != nil {

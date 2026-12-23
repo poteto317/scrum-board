@@ -27,14 +27,11 @@ const recurringRulesDDL = `CREATE TABLE IF NOT EXISTS recurring_rules (
 
 // InitializeRecurringRules creates recurring_rules if missing (additive; L-456).
 func (r MySQLRepository) InitializeRecurringRules(ctx context.Context) error {
-	var locked int
-	if err := r.DB.QueryRowContext(ctx, "SELECT GET_LOCK('scrumboard_recurring_rules_migrate', 30)").Scan(&locked); err != nil {
+	release, err := r.acquireMigrateLock(ctx, "scrumboard_recurring_rules_migrate", migrateLockWaitSeconds, "recurring_rules migrate lock busy")
+	if err != nil {
 		return err
 	}
-	if locked != 1 {
-		return fmt.Errorf("recurring_rules migrate lock busy")
-	}
-	defer r.DB.ExecContext(ctx, "SELECT RELEASE_LOCK('scrumboard_recurring_rules_migrate')")
+	defer release()
 	if _, err := r.DB.ExecContext(ctx, recurringRulesDDL); err != nil {
 		return fmt.Errorf("create recurring_rules: %w", err)
 	}

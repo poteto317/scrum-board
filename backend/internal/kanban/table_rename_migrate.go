@@ -22,14 +22,11 @@ var cardToItemTables = []struct{ old, new string }{
 // RenameCardTablesToItems renames legacy card_* / cards tables to item_* / items when present.
 // Idempotent: no-op when only the new names exist. Fails if both old and new exist for a pair.
 func (r MySQLRepository) RenameCardTablesToItems(ctx context.Context) error {
-	var locked int
-	if err := r.DB.QueryRowContext(ctx, "SELECT GET_LOCK('scrumboard_rename_card_tables_to_items', 30)").Scan(&locked); err != nil {
+	release, err := r.acquireMigrateLock(ctx, "scrumboard_rename_card_tables_to_items", migrateLockWaitSeconds, "rename card tables lock busy")
+	if err != nil {
 		return err
 	}
-	if locked != 1 {
-		return fmt.Errorf("rename card tables lock busy")
-	}
-	defer r.DB.ExecContext(ctx, "SELECT RELEASE_LOCK('scrumboard_rename_card_tables_to_items')")
+	defer release()
 
 	var clauses []string
 	for _, p := range cardToItemTables {
@@ -51,6 +48,6 @@ func (r MySQLRepository) RenameCardTablesToItems(ctx context.Context) error {
 	if len(clauses) == 0 {
 		return nil
 	}
-	_, err := r.DB.ExecContext(ctx, "RENAME TABLE "+strings.Join(clauses, ", "))
+	_, err = r.DB.ExecContext(ctx, "RENAME TABLE "+strings.Join(clauses, ", "))
 	return err
 }

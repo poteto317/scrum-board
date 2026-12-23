@@ -2,7 +2,6 @@ package kanban
 
 import (
 	"context"
-	"fmt"
 )
 
 const cardRelatedItemsDDL = `CREATE TABLE IF NOT EXISTS item_related_items (
@@ -21,15 +20,12 @@ const cardRelatedItemsDDL = `CREATE TABLE IF NOT EXISTS item_related_items (
 
 // InitializeRelatedItems creates item_related_items if missing (additive).
 func (r MySQLRepository) InitializeRelatedItems(ctx context.Context) error {
-	var locked int
-	if err := r.DB.QueryRowContext(ctx, "SELECT GET_LOCK('scrumboard_item_related_items_migrate', 30)").Scan(&locked); err != nil {
+	release, err := r.acquireMigrateLock(ctx, "scrumboard_item_related_items_migrate", migrateLockWaitSeconds, "item_related_items migrate lock busy")
+	if err != nil {
 		return err
 	}
-	if locked != 1 {
-		return fmt.Errorf("item_related_items migrate lock busy")
-	}
-	defer r.DB.ExecContext(ctx, "SELECT RELEASE_LOCK('scrumboard_item_related_items_migrate')")
-	_, err := r.DB.ExecContext(ctx, cardRelatedItemsDDL)
+	defer release()
+	_, err = r.DB.ExecContext(ctx, cardRelatedItemsDDL)
 	if err != nil {
 		return err
 	}
