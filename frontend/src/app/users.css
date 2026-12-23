@@ -3,10 +3,7 @@
   max-width: 52rem;
 }
 .page-heading {
-  display: flex;
-  justify-content: space-between;
   gap: 1rem;
-  align-items: flex-start;
   margin-bottom: 1rem;
 }
 .users-list {
