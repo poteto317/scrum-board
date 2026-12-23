@@ -3,23 +3,11 @@ package kanban
 import (
 	"encoding/json"
 	"errors"
-	"net/http"
-	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
 )
-
-// requestWithHeader sends a GET with If-None-Match as the default admin session.
-func requestWithHeader(h http.Handler, method, path, ifNoneMatch string) *httptest.ResponseRecorder {
-	w := httptest.NewRecorder()
-	r := httptest.NewRequest(method, path, nil)
-	r.AddCookie(&http.Cookie{Name: SessionCookieName, Value: HandlerTestSessionID})
-	r.Header.Set("If-None-Match", ifNoneMatch)
-	h.ServeHTTP(w, r)
-	return w
-}
 
 func decodeJSONMap(t *testing.T, body []byte) map[string]any {
 	t.Helper()
@@ -98,7 +86,7 @@ func TestBoardMetaETag304(t *testing.T) {
 	if first.Code != 200 || etag == "" {
 		t.Fatalf("status=%d etag=%q", first.Code, etag)
 	}
-	again := requestWithHeader(h, "GET", "/api/board/meta", etag)
+	again := requestWithETag(h, "GET", "/api/board/meta", etag)
 	if again.Code != 304 || again.Body.Len() != 0 {
 		t.Fatalf("status=%d body=%q", again.Code, again.Body)
 	}
@@ -108,7 +96,7 @@ func TestBoardMetaETag304(t *testing.T) {
 	if err := repo.BumpBoardRevision(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	changed := requestWithHeader(h, "GET", "/api/board/meta", etag)
+	changed := requestWithETag(h, "GET", "/api/board/meta", etag)
 	if changed.Code != 200 || changed.Header().Get("ETag") == etag {
 		t.Fatalf("status=%d etag=%q old=%q", changed.Code, changed.Header().Get("ETag"), etag)
 	}

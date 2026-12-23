@@ -12,6 +12,8 @@ import (
 	"time"
 )
 
+// requestWithETag sends a request as the default admin session, with If-None-Match when
+// ifNoneMatch is not empty.
 func requestWithETag(h http.Handler, method, path, ifNoneMatch string) *httptest.ResponseRecorder {
 	w := httptest.NewRecorder()
 	r := httptest.NewRequest(method, path, nil)
