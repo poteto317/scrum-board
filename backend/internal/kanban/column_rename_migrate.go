@@ -575,14 +575,6 @@ func mapLegacyConstraintName(name string) string {
 	return out
 }
 
-func (r MySQLRepository) columnExists(ctx context.Context, table, column string) (bool, error) {
-	var n int
-	err := r.DB.QueryRowContext(ctx, `
-SELECT COUNT(*) FROM information_schema.COLUMNS
- WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?`, table, column).Scan(&n)
-	return n > 0, err
-}
-
 func (r MySQLRepository) columnCharsetIsASCII(ctx context.Context, table, column string) (bool, error) {
 	var cs *string
 	err := r.DB.QueryRowContext(ctx, `
@@ -595,22 +587,4 @@ SELECT CHARACTER_SET_NAME FROM information_schema.COLUMNS
 		return false, nil
 	}
 	return strings.EqualFold(*cs, "ascii"), nil
-}
-
-func (r MySQLRepository) indexExists(ctx context.Context, table, index string) (bool, error) {
-	var n int
-	err := r.DB.QueryRowContext(ctx, `
-SELECT COUNT(*) FROM information_schema.STATISTICS
- WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?`, table, index).Scan(&n)
-	return n > 0, err
-}
-
-func (r MySQLRepository) foreignKeyExists(ctx context.Context, table, name string) (bool, error) {
-	var n int
-	err := r.DB.QueryRowContext(ctx, `
-SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS
- WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND CONSTRAINT_NAME = ? AND CONSTRAINT_TYPE = 'FOREIGN KEY'`,
-		table, name,
-	).Scan(&n)
-	return n > 0, err
 }
