@@ -1,16 +1,11 @@
 package kanban
 
 import (
-	"errors"
 	"net/http"
 )
 
 func failPerf(w http.ResponseWriter, err error) {
-	if errors.Is(err, ErrNotFound) {
-		reply(w, 404, map[string]string{"message": "計測記録が見つかりません。"})
-		return
-	}
-	fail(w, err)
+	failNotFound(w, err, "計測記録が見つかりません。")
 }
 
 func perfPathID(w http.ResponseWriter, r *http.Request) (int64, bool) {

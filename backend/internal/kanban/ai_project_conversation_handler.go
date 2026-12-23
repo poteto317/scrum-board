@@ -5,7 +5,6 @@ package kanban
 // project's is the same 404, so the reply does not tell whether it exists.
 
 import (
-	"errors"
 	"net/http"
 )
 
@@ -22,11 +21,7 @@ func projectAIConversationPathID(w http.ResponseWriter, r *http.Request) (int64,
 // failProjectAIConversation answers a repository error of a conversation: ErrNotFound is the
 // conversation's 404 (fail would call it an item), anything else goes through fail.
 func failProjectAIConversation(w http.ResponseWriter, err error) {
-	if errors.Is(err, ErrNotFound) {
-		reply(w, http.StatusNotFound, map[string]string{"message": msgProjectAIConversationNotFound})
-		return
-	}
-	fail(w, err)
+	failNotFound(w, err, msgProjectAIConversationNotFound)
 }
 
 // projectAIConversationScope resolves the caller, the project and {cid}, in this order.

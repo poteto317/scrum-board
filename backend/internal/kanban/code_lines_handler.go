@@ -1,7 +1,6 @@
 package kanban
 
 import (
-	"errors"
 	"net/http"
 )
 
@@ -73,11 +72,7 @@ func (h codeLineHandler) deleteCodeLineRecord(w http.ResponseWriter, r *http.Req
 		return
 	}
 	if err := h.repo.DeleteCodeLineRecord(r.Context(), projectID, id); err != nil {
-		if errors.Is(err, ErrNotFound) {
-			reply(w, 404, map[string]string{"message": "コード行数の記録が見つかりません。"})
-			return
-		}
-		fail(w, err)
+		failNotFound(w, err, "コード行数の記録が見つかりません。")
 		return
 	}
 	w.WriteHeader(204)

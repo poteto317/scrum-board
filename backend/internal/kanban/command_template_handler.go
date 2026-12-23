@@ -2,7 +2,6 @@ package kanban
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http"
 )
 
@@ -113,11 +112,7 @@ func normalizeCommandTemplateField(raw json.RawMessage, normalize func(string) (
 }
 
 func failCommandTemplate(w http.ResponseWriter, err error) {
-	if errors.Is(err, ErrNotFound) {
-		reply(w, 404, map[string]string{"message": "テンプレートが見つかりません。"})
-		return
-	}
-	fail(w, err)
+	failNotFound(w, err, "テンプレートが見つかりません。")
 }
 
 func commandTemplateID(w http.ResponseWriter, r *http.Request) (int64, bool) {

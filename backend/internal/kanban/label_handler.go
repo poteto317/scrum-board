@@ -2,7 +2,6 @@ package kanban
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http"
 )
 
@@ -14,11 +13,7 @@ const (
 )
 
 func failLabel(w http.ResponseWriter, err error) {
-	if errors.Is(err, ErrNotFound) {
-		reply(w, 404, map[string]string{"message": msgLabelNotFound})
-		return
-	}
-	fail(w, err)
+	failNotFound(w, err, msgLabelNotFound)
 }
 
 func labelPathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
