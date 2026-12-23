@@ -37,18 +37,6 @@ func (r MySQLRepository) InitializeCoverageRecords(ctx context.Context) error {
 }
 
 func (r MySQLRepository) migrateCoveragePackagesJSON(ctx context.Context) error {
-	var n int
-	err := r.DB.QueryRowContext(ctx, `
-SELECT COUNT(*) FROM information_schema.COLUMNS
-WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'coverage_records' AND COLUMN_NAME = 'packages_json'`).Scan(&n)
-	if err != nil {
-		return fmt.Errorf("coverage_records packages_json column check: %w", err)
-	}
-	if n > 0 {
-		return nil
-	}
-	if _, err = r.DB.ExecContext(ctx, `ALTER TABLE coverage_records ADD COLUMN packages_json JSON NULL`); err != nil {
-		return fmt.Errorf("add coverage_records.packages_json: %w", err)
-	}
-	return nil
+	_, err := r.addColumnIfMissing(ctx, "coverage_records", "packages_json", `ALTER TABLE coverage_records ADD COLUMN packages_json JSON NULL`)
+	return err
 }

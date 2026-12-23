@@ -30,11 +30,11 @@ func (r MySQLRepository) InitializeListFilter(ctx context.Context) error {
 	}
 	defer r.DB.ExecContext(ctx, "SELECT RELEASE_LOCK('scrumboard_workspace_list_filter_migrate')")
 
-	hasLegacy, err := r.listFilterHasColumn(ctx, "query_text")
+	hasLegacy, err := r.columnExists(ctx, "workspace_list_filter", "query_text")
 	if err != nil {
 		return err
 	}
-	hasBoard, err := r.listFilterHasColumn(ctx, "board_query_text")
+	hasBoard, err := r.columnExists(ctx, "workspace_list_filter", "board_query_text")
 	if err != nil {
 		return err
 	}
@@ -92,17 +92,6 @@ UPDATE workspace_list_filter SET
 		}
 	}
 	return nil
-}
-
-func (r MySQLRepository) listFilterHasColumn(ctx context.Context, column string) (bool, error) {
-	var n int
-	err := r.DB.QueryRowContext(ctx, `
-SELECT COUNT(*) FROM information_schema.COLUMNS
-WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'workspace_list_filter' AND COLUMN_NAME = ?`, column).Scan(&n)
-	if err != nil {
-		return false, err
-	}
-	return n > 0, nil
 }
 
 func (r MySQLRepository) listFilterHasNonNullColumn(ctx context.Context, column string) (bool, error) {

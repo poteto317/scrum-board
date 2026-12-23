@@ -27,15 +27,8 @@ func (r MySQLRepository) InitializeItemACL(ctx context.Context) error {
 		{"edit_access", "ALTER TABLE items ADD COLUMN edit_access VARCHAR(16) NOT NULL DEFAULT 'open'"},
 		{"created_by_user_id", "ALTER TABLE items ADD COLUMN created_by_user_id BIGINT NULL"},
 	} {
-		ok, err := r.columnExists(ctx, "items", c.name)
-		if err != nil {
-			return fmt.Errorf("check items.%s: %w", c.name, err)
-		}
-		if ok {
-			continue
-		}
-		if _, err = r.DB.ExecContext(ctx, c.ddl); err != nil {
-			return fmt.Errorf("add items.%s: %w", c.name, err)
+		if _, err := r.addColumnIfMissing(ctx, "items", c.name, c.ddl); err != nil {
+			return err
 		}
 	}
 	// FK after column exists (users table required by InitializeUsers first).

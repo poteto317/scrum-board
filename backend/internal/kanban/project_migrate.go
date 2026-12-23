@@ -32,15 +32,8 @@ func (r MySQLRepository) migrateProjectColumns(ctx context.Context) error {
 		{"draw_my_map_embed_url", "ALTER TABLE projects ADD COLUMN draw_my_map_embed_url TEXT NULL"},
 		{"repository_url", "ALTER TABLE projects ADD COLUMN repository_url TEXT NULL"},
 	} {
-		ok, err := r.columnExists(ctx, "projects", c.name)
-		if err != nil {
-			return fmt.Errorf("check projects.%s: %w", c.name, err)
-		}
-		if ok {
-			continue
-		}
-		if _, err = r.DB.ExecContext(ctx, c.ddl); err != nil {
-			return fmt.Errorf("add projects.%s: %w", c.name, err)
+		if _, err := r.addColumnIfMissing(ctx, "projects", c.name, c.ddl); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -72,14 +65,9 @@ SELECT 'メイン', 0
 }
 
 func (r MySQLRepository) migrateItemsProjectID(ctx context.Context) error {
-	exists, err := r.columnExists(ctx, "items", "project_id")
+	_, err := r.addColumnIfMissing(ctx, "items", "project_id", `ALTER TABLE items ADD COLUMN project_id BIGINT NULL`)
 	if err != nil {
-		return fmt.Errorf("check items.project_id: %w", err)
-	}
-	if !exists {
-		if _, err = r.DB.ExecContext(ctx, `ALTER TABLE items ADD COLUMN project_id BIGINT NULL`); err != nil {
-			return fmt.Errorf("add items.project_id: %w", err)
-		}
+		return err
 	}
 	// Only NULL rows are assigned. Existing project_id, id, and created_at stay put.
 	if _, err = r.DB.ExecContext(ctx, `
@@ -109,16 +97,7 @@ ADD CONSTRAINT fk_item_project FOREIGN KEY (project_id) REFERENCES projects(id) 
 			return fmt.Errorf("add fk_item_project: %w", err)
 		}
 	}
-	indexed, err := r.indexExists(ctx, "items", "items_project_position")
-	if err != nil {
-		return fmt.Errorf("check items_project_position: %w", err)
-	}
-	if !indexed {
-		if _, err = r.DB.ExecContext(ctx, `ALTER TABLE items ADD INDEX items_project_position (project_id, column_id, position, id)`); err != nil {
-			return fmt.Errorf("add items_project_position: %w", err)
-		}
-	}
-	return nil
+	return r.addIndexIfMissing(ctx, "items", "items_project_position", `ALTER TABLE items ADD INDEX items_project_position (project_id, column_id, position, id)`)
 }
 
 func (r MySQLRepository) projectIDNullable(ctx context.Context) (bool, error) {

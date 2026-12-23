@@ -32,15 +32,8 @@ func (r MySQLRepository) InitializeRoadmapNodes(ctx context.Context) error {
 		{"canvas_y", "ALTER TABLE roadmap_nodes ADD COLUMN canvas_y INT NOT NULL DEFAULT 0"},
 		{"parent_id", "ALTER TABLE roadmap_nodes ADD COLUMN parent_id BIGINT NULL"},
 	} {
-		ok, err := r.columnExists(ctx, "roadmap_nodes", c.name)
-		if err != nil {
-			return fmt.Errorf("check roadmap_nodes.%s: %w", c.name, err)
-		}
-		if ok {
-			continue
-		}
-		if _, err = r.DB.ExecContext(ctx, c.ddl); err != nil {
-			return fmt.Errorf("add roadmap_nodes.%s: %w", c.name, err)
+		if _, err := r.addColumnIfMissing(ctx, "roadmap_nodes", c.name, c.ddl); err != nil {
+			return err
 		}
 	}
 	_, err = r.DB.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS roadmap_node_items (

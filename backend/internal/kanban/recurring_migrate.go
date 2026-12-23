@@ -39,16 +39,8 @@ func (r MySQLRepository) InitializeRecurringRules(ctx context.Context) error {
 		return fmt.Errorf("create recurring_rules: %w", err)
 	}
 	for _, c := range recurringIntervalColumns {
-		var count int
-		if err := r.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM information_schema.COLUMNS
- WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'recurring_rules' AND COLUMN_NAME = ?`, c.name).Scan(&count); err != nil {
-			return fmt.Errorf("check recurring_rules.%s: %w", c.name, err)
-		}
-		if count > 0 {
-			continue
-		}
-		if _, err := r.DB.ExecContext(ctx, "ALTER TABLE recurring_rules ADD COLUMN "+c.ddl); err != nil {
-			return fmt.Errorf("add recurring_rules.%s: %w", c.name, err)
+		if _, err := r.addColumnIfMissing(ctx, "recurring_rules", c.name, "ALTER TABLE recurring_rules ADD COLUMN "+c.ddl); err != nil {
+			return err
 		}
 	}
 	return nil
