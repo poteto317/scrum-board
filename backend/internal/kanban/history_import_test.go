@@ -201,14 +201,6 @@ func TestHistoricalRecordLimits(t *testing.T) {
 	}
 }
 
-func fieldChanges(fields ...string) []HistoryChange {
-	out := []HistoryChange{}
-	for _, f := range fields {
-		out = append(out, HistoryChange{Field: f})
-	}
-	return out
-}
-
 func TestHistoryJSONContract(t *testing.T) {
 	page := HistoryPage{NextBefore: 7, Events: []HistoryEvent{{ID: 1, Kind: "restored", OccurredAt: time.Unix(1, 0).UTC(), RecordedAt: time.Unix(2, 0).UTC(), Changes: []HistoryChange{{Field: "status", Before: "Todo", After: "Done"}}, Note: "n", EvidenceURL: "https://github.com/a/b/pull/1"}}}
 	data, err := json.Marshal(page)

@@ -85,14 +85,6 @@ func normalizePageHeaderMenuPut(in PageHeaderMenu) PageHeaderMenu {
 	return PageHeaderMenu{HiddenIDs: out}
 }
 
-func normalizeGetWorkspaceHeaderMenu(in WorkspaceHeaderMenu) WorkspaceHeaderMenu {
-	return WorkspaceHeaderMenu{
-		Board:      normalizePageHeaderMenuGet(in.Board, boardBacklogHeaderMenuIDs),
-		Backlog:    normalizePageHeaderMenuGet(in.Backlog, boardBacklogHeaderMenuIDs),
-		ItemDetail: normalizePageHeaderMenuGet(in.ItemDetail, itemDetailHeaderMenuIDs),
-	}
-}
-
 func normalizePageHeaderMenuGet(in PageHeaderMenu, catalog map[string]struct{}) PageHeaderMenu {
 	if in.HiddenIDs == nil {
 		return emptyPageHeaderMenu()
