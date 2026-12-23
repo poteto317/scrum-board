@@ -63,3 +63,13 @@ test('breakdown excludes names longer than 200 characters', () => {
     { name: 'ok/a.go', percent: 20, kind: 'file' },
   ]);
 });
+
+test('breakdown skips out of range lines and rounds the average to one decimal place', () => {
+  const got = parseGoCoverBreakdown(
+    'a/x.go:1:\tF\t100.0%\na/x.go:2:\tG\t100.0%\na/x.go:3:\tH\t50.0%\na/y.go:1:\tI\t100.1%\n',
+  );
+  assert.deepEqual(got.packages, [
+    { name: 'a', percent: 83.3, kind: 'directory' },
+    { name: 'a/x.go', percent: 83.3, kind: 'file' },
+  ]);
+});
