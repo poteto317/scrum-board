@@ -8,27 +8,16 @@ import { ItemSolution } from './item-solution';
 import type { Item } from './models';
 import { ProjectSession } from './project-session';
 import { stubDialog } from './test/dialog-stub';
+import { itemFixture } from './test/item-fixture';
 
-const card: Item = {
+const card: Item = itemFixture({
   id: 18,
-  projectId: 1,
   number: 3,
   columnId: 1,
   title: '学習',
   description: '元の説明',
-  solution: '',
   position: 0,
-  backlogPosition: 0,
-  offsetY: 0,
-  prUrls: [],
-  relatedItems: [],
-  assignee: '',
-  closeReason: '',
-  favorite: false,
-  dueAt: null,
-  createdAt: '',
-  updatedAt: '',
-};
+});
 
 describe('ItemSolution', () => {
   let params: BehaviorSubject<ReturnType<typeof convertToParamMap>>;

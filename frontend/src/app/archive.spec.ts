@@ -6,30 +6,17 @@ import { Api } from './api';
 import { ProjectSession } from './project-session';
 import { Archive } from './archive';
 import { Item } from './models';
+import { itemFixture } from './test/item-fixture';
 
 function archivedItem(partial: Partial<Item> & Pick<Item, 'id' | 'title'>): Item {
-  return {
+  return itemFixture({
+    columnId: 3,
+    position: 0,
+    doneAt: '2026-11-01T00:00:00.000Z',
+    archivedAt: '2026-11-12T12:00:00.000Z',
+    canEdit: true,
     ...partial,
-    number: partial.number ?? partial.id,
-    projectId: partial.projectId ?? 1,
-    columnId: partial.columnId ?? 3,
-    description: partial.description ?? '',
-    solution: partial.solution ?? '',
-    position: partial.position ?? 0,
-    backlogPosition: partial.backlogPosition ?? 0,
-    offsetY: partial.offsetY ?? 0,
-    prUrls: partial.prUrls ?? [],
-    relatedItems: partial.relatedItems ?? [],
-    assignee: partial.assignee ?? '',
-    closeReason: partial.closeReason ?? '',
-    favorite: partial.favorite ?? false,
-    dueAt: partial.dueAt ?? null,
-    doneAt: partial.doneAt === undefined ? '2026-11-01T00:00:00.000Z' : partial.doneAt,
-    archivedAt: partial.archivedAt === undefined ? '2026-11-12T12:00:00.000Z' : partial.archivedAt,
-    canEdit: partial.canEdit ?? true,
-    createdAt: partial.createdAt ?? '',
-    updatedAt: partial.updatedAt ?? '',
-  };
+  });
 }
 
 describe('Archive page', () => {

@@ -7,30 +7,12 @@ import { Backlog } from './backlog';
 import { Column, Item } from './models';
 import { ProjectBoardCache } from './project-board-cache';
 import { ProjectSession } from './project-session';
+import { itemFixture } from './test/item-fixture';
 
 const SPINNER = '読み込み中…';
 
 function card(id: number, title: string): Item {
-  return {
-    id,
-    number: id,
-    projectId: 1,
-    columnId: 1,
-    title,
-    description: '',
-    position: id - 1,
-    backlogPosition: id - 1,
-    offsetY: 0,
-    prUrls: [],
-    relatedItems: [],
-    assignee: '',
-    closeReason: '',
-    solution: '',
-    favorite: false,
-    dueAt: null,
-    createdAt: '',
-    updatedAt: '',
-  };
+  return itemFixture({ id, columnId: 1, title, position: id - 1, backlogPosition: id - 1 });
 }
 
 const columns: Column[] = [

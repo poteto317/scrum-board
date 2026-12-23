@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Api } from './api';
 import { Board } from './board';
 import { normalizeBoardData } from './board-data';
-import { Item } from './models';
+import { itemFixture } from './test/item-fixture';
 
 // Real Board wiring: removing the layout guard or signal equality breaks these tests.
 describe('Board card height measurement', () => {
@@ -20,10 +20,7 @@ describe('Board card height measurement', () => {
     vi.stubGlobal('matchMedia', vi.fn(() => media));
     const data = normalizeBoardData({
       columns: [{ id: 1, name: 'Todo', position: 0 }],
-      items: [{ id: 1, projectId: 1, number: 1, columnId: 1, title: 'A', description: '',
-        position: 0, backlogPosition: 0, offsetY: 40, prUrls: [], relatedItems: [],
-        assignee: '', closeReason: '', solution: '', favorite: false, dueAt: null,
-        createdAt: '', updatedAt: '' } satisfies Item],
+      items: [itemFixture({ id: 1, columnId: 1, title: 'A', position: 0, offsetY: 40 })],
       settings: { cardLayout: layout, activeProjectId: 1 },
     });
     TestBed.configureTestingModule({ imports: [Board], providers: [provideRouter([]), {

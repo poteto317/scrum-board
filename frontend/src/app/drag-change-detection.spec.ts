@@ -6,6 +6,7 @@ import { Api } from './api';
 import { Backlog } from './backlog';
 import { Board } from './board';
 import { BoardData, Column, Item } from './models';
+import { itemFixture } from './test/item-fixture';
 
 // Dragging must not re-evaluate the bindings of every card on each pointer move (#127). A template
 // output such as (cdkDragMoved) or (dragover) marks the view dirty on every event, so the whole
@@ -13,26 +14,13 @@ import { BoardData, Column, Item } from './models';
 // templates call (formatItemNumber): it must not be called while the pointer only moves.
 
 function card(id: number): Item {
-  return {
+  return itemFixture({
     id,
-    projectId: 1,
-    number: id,
     columnId: 1,
     title: `card ${id}`,
-    description: '',
     position: id - 1,
     backlogPosition: id - 1,
-    offsetY: 0,
-    prUrls: [],
-    relatedItems: [],
-    assignee: '',
-    closeReason: '',
-    solution: '',
-    favorite: false,
-    dueAt: null,
-    createdAt: '',
-    updatedAt: '',
-  };
+  });
 }
 
 const columns: Column[] = [

@@ -4,7 +4,8 @@ import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
 import { ItemAutosave } from './item-autosave';
 import { Api } from './api';
 import { Item, ItemInput } from './models';
-const initial: Item = {
+import { itemFixture } from './test/item-fixture';
+const initial: Item = itemFixture({
   id: 27,
   projectId: 0,
   number: 12,
@@ -12,18 +13,7 @@ const initial: Item = {
   title: '元のタイトル',
   description: '本文',
   position: 0,
-  backlogPosition: 0,
-    offsetY: 0,
-  prUrls: [],
-  relatedItems: [],
-  assignee: '',
-  closeReason: '',
-  solution: '',
-  favorite: false,
-  dueAt: null,
-  createdAt: '',
-  updatedAt: '',
-};
+});
 describe('ItemAutosave', () => {
   let edit: ItemAutosave;
   let requests: { patch: Partial<ItemInput>; response: Subject<Item> }[];

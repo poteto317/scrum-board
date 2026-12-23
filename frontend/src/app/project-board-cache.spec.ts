@@ -5,28 +5,10 @@ import { BoardConditionalFetcher } from './board-conditional-fetcher';
 import { ConditionalGetResult } from './conditional-get';
 import { BoardData, Column, Item } from './models';
 import { ProjectBoardCache } from './project-board-cache';
+import { itemFixture } from './test/item-fixture';
 
 function item(id: number, projectId: number, columnId = 1): Item {
-  return {
-    id,
-    number: id,
-    projectId,
-    columnId,
-    title: `t${id}`,
-    description: '',
-    position: 0,
-    backlogPosition: 0,
-    offsetY: 0,
-    prUrls: [],
-    relatedItems: [],
-    assignee: '',
-    closeReason: '',
-    solution: '',
-    favorite: false,
-    dueAt: null,
-    createdAt: '',
-    updatedAt: '',
-  };
+  return itemFixture({ id, projectId, columnId, title: `t${id}`, position: 0 });
 }
 
 const cols: Column[] = [

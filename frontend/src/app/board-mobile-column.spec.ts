@@ -6,6 +6,7 @@ import { Api } from './api';
 import { Board } from './board';
 import { normalizeBoardData } from './board-data';
 import { Column } from './models';
+import { itemFixture } from './test/item-fixture';
 
 function columns(): Column[] {
   return [
@@ -19,26 +20,7 @@ function sample(settings: { cardLayout: 'pack' | 'free'; mobileBoardColumnId?: n
   return normalizeBoardData({
     columns: columns(),
     items: [
-      {
-        id: 1,
-        projectId: 1,
-        number: 1,
-        columnId: 1,
-        title: 'A',
-        description: '',
-        position: 0,
-        backlogPosition: 0,
-        offsetY: 40,
-        prUrls: [],
-        relatedItems: [],
-        assignee: '',
-        closeReason: '',
-        solution: '',
-        favorite: false,
-        dueAt: null,
-        createdAt: '',
-        updatedAt: '',
-      },
+      itemFixture({ id: 1, columnId: 1, title: 'A', position: 0, offsetY: 40 }),
     ],
     settings,
   });

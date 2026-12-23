@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Api } from './api';
 import { Board } from './board';
 import { BoardData, Item } from './models';
+import { itemFixture } from './test/item-fixture';
 
 // The board treats only `Done` as done: the summary count, the column style and the empty-column text.
 // `Close` sits before `Done` so that counting the first matching column would pick the wrong one.
@@ -14,26 +15,7 @@ const columns = [
 ];
 
 function card(id: number, columnId: number, position: number): Item {
-  return {
-    id,
-    projectId: 1,
-    number: id,
-    columnId,
-    title: `card ${id}`,
-    description: '',
-    position,
-    backlogPosition: position,
-    offsetY: 0,
-    prUrls: [],
-    relatedItems: [],
-    assignee: '',
-    closeReason: '',
-    solution: '',
-    favorite: false,
-    dueAt: null,
-    createdAt: '',
-    updatedAt: '',
-  };
+  return itemFixture({ id, columnId, title: `card ${id}`, position, backlogPosition: position });
 }
 
 async function setup(items: Item[]) {
