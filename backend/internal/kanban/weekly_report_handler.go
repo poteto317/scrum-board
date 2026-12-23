@@ -8,9 +8,8 @@ import (
 )
 
 func (h handler) getWeeklyReport(w http.ResponseWriter, r *http.Request) {
-	actor, ok := CurrentUser(r.Context())
+	actor, ok := requireUser(w, r)
 	if !ok {
-		reply(w, 401, map[string]string{"message": msgLoginRequired})
 		return
 	}
 	weekStart, ok := weeklyReportWeekStartFromQuery(w, r)
@@ -26,9 +25,8 @@ func (h handler) getWeeklyReport(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h handler) putWeeklyReport(w http.ResponseWriter, r *http.Request) {
-	actor, ok := CurrentUser(r.Context())
+	actor, ok := requireUser(w, r)
 	if !ok {
-		reply(w, 401, map[string]string{"message": msgLoginRequired})
 		return
 	}
 	weekStart, ok := weeklyReportWeekStartFromQuery(w, r)
@@ -70,9 +68,8 @@ func (h handler) putWeeklyReport(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h handler) listWeeklyReportSuggestions(w http.ResponseWriter, r *http.Request) {
-	actor, ok := CurrentUser(r.Context())
+	actor, ok := requireUser(w, r)
 	if !ok {
-		reply(w, 401, map[string]string{"message": msgLoginRequired})
 		return
 	}
 	weekStart, ok := weeklyReportWeekStartFromQuery(w, r)

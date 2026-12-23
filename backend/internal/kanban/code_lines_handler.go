@@ -16,8 +16,7 @@ type codeLineHandler struct {
 }
 
 func (h codeLineHandler) listCodeLineRecords(w http.ResponseWriter, r *http.Request) {
-	if _, ok := CurrentUser(r.Context()); !ok {
-		reply(w, 401, map[string]string{"message": msgLoginRequired})
+	if _, ok := requireUser(w, r); !ok {
 		return
 	}
 	projectID, ok := h.requireProjectID(w, r)
@@ -36,9 +35,8 @@ func (h codeLineHandler) listCodeLineRecords(w http.ResponseWriter, r *http.Requ
 }
 
 func (h codeLineHandler) createCodeLineRecord(w http.ResponseWriter, r *http.Request) {
-	actor, ok := CurrentUser(r.Context())
+	actor, ok := requireUser(w, r)
 	if !ok {
-		reply(w, 401, map[string]string{"message": msgLoginRequired})
 		return
 	}
 	projectID, ok := h.requireProjectID(w, r)
@@ -63,8 +61,7 @@ func (h codeLineHandler) createCodeLineRecord(w http.ResponseWriter, r *http.Req
 }
 
 func (h codeLineHandler) deleteCodeLineRecord(w http.ResponseWriter, r *http.Request) {
-	if _, ok := CurrentUser(r.Context()); !ok {
-		reply(w, 401, map[string]string{"message": msgLoginRequired})
+	if _, ok := requireUser(w, r); !ok {
 		return
 	}
 	id, ok := pathID(w, r, "id", "コード行数の記録IDが不正です。")

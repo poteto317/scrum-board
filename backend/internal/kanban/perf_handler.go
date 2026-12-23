@@ -22,8 +22,7 @@ func (h handler) requirePerfProjectID(w http.ResponseWriter, r *http.Request) (i
 }
 
 func (h handler) listPerfRecords(w http.ResponseWriter, r *http.Request) {
-	if _, ok := CurrentUser(r.Context()); !ok {
-		reply(w, 401, map[string]string{"message": msgLoginRequired})
+	if _, ok := requireUser(w, r); !ok {
 		return
 	}
 	projectID, ok := h.requirePerfProjectID(w, r)
@@ -47,8 +46,7 @@ func (h handler) listPerfRecords(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h handler) getPerfRecord(w http.ResponseWriter, r *http.Request) {
-	if _, ok := CurrentUser(r.Context()); !ok {
-		reply(w, 401, map[string]string{"message": msgLoginRequired})
+	if _, ok := requireUser(w, r); !ok {
 		return
 	}
 	id, ok := perfPathID(w, r)
@@ -71,9 +69,8 @@ func (h handler) getPerfRecord(w http.ResponseWriter, r *http.Request) {
 const perfCreateMaxBodyBytes = 1 << 20
 
 func (h handler) createPerfRecord(w http.ResponseWriter, r *http.Request) {
-	actor, ok := CurrentUser(r.Context())
+	actor, ok := requireUser(w, r)
 	if !ok {
-		reply(w, 401, map[string]string{"message": msgLoginRequired})
 		return
 	}
 	projectID, ok := h.requirePerfProjectID(w, r)
@@ -98,9 +95,7 @@ func (h handler) createPerfRecord(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h handler) deletePerfRecord(w http.ResponseWriter, r *http.Request) {
-	_, ok := CurrentUser(r.Context())
-	if !ok {
-		reply(w, 401, map[string]string{"message": msgLoginRequired})
+	if _, ok := requireUser(w, r); !ok {
 		return
 	}
 	id, ok := perfPathID(w, r)

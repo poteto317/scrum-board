@@ -8,8 +8,7 @@ import (
 )
 
 func (h handler) listUsers(w http.ResponseWriter, r *http.Request) {
-	if _, ok := CurrentUser(r.Context()); !ok {
-		reply(w, 401, map[string]string{"message": msgLoginRequired})
+	if _, ok := requireUser(w, r); !ok {
 		return
 	}
 	users, err := h.repo.ListUsers(r.Context())
@@ -26,13 +25,8 @@ func (h handler) listUsers(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h handler) createUser(w http.ResponseWriter, r *http.Request) {
-	actor, ok := CurrentUser(r.Context())
+	actor, ok := requireAdmin(w, r)
 	if !ok {
-		reply(w, 401, map[string]string{"message": msgLoginRequired})
-		return
-	}
-	if actor.Role != RoleAdmin {
-		reply(w, 403, map[string]string{"message": msgForbidden})
 		return
 	}
 	var in struct {
@@ -68,13 +62,8 @@ func (h handler) createUser(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h handler) patchUser(w http.ResponseWriter, r *http.Request) {
-	actor, ok := CurrentUser(r.Context())
+	actor, ok := requireAdmin(w, r)
 	if !ok {
-		reply(w, 401, map[string]string{"message": msgLoginRequired})
-		return
-	}
-	if actor.Role != RoleAdmin {
-		reply(w, 403, map[string]string{"message": msgForbidden})
 		return
 	}
 	id, ok := id(w, r)

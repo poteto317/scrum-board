@@ -14,8 +14,7 @@ type linkPreviewEntry struct {
 }
 
 func (h handler) batchLinkPreviews(w http.ResponseWriter, r *http.Request) {
-	if _, ok := CurrentUser(r.Context()); !ok {
-		reply(w, http.StatusUnauthorized, map[string]string{"message": msgLoginRequired})
+	if _, ok := requireUser(w, r); !ok {
 		return
 	}
 	var in struct {

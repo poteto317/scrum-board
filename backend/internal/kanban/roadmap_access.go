@@ -30,8 +30,7 @@ func (h handler) allowRoadmapView(w http.ResponseWriter, r *http.Request, p Proj
 	if p.RoadmapView == RoadmapViewPublic {
 		return true
 	}
-	if _, ok := CurrentUser(r.Context()); !ok {
-		reply(w, 401, map[string]string{"message": msgLoginRequired})
+	if _, ok := requireUser(w, r); !ok {
 		return false
 	}
 	return true
@@ -45,9 +44,8 @@ func (h handler) requireRoadmapEdit(w http.ResponseWriter, r *http.Request, proj
 	if !h.allowRoadmapView(w, r, p) {
 		return false
 	}
-	user, ok := CurrentUser(r.Context())
+	user, ok := requireUser(w, r)
 	if !ok {
-		reply(w, 401, map[string]string{"message": msgLoginRequired})
 		return false
 	}
 	if p.RoadmapEdit == RoadmapEditAdmins && user.Role != RoleAdmin {
