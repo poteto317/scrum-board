@@ -4,6 +4,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { LabelManagerDialog } from './label-manager-dialog';
 import { LabelsSession } from './labels-session';
+import { stubDialog } from './test/dialog-stub';
 
 describe('LabelManagerDialog', () => {
   let http: HttpTestingController;
@@ -11,22 +12,7 @@ describe('LabelManagerDialog', () => {
   let restoreDialog: () => void;
 
   beforeEach(() => {
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShowModal = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
-    restoreDialog = () => {
-      proto.showModal = origShowModal;
-      proto.close = origClose;
-    };
+    restoreDialog = stubDialog();
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting()],
     });

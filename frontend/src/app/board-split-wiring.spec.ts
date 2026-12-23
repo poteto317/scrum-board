@@ -8,6 +8,7 @@ import { Backlog } from './backlog';
 import { Board } from './board';
 import { COPY_COMMAND_SUCCESS } from './command-template';
 import { ProjectSession } from './project-session';
+import { stubDialog } from './test/dialog-stub';
 
 /** #326: the DOM wiring of the board's add forms and command menu; #386: the add-item form on the backlog too. */
 const columns = [{ id: 1, name: 'Todo', position: 0 }];
@@ -48,21 +49,7 @@ function setUpScreen() {
   let restoreDialog: () => void;
 
   beforeEach(() => {
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const { showModal, close } = proto;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
-    restoreDialog = () => {
-      proto.showModal = showModal;
-      proto.close = close;
-    };
+    restoreDialog = stubDialog();
     api = makeApi();
   });
 

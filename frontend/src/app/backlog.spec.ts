@@ -23,6 +23,7 @@ import {
 import { COPY_LINK_SUCCESS } from './copy-link-feedback';
 import { itemDetailUrl } from './item-link';
 import { ProjectSession } from './project-session';
+import { stubDialog } from './test/dialog-stub';
 
 function makeCards(): Item[] {
   return [
@@ -457,18 +458,7 @@ describe('Backlog reordering', () => {
     const f = TestBed.createComponent(Backlog);
     f.detectChanges();
     await f.whenStable();
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShowModal = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
+    const restoreDialog = stubDialog();
     try {
       f.componentInstance.openItem();
       f.detectChanges();
@@ -483,8 +473,7 @@ describe('Backlog reordering', () => {
       expect(f.componentInstance.items().at(-1)?.id).toBe(10);
       expect(f.componentInstance.modal()).toBeNull();
     } finally {
-      proto.showModal = origShowModal;
-      proto.close = origClose;
+      restoreDialog();
     }
   });
 
@@ -976,18 +965,7 @@ describe('Backlog add dialog accidental close', () => {
     const f = TestBed.createComponent(Backlog);
     f.detectChanges();
     await f.whenStable();
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShowModal = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
+    const restoreDialog = stubDialog();
     try {
       f.componentInstance.openItem();
       f.detectChanges();
@@ -1015,8 +993,7 @@ describe('Backlog add dialog accidental close', () => {
       f.detectChanges();
       expect(f.componentInstance.modal()).toBeNull();
     } finally {
-      proto.showModal = origShowModal;
-      proto.close = origClose;
+      restoreDialog();
     }
   });
 });
@@ -1581,18 +1558,7 @@ describe('Backlog item templates', () => {
     const f = TestBed.createComponent(Backlog);
     f.detectChanges();
     await f.whenStable();
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShow = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
+    const restoreDialog = stubDialog();
     try {
       f.componentInstance.openItem();
       f.detectChanges();
@@ -1615,8 +1581,7 @@ describe('Backlog item templates', () => {
       expect(f.componentInstance.itemTemplates.list()[0]?.id).toBe(6);
     } finally {
       f.destroy();
-      proto.showModal = origShow;
-      proto.close = origClose;
+      restoreDialog();
     }
   });
 });
@@ -1727,11 +1692,7 @@ describe('Backlog labels integration', () => {
     expect(filterSession.filter('backlog').labelIds).toEqual([20]);
 
     // Open modal sends labelIds & resets selection cleanly.
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & { showModal?: () => void; close?: () => void };
-    const origShow = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () { this.open = true; };
-    proto.close = function () { this.open = false; };
+    const restoreDialog = stubDialog();
     try {
       f.componentInstance.openItem();
       f.componentInstance.newItemLabelIds.set([20]);
@@ -1746,8 +1707,7 @@ describe('Backlog labels integration', () => {
       f.componentInstance.openItem();
       expect(f.componentInstance.newItemLabelIds()).toEqual([]);
     } finally {
-      proto.showModal = origShow;
-      proto.close = origClose;
+      restoreDialog();
       f.destroy();
     }
   });
@@ -1831,22 +1791,10 @@ describe('Backlog create-item pending attachments (#251)', () => {
     const f = TestBed.createComponent(Backlog);
     f.detectChanges();
     await f.whenStable();
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShow = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
+    const restoreDialog = stubDialog();
     return { f, createItem, uploadAttachment, restore: () => {
       f.destroy();
-      proto.showModal = origShow;
-      proto.close = origClose;
+      restoreDialog();
     } };
   }
 

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LabelsSession } from './labels-session';
 import { ListFilterBar } from './list-filter-bar';
 import { ListFilterSession } from './list-filter-session';
+import { stubDialog } from './test/dialog-stub';
 
 describe('ListFilterBar', () => {
   let http: HttpTestingController;
@@ -13,22 +14,7 @@ describe('ListFilterBar', () => {
   let restoreDialog: () => void;
 
   beforeEach(() => {
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShowModal = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
-    restoreDialog = () => {
-      proto.showModal = origShowModal;
-      proto.close = origClose;
-    };
+    restoreDialog = stubDialog();
     vi.useFakeTimers();
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting()],

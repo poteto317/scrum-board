@@ -7,6 +7,7 @@ import { AuthSession } from './auth-session';
 import { ProjectSession } from './project-session';
 import { Item, Sprint, SPRINT_GOAL_MAX_SCALARS } from './models';
 import { SprintDetail } from './sprint-detail';
+import { stubDialog } from './test/dialog-stub';
 
 function sprint(partial: Partial<Sprint> & Pick<Sprint, 'id' | 'name' | 'status'>): Sprint {
   return {
@@ -52,22 +53,7 @@ describe('SprintDetail page', () => {
   let params: BehaviorSubject<Map<string, string>>;
 
   beforeEach(() => {
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShowModal = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
-    restoreDialog = () => {
-      proto.showModal = origShowModal;
-      proto.close = origClose;
-    };
+    restoreDialog = stubDialog();
     confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
     params = new BehaviorSubject(new Map([['id', '8']]));
   });

@@ -25,6 +25,7 @@ import {
   saveBoardScroll,
   saveReturnTo,
 } from './list-scroll-session';
+import { stubDialog } from './test/dialog-stub';
 
 const testUser = {
   id: 1,
@@ -91,22 +92,7 @@ describe('ItemDetail autosave', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     sessionStorage.clear();
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShowModal = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
-    restoreDialog = () => {
-      proto.showModal = origShowModal;
-      proto.close = origClose;
-    };
+    restoreDialog = stubDialog();
     params = new BehaviorSubject(new Map([['number', '3']]));
     router = {
       navigate: vi.fn(),
@@ -1204,22 +1190,7 @@ describe('ItemDetail copy command menu and management', () => {
 
   beforeEach(() => {
     vi.useRealTimers();
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShowModal = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
-    restoreDialog = () => {
-      proto.showModal = origShowModal;
-      proto.close = origClose;
-    };
+    restoreDialog = stubDialog();
   });
 
   afterEach(() => {
@@ -2037,22 +2008,7 @@ describe('ItemDetail Close reason', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     sessionStorage.clear();
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShowModal = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
-    restoreDialog = () => {
-      proto.showModal = origShowModal;
-      proto.close = origClose;
-    };
+    restoreDialog = stubDialog();
     params = new BehaviorSubject(new Map([['number', '3']]));
     api = {
       listUsers: vi.fn(() => of([])),
@@ -2249,22 +2205,7 @@ describe('ItemDetail description text links', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     sessionStorage.clear();
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShowModal = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
-    restoreDialog = () => {
-      proto.showModal = origShowModal;
-      proto.close = origClose;
-    };
+    restoreDialog = stubDialog();
     params = new BehaviorSubject(new Map([['number', '3']]));
     api = {
       listUsers: vi.fn(() => of([])),

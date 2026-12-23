@@ -8,6 +8,7 @@ import { Backlog } from './backlog';
 import { Board } from './board';
 import { ProjectBoardCache } from './project-board-cache';
 import { ProjectSession } from './project-session';
+import { stubDialog } from './test/dialog-stub';
 
 /** #386: what both add-item dialogs do, fixed before the two screens share one implementation. */
 const columns = [{ id: 1, name: 'Todo', position: 0 }];
@@ -74,21 +75,7 @@ describe.each(screens)(
     let restoreDialog: () => void;
 
     beforeEach(() => {
-      const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-        showModal?: () => void;
-        close?: () => void;
-      };
-      const { showModal, close } = proto;
-      proto.showModal = function () {
-        this.open = true;
-      };
-      proto.close = function () {
-        this.open = false;
-      };
-      restoreDialog = () => {
-        proto.showModal = showModal;
-        proto.close = close;
-      };
+      restoreDialog = stubDialog();
       api = makeApi();
     });
 

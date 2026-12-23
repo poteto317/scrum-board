@@ -26,6 +26,7 @@ import { BoardData, Column } from './models';
 import { pageScrollElement } from './page-scroll';
 import { TODO_COLUMN_MISSING } from './todo-column';
 import { ITEM_TEMPLATE_LIST_LOAD_FAILURE } from './item-template';
+import { stubDialog } from './test/dialog-stub';
 
 describe('Board create requests', () => {
   it('freezes card inputs while creating and retains them on failure', () => {
@@ -222,18 +223,7 @@ describe('Board create requests', () => {
     const f = TestBed.createComponent(Board);
     f.detectChanges();
     await f.whenStable();
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShowModal = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
+    const restoreDialog = stubDialog();
     try {
       f.componentInstance.openItem(2);
       f.detectChanges();
@@ -241,8 +231,7 @@ describe('Board create requests', () => {
       f.componentInstance.close();
       f.detectChanges();
     } finally {
-      proto.showModal = origShowModal;
-      proto.close = origClose;
+      restoreDialog();
     }
   });
   it('freezes column input while creating and restores it after failure', () => {
@@ -1307,18 +1296,7 @@ describe('Board column reordering', () => {
 
     // A column save is in flight when a modal appears -> settling must not steal focus from the modal.
     // (The add-card button is disabled while saving, so the modal state is set directly to build this case.)
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShowModal = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
+    const restoreDialog = stubDialog();
     try {
       const handles = f.nativeElement.querySelectorAll(
         '.column-drag-handle',
@@ -1342,8 +1320,7 @@ describe('Board column reordering', () => {
     } finally {
       f.componentInstance.close();
       f.detectChanges();
-      proto.showModal = origShowModal;
-      proto.close = origClose;
+      restoreDialog();
     }
   });
 });
@@ -2413,27 +2390,6 @@ describe('Board live refresh', () => {
 describe('Board add dialog accidental close', () => {
   afterEach(() => TestBed.resetTestingModule());
 
-  function stubDialog() {
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShowModal = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-      this.setAttribute('open', '');
-    };
-    proto.close = function () {
-      this.open = false;
-      this.removeAttribute('open');
-    };
-    return () => {
-      proto.showModal = origShowModal;
-      proto.close = origClose;
-    };
-  }
-
   async function mountBoard() {
     TestBed.configureTestingModule({
       imports: [Board],
@@ -2466,18 +2422,7 @@ describe('Board add dialog accidental close', () => {
   }
 
   it('keeps the card add dialog open on backdrop click, omits cancel, and closes via ×', async () => {
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShow = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
+    const restoreDialog = stubDialog();
     try {
       const f = await mountBoard();
       f.componentInstance.openItem(1);
@@ -2506,24 +2451,12 @@ describe('Board add dialog accidental close', () => {
       f.detectChanges();
       expect(f.componentInstance.modal()).toBeNull();
     } finally {
-      proto.showModal = origShow;
-      proto.close = origClose;
+      restoreDialog();
     }
   });
 
   it('keeps the column add dialog open on backdrop click and omits cancel', async () => {
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShow = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
+    const restoreDialog = stubDialog();
     try {
       const f = await mountBoard();
       f.componentInstance.openColumn();
@@ -2541,8 +2474,7 @@ describe('Board add dialog accidental close', () => {
       f.detectChanges();
       f.destroy();
     } finally {
-      proto.showModal = origShow;
-      proto.close = origClose;
+      restoreDialog();
     }
   });
 });
@@ -2657,27 +2589,6 @@ describe('Board layout styles', () => {
     TestBed.resetTestingModule();
     vi.restoreAllMocks();
   });
-
-  function stubDialog() {
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShowModal = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-      this.setAttribute('open', '');
-    };
-    proto.close = function () {
-      this.open = false;
-      this.removeAttribute('open');
-    };
-    return () => {
-      proto.showModal = origShowModal;
-      proto.close = origClose;
-    };
-  }
 
   it('keeps copy-card-link static inside card-quick-actions (board.css contract)', async () => {
     TestBed.configureTestingModule({
@@ -2906,25 +2817,6 @@ describe('Board AI chat context', () => {
 });
 
 describe('Board item templates', () => {
-  function stubDialog() {
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShowModal = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
-    return () => {
-      proto.showModal = origShowModal;
-      proto.close = origClose;
-    };
-  }
-
   it('wires the template select and applies a chosen template', async () => {
     const { AuthSession } = await import('./auth-session');
     const { ProjectSession } = await import('./project-session');
@@ -2989,18 +2881,7 @@ describe('Board item templates', () => {
     const f = TestBed.createComponent(Board);
     f.detectChanges();
     await f.whenStable();
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShow = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
+    const restoreDialog = stubDialog();
     try {
       f.componentInstance.openItem(1);
       f.detectChanges();
@@ -3028,8 +2909,7 @@ describe('Board item templates', () => {
       f.detectChanges();
     } finally {
       f.destroy();
-      proto.showModal = origShow;
-      proto.close = origClose;
+      restoreDialog();
     }
   });
 
@@ -3063,18 +2943,7 @@ describe('Board item templates', () => {
     const f = TestBed.createComponent(Board);
     f.detectChanges();
     await f.whenStable();
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShow = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
+    const restoreDialog = stubDialog();
     try {
       f.componentInstance.openItem(1);
       f.detectChanges();
@@ -3086,8 +2955,7 @@ describe('Board item templates', () => {
       f.detectChanges();
     } finally {
       f.destroy();
-      proto.showModal = origShow;
-      proto.close = origClose;
+      restoreDialog();
     }
   });
 
@@ -3266,18 +3134,7 @@ describe('Board labels integration', () => {
     const f = TestBed.createComponent(Board);
     f.detectChanges();
     await f.whenStable();
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShow = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
+    const restoreDialog = stubDialog();
     try {
       f.componentInstance.openItem(1);
       f.componentInstance.newItemLabelIds.set([10, 20]);
@@ -3329,8 +3186,7 @@ describe('Board labels integration', () => {
       expect(f.componentInstance.data().items).toHaveLength(1);
     } finally {
       f.destroy();
-      proto.showModal = origShow;
-      proto.close = origClose;
+      restoreDialog();
     }
   });
 });
