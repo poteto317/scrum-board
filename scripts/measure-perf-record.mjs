@@ -10,9 +10,8 @@
  */
 import { writeFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
-import { pathToFileURL } from 'node:url';
 import { assertSafeTransport } from './scrum-board-upload-auth.mjs';
-import { die, openSession, parseUploadCli, resolveLoginConfig } from './scrum-board-upload-cli.mjs';
+import { die, isDirectRun, openSession, parseUploadCli, resolveLoginConfig } from './scrum-board-upload-cli.mjs';
 
 const DEFAULT_TRIES = 5;
 
@@ -143,8 +142,6 @@ async function main() {
   process.stdout.write(raw);
 }
 
-const isMain =
-  process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
-if (isMain) {
+if (isDirectRun(import.meta.url)) {
   main().catch((err) => die(err instanceof Error ? err.message : String(err)));
 }

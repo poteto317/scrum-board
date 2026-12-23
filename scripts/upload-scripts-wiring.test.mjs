@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
+import { pathToFileURL } from 'node:url';
 
 // The shared module's tests cannot catch a script passing it the wrong env order, flag or message,
 // so run each script against a fake board.
@@ -35,11 +36,11 @@ before(async () => {
 
 after(() => server.close());
 
-/** Runs a script with only the given environment, so the caller's variables do not leak in. */
-async function run(script, args, env = {}) {
+/** Runs node with only the given environment, so the caller's variables do not leak in. */
+async function runNode(nodeArgs, env = {}) {
   requests = [];
   logins = 0;
-  const child = spawn(process.execPath, [`scripts/${script}.mjs`, ...args], {
+  const child = spawn(process.execPath, nodeArgs, {
     env: {
       SCRUM_BOARD_BASE_URL: baseUrl,
       SCRUM_BOARD_LOGIN_NAME: 'u',
@@ -47,11 +48,17 @@ async function run(script, args, env = {}) {
       ...env,
     },
   });
+  let stdout = '';
   let stderr = '';
-  child.stdout.resume();
+  child.stdout.on('data', (chunk) => (stdout += chunk));
   child.stderr.on('data', (chunk) => (stderr += chunk));
   const code = await new Promise((resolve) => child.on('close', resolve));
-  return { code, stderr: stderr.trim() };
+  return { code, stdout, stderr: stderr.trim() };
+}
+
+async function run(script, args, env, entry = `scripts/${script}.mjs`) {
+  const { code, stderr } = await runNode([entry, ...args], env);
+  return { code, stderr };
 }
 
 const perfFile = join(dir, 'in.json');
@@ -108,6 +115,32 @@ describe('upload-coverage-record --percent', () => {
       assert.deepEqual(await run('upload-coverage-record', args, projects), {
         code: 1,
         stderr: `invalid --percent: ${value}`,
+      });
+      assert.deepEqual([logins, requests], [0, []]);
+    });
+  }
+});
+
+describe('perf scripts', () => {
+  for (const [script, args, method] of [
+    ['upload-perf-record', ['--file', perfFile], 'POST'],
+    ['measure-perf-record', ['--out', join(dir, 'out.json'), '--tries', '1'], 'GET'],
+  ]) {
+    it(`${script} runs when started through a symlink`, async () => {
+      postStatus = 200;
+      const link = join(dir, `${script}-link.mjs`);
+      symlinkSync(realpathSync(`scripts/${script}.mjs`), link);
+      assert.deepEqual(await run(script, args, projects, link), { code: 0, stderr: '' });
+      assert.equal(requests[0]?.[0], method);
+    });
+
+    it(`${script} does nothing when imported`, async () => {
+      const url = pathToFileURL(realpathSync(`scripts/${script}.mjs`)).href;
+      const code = `await import(${JSON.stringify(url)});`;
+      assert.deepEqual(await runNode(['--input-type=module', '-e', code], projects), {
+        code: 0,
+        stdout: '',
+        stderr: '',
       });
       assert.deepEqual([logins, requests], [0, []]);
     });
