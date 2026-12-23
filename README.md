@@ -147,6 +147,7 @@ frontend/src/app/
   project-record-list.ts  カバレッジ・性能の記録の一覧の読み込み・読み直し・削除
   record-chart.ts      カバレッジ・性能の記録の推移グラフの座標
   workspace-setting-sync.ts  ヘッダーメニューと一覧の絞り込みの設定の読み込みと保存
+  test/                スペックで使う補助（dialog の差し替え、Item のテストデータ）
   column-drag.directive.ts  列の並べ替え操作
   command-menu*.ts     ボード・バックログのコマンドメニューと、3画面で使うメニューの一覧
   item-copy-actions.ts ボード・バックログのリンクのコピーとコマンドメニューの生成
