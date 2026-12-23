@@ -9,9 +9,8 @@
  * PERF_PROJECT_ID or COVERAGE_PROJECT_ID.
  */
 import { readFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
 import { assertSafeTransport } from './scrum-board-upload-auth.mjs';
-import { die, openSession, parseUploadCli, postRecord, resolveLoginConfig } from './scrum-board-upload-cli.mjs';
+import { die, isDirectRun, openSession, parseUploadCli, postRecord, resolveLoginConfig } from './scrum-board-upload-cli.mjs';
 
 function printHelp() {
   console.log(`Upload a performance record to scrum-board.
@@ -76,6 +75,6 @@ async function main() {
   console.log(JSON.stringify({ ok: true, id: created.id, label: created.label }));
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isDirectRun(import.meta.url)) {
   main().catch((err) => die(err?.stack || String(err)));
 }
