@@ -58,13 +58,8 @@ func (h handler) requireRoadmapEdit(w http.ResponseWriter, r *http.Request, proj
 // requireRoadmapProject parses ?projectId= and loads the project in one GetProject
 // (existence + auth payload). Invalid/missing query → 400; missing row → 404.
 func (h handler) requireRoadmapProject(w http.ResponseWriter, r *http.Request) (Project, bool) {
-	pid, ok, err := optionalQueryProjectID(r)
-	if err != nil {
-		invalid(w, "projectId は正の整数で指定してください。")
-		return Project{}, false
-	}
+	pid, ok := queryProjectID(w, r)
 	if !ok {
-		invalid(w, "projectId を指定してください。")
 		return Project{}, false
 	}
 	return h.loadRoadmapProject(w, r, pid)

@@ -12,15 +12,11 @@ func perfPathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	return pathID(w, r, "id", "計測記録IDが不正です。")
 }
 
-func (h handler) requirePerfProjectID(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	return h.requireQueryProjectID(w, r)
-}
-
 func (h handler) listPerfRecords(w http.ResponseWriter, r *http.Request) {
 	if _, ok := requireUser(w, r); !ok {
 		return
 	}
-	projectID, ok := h.requirePerfProjectID(w, r)
+	projectID, ok := h.requireQueryProjectID(w, r)
 	if !ok {
 		return
 	}
@@ -48,7 +44,7 @@ func (h handler) getPerfRecord(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	projectID, ok := h.requirePerfProjectID(w, r)
+	projectID, ok := h.requireQueryProjectID(w, r)
 	if !ok {
 		return
 	}
@@ -68,7 +64,7 @@ func (h handler) createPerfRecord(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	projectID, ok := h.requirePerfProjectID(w, r)
+	projectID, ok := h.requireQueryProjectID(w, r)
 	if !ok {
 		return
 	}
@@ -97,7 +93,7 @@ func (h handler) deletePerfRecord(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	projectID, ok := h.requirePerfProjectID(w, r)
+	projectID, ok := h.requireQueryProjectID(w, r)
 	if !ok {
 		return
 	}

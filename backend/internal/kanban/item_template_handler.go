@@ -45,34 +45,12 @@ func (h handler) prepareCreateItemTemplate(w http.ResponseWriter, r *http.Reques
 	return true
 }
 
-func (h handler) requireItemTemplateProjectID(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	pid, ok, err := optionalQueryProjectID(r)
-	if err != nil {
-		invalid(w, "projectId は正の整数で指定してください。")
-		return 0, false
-	}
-	if !ok {
-		invalid(w, "projectId を指定してください。")
-		return 0, false
-	}
-	projects, listErr := h.repo.ListProjects(r.Context())
-	if listErr != nil {
-		fail(w, listErr)
-		return 0, false
-	}
-	if !projectIDExists(projects, pid) {
-		failProject(w, ErrNotFound)
-		return 0, false
-	}
-	return pid, true
-}
-
 func itemTemplatePathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	return pathID(w, r, "id", "テンプレートIDが不正です。")
 }
 
 func (h handler) listItemTemplates(w http.ResponseWriter, r *http.Request) {
-	pid, ok := h.requireItemTemplateProjectID(w, r)
+	pid, ok := h.requireQueryProjectID(w, r)
 	if !ok {
 		return
 	}
@@ -92,7 +70,7 @@ func (h handler) createItemTemplate(w http.ResponseWriter, r *http.Request) {
 	if _, ok := requireAdmin(w, r); !ok {
 		return
 	}
-	pid, ok := h.requireItemTemplateProjectID(w, r)
+	pid, ok := h.requireQueryProjectID(w, r)
 	if !ok {
 		return
 	}
@@ -128,7 +106,7 @@ func (h handler) updateItemTemplate(w http.ResponseWriter, r *http.Request) {
 	if _, ok := requireAdmin(w, r); !ok {
 		return
 	}
-	pid, ok := h.requireItemTemplateProjectID(w, r)
+	pid, ok := h.requireQueryProjectID(w, r)
 	if !ok {
 		return
 	}
@@ -185,7 +163,7 @@ func (h handler) reorderItemTemplates(w http.ResponseWriter, r *http.Request) {
 	if _, ok := requireAdmin(w, r); !ok {
 		return
 	}
-	pid, ok := h.requireItemTemplateProjectID(w, r)
+	pid, ok := h.requireQueryProjectID(w, r)
 	if !ok {
 		return
 	}
@@ -218,7 +196,7 @@ func (h handler) deleteItemTemplate(w http.ResponseWriter, r *http.Request) {
 	if _, ok := requireAdmin(w, r); !ok {
 		return
 	}
-	pid, ok := h.requireItemTemplateProjectID(w, r)
+	pid, ok := h.requireQueryProjectID(w, r)
 	if !ok {
 		return
 	}

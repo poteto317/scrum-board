@@ -463,8 +463,9 @@ func optionalQueryProjectID(r *http.Request) (projectID int64, ok bool, err erro
 	return pid, true, nil
 }
 
-// requireQueryProjectID requires ?projectId= for project-scoped list APIs (coverage, perf, …).
-func (h handler) requireQueryProjectID(w http.ResponseWriter, r *http.Request) (int64, bool) {
+// queryProjectID requires ?projectId= to be a positive id. It answers 400 itself.
+// It does not check that the project exists.
+func queryProjectID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	pid, scoped, err := optionalQueryProjectID(r)
 	if err != nil {
 		invalid(w, "projectId は正の整数で指定してください。")
@@ -472,6 +473,15 @@ func (h handler) requireQueryProjectID(w http.ResponseWriter, r *http.Request) (
 	}
 	if !scoped {
 		invalid(w, "projectId を指定してください。")
+		return 0, false
+	}
+	return pid, true
+}
+
+// requireQueryProjectID requires ?projectId= to name an existing project. It answers 400 or 404 itself.
+func (h handler) requireQueryProjectID(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	pid, ok := queryProjectID(w, r)
+	if !ok {
 		return 0, false
 	}
 	projects, listErr := h.repo.ListProjects(r.Context())
