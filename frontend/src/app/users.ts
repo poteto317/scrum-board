@@ -69,55 +69,19 @@ export class UsersPage implements OnInit {
 
   setDisabled(user: UserPublic, disabled: boolean) {
     if (!this.isAdmin || this.busyId() != null) return;
-    this.busyId.set(user.id);
-    this.actionError.set('');
-    this.api.patchUser(user.id, { disabled }).subscribe({
-      next: (updated) => {
-        const list = this.session.users();
-        if (list) {
-          this.session.users.set(list.map((u) => (u.id === updated.id ? updated : u)));
-        }
-        this.busyId.set(null);
-      },
-      error: (err) => {
-        this.actionError.set(errorMessage(err));
-        this.busyId.set(null);
-      },
-    });
+    this.runUserPatch(user.id, { disabled }, (updated) => this.replaceUser(updated));
   }
 
   setRole(user: UserPublic, role: 'admin' | 'member') {
     if (!this.isAdmin || this.busyId() != null) return;
-    this.busyId.set(user.id);
-    this.actionError.set('');
-    this.api.patchUser(user.id, { role }).subscribe({
-      next: (updated) => {
-        const list = this.session.users();
-        if (list) {
-          this.session.users.set(list.map((u) => (u.id === updated.id ? updated : u)));
-        }
-        this.busyId.set(null);
-      },
-      error: (err) => {
-        this.actionError.set(errorMessage(err));
-        this.busyId.set(null);
-      },
-    });
+    this.runUserPatch(user.id, { role }, (updated) => this.replaceUser(updated));
   }
 
   resetPassword(user: UserPublic) {
     if (!this.isAdmin || this.busyId() != null) return;
     const password = window.prompt(`「${user.loginName}」の新しいパスワード`);
     if (password == null || password === '') return;
-    this.busyId.set(user.id);
-    this.actionError.set('');
-    this.api.patchUser(user.id, { password }).subscribe({
-      next: () => this.busyId.set(null),
-      error: (err) => {
-        this.actionError.set(errorMessage(err));
-        this.busyId.set(null);
-      },
-    });
+    this.runUserPatch(user.id, { password });
   }
 
   rename(user: UserPublic) {
@@ -126,14 +90,19 @@ export class UsersPage implements OnInit {
     if (name == null) return;
     const displayName = name.trim();
     if (!displayName) return;
-    this.busyId.set(user.id);
+    this.runUserPatch(user.id, { displayName }, (updated) => this.replaceUser(updated));
+  }
+
+  private runUserPatch(
+    userId: number,
+    patch: Parameters<Api['patchUser']>[1],
+    onUpdated?: (updated: UserPublic) => void,
+  ): void {
+    this.busyId.set(userId);
     this.actionError.set('');
-    this.api.patchUser(user.id, { displayName }).subscribe({
+    this.api.patchUser(userId, patch).subscribe({
       next: (updated) => {
-        const list = this.session.users();
-        if (list) {
-          this.session.users.set(list.map((u) => (u.id === updated.id ? updated : u)));
-        }
+        onUpdated?.(updated);
         this.busyId.set(null);
       },
       error: (err) => {
@@ -141,6 +110,13 @@ export class UsersPage implements OnInit {
         this.busyId.set(null);
       },
     });
+  }
+
+  private replaceUser(updated: UserPublic): void {
+    const list = this.session.users();
+    if (list) {
+      this.session.users.set(list.map((u) => (u.id === updated.id ? updated : u)));
+    }
   }
 
   logout() {
