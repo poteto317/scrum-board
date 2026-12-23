@@ -475,12 +475,15 @@ describe('SprintDetail actions', () => {
     expect(c.reloadError()).toBe('');
   });
 
-  it.each(['load', 'reloadForProjectSwitch'] as const)('%s clears a reload failure', (name) => {
-    const { c } = setup('planned');
+  it.each(['load', 'reloadForProjectSwitch'] as const)('%s clears old failures at once', (name) => {
+    const { c, api } = setup('planned');
+    api.getSprint.mockReturnValue(new Subject<Sprint>());
+    c.saveError.set('保存の失敗');
     c.reloadError.set('読み直しの失敗');
 
     c[name]();
 
+    expect(c.saveError()).toBe('');
     expect(c.reloadError()).toBe('');
   });
 
