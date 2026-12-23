@@ -54,12 +54,3 @@ func (r MySQLRepository) RenameCardTablesToItems(ctx context.Context) error {
 	_, err := r.DB.ExecContext(ctx, "RENAME TABLE "+strings.Join(clauses, ", "))
 	return err
 }
-
-func (r MySQLRepository) tableExists(ctx context.Context, name string) (bool, error) {
-	var n int
-	err := r.DB.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?`,
-		name,
-	).Scan(&n)
-	return n > 0, err
-}
