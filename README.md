@@ -144,6 +144,8 @@ frontend/src/app/
   board.ts/html/css     ボードの表示と操作（列追加の処理など）
   add-*-panel.ts/html  追加フォームの表示（列はボード、アイテムはボードとバックログ）
   add-item-draft.ts    ボード・バックログのアイテム追加の状態と作成の処理
+  project-record-list.ts  カバレッジ・性能の記録の一覧の読み込み・読み直し・削除
+  record-chart.ts      カバレッジ・性能の記録の推移グラフの座標
   column-drag.directive.ts  列の並べ替え操作
   command-menu*.ts     ボード・バックログのコマンドメニューと、3画面で使うメニューの一覧
   item-copy-actions.ts ボード・バックログのリンクのコピーとコマンドメニューの生成
