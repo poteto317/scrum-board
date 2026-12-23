@@ -14,6 +14,18 @@ describe('upload-coverage-record', () => {
     assert.deepEqual([ran.status, ran.stdout, ran.stderr], [0, '', '']);
   });
 
+  it('fails to import when argv[1] cannot be resolved for another reason', () => {
+    const loop = join(mkdtempSync(join(tmpdir(), 'cov-loop-')), 'loop');
+    symlinkSync(loop, loop);
+    for (const [entry, code] of [['x'.repeat(300), 'ENAMETOOLONG'], [loop, 'ELOOP']]) {
+      const ran = spawnSync(process.execPath, [
+        '--input-type=module', '-e', "import './scripts/upload-coverage-record.mjs'", entry,
+      ], { encoding: 'utf8' });
+      assert.equal(ran.status, 1);
+      assert.match(ran.stderr, new RegExp(code));
+    }
+  });
+
   it('does nothing when imported', () => {
     // In a child process: without the guard, main() would exit the test process.
     const importer = join(mkdtempSync(join(tmpdir(), 'cov-import-')), 'importer.mjs');

@@ -11,6 +11,7 @@ import { after, before, describe, it } from 'node:test';
 let server;
 let baseUrl;
 let requests = [];
+let logins = 0;
 let postStatus = 200;
 const dir = mkdtempSync(join(tmpdir(), 'upload-wiring-'));
 
@@ -20,6 +21,7 @@ before(async () => {
     req.on('data', (chunk) => (body += chunk));
     req.on('end', () => {
       if (req.url === '/api/auth/login') {
+        logins += 1;
         return res.writeHead(200, { 'Set-Cookie': 'sb_session=s; Path=/' }).end('{}');
       }
       requests.push([req.method, req.url, req.headers.cookie, body]);
@@ -36,6 +38,7 @@ after(() => server.close());
 /** Runs a script with only the given environment, so the caller's variables do not leak in. */
 async function run(script, args, env = {}) {
   requests = [];
+  logins = 0;
   const child = spawn(process.execPath, [`scripts/${script}.mjs`, ...args], {
     env: {
       SCRUM_BOARD_BASE_URL: baseUrl,
@@ -88,6 +91,27 @@ describe('upload scripts', () => {
       stderr: '',
     });
   });
+});
+
+describe('upload-coverage-record --percent', () => {
+  it('sends the percent rounded to one decimal place', async () => {
+    postStatus = 200;
+    const args = ['--branch', 'main', '--percent', '88.46'];
+    assert.deepEqual(await run('upload-coverage-record', args, projects), { code: 0, stderr: '' });
+    assert.equal(JSON.parse(requests[0][3]).percent, 88.5);
+  });
+
+  for (const value of ['100.1', '-0.1', 'abc']) {
+    it(`refuses ${value} before logging in`, async () => {
+      // With "=" so that parseArgs does not read a leading "-" as another option.
+      const args = ['--branch', 'main', `--percent=${value}`];
+      assert.deepEqual(await run('upload-coverage-record', args, projects), {
+        code: 1,
+        stderr: `invalid --percent: ${value}`,
+      });
+      assert.deepEqual([logins, requests], [0, []]);
+    });
+  }
 });
 
 describe('every script', () => {
