@@ -120,15 +120,12 @@ var cardToItemColumnTables = []tableColumnRename{
 // columns and card/task_number constraint names to item_* equivalents.
 // Idempotent per column and constraint (L-038). Does not rewrite row ids or numbers (L-456).
 func (r MySQLRepository) RenameCardColumnsToItems(ctx context.Context) error {
-	var locked int
 	// Longer than other migrates (30s): this path may ALTER many tables under one lock.
-	if err := r.DB.QueryRowContext(ctx, "SELECT GET_LOCK(?, 120)", renameCardColumnsLock).Scan(&locked); err != nil {
+	release, err := r.acquireMigrateLock(ctx, renameCardColumnsLock, 120, "rename card columns lock busy")
+	if err != nil {
 		return err
 	}
-	if locked != 1 {
-		return fmt.Errorf("rename card columns lock busy")
-	}
-	defer r.DB.ExecContext(ctx, "SELECT RELEASE_LOCK(?)", renameCardColumnsLock)
+	defer release()
 
 	for _, spec := range cardToItemColumnTables {
 		if err := r.renameColumnsOnTable(ctx, spec); err != nil {

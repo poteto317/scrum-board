@@ -21,14 +21,11 @@ const perfRecordsDDL = `CREATE TABLE IF NOT EXISTS perf_records (
 
 // InitializePerfRecords creates perf_records if missing.
 func (r MySQLRepository) InitializePerfRecords(ctx context.Context) error {
-	var locked int
-	if err := r.DB.QueryRowContext(ctx, "SELECT GET_LOCK('scrumboard_perf_records_migrate', 30)").Scan(&locked); err != nil {
+	release, err := r.acquireMigrateLock(ctx, "scrumboard_perf_records_migrate", migrateLockWaitSeconds, "perf_records migrate lock busy")
+	if err != nil {
 		return err
 	}
-	if locked != 1 {
-		return fmt.Errorf("perf_records migrate lock busy")
-	}
-	defer r.DB.ExecContext(ctx, "SELECT RELEASE_LOCK('scrumboard_perf_records_migrate')")
+	defer release()
 	if _, err := r.DB.ExecContext(ctx, perfRecordsDDL); err != nil {
 		return fmt.Errorf("create perf_records: %w", err)
 	}

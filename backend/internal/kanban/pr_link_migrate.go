@@ -10,14 +10,11 @@ import (
 // MySQL DDL auto-commits, so a crashed RENAME can leave item_pr_links__new
 // behind; the next boot recovers that table before creating an empty one.
 func (r MySQLRepository) InitializePRLinks(ctx context.Context) error {
-	var locked int
-	if err := r.DB.QueryRowContext(ctx, "SELECT GET_LOCK('scrumboard_item_pr_links_migrate', 30)").Scan(&locked); err != nil {
+	release, err := r.acquireMigrateLock(ctx, "scrumboard_item_pr_links_migrate", migrateLockWaitSeconds, "item_pr_links migrate lock busy")
+	if err != nil {
 		return err
 	}
-	if locked != 1 {
-		return fmt.Errorf("item_pr_links migrate lock busy")
-	}
-	defer r.DB.ExecContext(ctx, "SELECT RELEASE_LOCK('scrumboard_item_pr_links_migrate')")
+	defer release()
 
 	hasMain, err := r.tableExists(ctx, "item_pr_links")
 	if err != nil {
