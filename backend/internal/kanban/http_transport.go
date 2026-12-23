@@ -87,6 +87,15 @@ func fail(w http.ResponseWriter, err error) {
 		reply(w, 500, map[string]string{"message": "処理に失敗しました。時間をおいて再試行してください。"})
 	}
 }
+
+// failNotFound answers ErrNotFound as 404 with message. Any other error goes through fail.
+func failNotFound(w http.ResponseWriter, err error, message string) {
+	if errors.Is(err, ErrNotFound) {
+		reply(w, 404, map[string]string{"message": message})
+		return
+	}
+	fail(w, err)
+}
 func invalid(w http.ResponseWriter, message string) {
 	reply(w, 400, map[string]string{"message": message})
 }

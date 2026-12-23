@@ -3,7 +3,6 @@ package kanban
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 )
 
@@ -12,18 +11,7 @@ func sprintPathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 }
 
 func failSprint(w http.ResponseWriter, err error) {
-	switch {
-	case errors.Is(err, ErrNotFound):
-		reply(w, 404, map[string]string{"message": "スプリントが見つかりません。"})
-	case errors.Is(err, ErrSprint):
-		invalid(w, "スプリントの入力内容を確認してください。")
-	case errors.Is(err, ErrSprintConflict):
-		reply(w, 409, map[string]string{"message": "スプリントの状態またはメンバーの重複を確認してください。"})
-	case errors.Is(err, ErrProject):
-		fail(w, err)
-	default:
-		fail(w, err)
-	}
+	failNotFound(w, err, "スプリントが見つかりません。")
 }
 
 func (h handler) resolveSprintProjectID(r *http.Request) (int64, error) {

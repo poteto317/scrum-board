@@ -23,18 +23,16 @@ func TestNotFoundFunctions(t *testing.T) {
 		name    string
 		fail    func(http.ResponseWriter, error)
 		message string
-		// failSprintWeekly compares with ==, so a wrapped ErrNotFound is left to fail.
-		wrapped bool
 	}{
-		{"failCoverage", failCoverage, "カバレッジ記録が見つかりません。", true},
-		{"failPerf", failPerf, "計測記録が見つかりません。", true},
-		{"failItemTemplate", failItemTemplate, "テンプレートが見つかりません。", true},
-		{"failCommandTemplate", failCommandTemplate, "テンプレートが見つかりません。", true},
-		{"failProject", failProject, preambleProjectNotFound, true},
-		{"failLabel", failLabel, "ラベルが見つかりません。", true},
-		{"failProjectAIConversation", failProjectAIConversation, "会話が見つかりません。", true},
-		{"failSprintWeekly", failSprintWeekly, "週次ルールが見つかりません。", false},
-		{"failSprint", failSprint, "スプリントが見つかりません。", true},
+		{"failCoverage", failCoverage, "カバレッジ記録が見つかりません。"},
+		{"failPerf", failPerf, "計測記録が見つかりません。"},
+		{"failItemTemplate", failItemTemplate, "テンプレートが見つかりません。"},
+		{"failCommandTemplate", failCommandTemplate, "テンプレートが見つかりません。"},
+		{"failProject", failProject, preambleProjectNotFound},
+		{"failLabel", failLabel, "ラベルが見つかりません。"},
+		{"failProjectAIConversation", failProjectAIConversation, "会話が見つかりません。"},
+		{"failSprintWeekly", failSprintWeekly, "週次ルールが見つかりません。"},
+		{"failSprint", failSprint, "スプリントが見つかりません。"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -45,9 +43,7 @@ func TestNotFoundFunctions(t *testing.T) {
 				assertPreambleReply(t, w, status, message)
 			}
 			check(ErrNotFound, 404, c.message)
-			if c.wrapped {
-				check(fmt.Errorf("x: %w", ErrNotFound), 404, c.message)
-			}
+			check(fmt.Errorf("x: %w", ErrNotFound), 404, c.message)
 			check(ErrDuplicate, 409, "同じ名前の列がすでにあります。")
 			check(errors.New("boom"), 500, preambleRequestFailed)
 		})

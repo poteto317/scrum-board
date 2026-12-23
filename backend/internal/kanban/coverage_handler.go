@@ -1,16 +1,11 @@
 package kanban
 
 import (
-	"errors"
 	"net/http"
 )
 
 func failCoverage(w http.ResponseWriter, err error) {
-	if errors.Is(err, ErrNotFound) {
-		reply(w, 404, map[string]string{"message": "カバレッジ記録が見つかりません。"})
-		return
-	}
-	fail(w, err)
+	failNotFound(w, err, "カバレッジ記録が見つかりません。")
 }
 
 func coveragePathID(w http.ResponseWriter, r *http.Request) (int64, bool) {

@@ -1,7 +1,6 @@
 package kanban
 
 import (
-	"errors"
 	"net/http"
 	"strings"
 )
@@ -11,11 +10,7 @@ func projectPathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 }
 
 func failProject(w http.ResponseWriter, err error) {
-	if errors.Is(err, ErrNotFound) {
-		reply(w, 404, map[string]string{"message": "プロジェクトが見つかりません。"})
-		return
-	}
-	fail(w, err)
+	failNotFound(w, err, "プロジェクトが見つかりません。")
 }
 
 func (h handler) listProjects(w http.ResponseWriter, r *http.Request) {

@@ -100,9 +100,5 @@ func (h handler) runWeeklySprints(w http.ResponseWriter, r *http.Request) {
 }
 
 func failSprintWeekly(w http.ResponseWriter, err error) {
-	if err == ErrNotFound {
-		reply(w, 404, map[string]string{"message": "週次ルールが見つかりません。"})
-		return
-	}
-	fail(w, err)
+	failNotFound(w, err, "週次ルールが見つかりません。")
 }

@@ -7,11 +7,7 @@ import (
 )
 
 func failItemTemplate(w http.ResponseWriter, err error) {
-	if errors.Is(err, ErrNotFound) {
-		reply(w, 404, map[string]string{"message": "テンプレートが見つかりません。"})
-		return
-	}
-	fail(w, err)
+	failNotFound(w, err, "テンプレートが見つかりません。")
 }
 
 // prepareCreateItemTemplate applies optional templateId onto in before create validation.
