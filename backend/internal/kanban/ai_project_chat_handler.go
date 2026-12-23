@@ -11,9 +11,8 @@ import "net/http"
 // /api/projects/{id}/ai-conversations.
 // It answers 401, 400 or 404 itself.
 func (h handler) projectChatScope(w http.ResponseWriter, r *http.Request) (User, Project, bool) {
-	user, ok := CurrentUser(r.Context())
+	user, ok := requireUser(w, r)
 	if !ok {
-		reply(w, http.StatusUnauthorized, map[string]string{"message": msgLoginRequired})
 		return User{}, Project{}, false
 	}
 	id, ok := projectPathID(w, r)

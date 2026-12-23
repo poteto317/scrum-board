@@ -213,9 +213,8 @@ func (h handler) logoutAll(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h handler) me(w http.ResponseWriter, r *http.Request) {
-	user, ok := CurrentUser(r.Context())
+	user, ok := requireUser(w, r)
 	if !ok {
-		reply(w, 401, map[string]string{"message": msgLoginRequired})
 		return
 	}
 	pub, err := h.userPublic(r.Context(), user)

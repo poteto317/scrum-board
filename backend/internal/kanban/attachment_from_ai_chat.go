@@ -17,9 +17,8 @@ func (h handler) createAttachmentsFromAIChatImages(w http.ResponseWriter, r *htt
 	if !ok {
 		return
 	}
-	u, uok := CurrentUser(r.Context())
+	u, uok := requireUser(w, r)
 	if !uok {
-		reply(w, http.StatusUnauthorized, map[string]string{"message": msgLoginRequired})
 		return
 	}
 	var body attachmentsFromAIChatImagesBody

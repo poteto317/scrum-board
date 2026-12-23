@@ -25,8 +25,7 @@ type coverageHandler struct {
 }
 
 func (h coverageHandler) listCoverageRecords(w http.ResponseWriter, r *http.Request) {
-	if _, ok := CurrentUser(r.Context()); !ok {
-		reply(w, 401, map[string]string{"message": msgLoginRequired})
+	if _, ok := requireUser(w, r); !ok {
 		return
 	}
 	projectID, ok := h.requireProjectID(w, r)
@@ -50,8 +49,7 @@ func (h coverageHandler) listCoverageRecords(w http.ResponseWriter, r *http.Requ
 }
 
 func (h coverageHandler) getCoverageRecord(w http.ResponseWriter, r *http.Request) {
-	if _, ok := CurrentUser(r.Context()); !ok {
-		reply(w, 401, map[string]string{"message": msgLoginRequired})
+	if _, ok := requireUser(w, r); !ok {
 		return
 	}
 	id, ok := coveragePathID(w, r)
@@ -80,9 +78,8 @@ func (h coverageHandler) getCoverageRecord(w http.ResponseWriter, r *http.Reques
 const coverageCreateMaxBodyBytes = 2 << 20
 
 func (h coverageHandler) createCoverageRecord(w http.ResponseWriter, r *http.Request) {
-	actor, ok := CurrentUser(r.Context())
+	actor, ok := requireUser(w, r)
 	if !ok {
-		reply(w, 401, map[string]string{"message": msgLoginRequired})
 		return
 	}
 	projectID, ok := h.requireProjectID(w, r)
@@ -107,9 +104,7 @@ func (h coverageHandler) createCoverageRecord(w http.ResponseWriter, r *http.Req
 }
 
 func (h coverageHandler) deleteCoverageRecord(w http.ResponseWriter, r *http.Request) {
-	_, ok := CurrentUser(r.Context())
-	if !ok {
-		reply(w, 401, map[string]string{"message": msgLoginRequired})
+	if _, ok := requireUser(w, r); !ok {
 		return
 	}
 	id, ok := coveragePathID(w, r)

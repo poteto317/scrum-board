@@ -147,9 +147,8 @@ func (h handler) requireManage(w http.ResponseWriter, r *http.Request, item Item
 		fail(w, err)
 		return nil, false
 	}
-	user, ok := CurrentUser(r.Context())
+	user, ok := requireUser(w, r)
 	if !ok {
-		reply(w, 401, map[string]string{"message": msgLoginRequired})
 		return nil, false
 	}
 	if !CanManage(st, &user) {

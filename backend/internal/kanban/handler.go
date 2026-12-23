@@ -496,13 +496,7 @@ func (h handler) updateBoardSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if in.PasswordMaxAgeDays != nil {
-		actor, ok := CurrentUser(r.Context())
-		if !ok {
-			reply(w, 401, map[string]string{"message": msgLoginRequired})
-			return
-		}
-		if actor.Role != RoleAdmin {
-			reply(w, 403, map[string]string{"message": msgForbidden})
+		if _, ok := requireAdmin(w, r); !ok {
 			return
 		}
 		if *in.PasswordMaxAgeDays < 0 {
@@ -635,9 +629,8 @@ func (h handler) getItemByNumber(w http.ResponseWriter, r *http.Request) {
 	ticket.remember(replyJSONWithETag(w, r, card))
 }
 func (h handler) batchPRTitles(w http.ResponseWriter, r *http.Request) {
-	user, ok := CurrentUser(r.Context())
+	user, ok := requireUser(w, r)
 	if !ok {
-		reply(w, http.StatusUnauthorized, map[string]string{"message": msgLoginRequired})
 		return
 	}
 	userPtr := &user

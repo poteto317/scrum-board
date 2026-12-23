@@ -218,8 +218,7 @@ func (h handler) postAIChat(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h handler) getAIUsage(w http.ResponseWriter, r *http.Request) {
-	if _, ok := CurrentUser(r.Context()); !ok {
-		reply(w, 401, map[string]string{"message": msgLoginRequired})
+	if _, ok := requireUser(w, r); !ok {
 		return
 	}
 	u, err := h.repo.GetAIUsage(r.Context())

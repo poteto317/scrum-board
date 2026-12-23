@@ -107,10 +107,19 @@ func (h handler) recordAPIKeyUse(ctx context.Context, keyID int64, now time.Time
 	_ = h.repo.TouchAPIKeyLastUsed(ctx, keyID, now)
 }
 
-func requireAdmin(w http.ResponseWriter, r *http.Request) (User, bool) {
-	actor, ok := CurrentUser(r.Context())
+// requireUser returns the logged in user. It answers 401 itself.
+func requireUser(w http.ResponseWriter, r *http.Request) (User, bool) {
+	user, ok := CurrentUser(r.Context())
 	if !ok {
 		reply(w, 401, map[string]string{"message": msgLoginRequired})
+		return User{}, false
+	}
+	return user, true
+}
+
+func requireAdmin(w http.ResponseWriter, r *http.Request) (User, bool) {
+	actor, ok := requireUser(w, r)
+	if !ok {
 		return User{}, false
 	}
 	if actor.Role != RoleAdmin {

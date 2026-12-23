@@ -7,9 +7,8 @@ import (
 )
 
 func (h handler) searchItems(w http.ResponseWriter, r *http.Request) {
-	user, ok := CurrentUser(r.Context())
+	user, ok := requireUser(w, r)
 	if !ok {
-		reply(w, 401, map[string]string{"message": msgLoginRequired})
 		return
 	}
 	var in struct {
