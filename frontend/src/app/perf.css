@@ -5,44 +5,11 @@
   min-height: calc(100vh - 67px);
 }
 
-.breadcrumb {
-  color: var(--muted);
-  font-size: 12px;
-  display: flex;
-  gap: 12px;
-}
-
-.breadcrumb a {
-  text-decoration: none;
-  color: var(--muted);
-}
-
-.breadcrumb a:hover {
-  color: var(--ink);
-}
-
-.breadcrumb strong {
-  font-weight: 500;
-  color: var(--ink);
-}
-
-.breadcrumb span {
-  color: #c3c7c2;
-}
-
-.page-heading {
-  margin: 37px 0 28px;
-}
-
 .eyebrow {
   letter-spacing: 0.12em;
   font-size: 11px;
   color: var(--muted);
   margin: 0 0 8px;
-}
-
-.heading-dot {
-  color: var(--accent, #2f6fed);
 }
 
 .perf-table-wrap {
