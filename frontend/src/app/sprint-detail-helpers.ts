@@ -2,7 +2,6 @@ import type { UserPublic } from './auth';
 import { canEditItem } from './item-acl';
 import { Item, Sprint, SprintItemRef, SprintPatch } from './models';
 import { itemsForActiveProject } from './project-items';
-import { validateSprintGoalScalars } from './sprint-meta';
 
 export { validateSprintGoalScalars, validateSprintMetaForSave } from './sprint-meta';
 

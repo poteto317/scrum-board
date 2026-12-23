@@ -3,7 +3,7 @@ import { FormControl, FormGroup, Validators } from '@angular/forms';
 import { Subscription } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Api } from './api';
-import { Item, ItemInput, ItemPatch } from './models';
+import { Item, ItemPatch } from './models';
 import { textLimit, trimmedTextLimit } from './form-validation';
 import { errorMessage } from './api-error';
 import { alignPrTitles } from './pr-display';
