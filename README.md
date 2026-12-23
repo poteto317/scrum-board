@@ -146,6 +146,7 @@ frontend/src/app/
   add-item-draft.ts    ボード・バックログのアイテム追加の状態と作成の処理
   project-record-list.ts  カバレッジ・性能の記録の一覧の読み込み・読み直し・削除
   record-chart.ts      カバレッジ・性能の記録の推移グラフの座標
+  workspace-setting-sync.ts  ヘッダーメニューと一覧の絞り込みの設定の読み込みと保存
   column-drag.directive.ts  列の並べ替え操作
   command-menu*.ts     ボード・バックログのコマンドメニューと、3画面で使うメニューの一覧
   item-copy-actions.ts ボード・バックログのリンクのコピーとコマンドメニューの生成
