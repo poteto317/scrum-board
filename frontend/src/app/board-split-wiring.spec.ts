@@ -1,4 +1,4 @@
-import { WritableSignal } from '@angular/core';
+import { Type, WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { of, Subject, throwError } from 'rxjs';
@@ -9,7 +9,7 @@ import { Board } from './board';
 import { COPY_COMMAND_SUCCESS } from './command-template';
 import { ProjectSession } from './project-session';
 
-/** #326: the board's DOM wiring of the add forms and the command menu, fixed before splitting. */
+/** #326: the DOM wiring of the board's add forms and command menu; #386: the add-item form on the backlog too. */
 const columns = [{ id: 1, name: 'Todo', position: 0 }];
 const card = {
   id: 10,
@@ -42,9 +42,9 @@ const makeApi = () => ({
   putListFilter: (f: unknown) => of(f),
 });
 
-describe('Board split wiring (#326)', () => {
+function setUpScreen() {
   let api: ReturnType<typeof makeApi>;
-  let f: ComponentFixture<Board>;
+  let f: ComponentFixture<Board | Backlog>;
   let restoreDialog: () => void;
 
   beforeEach(() => {
@@ -78,13 +78,13 @@ describe('Board split wiring (#326)', () => {
     await f.whenStable();
     f.detectChanges();
   }
-  async function render() {
+  async function render(screen: Type<Board | Backlog> = Board) {
     TestBed.configureTestingModule({
-      imports: [Board],
+      imports: [screen],
       providers: [provideRouter([]), { provide: Api, useValue: api }],
     });
     TestBed.inject(ProjectSession).activeId.set(1);
-    f = TestBed.createComponent(Board);
+    f = TestBed.createComponent(screen);
     await settle();
   }
   const q = <T extends Element = HTMLElement>(selector: string) =>
@@ -99,40 +99,39 @@ describe('Board split wiring (#326)', () => {
     q<HTMLFormElement>('.modal form').dispatchEvent(new Event('submit'));
     await settle();
   }
-  async function openItemForm() {
+  async function openItemForm(screen: Type<Board | Backlog> = Board) {
+    await render(screen);
     f.componentInstance.openItem();
     await settle();
   }
 
-  it('submits the column form', async () => {
-    await render();
-    q<HTMLButtonElement>('.add-column-tile').click();
-    await settle();
-    await type('#column-name', ' Review ');
-    await submit();
-    expect(api.createColumn).toHaveBeenCalledWith('Review');
-    expect(q('.modal .form-actions button').textContent).toContain('追加中…');
-  });
+  return {
+    render,
+    openItemForm,
+    q,
+    type,
+    submit,
+    settle,
+    api: () => api,
+    fixture: () => f,
+  };
+}
 
-  it('shows the column name error on an empty submit', async () => {
-    await render();
-    q<HTMLButtonElement>('.add-column-tile').click();
-    await settle();
-    await submit();
-    expect(q('.modal .form-error').textContent).toContain('列名を1〜60文字で入力してください。');
-    expect(api.createColumn).not.toHaveBeenCalled();
-  });
+describe.each([
+  { name: 'Board', component: Board, prefix: '' },
+  { name: 'Backlog', component: Backlog, prefix: 'backlog-' },
+])('$name add-item form wiring (#326, #386)', ({ component, prefix }) => {
+  const { openItemForm, q, type, submit, settle, api, fixture } = setUpScreen();
 
   it('shows the title error, the save in progress and the failure of the item form', async () => {
     const pending = new Subject<never>();
-    api.createItem.mockReturnValue(pending);
-    await render();
-    await openItemForm();
+    api().createItem.mockReturnValue(pending);
+    await openItemForm(component);
     await submit();
     expect(q('.modal .form-error').textContent).toContain(
       'タイトルを1〜200文字で入力してください。',
     );
-    await type('#card-title', 'T');
+    await type(`#${prefix}card-title`, 'T');
     await submit();
     const button = q<HTMLButtonElement>('.modal .form-actions button');
     expect(button.disabled).toBe(true);
@@ -144,9 +143,8 @@ describe('Board split wiring (#326)', () => {
   });
 
   it('disables the attachment controls while a file is read and shows the hint', async () => {
-    await render();
-    await openItemForm();
-    const pending = f.componentInstance.createPending as unknown as {
+    await openItemForm(component);
+    const pending = fixture().componentInstance.createPending as unknown as {
       _pendingBusy: WritableSignal<boolean>;
       _pendingHint: WritableSignal<string>;
     };
@@ -159,8 +157,7 @@ describe('Board split wiring (#326)', () => {
   });
 
   it('queues pasted and selected files and removes them', async () => {
-    await render();
-    await openItemForm();
+    await openItemForm(component);
     const paste = new Event('paste', { bubbles: true, cancelable: true });
     Object.defineProperty(paste, 'clipboardData', {
       value: {
@@ -170,7 +167,7 @@ describe('Board split wiring (#326)', () => {
         types: [],
       },
     });
-    q('#card-description').dispatchEvent(paste);
+    q(`#${prefix}card-description`).dispatchEvent(paste);
     await settle();
     const input = q<HTMLInputElement>('.create-pending-attach input');
     Object.defineProperty(input, 'files', {
@@ -180,7 +177,7 @@ describe('Board split wiring (#326)', () => {
     input.dispatchEvent(new Event('change'));
     await settle();
     const names = () =>
-      Array.from(f.nativeElement.querySelectorAll('.create-pending-file span')).map(
+      Array.from(fixture().nativeElement.querySelectorAll('.create-pending-file span')).map(
         (el) => (el as HTMLElement).textContent,
       );
     expect(names()).toEqual(['paste.pdf', 'pick.pdf']);
@@ -190,25 +187,23 @@ describe('Board split wiring (#326)', () => {
   });
 
   it('applies the selected item template to the form, outside the form element', async () => {
-    await render();
-    await openItemForm();
-    const select = q<HTMLSelectElement>('#item-template');
+    await openItemForm(component);
+    const select = q<HTMLSelectElement>(`#${prefix}item-template`);
     expect(select.closest('form')).toBeNull();
     select.value = '3';
     select.dispatchEvent(new Event('change'));
     await settle();
-    expect(q<HTMLInputElement>('#card-title').value).toBe('[bug] ');
-    expect(q<HTMLTextAreaElement>('#card-description').value).toBe('steps');
+    expect(q<HTMLInputElement>(`#${prefix}card-title`).value).toBe('[bug] ');
+    expect(q<HTMLTextAreaElement>(`#${prefix}card-description`).value).toBe('steps');
   });
 
   it('sends the picked labels with the new item', async () => {
-    await render();
-    await openItemForm();
-    await type('#card-title', 'T');
-    q<HTMLButtonElement>('.picker-option').click();
+    await openItemForm(component);
+    await type(`#${prefix}card-title`, 'T');
+    q<HTMLButtonElement>('.modal .picker-option').click();
     await settle();
     await submit();
-    expect(api.createItem).toHaveBeenCalledWith({
+    expect(api().createItem).toHaveBeenCalledWith({
       title: 'T',
       description: '',
       columnId: 1,
@@ -217,15 +212,45 @@ describe('Board split wiring (#326)', () => {
   });
 
   it('retries loading the labels', async () => {
-    api.listLabels.mockReturnValueOnce(throwError(() => ({ status: 500 })) as never);
-    await render();
-    await openItemForm();
-    const before = api.listLabels.mock.calls.length;
-    const retry = q<HTMLButtonElement>('.picker-retry');
+    api().listLabels.mockReturnValueOnce(throwError(() => ({ status: 500 })) as never);
+    await openItemForm(component);
+    const before = api().listLabels.mock.calls.length;
+    const retry = q<HTMLButtonElement>('.modal .picker-retry');
     retry.click();
     await settle();
-    expect(api.listLabels.mock.calls.length).toBe(before + 1);
-    expect(q('.picker-option')).toBeTruthy();
+    expect(api().listLabels.mock.calls.length).toBe(before + 1);
+    expect(q('.modal .picker-option')).toBeTruthy();
+  });
+});
+
+describe('Board split wiring (#326)', () => {
+  const screen = setUpScreen();
+  const { render, q, type, submit, settle } = screen;
+  let api: ReturnType<typeof makeApi>;
+  let f: ComponentFixture<Board | Backlog>;
+  beforeEach(() => (api = screen.api()));
+  const open = async (component?: Type<Board | Backlog>) => {
+    await render(component);
+    f = screen.fixture();
+  };
+
+  it('submits the column form', async () => {
+    await open();
+    q<HTMLButtonElement>('.add-column-tile').click();
+    await settle();
+    await type('#column-name', ' Review ');
+    await submit();
+    expect(api.createColumn).toHaveBeenCalledWith('Review');
+    expect(q('.modal .form-actions button').textContent).toContain('追加中…');
+  });
+
+  it('shows the column name error on an empty submit', async () => {
+    await open();
+    q<HTMLButtonElement>('.add-column-tile').click();
+    await settle();
+    await submit();
+    expect(q('.modal .form-error').textContent).toContain('列名を1〜60文字で入力してください。');
+    expect(api.createColumn).not.toHaveBeenCalled();
   });
 
   async function openMenu() {
@@ -241,7 +266,7 @@ describe('Board split wiring (#326)', () => {
     ['outside click', () => document.body.click()],
     ['Escape', () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))],
   ])('closes the command menu on %s', async (_, act) => {
-    await render();
+    await open();
     await openMenu();
     act();
     await settle();
@@ -261,7 +286,7 @@ describe('Board split wiring (#326)', () => {
     );
     vi.stubGlobal('navigator', { clipboard: { write } });
     api.listItemCommandTemplatesByNumber.mockReturnValue(of({ templates: [commandTemplates[0]] }));
-    await render();
+    await open();
     q<HTMLButtonElement>('.copy-command-button').click();
     window.dispatchEvent(new Event('scroll'));
     finish();
@@ -274,13 +299,8 @@ describe('Board split wiring (#326)', () => {
   it.each([
     ['Board', Board],
     ['Backlog', Backlog],
-  ] as const)('positions the %s command menu as fixed under its button', async (_, screen) => {
-    TestBed.configureTestingModule({
-      imports: [screen],
-      providers: [provideRouter([]), { provide: Api, useValue: api }],
-    });
-    TestBed.inject(ProjectSession).activeId.set(1);
-    f = TestBed.createComponent(screen as typeof Board);
+  ] as const)('positions the %s command menu as fixed under its button', async (_, component) => {
+    await open(component);
     document.body.appendChild(f.nativeElement);
     await settle();
     await openMenu();
