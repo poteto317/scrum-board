@@ -22,8 +22,12 @@ import { formatItemNumber } from './item-number';
 import { Modal } from './modal';
 import { Item, SPRINT_GOAL_MAX_SCALARS, Sprint, sprintStatusLabel } from './models';
 import {
+  SprintMetaDraft,
   buildSprintMemberCandidates,
   buildSprintMetaPatch,
+  carryOverSprintMetaDraft,
+  hasUnsavedSprintMeta,
+  isSprintVelocityChanged,
   sprintMetaDraftFromSprint,
   parseOptionalSprintVelocityInput,
   validateSprintCompleteVelocity,
@@ -53,7 +57,10 @@ export class SprintDetail implements OnInit {
 
   readonly projectSwitching = computed(() => this.projectSession.switching());
   private loadGeneration = 0;
+  /** Advanced by a project switch and by leaving the page: responses to earlier actions are ignored. */
   private actionGeneration = 0;
+  /** Advanced by every read and by leaving the page: only the newest reload is applied. */
+  private reloadGeneration = 0;
   private projectSwitchSub?: Subscription;
   private routeId = 0;
 
@@ -62,6 +69,7 @@ export class SprintDetail implements OnInit {
   readonly loading = signal(true);
   readonly error = signal('');
   readonly saveError = signal('');
+  readonly reloadError = signal('');
   readonly savingMeta = signal(false);
   readonly savingMembers = signal(false);
   readonly activating = signal(false);
@@ -111,6 +119,7 @@ export class SprintDetail implements OnInit {
       this.projectSwitchSub?.unsubscribe();
       this.loadGeneration++;
       this.actionGeneration++;
+      this.reloadGeneration++;
     });
   }
 
@@ -122,9 +131,11 @@ export class SprintDetail implements OnInit {
       return;
     }
     const generation = ++this.loadGeneration;
+    ++this.reloadGeneration;
     this.loading.set(true);
     this.error.set('');
     this.saveError.set('');
+    this.reloadError.set('');
     const projectId = this.projectSession.activeId() ?? undefined;
     forkJoin({
       sprint: this.api.getSprint(this.routeId, projectId),
@@ -156,6 +167,7 @@ export class SprintDetail implements OnInit {
     this.projectSwitchSub?.unsubscribe();
     const generation = ++this.loadGeneration;
     ++this.actionGeneration;
+    ++this.reloadGeneration;
     this.completeOpen.set(false);
     this.activating.set(false);
     this.completing.set(false);
@@ -165,6 +177,7 @@ export class SprintDetail implements OnInit {
     this.loading.set(true);
     this.error.set('');
     this.saveError.set('');
+    this.reloadError.set('');
     if (this.routeId <= 0) {
       this.loading.set(false);
       this.projectSession.endSwitch();
@@ -192,29 +205,36 @@ export class SprintDetail implements OnInit {
     });
   }
 
-  private applyLoaded(sprint: Sprint, boardItems: Item[]) {
+  /** Shows a loaded sprint. Unsaved input is discarded, unless it was made on `previous`. */
+  private applyLoaded(sprint: Sprint, boardItems: Item[], previous: Sprint | null = null) {
+    this.reloadError.set('');
     if (!this.sprintBelongsToActiveProject(sprint)) {
       return;
     }
+    const draft = previous
+      ? carryOverSprintMetaDraft(previous, sprint, this.metaDraft())
+      : sprintMetaDraftFromSprint(sprint);
     this.sprint.set(sprint);
-    const draft = sprintMetaDraftFromSprint(sprint);
     this.draftName.set(draft.name);
     this.draftGoal.set(draft.goal);
     this.draftStart.set(draft.startDate);
     this.draftEnd.set(draft.endDate);
     this.draftVelocity.set(draft.velocity);
-    this.selectedIds.set((sprint.items ?? []).map((i) => i.id));
-    this.membersDirty.set(false);
-    this.metaDirty.set(false);
-    this.saveError.set('');
-    this.candidates.set(
-      buildSprintMemberCandidates(
-        boardItems,
-        this.projectSession.activeId(),
-        sprint,
-        this.auth.user(),
-      ),
+    this.metaDirty.set(hasUnsavedSprintMeta(sprint, draft));
+    const candidates = buildSprintMemberCandidates(
+      boardItems,
+      this.projectSession.activeId(),
+      sprint,
+      this.auth.user(),
     );
+    this.candidates.set(candidates);
+    if (previous && this.membersDirty() && this.membersEditable()) {
+      // An item without a checkbox could not be deselected, and the server would reject it.
+      this.selectedIds.update((ids) => ids.filter((id) => candidates.some((c) => c.id === id)));
+    } else {
+      this.selectedIds.set((sprint.items ?? []).map((i) => i.id));
+      this.membersDirty.set(false);
+    }
   }
 
   private sprintBelongsToActiveProject(sprint: Sprint): boolean {
@@ -228,37 +248,44 @@ export class SprintDetail implements OnInit {
     return false;
   }
 
-  private reloadSprint(generation: number, onDone?: () => void) {
+  private metaDraft(): SprintMetaDraft {
+    return {
+      name: this.draftName(),
+      goal: this.draftGoal(),
+      startDate: this.draftStart(),
+      endDate: this.draftEnd(),
+      velocity: this.draftVelocity(),
+    };
+  }
+
+  /** Reads the sprint again after an action, keeping the input that is not saved yet. */
+  private reloadSprint() {
+    const generation = ++this.reloadGeneration;
     const projectId = this.projectSession.activeId() ?? undefined;
     forkJoin({
       sprint: this.api.getSprint(this.routeId, projectId),
       fetched: this.boardFetcher.fetch(this.api, projectId),
     }).subscribe({
       next: ({ sprint, fetched }) => {
-        if (generation !== this.actionGeneration) {
-          onDone?.();
-          return;
-        }
-        this.applyLoaded(sprint, fetched.board.items ?? []);
-        onDone?.();
+        if (generation !== this.reloadGeneration) return;
+        const shown = this.sprint();
+        this.applyLoaded(sprint, fetched.board.items ?? [], shown?.id === sprint.id ? shown : null);
       },
       error: (err) => {
-        if (generation === this.actionGeneration) {
-          this.saveError.set(errorMessage(err));
-        }
-        onDone?.();
+        if (generation !== this.reloadGeneration) return;
+        this.reloadError.set(errorMessage(err));
       },
     });
   }
 
-  /** Runs one of the five sprint actions. They share `actionGeneration`: a newer one discards the older. */
+  /** Runs one of the five sprint actions. Different actions may overlap; each settles on its own. */
   private runSprintAction(
     busy: WritableSignal<boolean>,
     errorTarget: WritableSignal<string>,
     request: (projectId: number | undefined) => Observable<unknown>,
     onSaved?: () => void,
   ): void {
-    const generation = ++this.actionGeneration;
+    const generation = this.actionGeneration;
     busy.set(true);
     errorTarget.set('');
     const projectId = this.projectSession.activeId() ?? undefined;
@@ -272,11 +299,15 @@ export class SprintDetail implements OnInit {
         next: () => {
           if (generation !== this.actionGeneration) return;
           onSaved?.();
-          this.reloadSprint(generation);
+          this.reloadSprint();
         },
         error: (err) => {
           if (generation !== this.actionGeneration) return;
-          errorTarget.set(errorMessage(err));
+          const message = errorMessage(err);
+          // An overlapping action may have failed first: keep its message too.
+          errorTarget.update((shown) =>
+            shown && shown !== message ? `${shown} ${message}` : message,
+          );
         },
       });
   }
@@ -322,13 +353,7 @@ export class SprintDetail implements OnInit {
   saveMeta() {
     const sprint = this.sprint();
     if (!sprint || this.savingMeta() || this.projectSwitching()) return;
-    const draft = {
-      name: this.draftName(),
-      goal: this.draftGoal(),
-      startDate: this.draftStart(),
-      endDate: this.draftEnd(),
-      velocity: this.draftVelocity(),
-    };
+    const draft = this.metaDraft();
     const validationError = validateSprintMetaForSave(
       draft.name,
       draft.goal,
@@ -365,7 +390,7 @@ export class SprintDetail implements OnInit {
       return;
     }
     const velocity = parsed.velocity;
-    if (velocity === sprint.velocity || (velocity === null && sprint.velocity == null)) {
+    if (!isSprintVelocityChanged(sprint, velocity)) {
       this.metaDirty.set(false);
       return;
     }
@@ -379,8 +404,11 @@ export class SprintDetail implements OnInit {
     if (!sprint || !this.membersEditable() || this.savingMembers() || this.projectSwitching()) {
       return;
     }
-    this.runSprintAction(this.savingMembers, this.saveError, (projectId) =>
-      this.api.replaceSprintItems(sprint.id, this.selectedIds(), projectId),
+    this.runSprintAction(
+      this.savingMembers,
+      this.saveError,
+      (projectId) => this.api.replaceSprintItems(sprint.id, this.selectedIds(), projectId),
+      () => this.membersDirty.set(false),
     );
   }
 

@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute } from '@angular/router';
-import { BehaviorSubject, of, Subject, throwError } from 'rxjs';
+import { BehaviorSubject, map, of, Subject, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Api } from './api';
 import { AuthSession } from './auth-session';
@@ -104,12 +104,17 @@ function sprintSeed(status: SprintStatus, fields: Partial<Sprint> = {}): Sprint 
 const OUTCOMES = ['success', 'failure'] as const;
 
 /** Ends a pending response with `value` or with an error. */
-function settle(response: Subject<Sprint>, outcome: (typeof OUTCOMES)[number], value: Sprint) {
+function settle(
+  response: Subject<Sprint>,
+  outcome: (typeof OUTCOMES)[number],
+  value: Sprint,
+  message = '捨てられる失敗',
+) {
   if (outcome === 'success') {
     response.next(value);
     response.complete();
   } else {
-    response.error({ error: { message: '捨てられる失敗' } });
+    response.error({ error: { message } });
   }
 }
 
@@ -119,6 +124,7 @@ function state(c: SprintDetail) {
     busy: FLAGS.filter((flag) => c[flag]()),
     saveError: c.saveError(),
     completeError: c.completeError(),
+    reloadError: c.reloadError(),
     completeOpen: c.completeOpen(),
   };
 }
@@ -139,6 +145,7 @@ describe('SprintDetail actions', () => {
   function setup(status: SprintStatus, fields: Partial<Sprint> = {}) {
     const seed = sprintSeed(status, fields);
     const responses: Subject<Sprint>[] = [];
+    const paramMap = new BehaviorSubject(new Map([['id', '8']]));
     const atRequest: ReturnType<typeof state>[] = [];
     let component: SprintDetail;
     const request = () =>
@@ -171,7 +178,7 @@ describe('SprintDetail actions', () => {
         { provide: Api, useValue: api },
         {
           provide: ActivatedRoute,
-          useValue: { paramMap: new BehaviorSubject(new Map([['id', '8']])) },
+          useValue: { paramMap },
         },
       ],
     });
@@ -187,17 +194,18 @@ describe('SprintDetail actions', () => {
     const f = TestBed.createComponent(SprintDetail);
     f.detectChanges();
     component = f.componentInstance;
-    return { f, c: component, api, session, seed, responses, atRequest };
+    return { f, c: component, api, session, seed, responses, atRequest, paramMap };
   }
 
-  /** Puts an old message in both errors and returns the state to compare with. */
+  /** Puts an old message in every error and returns the state to compare with. */
   function withOldErrors(c: SprintDetail) {
     c.saveError.set('古い保存の失敗');
     c.completeError.set('古い完了の失敗');
+    c.reloadError.set('古い読み直しの失敗');
     return state(c);
   }
 
-  /** A page where `op` is ready to be called and both errors hold an old message. */
+  /** A page where `op` is ready to be called and every error holds an old message. */
   function ready(op: Operation) {
     const page = setup(op.status);
     op.prepare(page.c);
@@ -335,21 +343,26 @@ describe('SprintDetail actions', () => {
       settle(reload, outcome, { ...seed, name: '古い読み直し' });
 
       expect(c.sprint()?.name).toBe('Sprint 8');
-      expect(c.saveError()).toBe('');
+      expect(c.reloadError()).toBe('');
     });
 
-    it('shows a reload failure in saveError', () => {
+    it('shows a reload failure in reloadError until a reload succeeds', () => {
       const { c, api, seed, responses } = ready(op);
       c[op.name]();
-      const completeError = c.completeError();
+      const { saveError, completeError } = c;
+      const before = [saveError(), completeError()];
       api.getSprint.mockReturnValueOnce(
         throwError(() => ({ error: { message: '読み直しの失敗' } })),
       );
 
       responses[0].next(seed);
 
-      expect(c.saveError()).toBe('読み直しの失敗');
-      expect(c.completeError()).toBe(completeError);
+      expect(c.reloadError()).toBe('読み直しの失敗');
+      expect([saveError(), completeError()]).toEqual(before);
+
+      responses[0].next(seed);
+
+      expect(c.reloadError()).toBe('');
     });
 
     it.each(OUTCOMES)('ignores a %s after the page is destroyed', (outcome) => {
@@ -378,31 +391,278 @@ describe('SprintDetail actions', () => {
   ] as const;
 
   describe.each(OVERLAPS)('%s then %s on a %s sprint', (earlier, later, status) => {
-    it.each(OUTCOMES)('discards the earlier %s', (outcome) => {
-      const first = operation(earlier);
-      const second = operation(later);
-      const { c, api, seed, responses } = setup(status);
-      first.prepare(c);
-      c[first.name]();
-      second.prepare(c);
-      c[second.name]();
-      expect(responses).toHaveLength(2);
-      expect(api[second.api].mock.lastCall).toEqual(second.args);
-      const before = state(c);
-      api.getSprint.mockClear();
+    describe.each([
+      ['the earlier', 0],
+      ['the later', 1],
+    ] as const)('when %s one settles first', (_which, firstIndex) => {
+      it.each([
+        ['success', 'success'],
+        ['success', 'failure'],
+        ['failure', 'success'],
+        ['failure', 'failure'],
+      ] as const)('settles each on its own: %s, then %s', (...outcomes) => {
+        const { c, api, seed, responses } = setup(status);
+        const ops = [operation(earlier), operation(later)];
+        for (const op of ops) {
+          op.prepare(c);
+          c[op.name]();
+        }
+        expect(responses).toHaveLength(2);
+        expect(api[ops[1].api].mock.lastCall).toEqual(ops[1].args);
+        expect(state(c).busy).toHaveLength(2);
+        api.getSprint.mockClear();
 
-      settle(responses[0], outcome, seed);
+        const errors = { saveError: '', completeError: '' };
+        let reloads = 0;
+        [firstIndex, 1 - firstIndex].forEach((index, step) => {
+          const message = `失敗${step}`;
+          settle(responses[index], outcomes[step], seed, message);
 
-      expect(state(c)).toEqual(before);
-      expect(api.getSprint).not.toHaveBeenCalled();
+          if (outcomes[step] === 'success') reloads++;
+          else {
+            const name = ops[index].errorName;
+            errors[name] = [errors[name], message].filter(Boolean).join(' ');
+          }
+          expect(state(c)).toMatchObject({
+            ...errors,
+            busy: step === 0 ? [ops[1 - index].flag] : [],
+          });
+          expect(api.getSprint).toHaveBeenCalledTimes(reloads);
+        });
+      });
+    });
+  });
 
-      responses[1].next(seed);
-      responses[1].complete();
+  it('shows the same message once when overlapping actions fail alike', () => {
+    const { c, seed, responses } = setup('planned');
+    c.onGoalInput('更新ゴール');
+    c.saveMeta();
+    c.saveMembers();
 
-      expect(api.getSprint).toHaveBeenCalledTimes(1);
-      // Known defect kept by the refactoring: the earlier flag stays on because the five actions
-      // share one generation. Change this expectation when that is fixed.
-      expect(state(c).busy).toEqual([first.flag]);
+    settle(responses[0], 'failure', seed, '同じ失敗');
+    settle(responses[1], 'failure', seed, '同じ失敗');
+
+    expect(c.saveError()).toBe('同じ失敗');
+  });
+
+  it('applies only the newest reload when two overlap', () => {
+    const { c, api, seed, responses } = setup('planned');
+    const reloads = [new Subject<Sprint>(), new Subject<Sprint>()];
+    api.getSprint.mockReturnValueOnce(reloads[0]).mockReturnValueOnce(reloads[1]);
+    c.onGoalInput('更新ゴール');
+    c.saveMeta();
+    c.saveMembers();
+    settle(responses[0], 'success', seed);
+    settle(responses[1], 'success', seed);
+
+    settle(reloads[1], 'success', { ...seed, name: '新しい読み直し' });
+    settle(reloads[0], 'success', { ...seed, name: '古い読み直し' });
+
+    expect(c.sprint()?.name).toBe('新しい読み直し');
+  });
+
+  it.each(OUTCOMES)('ignores an old reload %s after the page is destroyed', (outcome) => {
+    const { f, c, api, seed, responses } = setup('planned');
+    const reload = new Subject<Sprint>();
+    api.getSprint.mockReturnValueOnce(reload);
+    c.activate();
+    settle(responses[0], 'success', seed);
+    f.destroy();
+
+    settle(reload, outcome, { ...seed, name: '古い読み直し' });
+
+    expect(c.sprint()?.name).toBe('Sprint 8');
+    expect(c.reloadError()).toBe('');
+  });
+
+  it.each(['load', 'reloadForProjectSwitch'] as const)('%s clears a reload failure', (name) => {
+    const { c } = setup('planned');
+    c.reloadError.set('読み直しの失敗');
+
+    c[name]();
+
+    expect(c.reloadError()).toBe('');
+  });
+
+  it('clears a reload failure that came before the page finished loading', () => {
+    const { c, api, seed, responses, paramMap } = setup('planned');
+    c.activate();
+    const load = new Subject<Sprint>();
+    api.getSprint
+      .mockReturnValueOnce(load)
+      .mockReturnValueOnce(throwError(() => ({ error: { message: '読み直しの失敗' } })));
+    paramMap.next(new Map([['id', '9']]));
+    settle(responses[0], 'success', seed);
+    expect(c.reloadError()).toBe('読み直しの失敗');
+
+    settle(load, 'success', { ...seed, id: 9 });
+
+    expect(c.sprint()?.id).toBe(9);
+    expect(c.reloadError()).toBe('');
+  });
+
+  it('lets the page be used again after overlapping actions', () => {
+    const { f, c, api, seed, responses } = setup('planned');
+    const el = f.nativeElement as HTMLElement;
+    const buttons = () => {
+      f.detectChanges();
+      return [...el.querySelectorAll('button')].map((b) => [b.textContent?.trim(), b.disabled]);
+    };
+    c.toggleMember(11, true);
+    c.saveMembers();
+    c.onGoalInput('更新ゴール');
+    c.saveMeta();
+    expect(buttons()).toEqual([
+      ['開始', true],
+      ['保存中…', true],
+    ]);
+
+    settle(responses[0], 'success', seed);
+    api.getSprint.mockReturnValueOnce(throwError(() => ({ error: { message: '読み直しの失敗' } })));
+    settle(responses[1], 'success', seed);
+
+    expect(buttons()).toEqual([
+      ['開始', false],
+      ['メンバーを保存', true],
+    ]);
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('読み直しの失敗');
+  });
+
+  describe('unsaved input across a reload', () => {
+    it('keeps the input and the message of a failed saveMeta', () => {
+      const { c, seed, responses } = setup('planned');
+      c.toggleMember(11, true);
+      c.saveMembers();
+      c.onGoalInput('更新ゴール');
+      c.saveMeta();
+
+      settle(responses[1], 'failure', seed, '基本情報の失敗');
+      settle(responses[0], 'success', { ...seed });
+
+      expect(c.draftGoal()).toBe('更新ゴール');
+      expect(c.metaDirty()).toBe(true);
+      expect(c.membersDirty()).toBe(false);
+      expect(c.saveError()).toBe('基本情報の失敗');
+    });
+
+    it('keeps the selection of a failed saveMembers', () => {
+      const { c, api, seed, responses } = setup('planned');
+      c.toggleMember(11, true);
+      c.saveMembers();
+      c.onGoalInput('更新ゴール');
+      c.saveMeta();
+      api.getSprint.mockReturnValue(of({ ...seed, goal: '更新ゴール' }));
+
+      settle(responses[0], 'failure', seed, 'メンバーの失敗');
+      settle(responses[1], 'success', seed);
+
+      expect(c.selectedIds()).toEqual([10, 11]);
+      expect(c.membersDirty()).toBe(true);
+      expect(c.metaDirty()).toBe(false);
+    });
+
+    it('follows the server for saved input', () => {
+      const { c, api, seed, responses } = setup('planned');
+      c.toggleMember(11, true);
+      c.saveMembers();
+      c.onNameInput(' 新しい名前 ');
+      c.saveMeta();
+      const items = [{ id: 12, number: 12, title: 'Member C', columnId: 1 }];
+      api.getSprint.mockReturnValue(of({ ...seed, name: '新しい名前', items }));
+
+      settle(responses[0], 'success', seed);
+      settle(responses[1], 'success', seed);
+
+      expect(c.draftName()).toBe('新しい名前');
+      expect(c.selectedIds()).toEqual([12]);
+      expect(c.isDirty()).toBe(false);
+    });
+
+    it('keeps a selection changed while the reload is pending', () => {
+      const { c, api, seed, responses } = setup('planned');
+      const reload = new Subject<Sprint>();
+      api.getSprint.mockReturnValueOnce(reload);
+      c.toggleMember(11, true);
+      c.saveMembers();
+      settle(responses[0], 'success', seed);
+
+      c.toggleMember(10, false);
+      settle(reload, 'success', seed);
+
+      expect(c.selectedIds()).toEqual([11]);
+      expect(c.membersDirty()).toBe(true);
+    });
+
+    it('drops a selected item that is no longer a candidate', () => {
+      const { c, api, seed, responses } = setup('planned');
+      c.toggleMember(11, true);
+      c.toggleMember(10, false);
+      c.activate();
+      const board = api.board();
+      api.board.mockReturnValue(
+        board.pipe(map((b) => ({ ...b, items: b.items.filter((i) => i.id !== 11) }))),
+      );
+
+      settle(responses[0], 'success', seed);
+
+      expect(c.candidates().map((i) => i.id)).toEqual([10]);
+      expect(c.selectedIds()).toEqual([]);
+      expect(c.membersDirty()).toBe(true);
+    });
+
+    it('drops an unsaved selection once the sprint is completed', () => {
+      const { c, api, seed, responses } = setup('active');
+      c.toggleMember(11, true);
+      c.openComplete();
+      c.confirmComplete();
+      api.getSprint.mockReturnValue(of({ ...seed, status: 'completed' as const }));
+
+      settle(responses[0], 'success', seed);
+
+      expect(c.selectedIds()).toEqual([10]);
+      expect(c.membersDirty()).toBe(false);
+    });
+
+    it.each(['load', 'reloadForProjectSwitch'] as const)('is discarded by %s', (name) => {
+      const { c } = setup('planned');
+      c.onGoalInput('更新ゴール');
+      c.toggleMember(11, true);
+
+      c[name]();
+
+      expect(c.draftGoal()).toBe('初期ゴール');
+      expect(c.selectedIds()).toEqual([10]);
+      expect(c.isDirty()).toBe(false);
+    });
+
+    it('is not carried over to another sprint', () => {
+      const { c, api, seed, responses, paramMap } = setup('planned');
+      c.onGoalInput('更新ゴール');
+      c.toggleMember(11, true);
+      c.activate();
+      const other = { ...seed, id: 9, goal: '別のゴール' };
+      api.getSprint.mockReturnValueOnce(new Subject<Sprint>()).mockReturnValue(of(other));
+      paramMap.next(new Map([['id', '9']]));
+
+      settle(responses[0], 'success', seed);
+
+      expect(c.sprint()?.id).toBe(9);
+      expect(c.draftGoal()).toBe('別のゴール');
+      expect(c.selectedIds()).toEqual([10]);
+      expect(c.isDirty()).toBe(false);
+    });
+
+    it('ignores an old reload after another sprint is opened', () => {
+      const { c, api, seed, responses, paramMap } = setup('planned');
+      const reload = new Subject<Sprint>();
+      api.getSprint.mockReturnValueOnce(reload).mockReturnValue(of({ ...seed, id: 9 }));
+      c.activate();
+      settle(responses[0], 'success', seed);
+      paramMap.next(new Map([['id', '9']]));
+
+      settle(reload, 'success', seed);
+
+      expect(c.sprint()?.id).toBe(9);
     });
   });
 
