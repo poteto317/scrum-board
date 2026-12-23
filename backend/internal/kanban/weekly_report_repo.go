@@ -91,10 +91,7 @@ WHERE i.deleted_at IS NULL AND i.archived_at IS NULL
 		); err != nil {
 			return nil, err
 		}
-		if createdBy.Valid {
-			v := createdBy.Int64
-			it.CreatedByUserID = &v
-		}
+		it.CreatedByUserID = nullInt64Ptr(createdBy)
 		d := doneAt.UTC()
 		it.DoneAt = &d
 		it.UpdatedAt = it.UpdatedAt.UTC()

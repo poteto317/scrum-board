@@ -28,10 +28,7 @@ func scanRoadmapNodeRecord(scanner interface {
 		t := verified.Time
 		n.VerifiedAt = &t
 	}
-	if parent.Valid {
-		pid := parent.Int64
-		n.ParentID = &pid
-	}
+	n.ParentID = nullInt64Ptr(parent)
 	return n, nil
 }
 

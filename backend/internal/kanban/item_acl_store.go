@@ -64,10 +64,7 @@ WHERE c.deleted_at IS NULL AND n.project_id=? AND n.item_number=?`
 	if err != nil {
 		return Item{}, err
 	}
-	if created.Valid {
-		id := created.Int64
-		it.CreatedByUserID = &id
-	}
+	it.CreatedByUserID = nullInt64Ptr(created)
 	if it.ViewAccess == "" {
 		it.ViewAccess = ViewAccessOpen
 	}
@@ -129,10 +126,7 @@ FROM items WHERE deleted_at IS NULL AND id IN (` + placeholders(len(chunk)) + `)
 				rows.Close()
 				return nil, err
 			}
-			if created.Valid {
-				id := created.Int64
-				it.CreatedByUserID = &id
-			}
+			it.CreatedByUserID = nullInt64Ptr(created)
 			if it.ViewAccess == "" {
 				it.ViewAccess = ViewAccessOpen
 			}
@@ -183,10 +177,7 @@ WHERE c.deleted_at IS NULL AND (n.project_id, n.item_number) IN (` + strings.Joi
 				rows.Close()
 				return nil, err
 			}
-			if created.Valid {
-				id := created.Int64
-				it.CreatedByUserID = &id
-			}
+			it.CreatedByUserID = nullInt64Ptr(created)
 			out[RelatedPeerKey{ProjectID: it.ProjectID, Number: it.Number}] = it
 		}
 		if err := rows.Err(); err != nil {

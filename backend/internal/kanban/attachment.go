@@ -464,10 +464,7 @@ SELECT id, item_id, comment_id, field, content_type, byte_size, original_name, c
 	if err != nil {
 		return Attachment{}, dbError(err)
 	}
-	if commentID.Valid {
-		v := commentID.Int64
-		a.CommentID = &v
-	}
+	a.CommentID = nullInt64Ptr(commentID)
 	a.CreatedAt = created.UTC()
 	return a, nil
 }
@@ -488,10 +485,7 @@ SELECT id, item_id, comment_id, field, content_type, byte_size, original_name, c
 		if err = rows.Scan(&a.ID, &a.ItemID, &commentID, &a.Field, &a.ContentType, &a.ByteSize, &a.OriginalName, &created); err != nil {
 			return nil, err
 		}
-		if commentID.Valid {
-			v := commentID.Int64
-			a.CommentID = &v
-		}
+		a.CommentID = nullInt64Ptr(commentID)
 		a.CreatedAt = created.UTC()
 		out = append(out, a)
 	}

@@ -141,10 +141,7 @@ WHERE id = ? AND project_id = ? AND user_id = ?`, imageID, projectID, userID).Sc
 	if err != nil {
 		return ProjectAIChatImage{}, nil, err
 	}
-	if messageID.Valid {
-		id := messageID.Int64
-		img.MessageID = &id
-	}
+	img.MessageID = nullInt64Ptr(messageID)
 	img.ByteSize = int64(len(data))
 	img.ContentURL = projectAIChatImageContentPath(projectID, img.ID)
 	return img, data, nil
@@ -172,10 +169,7 @@ WHERE id = ? AND project_id = ? AND user_id = ?`, imageID, projectID, userID).Sc
 	if err != nil {
 		return ProjectAIChatImageMeta{}, err
 	}
-	if messageID.Valid {
-		id := messageID.Int64
-		meta.MessageID = &id
-	}
+	meta.MessageID = nullInt64Ptr(messageID)
 	return meta, nil
 }
 

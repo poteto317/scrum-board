@@ -594,10 +594,7 @@ func scanSprintItem(rows *sql.Rows, lead ...any) (SprintItem, error) {
 	if err := rows.Scan(dest...); err != nil {
 		return SprintItem{}, err
 	}
-	if createdBy.Valid {
-		v := createdBy.Int64
-		it.CreatedByUserID = &v
-	}
+	it.CreatedByUserID = nullInt64Ptr(createdBy)
 	return it, nil
 }
 
@@ -692,10 +689,7 @@ ORDER BY si.sprint_id, si.position ASC, c.id ASC`, int64Args(chunk)...)
 				rows.Close()
 				return nil, err
 			}
-			if createdBy.Valid {
-				v := createdBy.Int64
-				it.CreatedByUserID = &v
-			}
+			it.CreatedByUserID = nullInt64Ptr(createdBy)
 			out[sprintID] = append(out[sprintID], it)
 		}
 		err = rows.Err()
