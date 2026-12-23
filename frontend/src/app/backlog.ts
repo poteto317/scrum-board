@@ -19,7 +19,7 @@ import {
   ChangeDetectionStrategy,
 } from '@angular/core';
 import { Location } from '@angular/common';
-import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import { FormControl, FormGroup } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { EMPTY, Observable, Subscription, finalize, forkJoin, map, mergeMap, tap } from 'rxjs';
 import { mergeBacklogBoardPoll } from './backlog-board-poll';
@@ -57,7 +57,6 @@ import { ListFilterBar } from './list-filter-bar';
 import { ListFilterSession } from './list-filter-session';
 import { LabelCatalogChange, applyLabelCatalogChangeToItems } from './label';
 import { LabelBadges } from './label-badges';
-import { LabelPicker } from './label-picker';
 import { LabelsSession } from './labels-session';
 import { BoardMeta, Item, Column } from './models';
 import { sameJson, startLiveRefresh, zoneAwareTimers } from './live-refresh';
@@ -67,7 +66,6 @@ import { ProjectSession } from './project-session';
 import { bindProjectSwitchReload } from './project-switch-reload';
 import { TODO_COLUMN_MISSING, todoColumnId } from './todo-column';
 import { AuthSession } from './auth-session';
-import { ItemTemplateCreatePanel } from './item-template-create-panel';
 import { ItemTemplatesCreateSession } from './item-templates-create-session';
 import { ATTACHMENT_IMAGE_ACCEPT } from './attachment-image';
 import {
@@ -79,6 +77,7 @@ import { clipboardFilesToAttach } from './paste-content';
 import { scopedProjectId } from './api-query';
 import { CommandMenu } from './command-menu';
 import { CommandMenuList } from './command-menu-list';
+import { AddItemPanel } from './add-item-panel';
 
 type RowBounds = { top: number; height: number };
 type RowSnapshot = { elements: HTMLElement[]; bounds: RowBounds[]; scrollOffset: number };
@@ -86,15 +85,13 @@ type RowSnapshot = { elements: HTMLElement[]; bounds: RowBounds[]; scrollOffset:
 @Component({
   selector: 'app-backlog',
   imports: [
-    ReactiveFormsModule,
+    AddItemPanel,
     RouterLink,
     Modal,
     ListFilterBar,
     LabelBadges,
-    LabelPicker,
     CopyFeedbackBanner,
     CommandMenuList,
-    ItemTemplateCreatePanel,
   ],
   templateUrl: './backlog.html',
   styleUrl: './backlog.css',
