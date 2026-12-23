@@ -10,7 +10,6 @@ import {
   normalizeDescriptionLinkUrl,
   normalizeImageDisplaySize,
   parseDescriptionLinks,
-  sanitizeAttachmentAlt,
   setAttachmentImageDisplaySize,
 } from './description-link';
 
@@ -175,9 +174,11 @@ describe('parseDescriptionLinks', () => {
   });
 
   it('sanitizes alt and builds markup', () => {
-    expect(sanitizeAttachmentAlt('a]b\nc')).toBe('abc');
-    expect(buildAttachmentMarkup(2, 9, 'a]b')).toBe(
-      '![ab](/api/items/by-number/2/attachments/9/content)',
+    expect(buildAttachmentMarkup(2, 9, 'a]b\nc')).toBe(
+      '![abc](/api/items/by-number/2/attachments/9/content)',
+    );
+    expect(buildAttachmentMarkup(2, 9, '  ')).toBe(
+      '![image](/api/items/by-number/2/attachments/9/content)',
     );
   });
 
