@@ -10,13 +10,13 @@ import {
   ChangeDetectionStrategy,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Subscription, finalize } from 'rxjs';
+import { Subscription } from 'rxjs';
 import { Api, PerfRecord } from './api';
 import { errorMessage } from './api-error';
 import { buildPerfChartModel } from './perf-chart';
 import { buildPerfCompare, orderPerfComparePair } from './perf-compare';
+import { ProjectRecordList } from './project-record-list';
 import { ProjectSession } from './project-session';
-import { bindProjectSwitchReload } from './project-switch-reload';
 
 const PERF_TIME_FORMAT = 'yyyy/MM/dd HH:mm';
 
@@ -32,13 +32,29 @@ export class PerfPage implements OnInit {
   private readonly projectSession = inject(ProjectSession);
   private readonly destroyRef = inject(DestroyRef);
 
-  readonly projectSwitching = computed(() => this.projectSession.switching());
-  readonly items = signal<PerfRecord[]>([]);
-  readonly loading = signal(true);
-  readonly error = signal('');
-  readonly actionError = signal('');
-  readonly busyId = signal<number | null>(null);
-  readonly pageBusy = computed(() => this.busyId() !== null || this.projectSwitching());
+  private readonly list = new ProjectRecordList<PerfRecord>({
+    projectSession: this.projectSession,
+    destroyRef: this.destroyRef,
+    list: (projectId) => this.api.listPerfRecords(projectId),
+    remove: (id, projectId) => this.api.deletePerfRecord(id, projectId),
+    onSwitchReloadStart: () => {
+      this.expandedId.set(null);
+      this.selectedIds.set([]);
+      this.cancelAllSamplesFetches();
+    },
+    onRemoved: (record) => {
+      if (this.expandedId() === record.id) this.expandedId.set(null);
+      this.selectedIds.update((ids) => ids.filter((x) => x !== record.id));
+    },
+  });
+
+  readonly projectSwitching = this.list.projectSwitching;
+  readonly items = this.list.items;
+  readonly loading = this.list.loading;
+  readonly error = this.list.error;
+  readonly actionError = this.list.actionError;
+  readonly busyId = this.list.busyId;
+  readonly pageBusy = this.list.pageBusy;
   readonly expandedId = signal<number | null>(null);
   readonly selectedIds = signal<number[]>([]);
   readonly samplesLoadingIds = signal<number[]>([]);
@@ -73,94 +89,20 @@ export class PerfPage implements OnInit {
     return row;
   });
 
-  private loadGeneration = 0;
-  private actionGeneration = 0;
   private samplesGenById = new Map<number, number>();
   private samplesSubs = new Map<number, Subscription>();
-  private projectSwitchSub?: Subscription;
-  private actionLocked = false;
 
   ngOnInit() {
-    this.load();
-    bindProjectSwitchReload(this.projectSession, this.destroyRef, () =>
-      this.reloadForProjectSwitch(),
-    );
-    this.destroyRef.onDestroy(() => {
-      this.projectSwitchSub?.unsubscribe();
-      this.cancelAllSamplesFetches();
-      this.loadGeneration++;
-      this.actionGeneration++;
-      this.actionLocked = false;
-    });
+    this.list.start();
+    this.destroyRef.onDestroy(() => this.cancelAllSamplesFetches());
   }
 
   load() {
-    const generation = ++this.loadGeneration;
-    this.loading.set(true);
-    this.error.set('');
-    this.actionError.set('');
-    const projectId = this.projectSession.activeId();
-    if (projectId == null) {
-      this.items.set([]);
-      this.loading.set(false);
-      return;
-    }
-    this.api
-      .listPerfRecords(projectId)
-      .pipe(
-        finalize(() => {
-          if (generation === this.loadGeneration) this.loading.set(false);
-        }),
-      )
-      .subscribe({
-        next: (res) => {
-          if (generation !== this.loadGeneration) return;
-          this.items.set(res.items ?? []);
-          this.projectSession.endSwitch();
-        },
-        error: (err) => {
-          if (generation !== this.loadGeneration) return;
-          this.items.set([]);
-          this.error.set(errorMessage(err));
-          this.projectSession.endSwitch();
-        },
-      });
+    this.list.load();
   }
 
   reloadForProjectSwitch() {
-    this.projectSwitchSub?.unsubscribe();
-    const generation = ++this.loadGeneration;
-    ++this.actionGeneration;
-    this.busyId.set(null);
-    this.actionLocked = false;
-    this.expandedId.set(null);
-    this.selectedIds.set([]);
-    this.cancelAllSamplesFetches();
-    this.loading.set(true);
-    this.error.set('');
-    this.actionError.set('');
-    const projectId = this.projectSession.activeId();
-    if (projectId == null) {
-      this.items.set([]);
-      this.loading.set(false);
-      this.projectSession.endSwitch();
-      return;
-    }
-    this.projectSwitchSub = this.api.listPerfRecords(projectId).subscribe({
-      next: (res) => {
-        if (generation !== this.loadGeneration) return;
-        this.items.set(res.items ?? []);
-        this.loading.set(false);
-        this.projectSession.endSwitch();
-      },
-      error: (err) => {
-        if (generation !== this.loadGeneration) return;
-        this.items.set([]);
-        this.error.set(errorMessage(err));
-        this.loading.set(false);
-        this.projectSession.endSwitch();
-      },
-    });
+    this.list.reloadForProjectSwitch();
   }
 
   toggleExpand(id: number) {
@@ -243,35 +185,7 @@ export class PerfPage implements OnInit {
   }
 
   remove(record: PerfRecord) {
-    if (this.actionLocked || this.pageBusy()) return;
-    const projectId = this.projectSession.activeId();
-    if (projectId == null) return;
-    const generation = ++this.actionGeneration;
-    this.actionLocked = true;
-    this.busyId.set(record.id);
-    this.actionError.set('');
-    this.api
-      .deletePerfRecord(record.id, projectId)
-      .pipe(
-        finalize(() => {
-          if (generation === this.actionGeneration) {
-            this.actionLocked = false;
-            this.busyId.set(null);
-          }
-        }),
-      )
-      .subscribe({
-        next: () => {
-          if (generation !== this.actionGeneration) return;
-          this.items.update((rows) => rows.filter((row) => row.id !== record.id));
-          if (this.expandedId() === record.id) this.expandedId.set(null);
-          this.selectedIds.update((ids) => ids.filter((x) => x !== record.id));
-        },
-        error: (err) => {
-          if (generation !== this.actionGeneration) return;
-          this.actionError.set(errorMessage(err));
-        },
-      });
+    this.list.remove(record);
   }
 }
 
