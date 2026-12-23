@@ -73,10 +73,7 @@ func scanCard(s scanner) (Item, error) {
 	if archivedAt.Valid {
 		c.ArchivedAt = &archivedAt.Time
 	}
-	if createdBy.Valid {
-		id := createdBy.Int64
-		c.CreatedByUserID = &id
-	}
+	c.CreatedByUserID = nullInt64Ptr(createdBy)
 	if c.ViewAccess == "" {
 		c.ViewAccess = ViewAccessOpen
 	}

@@ -187,11 +187,7 @@ func (r MySQLRepository) GetProjectDrawMyMapEmbedURL(ctx context.Context, id int
 	if err != nil {
 		return nil, dbError(err)
 	}
-	if !raw.Valid {
-		return nil, nil
-	}
-	s := raw.String
-	return &s, nil
+	return nullStringPtr(raw), nil
 }
 
 func (r MySQLRepository) PatchProject(ctx context.Context, id int64, patch ProjectPatch) (Project, error) {

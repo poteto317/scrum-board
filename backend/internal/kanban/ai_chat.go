@@ -203,10 +203,7 @@ func (r MySQLRepository) GetAIUsage(ctx context.Context) (AIUsage, error) {
 	if err != nil {
 		return AIUsage{}, fmt.Errorf("get ai usage: %w", err)
 	}
-	if lim.Valid {
-		v := lim.Int64
-		u.LimitTokens = &v
-	}
+	u.LimitTokens = nullInt64Ptr(lim)
 	return u, nil
 }
 

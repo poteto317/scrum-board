@@ -66,10 +66,7 @@ func (r MySQLRepository) BacklogOrder(ctx context.Context) ([]Item, error) {
 		if err = rows.Scan(&it.ID, &it.ViewAccess, &it.EditAccess, &creator); err != nil {
 			return nil, err
 		}
-		if creator.Valid {
-			id := creator.Int64
-			it.CreatedByUserID = &id
-		}
+		it.CreatedByUserID = nullInt64Ptr(creator)
 		out = append(out, it)
 	}
 	if err = rows.Err(); err != nil {

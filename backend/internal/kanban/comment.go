@@ -272,9 +272,6 @@ func scanComment(s commentScanner) (Comment, error) {
 	if err != nil {
 		return c, err
 	}
-	if createdBy.Valid {
-		v := createdBy.Int64
-		c.CreatedByUserID = &v
-	}
+	c.CreatedByUserID = nullInt64Ptr(createdBy)
 	return c, nil
 }
