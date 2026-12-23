@@ -111,10 +111,6 @@ export function isCatalogItemId(id: string): id is HeaderMenuItemId {
   return CATALOG_IDS.has(id as HeaderMenuItemId);
 }
 
-export function isItemVisible(prefs: HeaderMenuPagePrefs, itemId: HeaderMenuItemId): boolean {
-  return !prefs.hiddenIds.includes(itemId);
-}
-
 export function cloneHeaderMenuPagePrefs(
   p: HeaderMenuPagePrefs | null | undefined,
 ): HeaderMenuPagePrefs {

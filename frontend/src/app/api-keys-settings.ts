@@ -157,5 +157,3 @@ export function createApiKeysSettings(api: ApiKeysSettingsApi, destroyRef: Destr
     dismissMintedKey,
   };
 }
-
-export type ApiKeysSettings = ReturnType<typeof createApiKeysSettings>;

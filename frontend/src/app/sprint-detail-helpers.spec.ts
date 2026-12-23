@@ -4,7 +4,6 @@ import { Item, SPRINT_GOAL_MAX_SCALARS, Sprint } from './models';
 import {
   buildSprintMemberCandidates,
   buildSprintMetaPatch,
-  isSprintMetaDirty,
   sprintMetaDraftFromSprint,
   parseOptionalSprintVelocityInput,
   validateSprintCompleteVelocity,
@@ -63,14 +62,6 @@ describe('sprint-detail-helpers', () => {
     const s = sprint({ id: 1, name: 'S', status: 'planned', velocity: null });
     expect(sprintMetaDraftFromSprint(s).velocity).toBe('');
     expect(sprintMetaDraftFromSprint({ ...s, velocity: 5 }).velocity).toBe('5');
-  });
-
-  it('isSprintMetaDirty detects goal and velocity drift', () => {
-    const s = sprint({ id: 1, name: 'S', status: 'planned', goal: 'g', velocity: 2 });
-    const base = sprintMetaDraftFromSprint(s);
-    expect(isSprintMetaDirty(s, base)).toBe(false);
-    expect(isSprintMetaDirty(s, { ...base, goal: 'other' })).toBe(true);
-    expect(isSprintMetaDirty(s, { ...base, velocity: '9' })).toBe(true);
   });
 
   it('validateSprintGoalScalars matches scalar limit', () => {
