@@ -389,6 +389,43 @@ describe('ItemDetail after a move to another project', () => {
     });
   });
 
+  it('saves a status chosen before a move first, and waits for it', async () => {
+    const project = () =>
+      harness.routeNativeElement!.querySelector<HTMLSelectElement>('#detail-project')!;
+    const note = 'ステータスを保存できると、移せるようになります。';
+    const slow = new Subject<Item>();
+    fake.api.updateItem.mockReturnValueOnce(slow);
+    detail.form.controls.title.setValue('edited');
+    await settle(700);
+    detail.form.controls.columnId.setValue(2);
+    await settle();
+    expect(project().disabled).toBe(true);
+    expect(harness.routeNativeElement!.textContent).not.toContain(note);
+    detail.moveToProject(2);
+    expect(fake.api.updateItem).toHaveBeenCalledTimes(1);
+
+    fake.api.updateItem.mockReturnValueOnce(
+      throwError(() => ({ status: 500, error: { message: 'x' } })),
+    );
+    slow.next({ ...detail.item()!, title: 'edited' });
+    slow.complete();
+    await settle(700);
+    expect(project().disabled).toBe(true);
+    expect(harness.routeNativeElement!.textContent).toContain(note);
+
+    detail.autosave.flush();
+    await settle(700);
+    expect(project().disabled).toBe(false);
+    detail.moveToProject(2);
+    await settle();
+    expect(fake.api.updateItem.mock.calls.map(([, patch]) => Object.keys(patch))).toEqual([
+      ['title'],
+      ['columnId'],
+      ['columnId'],
+      ['projectId'],
+    ]);
+  });
+
   it('leaves the URL of another screen alone when the move ends there', async () => {
     const late = new Subject<Item>();
     fake.api.updateItem.mockReturnValueOnce(late);

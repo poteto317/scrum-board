@@ -685,12 +685,21 @@ export class ItemDetail implements OnInit {
       this.itemCommands.isDirty(),
   );
 
+  /**
+   * A status chosen just before a move is saved first: the new project may not have that column,
+   * and the save would be refused from then on. Not a computed: a form value is not a signal.
+   */
+  statusUnsaved() {
+    const card = this.item();
+    return !!card && this.form.controls.columnId.value !== card.columnId;
+  }
+
   onProjectChange(event: Event) {
     const select = event.target as HTMLSelectElement;
     const nextId = Number(select.value);
     const card = this.item();
     if (!card || !Number.isFinite(nextId) || nextId <= 0) return;
-    if (nextId === card.projectId || this.moveLocked()) {
+    if (nextId === card.projectId || this.moveLocked() || this.statusUnsaved()) {
       select.value = String(card.projectId);
       return;
     }
@@ -704,7 +713,7 @@ export class ItemDetail implements OnInit {
    */
   moveToProject(nextId: number, select?: HTMLSelectElement) {
     const card = this.item();
-    if (!card || this.moveLocked()) return;
+    if (!card || this.moveLocked() || this.statusUnsaved()) return;
     const generation = ++this.projectMoveGeneration;
     this.projectSaving.set(true);
     this.projectMoveError.set('');
