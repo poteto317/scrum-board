@@ -416,7 +416,6 @@ paths:
     get:
       summary: バックログ
       description: |
-        projectId 指定時は対象プロジェクトで利用可能な列だけを返す。未指定時と /api/board/meta は全列を返す。列の projectIds が省略または空の場合は全プロジェクトで使用可能。
         カード一覧の description は LEFT と同方式で最大 160 文字。solution キーは返さない（全文はアイテム詳細）。
         空の closeReason / prTitles / prUrls / relatedItems は省略されうる。
         ETag / 304 対応（ボディ形変更後は ETag 値が変わりうる）。
@@ -429,7 +428,7 @@ paths:
         schema:
           type: integer
           format: int64
-        description: プロジェクトで絞り込む（省略時はワークスペース全体）
+        description: プロジェクトで絞り込む（省略時は使用中のプロジェクト）
       - name: If-None-Match
         in: header
         required: false
@@ -539,7 +538,7 @@ paths:
         schema:
           type: integer
           format: int64
-        description: プロジェクトで絞り込む（省略時はワークスペース全体）
+        description: プロジェクトで絞り込む（省略時は使用中のプロジェクト）
       - name: If-None-Match
         in: header
         required: false
@@ -571,6 +570,14 @@ paths:
     get:
       summary: ボード列・設定のメタ取得
       operationId: get_api_board_meta
+      parameters:
+      - name: projectId
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+        description: このプロジェクトで使える列だけを返す（省略時は全列）。settings の activeProjectId は指定に関わらず使用中のプロジェクト
       description: |
         アイテム本体を除いた列一覧とボード設定のみを返す（ETag 対応）。
         ETag は応答ボディの SHA-256。サーバーは変更のたびに進む「ボードの版」を覚えておき、前回の応答から版が変わっていなければ、ボディを読み直さずに 304 を返す（閲覧者・パス・クエリごと、最長 60 秒）。アクセス権の変更を含む通常の書き込み（版を進めないルートを除く）で版が進むので、権限を失ったあとに 304 を返すことは通常ない。版の更新に失敗したときや DB を直接書き換えたときは、最長 60 秒ずれうる。詳細は docs/api.md「ETag と 304」。
@@ -588,6 +595,12 @@ paths:
                 $ref: '#/components/schemas/JsonValue'
         '304':
           description: 未変更（本文なし）
+        '400':
+          description: projectId が不正、または使えないプロジェクト
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '401':
           description: 未認証
           content:
@@ -601,6 +614,14 @@ paths:
     patch:
       summary: ボード設定の部分更新
       operationId: patch_api_board_settings
+      parameters:
+      - name: projectId
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+        description: 変更するボードのプロジェクト。今は使えるかを確かめるだけで、cardLayout と mobileBoardColumnId の変更は全プロジェクトに効く
       responses:
         '200':
           description: 成功。応答に items がある場合（free→pack など）は、呼び出し元が閲覧可能なアイテムのみを含む
@@ -651,6 +672,14 @@ paths:
     post:
       summary: 列作成
       operationId: post_api_columns
+      parameters:
+      - name: projectId
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+        description: 列を足すプロジェクト。今は使えるかを確かめるだけで、列は全プロジェクトに足される
       responses:
         '201':
           description: 作成成功

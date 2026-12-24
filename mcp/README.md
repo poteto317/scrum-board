@@ -70,15 +70,17 @@ npm run build
 | ツール | 用途 | 主な引数 |
 |--------|------|----------|
 | `list_projects` | API キーの持ち主が参加しているプロジェクトの一覧（管理者は全件） | なし |
-| `get_board` | 列・アイテム・settings（アイテムの説明は先頭 500 文字まで、`solution` は空文字。全文は `get_item`） | なし |
+| `get_board` | 列・アイテム・settings（アイテムの説明は先頭 500 文字まで、`solution` は空文字。全文は `get_item`） | 任意 `projectId`（省くと使用中のプロジェクト） |
 | `set_active_project` | アクティブプロジェクト切替（API キーの持ち主だけに効く。その人の画面も切り替わる。参加しているプロジェクトだけを指定できる） | **必須** `activeProjectId` |
 | `get_item` | 番号で取得 | **必須** `number`；任意 `projectId` |
-| `create_item` | 作成（列名を GET /api/board/meta から id 解決） | **必須** `title`, `description`, `column`；任意 `projectId`, `assignee` |
+| `create_item` | 作成（列名を `GET /api/board/meta` から id 解決。`projectId` を指定すると、そのプロジェクトの列から選ぶ） | **必須** `title`, `description`, `column`；任意 `projectId`, `assignee` |
 | `update_status` | 列名で移動 | **必須** `number`, `status`；任意 `projectId` |
 | `update_assignee` | 担当者変更（空文字でクリア） | **必須** `number`, `assignee`；任意 `projectId` |
 | `update_item` | フィールド部分更新 | **必須** `number`；任意 `projectId`（**解決用のみ**）とパッチ（`title` / `description` / `dueAt` / `closeReason` / `prUrls`）のうち 1 つ以上 |
 
 `update_item` は get→`number`（と指定時 `projectId`）照合→正の内部 `id` で PATCH→応答の `id`/`number` 再照合します。`projectId` 引数は検索スコープのみ（所属変更は MCP MVP 外）。列移動は `update_status`、担当は `update_assignee` を使います。
+
+`create_item` は、列名を `projectId` のプロジェクトの列から選びます。ビルド済みの `dist` を使っている場合、更新を取り込んだ後に `mcp/` で `npm run build` をやり直してください。列がプロジェクトごとに分かれた版のボードに古い `dist` で繋ぐと、`projectId` を指定しても使用中のプロジェクトの列から選んでしまいます。
 
 失敗時は `isError: true` とし、`HTTP <status>` や `network_error` / `invalid_json` / `identity_mismatch` / `column_not_found` / `no_patch_fields` などの短い固定文のみ返します（秘密・生ボディは出しません）。
 

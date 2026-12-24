@@ -37,6 +37,13 @@
 - 使えるプロジェクトが無い利用者には、`GET` は初期値を返し、`PUT` は 400 になります。
 - 絞り込みの `statusIds` と `labelIds` のうち、そのプロジェクトで使えない列とラベルの id は、保存するときも読むときも除きます。
 
+## 列と表示の設定
+
+`GET /api/board/meta`（列と設定）、`PATCH /api/board/settings`、`POST /api/columns` は `?projectId={projectId}` でプロジェクトを指定できます。使えないプロジェクトは、存在しない id と同じ 400 で、何も変えません。
+
+- `GET /api/board/meta` は、指定したプロジェクトで使える列だけを返します。省くと全列です。`settings.activeProjectId` は、指定したものではなく、使用中のプロジェクトです。
+- **列と設定は、まだ全プロジェクトで共通です。** `PATCH /api/board/settings` の `cardLayout`・`mobileBoardColumnId` と、`POST /api/columns` で足した列は、`projectId` を指定しても全プロジェクトに効きます。プロジェクトごとに分けるときに、指定したプロジェクトだけに効くように変わるので、今から指定してください。
+
 ## アーカイブ
 
 `GET /api/archive?projectId={projectId}&limit={1..200}&before={itemId}` で閲覧可能なプロジェクト別アーカイブをページ単位で取得します（`limit` 省略時 50、`before` 省略で先頭。応答は `{items, nextBefore}`）。Done・Close から10日経過したアイテムは毎日 03:30（Asia/Tokyo）に自動アーカイブされ、`POST /api/items/{id}/unarchive?projectId={projectId}` で編集権限のあるユーザーが元の列（Done または Close）に戻せます。自動処理は Cloud Scheduler から `POST /api/archive/auto-archive` を呼び出し、`X-Scheduler-Token` を送信します。
