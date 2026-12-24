@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestRelatedPeerAddForbidden(t *testing.T) {
@@ -86,6 +87,31 @@ func TestRelatedPeerHiddenIsKept(t *testing.T) {
 	}
 }
 
+// A peer that went to the trash after the caller read the item must not make the save fail, but it
+// cannot be added.
+func TestRelatedPeerInTheTrash(t *testing.T) {
+	m, open, _, allowed, sess := relatedACLFixture(t)
+	h := NewHandler(m)
+	now := time.Now().UTC()
+	allowed.DeletedAt = &now
+	m.cards[allowed.ID] = allowed
+	body := fmt.Sprintf(`{"relatedItems":[{"kind":"item","number":%d,"projectId":1}]}`, allowed.Number)
+	patch := func() int {
+		return requestWithCookie(h, "PATCH", fmt.Sprintf("/api/items/%d", open.ID), body, sess.ID).Code
+	}
+	if code := patch(); code != 400 {
+		t.Errorf("adding a trashed peer = %d, want 400", code)
+	}
+	open.RelatedItems = []RelatedItem{{Kind: relatedKindItem, Number: allowed.Number, ProjectID: 1, Title: allowed.Title}}
+	m.cards[open.ID] = open
+	if code := patch(); code != 200 {
+		t.Errorf("saving with a peer that was trashed meanwhile = %d, want 200", code)
+	}
+	if got := m.cards[open.ID].RelatedItems; len(got) != 1 || got[0].Number != allowed.Number {
+		t.Errorf("related = %+v, want the trashed peer to stay", got)
+	}
+}
+
 func TestWithHiddenRelatedItems(t *testing.T) {
 	item := func(n int64) RelatedItem { return RelatedItem{Kind: relatedKindItem, Number: n, ProjectID: 1} }
 	numbers := func(items []RelatedItem) (out []int64) {
@@ -130,6 +156,15 @@ func TestRelatedPeerInAnotherProjectLooksUnknown(t *testing.T) {
 			t.Errorf("%s with a peer in another project = %s, want %s", r.method, got, unknown)
 		}
 	}
+	// The same when the peer is already stored: the answer must not confirm a guessed number.
+	stored := own
+	stored.RelatedItems = []RelatedItem{{Kind: relatedKindItem, Number: outsiderItem, ProjectID: 2, Title: outsiderSecret}}
+	m.cards[own.ID] = stored
+	path := fmt.Sprintf("/api/items/%d", own.ID)
+	if got, unknown := send("PATCH", path, "", outsiderItem, 2), send("PATCH", path, "", 9999, 2); got != unknown || !strings.HasPrefix(got, "400 ") {
+		t.Errorf("PATCH with a stored peer in another project = %s, want %s", got, unknown)
+	}
+	m.cards[own.ID] = own
 	if w := requestWithCookie(h, "PATCH", fmt.Sprintf("/api/items/%d", own.ID), `{"projectId":2}`, outsider); w.Code != 400 || m.cards[own.ID].ProjectID != 1 {
 		t.Errorf("moving into another project = %d %s, project %d; want 400 and 1", w.Code, w.Body, m.cards[own.ID].ProjectID)
 	}
