@@ -46,13 +46,13 @@ func TestParseSearchItemsInputLabelsValidationAndPriority(t *testing.T) {
 
 	// Normalization (NFKC + case-fold + whitespace) and dedup, keeping first-seen order.
 	plan, problem := parseSearchItemsInput(json.RawMessage(`{"labels":["api\u3000V2","ｂｕｇ","Bug"]}`), toolTestColumns, labels)
-	if problem != "" || plan.UnknownLabel || !slices.Equal(plan.Search.LabelIDs, []int64{20, 10}) {
+	if problem != "" || plan.UnknownLabel || !slices.Equal(plan.Search.LabelKeys, []string{"api v2", "bug"}) {
 		t.Fatalf("unexpected plan=%+v problem=%q", plan, problem)
 	}
 
 	// Empty array means no label filter.
 	plan, problem = parseSearchItemsInput(json.RawMessage(`{"labels":[]}`), toolTestColumns, labels)
-	if problem != "" || plan.UnknownLabel || len(plan.Search.LabelIDs) != 0 {
+	if problem != "" || plan.UnknownLabel || len(plan.Search.LabelKeys) != 0 {
 		t.Fatalf("empty labels array: plan=%+v problem=%q", plan, problem)
 	}
 

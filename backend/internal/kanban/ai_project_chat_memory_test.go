@@ -322,7 +322,7 @@ func (m *memoryRepo) matchingCards(projectID int64, s ItemSearch) []Item {
 		if !m.matchesAllTerms(card, s) {
 			continue
 		}
-		if !itemHasAllLabels(card, s.LabelIDs) {
+		if !itemHasAllLabels(card, s.LabelKeys) {
 			continue
 		}
 		out = append(out, card)

@@ -787,7 +787,7 @@ func TestItemSearchCountSQLSharesFromWhereWithTheList(t *testing.T) {
 		"assignee":    {0, ItemSearch{Assignee: "a"}, []string{"LOWER(c.assignee)"}},
 		"due":         {0, ItemSearch{DueFrom: &from, DueTo: &from}, []string{"c.due_at>=?", "c.due_at<?"}},
 		"done":        {0, ItemSearch{DoneFrom: &from, DoneTo: &from}, []string{"c.done_at>=?", "c.done_at<?"}},
-		"labels":      {1, ItemSearch{LabelIDs: []int64{3, 4}}, []string{"item_labels"}},
+		"labels":      {1, ItemSearch{LabelKeys: []string{"a", "b"}}, []string{"item_labels", "l.name_key=?"}},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
