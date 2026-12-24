@@ -148,6 +148,13 @@ func loadBoardSettings(ctx context.Context, q interface {
 	return settings, nil
 }
 
+func upsertBoardSetting(ctx context.Context, tx *sql.Tx, key, value string) error {
+	_, err := tx.ExecContext(ctx, `
+INSERT INTO board_settings(setting_key, setting_value) VALUES(?, ?)
+ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)`, key, value)
+	return err
+}
+
 func (r MySQLRepository) PatchBoardSettings(ctx context.Context, patch BoardSettingsPatch) (BoardSettings, []Item, error) {
 	tx, err := r.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -178,30 +185,22 @@ func (r MySQLRepository) PatchBoardSettings(ctx context.Context, patch BoardSett
 		if *patch.CardLayout != CardLayoutPack && *patch.CardLayout != CardLayoutFree {
 			return BoardSettings{}, nil, ErrBoardSettings
 		}
-		if _, err = tx.ExecContext(ctx, `
-INSERT INTO board_settings(setting_key, setting_value) VALUES(?, ?)
-ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)`, settingKeyCardLayout, next.CardLayout); err != nil {
+		if err = upsertBoardSetting(ctx, tx, settingKeyCardLayout, next.CardLayout); err != nil {
 			return BoardSettings{}, nil, err
 		}
 	}
 	if patch.MobileBoardColumnID != nil {
-		if _, err = tx.ExecContext(ctx, `
-INSERT INTO board_settings(setting_key, setting_value) VALUES(?, ?)
-ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)`, settingKeyMobileBoardColumnID, strconv.FormatInt(next.MobileBoardColumnID, 10)); err != nil {
+		if err = upsertBoardSetting(ctx, tx, settingKeyMobileBoardColumnID, strconv.FormatInt(next.MobileBoardColumnID, 10)); err != nil {
 			return BoardSettings{}, nil, err
 		}
 	}
 	if patch.ActiveProjectID != nil {
-		if _, err = tx.ExecContext(ctx, `
-INSERT INTO board_settings(setting_key, setting_value) VALUES(?, ?)
-ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)`, settingKeyActiveProjectID, strconv.FormatInt(next.ActiveProjectID, 10)); err != nil {
+		if err = upsertBoardSetting(ctx, tx, settingKeyActiveProjectID, strconv.FormatInt(next.ActiveProjectID, 10)); err != nil {
 			return BoardSettings{}, nil, err
 		}
 	}
 	if patch.PasswordMaxAgeDays != nil {
-		if _, err = tx.ExecContext(ctx, `
-INSERT INTO board_settings(setting_key, setting_value) VALUES(?, ?)
-ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)`, settingKeyPasswordMaxAgeDays, strconv.Itoa(next.PasswordMaxAgeDays)); err != nil {
+		if err = upsertBoardSetting(ctx, tx, settingKeyPasswordMaxAgeDays, strconv.Itoa(next.PasswordMaxAgeDays)); err != nil {
 			return BoardSettings{}, nil, err
 		}
 	}
