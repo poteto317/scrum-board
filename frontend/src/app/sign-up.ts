@@ -94,7 +94,11 @@ function signUpErrorMessage(err: unknown): string {
   if (status === 429) {
     return errorMessage(err, '混み合っています。少し待ってから、もう一度お試しください。');
   }
-  const refused = typeof status === 'number' && status >= 400 && (status < 500 || status === 503);
+  // code の無い 503 は、処理の途中の時間切れ
+  const code = (err as { error?: { code?: unknown } | null } | null)?.error?.code;
+  const refused =
+    typeof status === 'number' &&
+    ((status >= 400 && status < 500) || (status === 503 && code === 'signup_busy'));
   if (refused) return errorMessage(err);
   // 応答が無いときと、登録した後の失敗では、アカウントができていることがある
   return '登録を確認できませんでした。登録できている場合があるので、先にログインを試してください。';
