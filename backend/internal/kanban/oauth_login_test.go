@@ -329,6 +329,22 @@ func TestOAuthLinkThenLogin(t *testing.T) {
 	})
 }
 
+// The stored provider names are in people's links and in the README's SQL.
+func TestOAuthStoredProviderNames(t *testing.T) {
+	subjects := map[string]string{"apple": "001.Abc"}
+	forEachOAuthCase(t, func(t *testing.T, c oauthCase) {
+		subject, ok := subjects[c.name]
+		if !ok {
+			return // GitHub has its own table.
+		}
+		o := newOAuthTest(t, c)
+		o.link(t)
+		if u, err := o.repo.UserByOAuthSubject(context.Background(), c.name, subject); err != nil || u.ID != 1 {
+			t.Fatal(u, err)
+		}
+	})
+}
+
 func TestOAuthCallbackFailures(t *testing.T) {
 	forEachOAuthCase(t, func(t *testing.T, c oauthCase) {
 		o := newOAuthTest(t, c)
@@ -554,6 +570,10 @@ func TestOAuthRepositoryFailures(t *testing.T) {
 					}
 					if len(o.repo.githubIDs)+len(o.repo.oauthSubjects) != 0 {
 						t.Fatal("linked", o.repo.githubIDs, o.repo.oauthSubjects)
+					}
+					// Anyone can make up a session and its state cookie.
+					if step == "expired" && o.calls != 0 {
+						t.Fatal("no user behind the session, but the provider was called", o.calls)
 					}
 				default:
 					f := o.start(t, "")
