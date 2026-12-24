@@ -2422,6 +2422,7 @@ paths:
         セッション＋編集可。キー未設定は 503。同時実行は refined と共有（超過 429 `ai_busy`）。
         アプリ内トークン上限到達時も 429（`ai_credit_limit`）。
         利用者別レート制限が有効なとき超過は 429（`ai_rate_limit`）。既定ではレート制限オフ。
+        1 人ごとの 1 日の上限（既定 20 件。プロジェクトのチャットと合計。admin は対象外）に達すると 429（`ai_daily_limit`）。
         本文・コメントは変更しない。空／過長／未知フィールドは 400。
       responses:
         '200':
@@ -2474,7 +2475,8 @@ paths:
         '429':
           description: |
             同時実行上限（code=ai_busy）、アプリ内トークン上限到達（code=ai_credit_limit）、
-            または利用者別レート制限超過（code=ai_rate_limit。メッセージ「AIの利用頻度が高すぎます。少し待って再試行してください。」）。
+            利用者別レート制限超過（code=ai_rate_limit。メッセージ「AIの利用頻度が高すぎます。少し待って再試行してください。」）、
+            または 1 人ごとの 1 日の上限（code=ai_daily_limit。プロジェクトのチャットと合計で数える。メッセージに、いつからまた使えるかを書く）。
             レート制限は `AI_RATE_LIMIT_PER_MINUTE` が正のときのみ有効（既定オフ）。
           content:
             application/json:
@@ -2596,7 +2598,7 @@ paths:
     get:
       summary: AI 利用上限と残量（アプリ内トークン予算）
       operationId: get_api_ai_credits
-      description: ログイン済みなら可。usedTokens は input+output の累計。unlimited のとき limitTokens／remainingTokens は null。configured は ANTHROPIC_API_KEY の有無（usage と同じ）。approximate は常に true。
+      description: ログイン済みなら可。usedTokens は input+output の累計。unlimited のとき limitTokens／remainingTokens は null。configured は ANTHROPIC_API_KEY の有無（usage と同じ）。approximate は常に true。daily は呼び出した人の今日の残り件数。
       responses:
         '200':
           description: 残量ビュー
@@ -2971,7 +2973,14 @@ paths:
         '400': {description: 入力エラー}
         '401': {description: 未認証}
         '415': {description: Content-Type 不正}
-        '429': {description: 利用制限}
+        '429':
+          description: |
+            利用制限（code=ai_busy／ai_credit_limit／ai_rate_limit／ai_daily_limit）。
+            ai_daily_limit は 1 人ごとの 1 日の上限で、`/api/items/refined` と合計で数える（既定 20 件。admin は対象外）。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AIError'
         '502': {description: AI 校正失敗}
         '503': {description: AI 未設定}
   /api/items/refined:
@@ -3006,7 +3015,8 @@ paths:
         '429':
           description: |
             同時実行上限（code=ai_busy）、アプリ内トークン上限到達（code=ai_credit_limit）、
-            または利用者別レート制限超過（code=ai_rate_limit。メッセージ「AIの利用頻度が高すぎます。少し待って再試行してください。」）。
+            利用者別レート制限超過（code=ai_rate_limit。メッセージ「AIの利用頻度が高すぎます。少し待って再試行してください。」）、
+            または 1 人ごとの 1 日の上限（code=ai_daily_limit。`/api/items/proofread` と合計で数える。メッセージに、いつからまた使えるかを書く）。
             レート制限は `AI_RATE_LIMIT_PER_MINUTE` が正のときのみ有効（既定オフ）。
           content:
             application/json:
@@ -4348,7 +4358,7 @@ paths:
         保存はターン完了後。提案は `done` の `assistant.proposals` に含む。
 
         エラーの順序: 401 → 415 → 400（本文）→ 400／404（プロジェクト）→ 404（会話）→ 503 → 429 `ai_credit_limit` →
-        429 `ai_busy`（同じユーザーのプロジェクトチャットが実行中）→ 429 `ai_rate_limit` → 429 `ai_busy`（同時実行の枠なし）→ 502／500。
+        429 `ai_busy`（同じユーザーのプロジェクトチャットが実行中）→ 429 `ai_rate_limit` → 429 `ai_daily_limit` → 429 `ai_busy`（同時実行の枠なし）→ 502／500。
         `code` が付くのは 415・429・502 と、500 のうち `server_error`（回答の保存の失敗、ツールの中のデータベースの失敗）、
         503 のうち `ai_not_configured`。モデルを呼ぶ前のデータベースの失敗の 500 と、50 秒の制限時間に達したときの 503
         （「処理がタイムアウトしました。」。ストリームの要求では付かない）は `message` だけ。400・401・404 も `message` だけ。
@@ -4424,6 +4434,7 @@ paths:
           description: |
             アプリ内トークン上限到達（code=ai_credit_limit）、
             利用者別レート制限超過（code=ai_rate_limit。ユーザーのメッセージ 1 件につき 1 回分）、
+            1 人ごとの 1 日の上限（code=ai_daily_limit。アイテムのチャットと合計で数える。既定 20 件。admin は対象外）、
             または混雑（code=ai_busy。同じユーザーのプロジェクトチャットが実行中、もしくは全機能で共有する同時実行の枠が無い）。
           content:
             application/json:
@@ -6694,6 +6705,7 @@ components:
           - ai_not_configured
           - ai_credit_limit
           - ai_rate_limit
+          - ai_daily_limit
           - ai_busy
           - ai_failed
           - server_error
@@ -6746,6 +6758,7 @@ components:
       - approximate
       - period
       - configured
+      - daily
       properties:
         limitTokens:
           description: 上限。unlimited のとき null
@@ -6774,6 +6787,52 @@ components:
         configured:
           type: boolean
           description: ANTHROPIC_API_KEY の有無
+        daily:
+          description: 呼び出した人の、今日の残り件数。1 日の上限が掛からない人（admin）は null
+          oneOf:
+          - $ref: '#/components/schemas/AIDaily'
+          - type: 'null'
+      additionalProperties: false
+    AIDaily:
+      type: object
+      required:
+      - resetAt
+      - chat
+      - format
+      properties:
+        resetAt:
+          type: string
+          format: date-time
+          description: 件数が 0 に戻る時刻（次の日本時間 0 時）
+          example: '2026-12-25T00:00:00+09:00'
+        chat:
+          description: 「AIに聞く」（プロジェクトとアイテムのチャットの合計）。上限が無いとき null
+          oneOf:
+          - $ref: '#/components/schemas/AIDailyQuota'
+          - type: 'null'
+        format:
+          description: 文章の校正と AI での起票の合計。上限が無いとき null
+          oneOf:
+          - $ref: '#/components/schemas/AIDailyQuota'
+          - type: 'null'
+      additionalProperties: false
+    AIDailyQuota:
+      type: object
+      required:
+      - limit
+      - used
+      - remaining
+      properties:
+        limit:
+          type: integer
+          minimum: 1
+        used:
+          type: integer
+          minimum: 0
+        remaining:
+          type: integer
+          minimum: 0
+          description: 0 より小さくならない
       additionalProperties: false
     DoubledTextRepairResponse:
       type: object

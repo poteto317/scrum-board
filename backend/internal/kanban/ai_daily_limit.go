@@ -78,3 +78,46 @@ func (a aiDailyReservation) release() {
 		slog.Error("ai daily use not released", "kind", string(a.kind))
 	}
 }
+
+// AIDailyQuota is a user's daily limit of one kind and what is left of it today.
+type AIDailyQuota struct {
+	Limit     int `json:"limit"`
+	Used      int `json:"used"`
+	Remaining int `json:"remaining"`
+}
+
+// AIDailyView is the caller's part of the AICreditsView. A kind without a limit is nil.
+type AIDailyView struct {
+	ResetAt string        `json:"resetAt"`
+	Chat    *AIDailyQuota `json:"chat"`
+	Format  *AIDailyQuota `json:"format"`
+}
+
+// aiDailyView is what the caller has left today, or nil when no daily limit applies to the caller.
+func (h handler) aiDailyView(ctx context.Context) (*AIDailyView, error) {
+	u, ok := CurrentUser(ctx)
+	if !ok {
+		return nil, nil
+	}
+	chat, format := h.aiDailyLimitFor(u, AIDailyChat), h.aiDailyLimitFor(u, AIDailyFormat)
+	if chat == 0 && format == 0 {
+		return nil, nil
+	}
+	now := h.now()
+	uses, err := h.repo.AIDailyUses(ctx, u.ID, tokyoDay(now))
+	if err != nil {
+		return nil, err
+	}
+	return &AIDailyView{
+		ResetAt: tokyoTime(nextTokyoMidnight(now)),
+		Chat:    newAIDailyQuota(chat, uses[AIDailyChat]),
+		Format:  newAIDailyQuota(format, uses[AIDailyFormat]),
+	}, nil
+}
+
+func newAIDailyQuota(limit, used int) *AIDailyQuota {
+	if limit == 0 {
+		return nil
+	}
+	return &AIDailyQuota{Limit: limit, Used: used, Remaining: max(0, limit-used)}
+}
