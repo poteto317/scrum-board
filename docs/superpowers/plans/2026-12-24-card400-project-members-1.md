@@ -16,9 +16,9 @@
 
 ## Global Constraints
 
-- 応答、権限、使用中のプロジェクトの動きは変えない。今いるユーザーの引き継ぎは第 3 段階で行い、ここでは入れない。
+- 応答、権限、使用中のプロジェクトの動きは変えない。今いるユーザーの引き継ぎは第 4 段階で行い、ここでは入れない。
 - `001_schema.sql` で作った表と、起動時の移行で足した表は同じ形にする。
-- プロジェクトの削除と、参加者の追加や作成が重なるときのテストは、参加者の追加ができる第 3 段階で足す。
+- プロジェクトの削除と、参加者の追加や作成が重なるときのテストは、参加者の追加ができる第 4 段階で足す。
 - 気をつける過去の知見: L-1208（同時の起動）、L-731（移行の途中の状態）、L-876（移行の完了の判定）、L-1213（テスト用 DB の削除の順）、L-7649（移行がスキーマの書き漏れを隠す）。
 
 ---
@@ -29,7 +29,7 @@
 - Create: `backend/internal/kanban/route_access_test.go`
 
 **Interfaces:**
-- Produces: `routeAccessTable map[routeAccess][]string`。第 3 段階で、`routeProject` の全経路を参加していない利用者で確かめるのに使う。`POST /api/projects` は誰でも成功するので除く。`PATCH /api/board/settings` は、配置を free から pack に変えたときだけアイテムを返すので、その条件で確かめる。
+- Produces: `routeAccessTable map[routeAccess][]string`。第 4 段階で、`routeProject` の全経路を参加していない利用者で確かめるのに使う。`POST /api/projects` は誰でも成功するので除く。`PATCH /api/board/settings` は、配置を free から pack に変えたときだけアイテムを返すので、その条件で確かめる。
 
 - [ ] **Step 1: 分類とテストを足す**
 
