@@ -20,6 +20,7 @@ The HTTP API is **not** open. Behavior depends on the layer:
 | Layer | Role |
 | --- | --- |
 | App Cookie session (`sb_session`) | Primary browser path after `POST /api/auth/login` or Firebase exchange `POST /api/auth/firebase` |
+| Sign-up | Off unless `SIGNUP_ENABLED=true` (and never with Firebase login). `POST /api/auth/signup` lets anyone create a `member` account with a login name and password. 5 accounts per network (IPv6 by /64) and `SIGNUP_DAILY_LIMIT` (default 100) in total within 24 hours, counted in the database; names that look like an existing or a reserved one are refused with one message; 5 refused names lock the network out for 15 minutes (counted per server instance), and one network has one sign-up processed at a time. The network is stored with the account (`user_signups.ip_bucket`) and cleared at the first successful sign-up or server start after those 24 hours |
 | Google Identity Services | Optional web OAuth client ID. A signed ID token with a five-minute browser challenge must match a linked Google subject. Linking requires the same application session that started the challenge. No email matching or account creation. |
 | GitHub OAuth | Optional (`GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET`, `PUBLIC_ORIGIN`). Authorization code with PKCE; a ten-minute `HttpOnly`, `SameSite=Lax` state cookie, bound to the session for linking. No scope; the access token is used once and not stored. No email matching or account creation. nginx does not log the callback URL; Cloud Run request logs still record it (the code is single-use and useless without the PKCE verifier and client secret). |
 | Firebase Auth (email/password) | FE obtains an ID token; server verifies with `FIREBASE_PROJECT_ID` (JWKS) and matches `users.firebase_uid`. Unlinked / disabled → 401. Without `FIREBASE_PROJECT_ID` the exchange API returns 503; `GET /api/public-config` omits `firebase` unless `FIREBASE_API_KEY` / `FIREBASE_AUTH_DOMAIN` / `FIREBASE_PROJECT_ID` are all set |
@@ -56,12 +57,14 @@ Session-exempt routes are documented in [docs/openapi.yaml](docs/openapi.yaml) (
 
 ### Security audit logging
 
-Privilege-related actions emit structured `slog` events (`msg` = `security audit`) to stdout → Cloud Run → Cloud Logging. Only one event, `auth.password_change`, is also stored in the database (`security_audit_events`; see [Persisted audit events (DB)](#persisted-audit-events-db)); every other event is `slog` only. Search Cloud Logging with `jsonPayload.event="auth.login"` (also `user.create`, `user.update`, `api_key.create`, `api_key.revoke`, `item.acl.update`, `project.member.add`, `project.member.remove`, `ai.credits.update`, and the WARN `security_audit.persist`).
+Privilege-related actions emit structured `slog` events (`msg` = `security audit`) to stdout → Cloud Run → Cloud Logging. Only one event, `auth.password_change`, is also stored in the database (`security_audit_events`; see [Persisted audit events (DB)](#persisted-audit-events-db)); every other event is `slog` only. Search Cloud Logging with `jsonPayload.event="auth.login"` (also `auth.signup`, `user.create`, `user.update`, `api_key.create`, `api_key.revoke`, `item.acl.update`, `project.member.add`, `project.member.remove`, `ai.credits.update`, and the WARN `security_audit.persist`).
 
 | event | outcome | When |
 | --- | --- | --- |
-| `auth.login` | `success` | Form `POST /api/auth/login` or Firebase / Google exchange / GitHub callback after **CreateSession** (`auth_method=login` \| `firebase` \| `google` \| `github`). API key success is **not** logged per request. |
+| `auth.login` | `success` | Form `POST /api/auth/login` or Firebase / Google exchange / GitHub callback / sign-up after **CreateSession** (`auth_method=login` \| `firebase` \| `google` \| `github` \| `signup`). API key success is **not** logged per request. |
 | `auth.login` | `failure` / `locked` | Form login, Firebase, Google, GitHub, and API key (`auth_method` = `login` \| `firebase` \| `google` \| `github` \| `api_key`). Current-password failures on change-password are **not** `auth.login`. Audit attrs never include plaintext passwords or API keys (key_prefix only). |
+| `auth.signup` | `success` | Someone created an account. Logs the user ID, login name and client IP |
+| `auth.signup` | `failure` | A sign-up was refused: name not available, a limit, or busy (`reason`, client IP). Bad input and requests while sign-up is off are not logged |
 | `google.link` | `success` | User links Google to their own account. Logs the app user ID and client IP only. |
 | `github.link` | `success` | User links GitHub to their own account. Logs the app user ID and client IP only. |
 | `user.create` | `success` | Admin creates a user |
@@ -76,7 +79,7 @@ Privilege-related actions emit structured `slog` events (`msg` = `security audit
 
 **API keys and the audit trail.** Revoking API keys in bulk (#336) has no audit event of its own. A password change leaves `auth.password_change` (DB) and `user.update` (`slog`); disabling a user leaves `user.update` (`slog`) only when the user was actually disabled; `POST /api/auth/logout-all` leaves no audit record. `api_key.revoke` is emitted only when a user revokes a single key.
 
-`client_ip` uses the same `clientIP` helper as the login rate limiters (#170/#176). Logs must never include passwords, request bodies, or other secrets. Failures on user/ACL/credits HTTP paths do not emit audit events; brute-force is covered by `auth.login` failure/locked. (`security_audit.persist` warns about a failed database write, so it is not an exception to the HTTP-failure rule.) The same rule applies to the `detail` and `client_ip` columns of the database table below.
+`client_ip` uses the same `clientIP` helper as the login rate limiters (#170/#176). Logs must never include passwords, request bodies, or other secrets. Failures on user/ACL/credits HTTP paths do not emit audit events; brute-force is covered by `auth.login` failure/locked. Refused sign-ups do emit `auth.signup`, because that route is open to everyone. (`security_audit.persist` warns about a failed database write, so it is not an exception to the HTTP-failure rule.) The same rule applies to the `detail` and `client_ip` columns of the database table below.
 
 #### Persisted audit events (DB)
 
@@ -111,6 +114,17 @@ Cloud Scheduler calls six session-exempt routes (`/api/trash/purge`, `/api/sessi
 - The per-IP key comes from nginx: `deploy/nginx.conf` trusts only Cloud Run's front end (`set_real_ip_from 169.254.0.0/16`, `real_ip_header X-Forwarded-For`, `real_ip_recursive on`), so `$remote_addr` (nginx `limit_req` keys and `X-Real-IP` to the API) is the real client (before #171, production showed `169.254.169.126` for every client). The app's counters bucket IPv6 clients by /64 (one client usually owns a whole /64); nginx `limit_req` still keys per address. Clients sharing one egress IP (NAT, office LAN, carrier-grade NAT) or one IPv6 /64 still share the lock, and clients sharing one address share the `limit_req` budget. If Cloud Run's front-end address range changes, realip stops applying and every client shares one key again; `scripts/check-nginx-real-ip.sh` guards the config, and production access logs should be checked after any deploy that changes `deploy/nginx.conf` (including a request with a spoofed `X-Forwarded-For`) and after platform changes.
 - The login-name part of the pair key is `strings.ToLower(loginName)`, while `users.login_name` uses `utf8mb4_0900_ai_ci` (also ignores accents and width). Spelling variants get separate pair counters, but every failure also counts toward the per-IP key, so variants give no extra attempts per IP.
 - There is no per-account cap across IPs: an attacker with many IPs can try one account 5 times per IP per 15 minutes. This was chosen so that nobody can lock someone else's login from another address (#171). Because IPv6 is bucketed by /64 (see the per-IP key item), rotating addresses inside a /64 does not reset the lock.
+
+### Known limitations of sign-up
+
+Decide on these before opening sign-up; none of them matters while it is off.
+
+- AI use is limited per person, so the total cost grows with the number of accounts. The overall token limit is cumulative and shared: once used up, AI stops for everyone.
+- A project creator can add anyone by login name without their consent, and can test login names (see project membership below). The 409 of sign-up tells the same, 5 tries per network and 15 minutes.
+- Attachments are limited to 100 MiB per project (3 projects per person); the number of items and recurring rules is not limited.
+- Link previews and PR titles have no limit per person. A PR title is not shown once GitHub reports the repository as private; a title seen while it was public can stay for 10 minutes, or an hour while GitHub does not answer.
+- The overall AI usage and the command templates are visible to every user.
+- Recurring rules of a disabled user keep running.
 
 ### Known limitations of project membership
 

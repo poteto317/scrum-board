@@ -7,6 +7,7 @@
 - Todo / Doing / Review / Done / Closeの5列から始めるボード（プロジェクトごと）
 - ワークスペース内のプロジェクトでボード／バックログの表示を切り替え（ヘッダーで作成・改名・空プロジェクトの削除、詳細から所属移動）。列とその並び順、カードの配置、携帯の画面で最初に開く列はプロジェクトごと
 - プロジェクトごとの参加者（プロジェクト画面の「参加者」で確認・追加・削除。参加していないプロジェクトは見えない。管理者は全プロジェクトを扱える）
+- 会員登録（任意。`SIGNUP_ENABLED=true` のときだけ、誰でもアカウントを作れる。[会員登録](#会員登録)）。管理者以外が作れるプロジェクトは 1 人 3 件まで
 - 任意のステータス列をプロジェクトの末尾へ追加（プロジェクト内で同名不可・1〜60文字）
 - アイテムの追加（追加ダイアログにステータス選択は無く常に Todo）、詳細表示、編集、削除
 - 詳細画面でステータスを選択して移動（移動先列の末尾へ）
@@ -145,6 +146,7 @@ Goの環境変数（ホストで`go run`する場合、ルートの`.env`は自�
 | `ANTHROPIC_API_KEY` | 空（未設定ならAI起票APIだけが503） |
 | `ANTHROPIC_MODEL` | 空（`claude-haiku-5-5`。`effort`に対応したモデルのみ） |
 | `AI_CHAT_DAILY_LIMIT` / `AI_FORMAT_DAILY_LIMIT` | `20`（1 人 1 日の「AIに聞く」の件数と、校正・AI 起票の件数。`0` は上限なし。[docs/ai-ops-limits.md](docs/ai-ops-limits.md)） |
+| `SIGNUP_ENABLED` / `SIGNUP_DAILY_LIMIT` | 空（無効）／ `100`（会員登録の可否と、24 時間に登録できる人数。[会員登録](#会員登録)） |
 | `AI_RATE_LIMIT_PER_MINUTE` ほか | 既定オフ／長さ・maxTokens 上書きは [docs/ai-ops-limits.md](docs/ai-ops-limits.md) |
 | `ATTACHMENT_GCS_BUCKET` | 空（未設定なら画像・動画のアップロードは503。ローカルテストは MemoryBlobStorage）。Cloud Run では `deploy-gcp.sh` が作成・権限付与・設定する（詳細はスクリプトの冒頭） |
 
@@ -368,13 +370,15 @@ docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysqldump
 
 アイテム詳細のプロパティでGitHub PRのURLを追加・削除・並べ替え（ドラッグまたは上下ボタン）できます。1アイテムに複数URLを登録でき（件数上限なし）、削除で解除します。APIからは `prUrls` 配列の部分更新が可能です（[OpenAPI](docs/openapi.yaml)）。関連アイテムも同様に並べ替えできます。
 
+非公開リポジトリのPRのタイトルは、`GITHUB_TOKEN`で読めても表示せず、`owner/repo#番号`を出します。読む権限の無い人にも見えるためです。
+
 URLは起動時に `backend/internal/kanban/pr_link.go` が準備する補助表 `item_pr_links` に保存します（1アイテム複数行）。既存のアイテム・番号は変更しません。既存DBの更新では、APIを停止してバックアップを取り、新しいAPIとWebへ切り替えてください。起動時に旧スキーマ（1アイテム1行）から自動移行します。MySQLボリュームの削除や再初期化は不要です。古いAPIに戻してもURLデータは補助表に残りますが、古い画面では表示できません。
 
-更新前のバックアップから復元する場合は、ダンプに含まれない補助表が取り残されないよう、復元の前にAPIを止めて補助表を削除してください。取り残された行は、復元で戻ったアイテムやその後に作ったアイテムと内部IDが重なり、別のアイテムにPR URLや番号が付くおそれがあります。`project_members`（プロジェクトの参加者）と`user_active_projects`（利用者ごとの使用中のプロジェクト）、`user_ai_daily_usage`（利用者ごとのAIの今日の件数）に残った行も、内部IDが重なった別のプロジェクトや利用者に適用されるおそれがあります。`project_board_settings`（プロジェクトごとの表示の設定）、`user_list_filters`（絞り込み）、`user_header_menus`（ヘッダーメニュー）に行が残ると、復元した設定より優先されます。更新後に保存したPR URLは失われ、番号は次のAPI起動時に作成日時・内部ID順で採番し直されます。
+更新前のバックアップから復元する場合は、ダンプに含まれない補助表が取り残されないよう、復元の前にAPIを止めて補助表を削除してください。取り残された行は、復元で戻ったアイテムやその後に作ったアイテムと内部IDが重なり、別のアイテムにPR URLや番号が付くおそれがあります。`project_members`（プロジェクトの参加者）と`user_active_projects`（利用者ごとの使用中のプロジェクト）、`user_ai_daily_usage`（利用者ごとのAIの今日の件数）、`user_signups`（自分で登録した利用者）に残った行も、内部IDが重なった別のプロジェクトや利用者に適用されるおそれがあります。`project_board_settings`（プロジェクトごとの表示の設定）、`user_list_filters`（絞り込み）、`user_header_menus`（ヘッダーメニュー）に行が残ると、復元した設定より優先されます。更新後に保存したPR URLは失われ、番号は次のAPI起動時に作成日時・内部ID順で採番し直されます。
 
 ```sh
 docker compose stop api
-docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --default-character-set=utf8mb4 -uroot "$MYSQL_DATABASE" -e "SET FOREIGN_KEY_CHECKS=0; DROP TABLE IF EXISTS item_history, item_pr_links, item_numbers, item_number_sequence, project_members, user_active_projects, user_ai_daily_usage, project_board_settings, user_list_filters, user_header_menus;"'
+docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --default-character-set=utf8mb4 -uroot "$MYSQL_DATABASE" -e "SET FOREIGN_KEY_CHECKS=0; DROP TABLE IF EXISTS item_history, item_pr_links, item_numbers, item_number_sequence, project_members, user_active_projects, user_ai_daily_usage, user_signups, project_board_settings, user_list_filters, user_header_menus;"'
 docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --default-character-set=utf8mb4 -uroot' < backups/<更新前のダンプ>.sql
 docker compose start api
 ```
@@ -513,6 +517,9 @@ export ADMIN_INITIAL_PASSWORD='STRONG_ADMIN_INITIAL_PASSWORD'  # 初期 admin。
 # 任意: GitHub ログインを有効にするときだけ（2 つとも指定する）。secret は → SM scrum-board-github-oauth-client-secret
 # export GITHUB_OAUTH_CLIENT_ID='YOUR_GITHUB_OAUTH_CLIENT_ID'
 # export GITHUB_OAUTH_CLIENT_SECRET='YOUR_GITHUB_OAUTH_CLIENT_SECRET'
+# 任意: 会員登録を有効にするときだけ（先に「会員登録」の節を読む）。渡さずにデプロイすると無効に戻る
+# export SIGNUP_ENABLED=true
+# export SIGNUP_DAILY_LIMIT=100
 # 任意: SM リソース名の上書き
 # export SECRET_ID_DB_PASSWORD=...
 # export SECRET_ID_ADMIN_INITIAL_PASSWORD=...
@@ -659,3 +666,37 @@ Artifact Registry の古いイメージも容量に応じて削除できます�
 3. 設定画面で連携後、ログアウトして GitHub ログインを確認します。未連携の別アカウントでログインできないことも確認してください。
 
 アクセストークンは利用者の確認にだけ使い、保存しません。scope は要求しません。PR タイトル取得に使う `GITHUB_TOKEN` とは別の設定です。
+
+### 会員登録
+
+`SIGNUP_ENABLED=true` にすると、ログイン画面に「アカウントを作る」が出て、誰でもログイン名とパスワードでアカウントを作れます。既定は無効です。`true` 以外の値と、Firebase のログインを設定した環境では無効のままです。`scripts/deploy-gcp.sh` はデプロイのたびに環境変数を置き換えるので、有効にしておく間は毎回渡してください。
+
+登録した人は一般の利用者（`member`）で、自分で作った、または追加されたプロジェクトだけを使えます。登録できるのは、24 時間で、同じ接続元から 5 人、全体で 100 人（`SIGNUP_DAILY_LIMIT`、1〜10000）までです。
+
+次の 2 つは、会員登録が無効でも、全員に適用します。
+
+- 管理者以外が作れるプロジェクトは 3 件まで。
+- 非公開リポジトリの PR のタイトルは表示しない。
+
+**公開する前に決めること。** 次の点は、知らない人が使うと困ることがあります。
+
+- AI の費用: 上限は 1 人ごとなので、登録した人が増えた分だけ合計が増えます。全体の上限は累計で、使い切ると全員の AI が止まります。
+- 参加者の追加: プロジェクトの作成者は、ログイン名だけで、相手の承認なしに自分のプロジェクトへ追加できます。ログイン名があるかと表示名も、1 時間に 30 回まで調べられます。
+- 容量: 添付はプロジェクトごとに 100 MiB までです。アイテムと定期ルールの数には上限がありません。
+- 外部への取得: リンクの表示と PR のタイトルの取得に、1 人ごとの回数の上限がありません。
+- 全員に見えるもの: AI の全体の使用量と、コマンドのテンプレート。
+
+登録した人の一覧:
+
+```sql
+SELECT u.id, u.login_name, u.display_name, u.disabled, s.created_at
+FROM user_signups s JOIN users u ON u.id = s.user_id ORDER BY s.created_at;
+```
+
+止めるときは、`SIGNUP_ENABLED` を外してデプロイします。登録済みの人はそのまま使えます。個別に止めるには、ユーザー画面で無効にします。無効にした人のプロジェクトの定期ルールは動き続けるので、要らなければ管理者がそのプロジェクトで止めてください。
+
+この機能より前の版へ戻すときは、次の順に行います。前の版には、プロジェクトの数の上限と、非公開リポジトリのタイトルの対策がありません。さらに前の版は、全員に全部のプロジェクトを見せます。
+
+1. `SIGNUP_ENABLED` を外してデプロイし、登録を止める。
+2. 登録した人を無効にする: `UPDATE users SET disabled = 1 WHERE id IN (SELECT user_id FROM user_signups);`
+3. 前の版へ戻す。
