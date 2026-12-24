@@ -115,12 +115,17 @@ func (r MySQLRepository) CreateLabel(ctx context.Context, in LabelInput) (Label,
 	return Label{ID: id, Name: in.Name, Color: in.Color}, nil
 }
 
+// UpdateLabel queues on the all-columns lock first, like every other writer of labels and
+// item_labels: taking label rows and their index in another order than an item update would deadlock.
 func (r MySQLRepository) UpdateLabel(ctx context.Context, id int64, p LabelPatch) (Label, error) {
 	tx, err := r.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return Label{}, err
 	}
 	defer tx.Rollback()
+	if _, err = lockColumnRows(ctx, tx); err != nil {
+		return Label{}, err
+	}
 	cur, err := scanLabel(tx.QueryRowContext(ctx, `SELECT id, name, color FROM labels WHERE id=? FOR UPDATE`, id))
 	if err != nil {
 		return Label{}, dbError(err)
@@ -140,8 +145,18 @@ func (r MySQLRepository) UpdateLabel(ctx context.Context, id int64, p LabelPatch
 	return cur, nil
 }
 
+// DeleteLabel queues on the all-columns lock first, like every other writer of labels and
+// item_labels: taking label rows and their index in another order than an item update would deadlock.
 func (r MySQLRepository) DeleteLabel(ctx context.Context, id int64) error {
-	res, err := r.DB.ExecContext(ctx, `DELETE FROM labels WHERE id=?`, id)
+	tx, err := r.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err = lockColumnRows(ctx, tx); err != nil {
+		return err
+	}
+	res, err := tx.ExecContext(ctx, `DELETE FROM labels WHERE id=?`, id)
 	if err != nil {
 		return err
 	}
@@ -152,7 +167,7 @@ func (r MySQLRepository) DeleteLabel(ctx context.Context, id int64) error {
 	if n == 0 {
 		return ErrNotFound
 	}
-	return nil
+	return tx.Commit()
 }
 
 // knownLabelIDs is the set of existing label ids.
