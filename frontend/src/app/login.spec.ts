@@ -228,4 +228,15 @@ describe('Login page with GitHub', () => {
     const { el } = setup({ github: 'failed' });
     expect(el.querySelector('[role="alert"]')!.textContent).toContain('GitHub ログインに失敗');
   });
+
+  it('offers sign-up only when it is open, and passes the return URL on', () => {
+    const link = (el: HTMLElement) => el.querySelector('a[href^="/signup"]')?.getAttribute('href');
+    expect(link(setup({}, {}).el)).toBeUndefined();
+    TestBed.resetTestingModule();
+    expect(link(setup({}, { signup: true }).el)).toBe('/signup');
+    TestBed.resetTestingModule();
+    expect(link(setup({ returnUrl: '/items/1' }, { signup: true }).el)).toBe(
+      '/signup?returnUrl=%2Fitems%2F1',
+    );
+  });
 });

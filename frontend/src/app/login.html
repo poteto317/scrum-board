@@ -43,6 +43,12 @@
       @if (googleClientId(); as clientId) {
         <app-google-button [clientId]="clientId" [(busy)]="submitting" (signedIn)="finishLogin()" />
       }
+      @if (signUpOpen()) {
+        <p class="login-switch">
+          はじめての場合は
+          <a routerLink="/signup" [queryParams]="signUpParams">アカウントを作る</a>
+        </p>
+      }
     }
   </div>
 </main>

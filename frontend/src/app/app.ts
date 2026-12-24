@@ -28,6 +28,7 @@ import { routeNeedsProject } from './needs-project';
 import { NoProject } from './no-project';
 import { ItemSearch } from './item-search';
 import { TodoCount } from './todo-count';
+import { isGuestPage } from './guest-page';
 import { ProjectSwitcher } from './project-switcher';
 import { isBoardPath, resolveProjectDeepLinkAction } from './project-query';
 import { initAiChatDockWidthSync } from './ai-chat-dock-width-prefs';
@@ -57,11 +58,11 @@ export class App implements OnInit {
   protected readonly recentLinks = computed(() => this.recent.forProject(this.projectSession.activeId()));
   readonly displayFavoriteTitle = displayFavoriteTitle;
   private readonly router = inject(Router);
-  private readonly loginPath = signal(false);
+  private readonly guestPage = signal(false);
   private readonly location = inject(Location);
   private readonly routeUrl = signal(this.currentUrl());
   readonly showChrome = computed(() => {
-    if (this.loginPath()) return false;
+    if (this.guestPage()) return false;
     const s = this.auth.status();
     return s === 'authenticated' || s === 'error';
   });
@@ -199,12 +200,12 @@ export class App implements OnInit {
   }
 
   ngOnInit() {
-    this.loginPath.set(this.currentUrl().split('?')[0] === '/login');
+    this.guestPage.set(isGuestPage(this.currentUrl()));
     this.routeUrl.set(this.currentUrl());
     this.router.events
       .pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd))
       .subscribe((e) => {
-        this.loginPath.set(e.urlAfterRedirects.split('?')[0] === '/login');
+        this.guestPage.set(isGuestPage(e.urlAfterRedirects));
         this.routeUrl.set(e.urlAfterRedirects);
         this.needsProject.set(routeNeedsProject(this.router.routerState.snapshot.root));
         if (!this.showSidebar()) this.cancelSidebarResize();

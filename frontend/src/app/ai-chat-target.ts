@@ -1,4 +1,5 @@
 import type { ConversationRef } from './api';
+import { isGuestPage } from './guest-page';
 import { initialConversationTarget } from './project-ai-conversations';
 
 /**
@@ -27,11 +28,11 @@ export function isAiChatPageRoute(url: string): boolean {
 
 /**
  * 右下「AIに聞く」FAB をマウントするルート（除外リスト）。
- * 除外: login・専用 /ai-chat・solution。それ以外は true（auth は見ない）。
+ * 除外: ログイン前の画面・専用 /ai-chat・solution。それ以外は true（auth は見ない）。
  */
 export function isAiChatRoute(url: string): boolean {
   const path = routePath(url);
-  if (path === '/login' || isAiChatPageRoute(url)) return false;
+  if (isGuestPage(url) || isAiChatPageRoute(url)) return false;
   if (/^\/items\/\d+\/solution$/.test(path)) return false;
   return true;
 }

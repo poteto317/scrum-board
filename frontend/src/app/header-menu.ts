@@ -1,3 +1,5 @@
+import { isGuestPage } from './guest-page';
+
 export type PageKind = 'board' | 'backlog' | 'itemDetail';
 
 export type HeaderMenuItemId =
@@ -74,9 +76,7 @@ export function resolvePageKind(url: string): PageKind | null {
   ) {
     return 'board';
   }
-  if (normalized === '/login') {
-    return null;
-  }
+  if (isGuestPage(normalized)) return null;
   if (/^\/items\/\d+$/.test(normalized)) return 'itemDetail';
   if (/^\/items\/\d+\/solution$/.test(normalized)) return 'itemDetail';
   return null;
