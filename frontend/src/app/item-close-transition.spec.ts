@@ -40,6 +40,7 @@ describe('ItemCloseTransition', () => {
       flush: () => undefined,
       applyCloseSave: (updated) => item.set(updated),
       onError: (message) => errors.push(message),
+      findMovedItem: () => undefined,
       cancel$: NEVER,
     });
     columnId.setValue(3);
