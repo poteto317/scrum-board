@@ -123,7 +123,7 @@ describe('SignUp page', () => {
     expect(alert()).toContain('混み合っています');
   });
 
-  it.each([0, 500])('says the account may exist after status %i', (status) => {
+  it.each([0, 500, 503])('says the account may exist after status %i', (status) => {
     const { f, open, fill, submit, alert } = setup();
     open();
     fill();
@@ -133,6 +133,18 @@ describe('SignUp page', () => {
     else sent.flush({ message: 'x' }, { status, statusText: 'x' });
     f.detectChanges();
     expect(alert()).toContain('先にログインを試してください');
+  });
+
+  it('shows the words of the server when sign-ups are busy', () => {
+    const { f, open, fill, submit, alert } = setup();
+    open();
+    fill();
+    submit();
+    http
+      .expectOne('/api/auth/signup')
+      .flush({ code: 'signup_busy', message: '混み合い' }, { status: 503, statusText: 'x' });
+    f.detectChanges();
+    expect(alert()).toContain('混み合い');
   });
 
   it('shows the password on request', () => {
