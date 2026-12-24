@@ -83,7 +83,7 @@ func (h handler) postProjectAIChat(w http.ResponseWriter, r *http.Request) {
 		aiChatFailed(w)
 		return
 	}
-	admission.keepRateReservation() // model call starts; reservation counts even if the chat fails
+	admission.use.count() // model call starts; counts even if the chat fails
 	stream := (*projectChatSSE)(nil)
 	if ProjectChatWantsStream(r) {
 		stream = newProjectChatSSE(w)
@@ -251,21 +251,18 @@ func (h handler) prepareProjectChatReplace(w http.ResponseWriter, r *http.Reques
 // ---- 3. the limits ----
 
 // projectChatAdmission is what an admitted project chat holds until it ends: the user's
-// single running chat, a rate limit reservation and one of the shared AI slots.
+// single running chat, the reserved AI use and one of the shared AI slots.
 type projectChatAdmission struct {
-	h            handler
-	userID       int64
-	rateUser     int64
-	rateAt       time.Time
-	rateReserved bool
-	keepRate     bool
-	releaseSlot  func()
+	h           handler
+	userID      int64
+	use         *aiUse
+	releaseSlot func()
 	// usage is the AI usage read when the chat was admitted; it sets the model call budget.
 	usage AIUsage
 }
 
 // admitProjectChat checks, in this order: chat configured (503), credit limit, one running
-// chat per user (429), rate limit, a free slot (429). It answers a rejection itself and then
+// chat per user (429), rate limit, daily limit, a free slot (429). It answers a rejection itself and then
 // holds nothing. The caller must release an admission it got.
 func (h handler) admitProjectChat(w http.ResponseWriter, r *http.Request, userID int64) (*projectChatAdmission, bool) {
 	if h.projectChatter == nil {
@@ -282,15 +279,13 @@ func (h handler) admitProjectChat(w http.ResponseWriter, r *http.Request, userID
 		aiChatBusy(w)
 		return nil, false
 	}
-	a := &projectChatAdmission{h: h, userID: userID, usage: usage}
-	var rateLimited bool
-	a.rateUser, a.rateAt, a.rateReserved, rateLimited = h.reserveAIRateLimit(r)
-	if rateLimited {
+	use, ok := h.reserveAIUse(w, r, AIDailyChat, aiChatError)
+	if !ok {
 		// Nothing was reserved: only the running chat is given back.
-		defer h.projectChats.end(userID)
-		writeAIRateLimited(w, aiChatError)
+		h.projectChats.end(userID)
 		return nil, false
 	}
+	a := &projectChatAdmission{h: h, userID: userID, use: use, usage: usage}
 	releaseSlot, acquired := h.acquireSlot()
 	if !acquired {
 		defer a.release()
@@ -301,17 +296,12 @@ func (h handler) admitProjectChat(w http.ResponseWriter, r *http.Request, userID
 	return a, true
 }
 
-// keepRateReservation makes the rate limit reservation count: from here on the model is called.
-func (a *projectChatAdmission) keepRateReservation() { a.keepRate = true }
-
-// release gives back the slot, the rate limit reservation (unless it counts) and the user's running chat.
+// release gives back the slot, the AI use (unless it counts) and the user's running chat.
 func (a *projectChatAdmission) release() {
 	if a.releaseSlot != nil {
 		a.releaseSlot()
 	}
-	if !a.keepRate {
-		a.h.releaseAIRateLimit(a.rateUser, a.rateAt, a.rateReserved)
-	}
+	a.use.release()
 	a.h.projectChats.end(a.userID)
 }
 

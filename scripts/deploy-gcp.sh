@@ -10,6 +10,8 @@
 #   e.g. openssl rand -hex 32 — the server refuses to start with a shorter one)
 # Optional: GCP_REGION (default asia-northeast1), AR_REPO, SERVICE_NAME, PUBLIC_ORIGIN,
 #   ANTHROPIC_API_KEY (non-empty → SM mount; empty → omit from --set-secrets, clears prior mount),
+#   AI_CHAT_DAILY_LIMIT, AI_FORMAT_DAILY_LIMIT (AI uses per person and day; unset → 20, 0 → no limit.
+#   Each deploy replaces every env var, so pass a changed value every time),
 #   GITHUB_OAUTH_CLIENT_ID and GITHUB_OAUTH_CLIENT_SECRET (both non-empty → GitHub login on;
 #   the secret is SM mounted),
 #   SECRET_ID_*,
@@ -453,6 +455,12 @@ trap 'rm -f "$ENV_VARS_FILE" "$ENV_YAML_FILE" ${KEYS_STATE_FILE:+"$KEYS_STATE_FI
   fi
   if [[ "$MOUNT_GITHUB_OAUTH" -eq 1 ]]; then
     echo "GITHUB_OAUTH_CLIENT_ID: $(yaml_env_value "$GITHUB_OAUTH_CLIENT_ID_TRIMMED")"
+  fi
+  if [[ -n "${AI_CHAT_DAILY_LIMIT:-}" ]]; then
+    echo "AI_CHAT_DAILY_LIMIT: $(yaml_env_value "$AI_CHAT_DAILY_LIMIT")"
+  fi
+  if [[ -n "${AI_FORMAT_DAILY_LIMIT:-}" ]]; then
+    echo "AI_FORMAT_DAILY_LIMIT: $(yaml_env_value "$AI_FORMAT_DAILY_LIMIT")"
   fi
   echo "AUTH_USER: $(yaml_env_value "$AUTH_USER")"
   echo "ATTACHMENT_GCS_BUCKET: $(yaml_env_value "$ATTACHMENT_GCS_BUCKET")"

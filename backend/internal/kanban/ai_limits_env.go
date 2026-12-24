@@ -12,27 +12,41 @@ type AILimits struct {
 	MessageMax          int
 	HistoryTurns        int
 	ChatMaxOutputTokens int
+	// Uses per user and day; 0 = no limit.
+	ChatPerDay   int
+	FormatPerDay int
 }
 
 // DefaultAIChatMaxOutputTokens is the chat Completions maxTokens default (format uses a separate constant).
 const DefaultAIChatMaxOutputTokens = 4096
 
+// defaultAIDailyLimit is how often a user may use each AIDailyKind a day.
+const defaultAIDailyLimit = 20
+
 // Hard caps so a mistyped env cannot allocate unbounded hit slices or request huge completions.
 const (
-	maxAIRateLimitPerMinuteEnv = 10_000
-	maxAIChatMessageMaxEnv     = 100_000
-	maxAIChatHistoryTurnsEnv   = 500
+	maxAIRateLimitPerMinuteEnv  = 10_000
+	maxAIChatMessageMaxEnv      = 100_000
+	maxAIChatHistoryTurnsEnv    = 500
 	maxAIChatMaxOutputTokensEnv = 32_000
+	maxAIDailyLimitEnv          = 10_000
 )
 
-// DefaultAILimits returns hard-coded defaults (rate limit off).
+// DefaultAILimits returns hard-coded defaults (rate limit off, daily limits on).
 func DefaultAILimits() AILimits {
 	return AILimits{
 		RatePerMinute:       0,
 		MessageMax:          maxAIChatMessageLen,
 		HistoryTurns:        maxAIChatHistoryTurns,
 		ChatMaxOutputTokens: DefaultAIChatMaxOutputTokens,
+		ChatPerDay:          defaultAIDailyLimit,
+		FormatPerDay:        defaultAIDailyLimit,
 	}
+}
+
+// perDay is the daily limit of each kind.
+func (l AILimits) perDay() map[AIDailyKind]int {
+	return map[AIDailyKind]int{AIDailyChat: l.ChatPerDay, AIDailyFormat: l.FormatPerDay}
 }
 
 // ParseAILimits reads AI_* env vars. Invalid values leave that field at its default and log a warning (L-044/L-752).
@@ -60,6 +74,16 @@ func ParseAILimits(getenv func(string) string) AILimits {
 		out.ChatMaxOutputTokens = v
 	} else if warn != "" {
 		slog.Warn("AI_CHAT_MAX_OUTPUT_TOKENS ignored; using default", "reason", warn, "default", out.ChatMaxOutputTokens)
+	}
+	if v, ok, warn := parseOptionalBoundedInt(getenv("AI_CHAT_DAILY_LIMIT"), maxAIDailyLimitEnv); ok {
+		out.ChatPerDay = v
+	} else if warn != "" {
+		slog.Warn("AI_CHAT_DAILY_LIMIT ignored; using default", "reason", warn, "default", out.ChatPerDay)
+	}
+	if v, ok, warn := parseOptionalBoundedInt(getenv("AI_FORMAT_DAILY_LIMIT"), maxAIDailyLimitEnv); ok {
+		out.FormatPerDay = v
+	} else if warn != "" {
+		slog.Warn("AI_FORMAT_DAILY_LIMIT ignored; using default", "reason", warn, "default", out.FormatPerDay)
 	}
 	return out
 }
