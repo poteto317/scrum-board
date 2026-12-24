@@ -556,7 +556,7 @@ describe('Backlog board meta wiring (#118)', () => {
         throw new Error('GET /api/board must not be used by backlog');
       }),
       boardMetaConditional: vi.fn(
-        (_etag?: string | null): Observable<ConditionalGetResult<BoardMeta>> =>
+        (_projectId?: number, _etag?: string | null): Observable<ConditionalGetResult<BoardMeta>> =>
           of({
             status: 'ok' as const,
             etag: '"m1"',
@@ -585,7 +585,7 @@ describe('Backlog board meta wiring (#118)', () => {
     const f = TestBed.createComponent(Backlog);
     f.detectChanges();
     expect(api.boardMetaConditional).toHaveBeenCalledTimes(1);
-    expect(api.boardMetaConditional.mock.calls[0][0]).toBeUndefined();
+    expect(api.boardMetaConditional.mock.calls[0][1]).toBeUndefined();
     expect(api.board).not.toHaveBeenCalled();
     expect(api.boardConditional).not.toHaveBeenCalled();
     expect(f.componentInstance.columns()).toEqual(columns);
@@ -599,7 +599,7 @@ describe('Backlog board meta wiring (#118)', () => {
     f.detectChanges();
     await vi.advanceTimersByTimeAsync(5000);
     expect(api.boardMetaConditional.mock.calls.length).toBeGreaterThanOrEqual(2);
-    expect(api.boardMetaConditional.mock.calls[1][0]).toBe('"m1"');
+    expect(api.boardMetaConditional.mock.calls[1][1]).toBe('"m1"');
     expect(api.board).not.toHaveBeenCalled();
     expect(api.boardConditional).not.toHaveBeenCalled();
     f.destroy();
@@ -648,7 +648,7 @@ describe('Backlog board meta wiring (#118)', () => {
     session.switchTo(2).subscribe({ error: () => undefined });
     await vi.advanceTimersByTimeAsync(0);
     expect(api.boardMetaConditional.mock.calls.length).toBe(before + 1);
-    expect(api.boardMetaConditional.mock.calls[before][0]).toBeUndefined();
+    expect(api.boardMetaConditional.mock.calls[before]).toEqual([2, undefined]);
     expect(api.board).not.toHaveBeenCalled();
     expect(api.boardConditional).not.toHaveBeenCalled();
     f.destroy();

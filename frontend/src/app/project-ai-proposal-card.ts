@@ -381,7 +381,7 @@ export class ProjectAiProposalCard {
   private async applyColumnProposal(p: ProjectAIProposal, scope: CardScope): Promise<boolean> {
     if (!(await this.updateState(p, scope, { state: 'applied' }))) return false;
     try {
-      await firstValueFrom(this.api.createColumn(p.columnName ?? ''));
+      await firstValueFrom(this.api.createColumn(p.columnName ?? '', scope.projectId));
     } catch (err) {
       this.ensureCurrent(scope);
       await this.release(p, scope, errorMessage(err));

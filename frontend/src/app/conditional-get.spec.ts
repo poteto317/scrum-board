@@ -111,8 +111,8 @@ describe('conditional-get', () => {
       const boardMetaConditional = vi.fn(() => of(result));
       const board = vi.fn();
       let got: unknown;
-      resolveBoardMetaConditional({ board, boardMetaConditional } as never, '"e"').subscribe((r) => (got = r));
-      expect(boardMetaConditional).toHaveBeenCalledWith('"e"');
+      resolveBoardMetaConditional({ board, boardMetaConditional } as never, 7, '"e"').subscribe((r) => (got = r));
+      expect(boardMetaConditional).toHaveBeenCalledWith(7, '"e"');
       expect(board).not.toHaveBeenCalled();
       expect(got).toBe(result);
     });
@@ -120,7 +120,8 @@ describe('conditional-get', () => {
     it('resolveBoardMetaConditional falls back to board() and drops items', () => {
       const board = vi.fn(() => of(boardBody));
       let got: unknown;
-      resolveBoardMetaConditional({ board } as never, null).subscribe((r) => (got = r));
+      resolveBoardMetaConditional({ board } as never, 7, null).subscribe((r) => (got = r));
+      expect(board).toHaveBeenCalledWith(7);
       expect(got).toEqual({
         status: 'ok',
         etag: '',
@@ -133,8 +134,8 @@ describe('conditional-get', () => {
       const boardMeta = vi.fn(() => of(meta));
       const board = vi.fn();
       let got: unknown;
-      fetchBoardMeta({ board, boardMeta } as never).subscribe((r) => (got = r));
-      expect(boardMeta).toHaveBeenCalledTimes(1);
+      fetchBoardMeta({ board, boardMeta } as never, 7).subscribe((r) => (got = r));
+      expect(boardMeta).toHaveBeenCalledExactlyOnceWith(7);
       expect(board).not.toHaveBeenCalled();
       expect(got).toBe(meta);
     });
@@ -142,7 +143,8 @@ describe('conditional-get', () => {
     it('fetchBoardMeta falls back to board() and drops items', () => {
       const board = vi.fn(() => of(boardBody));
       let got: unknown;
-      fetchBoardMeta({ board } as never).subscribe((r) => (got = r));
+      fetchBoardMeta({ board } as never, 7).subscribe((r) => (got = r));
+      expect(board).toHaveBeenCalledWith(7);
       expect(got).toEqual({ columns: boardBody.columns, settings: boardBody.settings });
     });
   });

@@ -24,6 +24,7 @@ describe('projectAccessInterceptor', () => {
     ['/api/projects/7/roadmap', 404, 7],
     ['/api/projects/70', 404, 70],
     ['/api/sprints?projectId=7', 400, 7],
+    ['/api/board/meta?projectId=7', 400, 7],
     ['/api/projects/7/roadmap', 500, 7],
     ['/api/items/7', 404, null],
     ['/api/projects', 404, null],

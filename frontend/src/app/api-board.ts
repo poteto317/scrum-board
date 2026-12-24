@@ -33,19 +33,29 @@ export function boardApi(http: HttpClient) {
       return getJSONConditional<BoardData>(http, '/api/board', { projectId, etag });
     },
     /** Columns and settings only (no items). Use this when a screen does not need the items. */
-    boardMeta() {
-      return http.get<BoardMeta>('/api/board/meta');
+    boardMeta(projectId?: number) {
+      return http.get<BoardMeta>('/api/board/meta', projectQuery(projectId));
     },
     /** boardMeta() with If-None-Match: a 304 is mapped to notModified (backlog polling). */
-    boardMetaConditional(etag?: string | null): Observable<ConditionalGetResult<BoardMeta>> {
-      return getJSONConditional<BoardMeta>(http, '/api/board/meta', { etag });
+    boardMetaConditional(
+      projectId?: number,
+      etag?: string | null,
+    ): Observable<ConditionalGetResult<BoardMeta>> {
+      return getJSONConditional<BoardMeta>(http, '/api/board/meta', { projectId, etag });
     },
-    patchBoardSettings(body: {
-      cardLayout?: CardLayout;
-      mobileBoardColumnId?: number;
-      activeProjectId?: number;
-      passwordMaxAgeDays?: number;
-    }) {
+    /**
+     * `projectId` is the project on screen. The server only checks it while all projects share these
+     * settings. The active project and password age are sent without it.
+     */
+    patchBoardSettings(
+      body: {
+        cardLayout?: CardLayout;
+        mobileBoardColumnId?: number;
+        activeProjectId?: number;
+        passwordMaxAgeDays?: number;
+      },
+      projectId?: number,
+    ) {
       const payload: {
         cardLayout?: CardLayout;
         mobileBoardColumnId?: number;
@@ -60,7 +70,11 @@ export function boardApi(http: HttpClient) {
       if (body.passwordMaxAgeDays !== undefined) {
         payload.passwordMaxAgeDays = body.passwordMaxAgeDays;
       }
-      return http.patch<BoardSettingsPatchResponse>('/api/board/settings', payload);
+      return http.patch<BoardSettingsPatchResponse>(
+        '/api/board/settings',
+        payload,
+        projectQuery(projectId),
+      );
     },
     listProjects() {
       return http.get<{ projects: Project[] }>('/api/projects');
@@ -98,8 +112,8 @@ export function boardApi(http: HttpClient) {
     setColumnProjects(id: number, projectIds: number[]) {
       return http.put<Column>(`/api/columns/${id}/projects`, { projectIds });
     },
-    createColumn(name: string) {
-      return http.post<Column>('/api/columns', { name });
+    createColumn(name: string, projectId?: number) {
+      return http.post<Column>('/api/columns', { name }, projectQuery(projectId));
     },
     reorderColumns(columnIds: number[], projectId?: number) {
       return http.put<{ columns: Column[] }>('/api/columns/order', { columnIds, projectId });

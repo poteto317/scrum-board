@@ -30,8 +30,8 @@ function mountBacklog(options: {
 }) {
   const heldBacklog = new Subject<{ items: Item[] }>();
   const heldBoard = new Subject<{ columns: Column[]; items: Item[] }>();
-  const backlog = vi.fn(() => heldBacklog.asObservable());
-  const board = vi.fn(() => heldBoard.asObservable());
+  const backlog = vi.fn((_projectId?: number) => heldBacklog.asObservable());
+  const board = vi.fn((_projectId?: number) => heldBoard.asObservable());
   const reorderBacklog = vi.fn();
   const createItem = vi.fn();
   TestBed.configureTestingModule({
@@ -231,12 +231,16 @@ describe('Backlog shown from the cache on return (#124)', () => {
     f.destroy();
   });
 
-  it('does not show, nor store, a backlog while the view is a deep link (the fetch is not scoped to it)', () => {
-    const { f, titles, answer, cache } = mountBacklog({ cachedTitles: ['A'], ephemeral: true });
-    expect(f.nativeElement.textContent).toContain(SPINNER);
-    expect(titles()).toEqual([]);
-    answer(['Other project item']);
-    expect(cache.getBacklogView(1)?.items.map((i) => i.title)).toEqual(['A']);
+  it('shows, asks for and stores the project of a deep link, which cannot be reordered', () => {
+    const { f, titles, answer, cache, backlog, board } = mountBacklog({ cachedTitles: ['A'], ephemeral: true });
+    expect(titles()).toEqual(['A']);
+    expect([backlog.mock.lastCall, board.mock.lastCall]).toEqual([[1], [1]]);
+    answer(['A', 'B']);
+    expect(cache.getBacklogView(1)?.items.map((i) => i.title)).toEqual(['A', 'B']);
+    // The server reorders the active project only, and would refuse these ids.
+    expect(f.componentInstance.canReorder()).toBe(false);
+    TestBed.inject(ProjectSession).ephemeralActiveView.set(false);
+    expect(f.componentInstance.canReorder()).toBe(true);
     f.destroy();
   });
 

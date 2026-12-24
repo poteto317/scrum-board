@@ -12,7 +12,7 @@ const meta: BoardMeta = {
 function setup() {
   return {
     proofreadItem: vi.fn((draft: { title: string; description: string }) => of(draft)),
-    boardMeta: vi.fn(() => of(meta)),
+    boardMeta: vi.fn((_projectId?: number) => of(meta)),
     createItem: vi.fn(() => of({ number: 17 } as Item)),
   };
 }
@@ -23,6 +23,7 @@ describe('createChatTodo', () => {
     const title = '🦊'.repeat(200);
     const text = title + '末尾\n詳しい説明';
     const { item } = await firstValueFrom(createChatTodo(api, 8, text, () => true));
+    expect(api.boardMeta).toHaveBeenCalledExactlyOnceWith(8);
     expect(api.proofreadItem).toHaveBeenCalledExactlyOnceWith({ title, description: text });
     expect(item.number).toBe(17);
     expect(api.createItem).toHaveBeenCalledExactlyOnceWith({

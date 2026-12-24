@@ -13,16 +13,19 @@ export const ANSWER_MS = 1;
 export function fakeProjectServer() {
   const later = <T>(answer: () => T) => timer(ANSWER_MS).pipe(map(answer));
   const server = { active: 1, revision: 1, listFails: false };
-  const meta = () => ({
-    columns: [{ id: 1, name: 'Todo', position: 0 }],
+  const meta = (projectId = server.active) => ({
+    columns: [
+      { id: 1, name: 'Todo', position: 0 },
+      { id: 10 + projectId, name: `Only P${projectId}`, position: 1, projectIds: [projectId] },
+    ],
     settings: { cardLayout: 'pack' as const, activeProjectId: server.active },
   });
-  const items = () => [
+  const items = (projectId = server.active) => [
     itemFixture({
-      id: server.active,
-      projectId: server.active,
+      id: projectId,
+      projectId,
       columnId: 1,
-      title: `P${server.active}`,
+      title: `P${projectId}`,
       position: 0,
     }),
   ];
@@ -33,14 +36,16 @@ export function fakeProjectServer() {
     });
   const filter = { query: '', statusIds: [] };
   const api = {
-    boardConditional: vi.fn((_projectId?: number, etag?: string | null) =>
-      conditional(() => ({ ...meta(), items: items() }), etag),
+    boardConditional: vi.fn((projectId?: number, etag?: string | null) =>
+      conditional(() => ({ ...meta(projectId), items: items(projectId) }), etag),
     ),
-    backlogConditional: vi.fn((_projectId?: number, etag?: string | null) =>
-      conditional(() => ({ items: items() }), etag),
+    backlogConditional: vi.fn((projectId?: number, etag?: string | null) =>
+      conditional(() => ({ items: items(projectId) }), etag),
     ),
-    boardMetaConditional: (etag?: string | null) => conditional(meta, etag),
-    boardMeta: () => later(meta),
+    boardMetaConditional: vi.fn((projectId?: number, etag?: string | null) =>
+      conditional(() => meta(projectId), etag),
+    ),
+    boardMeta: (projectId?: number) => later(() => meta(projectId)),
     listProjects: vi.fn(() =>
       server.listFails
         ? throwError(() => new Error('offline'))

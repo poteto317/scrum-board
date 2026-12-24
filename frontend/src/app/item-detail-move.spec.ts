@@ -74,7 +74,7 @@ function fakeServer() {
     listComments: () => of({ comments: [], nextBefore: 0 }),
     board: () => of({ ...meta(), items: [] }),
     boardMeta: () => of(meta()),
-    boardMetaConditional: (etag?: string | null) => {
+    boardMetaConditional: (_projectId?: number, etag?: string | null) => {
       const now = `"${server.columns.length}"`;
       return of(
         etag === now

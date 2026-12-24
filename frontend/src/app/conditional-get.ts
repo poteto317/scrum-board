@@ -104,15 +104,19 @@ export function resolveBacklogConditional<T>(
  */
 export function resolveBoardMetaConditional(
   api: {
-    board: () => Observable<BoardMetaSource>;
-    boardMetaConditional?: (etag?: string | null) => Observable<ConditionalGetResult<BoardMeta>>;
+    board: (projectId?: number) => Observable<BoardMetaSource>;
+    boardMetaConditional?: (
+      projectId?: number,
+      etag?: string | null,
+    ) => Observable<ConditionalGetResult<BoardMeta>>;
   },
+  projectId?: number,
   etag?: string | null,
 ): Observable<ConditionalGetResult<BoardMeta>> {
   if (typeof api.boardMetaConditional === 'function') {
-    return api.boardMetaConditional(etag);
+    return api.boardMetaConditional(projectId, etag);
   }
-  return api.board().pipe(
+  return api.board(projectId).pipe(
     map((body) => ({ status: 'ok' as const, etag: '', body: pickBoardMeta(body) })),
   );
 }
@@ -121,14 +125,17 @@ export function resolveBoardMetaConditional(
  * Plain GET /api/board/meta. Partial test doubles that only have board()
  * fall back to board() and keep just the columns and settings.
  */
-export function fetchBoardMeta(api: {
-  board: () => Observable<BoardMetaSource>;
-  boardMeta?: () => Observable<BoardMeta>;
-}): Observable<BoardMeta> {
+export function fetchBoardMeta(
+  api: {
+    board: (projectId?: number) => Observable<BoardMetaSource>;
+    boardMeta?: (projectId?: number) => Observable<BoardMeta>;
+  },
+  projectId?: number,
+): Observable<BoardMeta> {
   if (typeof api.boardMeta === 'function') {
-    return api.boardMeta();
+    return api.boardMeta(projectId);
   }
-  return api.board().pipe(map(pickBoardMeta));
+  return api.board(projectId).pipe(map(pickBoardMeta));
 }
 
 /** A board() response may carry items; the meta helpers only keep columns and settings. */

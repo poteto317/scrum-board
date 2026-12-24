@@ -517,7 +517,7 @@ export class ItemDetail implements OnInit {
         const scopedId = scopedProjectId(projectId);
         const etag = this.itemPollEtag.get(number, scopedId);
         return forkJoin({
-          meta: resolveBoardMetaConditional(this.api, this.boardMetaEtag || null),
+          meta: resolveBoardMetaConditional(this.api, undefined, this.boardMetaEtag || null),
           card: this.api.itemByNumberConditional(number, scopedId, etag),
         }).pipe(
           tap(({ meta, card: cardRes }) => {

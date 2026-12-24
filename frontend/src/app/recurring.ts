@@ -254,13 +254,17 @@ export class RecurringPage implements OnInit {
     this.editing.set(null);
     this.confirmDelete.set(null);
     this.actionError.set('');
+    this.allColumns.set([]); // they are those of the project before
     this.loadColumns();
     this.session.reloadForProjectSwitch(() => this.projectSession.endSwitch());
   }
 
   private loadColumns() {
     this.columnsSub?.unsubscribe();
-    this.columnsSub = fetchBoardMeta(this.api).subscribe({
+    this.columnsSub = fetchBoardMeta(
+      this.api,
+      this.projectSession.activeId() ?? undefined,
+    ).subscribe({
       next: (meta) => {
         this.allColumns.set(meta.columns ?? []);
         const col = this.form.controls.columnId.value;
