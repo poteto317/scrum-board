@@ -287,7 +287,7 @@ describe('ProjectsPage', () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     f.componentInstance.delete(projects[0]);
     f.detectChanges();
-    expect(confirm.mock.calls[0][0]).toContain('このプロジェクトのラベルも消えます。');
+    expect(confirm.mock.calls[0][0]).toContain('このプロジェクトのラベルとステータスも消えます。');
     expect(session.projects()).toHaveLength(2);
     expect(session.error()).toContain('削除できません');
   });

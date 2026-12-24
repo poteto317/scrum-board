@@ -1,4 +1,3 @@
-import { columnsForProject } from './column-scope';
 import { Modal } from './modal';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
@@ -145,8 +144,7 @@ export class Backlog implements OnInit {
   private dragRows: RowSnapshot | null = null;
 
   readonly items = signal<Item[]>([]);
-  private readonly allColumns = signal<Column[]>([]);
-  readonly columns = computed(() => columnsForProject(this.allColumns(), this.projectSession.activeId()));
+  readonly columns = signal<Column[]>([]);
   readonly loading = signal(true);
   /**
    * True while the backlog of an earlier visit is on screen and the fresh one is still on its way
@@ -275,10 +273,10 @@ export class Backlog implements OnInit {
         this.error.set('');
         this.labelsSession.syncWithObservedItems(items);
         const itemsChanged = !sameJson(this.items(), items);
-        const columnsChanged = !sameJson(this.allColumns(), columns);
+        const columnsChanged = !sameJson(this.columns(), columns);
         if (itemsChanged || columnsChanged) this.rememberBacklogCache(items, columns);
         if (itemsChanged) this.items.set(items);
-        if (columnsChanged) this.allColumns.set(columns);
+        if (columnsChanged) this.columns.set(columns);
       },
       ...zoneAwareTimers(this.zone),
     });
@@ -351,7 +349,7 @@ export class Backlog implements OnInit {
             this.rememberBacklogCache(backlog.body.items, meta.columns);
             // Unchanged since the cached view: skip rebuilding every card.
             if (!sameJson(this.items(), backlog.body.items)) this.items.set(backlog.body.items);
-            if (!sameJson(this.allColumns(), meta.columns)) this.allColumns.set(meta.columns);
+            if (!sameJson(this.columns(), meta.columns)) this.columns.set(meta.columns);
             // Schedule after data arrives so the first afterNextRender sees .backlog-scroll
             // (not the loading-only first paint).
             this.scheduleBacklogScrollRestore();
@@ -362,7 +360,7 @@ export class Backlog implements OnInit {
           // The error panel replaces the cached backlog, so nothing stale may stay in items().
           if (this.showingCached()) {
             this.items.set([]);
-            this.allColumns.set([]);
+            this.columns.set([]);
           }
           this.error.set(errorMessage(e));
         },
@@ -382,13 +380,13 @@ export class Backlog implements OnInit {
     const view = this.projectBoardCache.getBacklogView(activeId);
     if (!view) return;
     this.items.set(view.items);
-    this.allColumns.set(view.columns);
+    this.columns.set(view.columns);
     this.showingCached.set(true);
     this.scheduleBacklogScrollRestore();
   }
 
   private pollBacklogBoard(): Observable<{ items: Item[]; columns: Column[] }> {
-    const prev = { items: this.items(), columns: this.allColumns() };
+    const prev = { items: this.items(), columns: this.columns() };
     const generation = this.backlogLoadGeneration;
     return forkJoin({
       backlog: this.backlogGetConditional(this.backlogEtag || null),
@@ -453,7 +451,7 @@ export class Backlog implements OnInit {
     if (cached) {
       this.items.set(cached);
     }
-    this.allColumns.set(this.cachedColumns(activeId));
+    this.columns.set(this.cachedColumns(activeId));
     this.projectSwitchSub?.unsubscribe();
     this.backlogEtag = '';
     this.boardMetaEtag = '';
@@ -480,7 +478,7 @@ export class Backlog implements OnInit {
             this.labelsSession.syncWithObservedItems(backlog.body.items);
             this.rememberBacklogCache(backlog.body.items, meta.columns);
             this.items.set(backlog.body.items);
-            this.allColumns.set(meta.columns);
+            this.columns.set(meta.columns);
           });
         },
         error: (e) => {

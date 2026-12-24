@@ -203,7 +203,7 @@ export class ProjectsPage {
   delete(project: Project) {
     if (!this.canDelete()) return;
     const ok = window.confirm(
-      `「${project.name}」を削除しますか？アイテムが無いプロジェクトだけ削除できます。このプロジェクトのラベルも消えます。`,
+      `「${project.name}」を削除しますか？アイテムが無いプロジェクトだけ削除できます。このプロジェクトのラベルとステータスも消えます。`,
     );
     if (!ok) return;
     this.draftOrder.set(null);

@@ -1,4 +1,3 @@
-import { columnsForProject } from './column-scope';
 import { ActiveProjectContext } from './active-project-context';
 import {
   Component,
@@ -39,8 +38,7 @@ export class RecurringPage implements OnInit {
   /** テンプレートから `describeCron` を呼ぶための参照（日本語にできなければ null。そのとき一覧は元の式を出す）。 */
   readonly cronLabel = describeCron;
   readonly projectSwitching = computed(() => this.projectSession.switching());
-  private readonly allColumns = signal<Column[]>([]);
-  readonly columns = computed(() => columnsForProject(this.allColumns(), this.projectSession.activeId()));
+  readonly columns = signal<Column[]>([]);
   readonly actionError = signal('');
   readonly busy = signal(false);
   readonly editorOpen = signal(false);
@@ -254,7 +252,7 @@ export class RecurringPage implements OnInit {
     this.editing.set(null);
     this.confirmDelete.set(null);
     this.actionError.set('');
-    this.allColumns.set([]); // they are those of the project before
+    this.columns.set([]); // they are those of the project before
     this.loadColumns();
     this.session.reloadForProjectSwitch(() => this.projectSession.endSwitch());
   }
@@ -266,14 +264,14 @@ export class RecurringPage implements OnInit {
       this.projectSession.activeId() ?? undefined,
     ).subscribe({
       next: (meta) => {
-        this.allColumns.set(meta.columns ?? []);
+        this.columns.set(meta.columns ?? []);
         const col = this.form.controls.columnId.value;
         if (!this.columns().some((c) => c.id === col)) {
           this.form.controls.columnId.setValue(this.columns()[0]?.id ?? null);
         }
       },
       error: () => {
-        this.allColumns.set([]);
+        this.columns.set([]);
       },
     });
   }

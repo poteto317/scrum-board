@@ -140,20 +140,6 @@ describe('Recurring page', () => {
     };
   }
 
-  it('does not default a recurring rule to a hidden status', () => {
-    const boardMeta = vi.fn(() => of({
-      columns: [
-        { id: 12, name: '受付', position: 0, projectIds: [8] },
-        { id: 1, name: 'Todo', position: 1 },
-      ],
-    }));
-    const { f } = setup({ boardMeta });
-    f.componentInstance.openCreate();
-    expect(f.componentInstance.columns().map((c) => c.id)).toEqual([1]);
-    expect(f.componentInstance.form.controls.columnId.value).toBe(1);
-    f.destroy();
-  });
-
   it('loads columns from boardMeta and never requests the full board (#118)', () => {
     const board = vi.fn(() => {
       throw new Error('GET /api/board must not be used by the recurring page');

@@ -44,8 +44,8 @@ export function boardApi(http: HttpClient) {
       return getJSONConditional<BoardMeta>(http, '/api/board/meta', { projectId, etag });
     },
     /**
-     * `projectId` is the project on screen. The server only checks it while all projects share these
-     * settings. The active project and password age are sent without it.
+     * `projectId` is the project on screen: the layout and the mobile column are its own. The active
+     * project and password age are sent without it.
      */
     patchBoardSettings(
       body: {
@@ -108,9 +108,6 @@ export function boardApi(http: HttpClient) {
     },
     removeProjectMember(id: number, userId: number) {
       return http.delete<void>(`/api/projects/${id}/members/${userId}`);
-    },
-    setColumnProjects(id: number, projectIds: number[]) {
-      return http.put<Column>(`/api/columns/${id}/projects`, { projectIds });
     },
     createColumn(name: string, projectId?: number) {
       return http.post<Column>('/api/columns', { name }, projectQuery(projectId));

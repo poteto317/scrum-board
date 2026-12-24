@@ -1,6 +1,5 @@
 import { GoogleButton } from './google-button';
 import { GitHubLink } from './github-link';
-import { ColumnScopeSettings } from './column-scope-settings';
 import { NgTemplateOutlet } from '@angular/common';
 import {
   Component,
@@ -37,7 +36,7 @@ import { createApiKeysSettings } from './api-keys-settings';
 
 @Component({
   selector: 'app-settings',
-  imports: [GoogleButton, GitHubLink, RouterLink, NgTemplateOutlet, ColumnScopeSettings],
+  imports: [GoogleButton, GitHubLink, RouterLink, NgTemplateOutlet],
   templateUrl: './settings.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './settings.css',

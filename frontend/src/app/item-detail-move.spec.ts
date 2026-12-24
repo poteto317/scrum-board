@@ -272,6 +272,21 @@ describe('ItemDetail after a move to another project', () => {
     expect(url()).toBe('/items/9?project=2');
   });
 
+  it('follows a move by someone else after a status of the old project is refused', async () => {
+    fake.server.move(18, 2);
+    fake.api.updateItem.mockReturnValueOnce(throwError(() => ({ status: 400 })));
+    detail.form.patchValue({ columnId: 2, title: 'edited' });
+    await settle(1300);
+    expect(fake.api.updateItem.mock.calls.map(([, patch]) => patch)).toEqual([
+      { columnId: 2, title: 'edited' },
+      { title: 'edited' },
+    ]);
+    expect(detail.item()).toMatchObject({ projectId: 2, columnId: 21, title: 'edited' });
+    expect(detail.form.controls.columnId.value).toBe(21);
+    expect(harness.routeNativeElement!.querySelector('#detail-status-refused')).not.toBeNull();
+    expect(url()).toBe('/items/9?project=2');
+  });
+
   it('follows a later move by someone else after its own', async () => {
     detail.moveToProject(2);
     await settle();
@@ -312,10 +327,10 @@ describe('ItemDetail after a move to another project', () => {
     expect(labelIds()).toEqual([22]);
   });
 
-  it('says what a move does to the labels, and changes nothing when the target is full', async () => {
+  it('says what a move does to the labels and the status, and changes nothing when the target is full', async () => {
     const properties = harness.routeNativeElement!.querySelector('.properties')!;
     expect(properties.textContent).toContain(
-      'ラベルは、移動先の同じ名前のラベルに替わります（色は移動先のものになります）。無ければ、移動先に同じ名前と色で作ります。',
+      'ラベルは、移動先の同じ名前のラベルに替わります（色は移動先のものになります）。無ければ、移動先に同じ名前と色で作ります。ステータスは、移動先の同じ名前のものに替わります。無ければ Todo になります。',
     );
     fake.api.updateItem.mockReturnValueOnce(
       throwError(() => ({

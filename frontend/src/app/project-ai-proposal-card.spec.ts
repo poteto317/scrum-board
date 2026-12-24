@@ -637,10 +637,10 @@ describe('ProjectAiProposalCard: 列の追加', () => {
   afterEach(() => TestBed.resetTestingModule());
   const column: ProjectAIProposal = { ...base, kind: 'column_create', columnName: '保留' };
 
-  it('全プロジェクトに表示され削除できないことを出す', () => {
+  it('このプロジェクトに追加され削除できないことを出す', () => {
     const { f } = setup(column);
     expect(f.nativeElement.textContent).toContain('列の追加: 保留');
-    expect(f.nativeElement.textContent).toContain('全プロジェクトに表示されます。追加した列は削除できません。');
+    expect(f.nativeElement.textContent).toContain('このプロジェクトに追加されます。追加した列は削除できません。');
   });
 
   it('適用すると、確保してから列を作る。アイテムは読まない', async () => {

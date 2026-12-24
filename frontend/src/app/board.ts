@@ -1,4 +1,3 @@
-import { columnsForProject } from './column-scope';
 import { Modal } from './modal';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
@@ -459,7 +458,7 @@ export class Board implements OnInit {
       tap((r) => {
         if (r.etag) this.boardEtags.set(key, r.etag);
       }),
-      map((r) => this.scopeBoard(applyBoardMobileSettings(r.body))),
+      map((r) => applyBoardMobileSettings(r.body)),
       filter(() => this.data() === requestedFor),
     );
   }
@@ -517,8 +516,7 @@ export class Board implements OnInit {
           applyBoardDataWithActiveSync(
             this.projectSession,
             applyBoardMobileSettings(r.body),
-            (raw) => {
-              const board = this.scopeBoard(raw);
+            (board) => {
               this.labelsSession.syncWithObservedItems(board.items);
               this.rememberBoardCache(board);
               // Unchanged since the cached view: skip rebuilding every card.
@@ -552,7 +550,7 @@ export class Board implements OnInit {
     const snap = this.projectBoardCache.getBoardSnapshot(activeId);
     if (!snap?.settings || snap.settings.activeProjectId !== activeId) return;
     this.data.set(
-      this.scopeBoard(
+      withResolvedMobileColumnId(
         normalizeBoardData({ columns: snap.columns, items: snap.items, settings: snap.settings }),
       ),
     );
@@ -573,7 +571,7 @@ export class Board implements OnInit {
     const cached = activeId != null ? this.projectBoardCache.getBoardSnapshot(activeId) : undefined;
     // Columns and settings belong to the project: without a cached board, start from the defaults.
     this.data.update((d) =>
-      this.scopeBoard({
+      withResolvedMobileColumnId({
         items: cached?.items ?? d.items, // the project filter hides the cards of the other project
         columns: cached?.columns ?? [],
         settings: {
@@ -604,8 +602,7 @@ export class Board implements OnInit {
           applyBoardDataWithActiveSync(
             this.projectSession,
             applyBoardMobileSettings(r.body),
-            (raw) => {
-              const board = this.scopeBoard(raw);
+            (board) => {
               this.labelsSession.syncWithObservedItems(board.items);
               this.rememberBoardCache(board);
               this.data.set(board);
@@ -618,13 +615,6 @@ export class Board implements OnInit {
           this.error.set(errorMessage(e));
         },
       });
-  }
-
-  private scopeBoard(board: NormalizedBoardData): NormalizedBoardData {
-    return withResolvedMobileColumnId({
-      ...board,
-      columns: columnsForProject(board.columns, this.projectSession.activeId()),
-    });
   }
 
   private rememberBoardCache(board: {

@@ -144,21 +144,6 @@ describe('ItemDetail autosave', () => {
     Array.from(
       f.nativeElement.querySelectorAll('.assignee-chip') as NodeListOf<HTMLButtonElement>,
     ).find((b) => b.textContent?.trim() === name)!;
-  it.each([1, 8])('uses the item project %i for the status menu', async (projectId) => {
-    api.board.mockReturnValue(of({
-      columns: [
-        { id: 1, name: 'Todo', position: 0 },
-        { id: 12, name: '受付', position: 1, projectIds: [8] },
-      ],
-      items: [],
-    }));
-    api.itemByNumber.mockReturnValue(of({ ...card, projectId }));
-    const f = create();
-    await f.whenStable();
-    f.detectChanges();
-    expect(f.nativeElement.querySelector('#detail-status').textContent.includes('受付')).toBe(projectId === 8);
-  });
-
   it('does not render always-on inline AI chat (moved to fab)', async () => {
     const f = create();
     await Promise.resolve();
