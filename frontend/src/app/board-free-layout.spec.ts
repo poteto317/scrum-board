@@ -214,6 +214,14 @@ describe('Board free card layout', () => {
     expect(component.reorderError().length).toBeGreaterThan(0);
   });
 
+  it('pack→free sends the project on screen', async () => {
+    const patchBoardSettings = vi.fn(() => of({ settings: { cardLayout: 'free', activeProjectId: 1 } }));
+    const { component } = await setup({ initial: board('pack', []), patchBoardSettings });
+    await component.onCardLayoutToggle(true);
+    expect(patchBoardSettings).toHaveBeenCalledWith({ cardLayout: 'free' }, 1);
+    expect(component.cardLayout()).toBe('free');
+  });
+
   it('free→pack patches settings and replaces items from the response', async () => {
     const packed = [card(2, 1, 0, 10), card(1, 1, 1, 40)];
     const patchBoardSettings = vi.fn(() =>
@@ -224,7 +232,7 @@ describe('Board free card layout', () => {
       patchBoardSettings,
     });
     await component.onCardLayoutToggle(false);
-    expect(patchBoardSettings).toHaveBeenCalledWith({ cardLayout: 'pack' });
+    expect(patchBoardSettings).toHaveBeenCalledWith({ cardLayout: 'pack' }, 1);
     expect(component.cardLayout()).toBe('pack');
     expect(component.data().items.map((c) => c.id)).toEqual([2, 1]);
   });

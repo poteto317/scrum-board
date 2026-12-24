@@ -228,7 +228,7 @@ describe('Board split wiring (#326)', () => {
     await settle();
     await type('#column-name', ' Review ');
     await submit();
-    expect(api.createColumn).toHaveBeenCalledWith('Review');
+    expect(api.createColumn).toHaveBeenCalledWith('Review', 1);
     expect(q('.modal .form-actions button').textContent).toContain('追加中…');
   });
 
