@@ -1,7 +1,15 @@
 import { catchError, EMPTY, map, type Observable, of, switchMap, take, throwError } from 'rxjs';
 import type { Api } from './api';
 import type { Item } from './models';
+import { isDailyLimitError } from './ai-daily-quota';
 import { TODO_COLUMN_MISSING, todoColumnId } from './todo-column';
+
+export type CreatedTodo = {
+  item: Item;
+  proofreadFailed: boolean;
+  /** Proofreading failed because the user has no uses left today. */
+  proofreadLimited: boolean;
+};
 
 /** The validated draft is preserved in full even if its first line exceeds the title limit. */
 export function createChatTodo(
@@ -10,7 +18,7 @@ export function createChatTodo(
   text: string,
   isCurrent: () => boolean,
   imageOnlyTitle = '',
-): Observable<{ item: Item; proofreadFailed: boolean }> {
+): Observable<CreatedTodo> {
   const firstLine = text.split(/[\r\n]/, 1)[0].trim() || imageOnlyTitle;
   const title = Array.from(firstLine).slice(0, 200).join('').trimEnd();
   return api.boardMeta(projectId).pipe(
@@ -23,20 +31,29 @@ export function createChatTodo(
       const prepared = text
         ? api.proofreadItem(draft).pipe(
             take(1),
-            map(({ title, description }) => ({ title, description, proofreadFailed: false })),
+            map(({ title, description }) => ({
+              title,
+              description,
+              proofreadFailed: false,
+              proofreadLimited: false,
+            })),
             catchError((err) => {
               if (err?.status === 401 || err?.status === 403) return throwError(() => err);
-              return of({ ...draft, proofreadFailed: true });
+              return of({
+                ...draft,
+                proofreadFailed: true,
+                proofreadLimited: isDailyLimitError(err),
+              });
             }),
           )
-        : of({ ...draft, proofreadFailed: false });
+        : of({ ...draft, proofreadFailed: false, proofreadLimited: false });
 
       // Keep creation outside the proofreading fallback to avoid duplicate tickets.
       return prepared.pipe(
-        switchMap(({ title, description, proofreadFailed }) => {
+        switchMap(({ title, description, proofreadFailed, proofreadLimited }) => {
           if (!isCurrent()) return EMPTY;
           return api.createItem({ projectId, columnId, title, description }).pipe(
-            map((item) => ({ item, proofreadFailed })),
+            map((item) => ({ item, proofreadFailed, proofreadLimited })),
           );
         }),
       );
@@ -51,7 +68,7 @@ export function createChatTodoWithImages(
   text: string,
   imageIds: number[],
   isCurrent: () => boolean,
-): Observable<{ item: Item; proofreadFailed: boolean; failed: number }> {
+): Observable<CreatedTodo & { failed: number }> {
   const fallback = imageIds.length ? '画像付きTodo' : '';
   return createChatTodo(api, projectId, text, isCurrent, fallback).pipe(
     switchMap((created) => {

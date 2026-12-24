@@ -202,7 +202,7 @@
           </p>
         }
 
-        @if (todoMode() && !creatingTodo()) {
+        @if (showProofreadHint()) {
           <p class="ai-chat-status">タイトルと説明をAIで校正します。校正できない場合は原文で作成します。</p>
         }
         @if (creatingTodo() || todoNotice()) {
@@ -219,6 +219,9 @@
           </p>
         }
 
+        @if (dailyMessage()) {
+          <p id="ai-chat-daily" class="ai-chat-status">{{ dailyMessage() }}</p>
+        }
         <form class="ai-chat-compose" (ngSubmit)="send()">
           <label class="sr-only" for="ai-chat-input">メッセージ</label>
           <textarea
@@ -229,6 +232,7 @@
             [ngModel]="draft()"
             (ngModelChange)="draft.set($event)"
             [attr.disabled]="composeInactive() ? true : null"
+            [attr.aria-describedby]="dailyMessage() ? 'ai-chat-daily' : null"
             maxlength="4000"
             placeholder="質問や依頼を入力…"
             (keydown.enter)="onComposeKeydown($event)"

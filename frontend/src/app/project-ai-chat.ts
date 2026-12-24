@@ -35,6 +35,7 @@ import { errorMessage, isNotFound } from './api-error';
 import { AuthSession } from './auth-session';
 import { ProjectSession } from './project-session';
 import { blockedReason, isComposeBlocked, isLowRemaining } from './ai-credits-state';
+import { dailyQuotaMessage, isDailyQuotaUsedUp } from './ai-daily-quota';
 import { AI_LOW_REMAINING_MESSAGE } from './ai-unavailable-copy';
 import {
   isAiChatAttachableType,
@@ -69,6 +70,7 @@ import {
   applyCommentConfirm,
   applyDescriptionConfirm,
   queuedSendCountMessage,
+  todoCreatedMessage,
 } from './project-ai-chat-copy';
 import {
   blockedReasonMessage,
@@ -223,6 +225,19 @@ export class ProjectAiChat implements OnChanges {
   readonly composeBlocked = computed(() => isComposeBlocked(this.credits()));
   readonly lowRemaining = computed(() => isLowRemaining(this.credits()));
   readonly blockReason = computed(() => blockedReason(this.credits()));
+  /** 今日の残り（1 人ごとの上限）。使えない理由を別に出しているときは出さない */
+  readonly dailyMessage = computed(() =>
+    this.blockReason()
+      ? ''
+      : dailyQuotaMessage(this.credits()?.daily, this.todoMode() ? 'format' : 'chat'),
+  );
+  /** Todo の作成で、AI が校正することを案内するか（残りが無いときは dailyMessage が原文で作ると伝える） */
+  readonly showProofreadHint = computed(
+    () =>
+      this.todoMode() &&
+      !this.creatingTodo() &&
+      (!!this.blockReason() || !isDailyQuotaUsedUp(this.credits()?.daily, 'format')),
+  );
   /** 表示中の会話が決まっているか（決まるまでは送れない） */
   readonly settled = computed(() =>
     isConversationSettled({
@@ -474,11 +489,16 @@ export class ProjectAiChat implements OnChanges {
     if (!this.conversationList.patch(update)) this.loadConversations();
   }
 
-  /** Workspace credits（プロジェクト非依存）。読み直しのたびに取り直す */
-  private loadCredits(scope: ChatScope) {
+  /**
+   * Workspace credits（プロジェクト非依存）と今日の残り。
+   * keep は送信などの後の読み直し。読めるまで今の値を残し、入力と待機中の送信を止めない。
+   */
+  private loadCredits(scope: ChatScope, { keep = false } = {}) {
     this.creditsRequest?.unsubscribe();
-    this.creditsLoading.set(true);
-    this.credits.set(null);
+    if (!keep) {
+      this.creditsLoading.set(true);
+      this.credits.set(null);
+    }
     this.creditsRequest = this.api.getAICredits().subscribe({
       next: (view) => {
         if (!this.stillCurrent(scope)) return;
@@ -487,7 +507,7 @@ export class ProjectAiChat implements OnChanges {
       },
       error: () => {
         if (!this.stillCurrent(scope)) return;
-        this.credits.set(null);
+        if (!keep) this.credits.set(null);
         this.creditsLoading.set(false);
       },
     });
@@ -748,22 +768,21 @@ export class ProjectAiChat implements OnChanges {
     this.todoRequest = createChatTodoWithImages(
       this.api, scope.projectId, text, imageIds, isCurrent,
     ).subscribe({
-      next: ({ item, failed, proofreadFailed }) => {
+      next: ({ item, failed, ...proofread }) => {
         if (!isCurrent()) return;
         this.creatingTodo.set(false);
         this.draft.set('');
         this.clearPendingImages();
         this.todoMode.set(false);
         this.error.set(attachImagesFailureMessage(failed, imageIds.length));
-        this.todoNotice.set(proofreadFailed
-          ? `AI校正ができなかったため、原文でTodo #${item.number} を作成しました。`
-          : `Todo #${item.number} を作成しました。`);
-        if (text) this.loadCredits(scope);
+        this.todoNotice.set(todoCreatedMessage(item.number, proofread));
+        this.loadCredits(scope, { keep: true });
       },
       error: (err) => {
         if (!isCurrent()) return;
         this.creatingTodo.set(false);
         this.error.set(errorMessage(err));
+        this.loadCredits(scope, { keep: true });
       },
     });
   }
@@ -913,6 +932,7 @@ export class ProjectAiChat implements OnChanges {
             this.clearStreamingPlaceholder();
             this.onSent(job.sentTo, res, cross);
             this.releaseJobPreviews(job);
+            this.loadCredits(scope, { keep: true });
             this.drainSendQueue();
           },
           onError: (err) => {
@@ -924,8 +944,9 @@ export class ProjectAiChat implements OnChanges {
               return;
             }
             this.restorePreStreamMessages();
-            this.releaseJobPreviews(job);
             this.onSendFailed(job.sentTo, err);
+            this.loadCredits(scope, { keep: true });
+            this.releaseJobPreviews(job);
             // The stream uses fetch, so projectAccessInterceptor does not see it.
             this.projectSession.recheckIfRefused(
               scope.projectId,
