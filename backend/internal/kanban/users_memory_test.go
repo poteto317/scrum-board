@@ -604,7 +604,7 @@ func (m *memoryRepo) LinkGitHub(ctx context.Context, id, githubID int64) error {
 	}
 	for owner, linked := range m.githubIDs {
 		if owner == id || linked == githubID {
-			return ErrGitHubLinkConflict
+			return errOAuthLinkConflict
 		}
 	}
 	if m.githubIDs == nil {

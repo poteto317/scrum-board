@@ -8,8 +8,6 @@ import (
 	"github.com/go-sql-driver/mysql"
 )
 
-var ErrGitHubLinkConflict = errors.New("GitHub account link conflict")
-
 func (r MySQLRepository) GitHubLinked(ctx context.Context, id int64) (bool, error) {
 	var linked bool
 	err := r.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM user_github_accounts WHERE user_id = users.id)
@@ -28,7 +26,7 @@ func (r MySQLRepository) LinkGitHub(ctx context.Context, id, githubID int64) err
  SELECT id, ? FROM users WHERE id = ? AND disabled = 0 FOR SHARE`, githubID, id)
 	var duplicate *mysql.MySQLError
 	if errors.As(err, &duplicate) && duplicate.Number == 1062 {
-		return ErrGitHubLinkConflict
+		return errOAuthLinkConflict
 	}
 	if err != nil {
 		return err
