@@ -1,5 +1,6 @@
 import { GoogleButton } from './google-button';
-import { GitHubLink } from './github-link';
+import { OAuthLink } from './oauth-link';
+import { enabledOAuthProviders, type OAuthProvider } from './oauth-provider';
 import { NgTemplateOutlet } from '@angular/common';
 import {
   Component,
@@ -36,7 +37,7 @@ import { createApiKeysSettings } from './api-keys-settings';
 
 @Component({
   selector: 'app-settings',
-  imports: [GoogleButton, GitHubLink, RouterLink, NgTemplateOutlet],
+  imports: [GoogleButton, OAuthLink, RouterLink, NgTemplateOutlet],
   templateUrl: './settings.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './settings.css',
@@ -121,13 +122,13 @@ export class SettingsPage implements OnInit {
 
   readonly googleClientId = signal('');
 
-  readonly githubLogin = signal(false);
+  readonly oauthLinks = signal<OAuthProvider[]>([]);
 
   ngOnInit() {
     this.api.publicConfig().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: cfg => {
         this.googleClientId.set(cfg.googleClientId?.trim() ?? '');
-        this.githubLogin.set(cfg.githubLogin === true);
+        this.oauthLinks.set(enabledOAuthProviders(cfg));
       },
       error: () => this.googleClientId.set(''),
     });

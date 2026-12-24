@@ -188,7 +188,7 @@ describe('Login page', () => {
   });
 });
 
-describe('Login page with GitHub', () => {
+describe('Login page with other providers', () => {
   function setup(query: Record<string, string>, config: object = { githubLogin: true }) {
     const navigate = vi.fn();
     TestBed.configureTestingModule({
@@ -208,25 +208,42 @@ describe('Login page with GitHub', () => {
     const f = TestBed.createComponent(Login);
     f.detectChanges();
     const el = f.nativeElement as HTMLElement;
-    return { el, navigate, button: () => el.querySelector<HTMLButtonElement>('.github-login') };
+    const buttons = () => [...el.querySelectorAll<HTMLButtonElement>('button.oauth-login')];
+    return { el, navigate, buttons, labels: () => buttons().map((b) => b.textContent!.trim()) };
   }
 
-  it('starts the GitHub flow with the return URL', () => {
-    const { button, navigate } = setup({ returnUrl: '/items/1' });
-    button()!.click();
-    expect(navigate).toHaveBeenCalledWith('/api/auth/github/start?returnUrl=%2Fitems%2F1');
+  it.each([
+    ['githubLogin', 'GitHub でログイン', '/api/auth/github/start?returnUrl=%2Fitems%2F1'],
+    ['appleLogin', 'Appleでサインイン', '/api/auth/apple/start?returnUrl=%2Fitems%2F1'],
+  ])('starts the flow of the provider with the return URL (%s)', (flag, label, url) => {
+    const { buttons, labels, navigate } = setup({ returnUrl: '/items/1' }, { [flag]: true });
+    expect(labels()).toEqual([label]);
+    buttons()[0].click();
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(url);
   });
 
-  it('is offered together with the Firebase form and hidden when not configured', () => {
+  it('offers them together with the Firebase form and hides them when not configured', () => {
     const firebase = { apiKey: 'k', authDomain: 'd', projectId: 'p' };
-    expect(setup({}, { githubLogin: true, firebase }).button()).toBeTruthy();
+    const both = { appleLogin: true, githubLogin: true };
+    expect(setup({}, { ...both, firebase }).labels()).toEqual([
+      'GitHub でログイン',
+      'Appleでサインイン',
+    ]);
     TestBed.resetTestingModule();
-    expect(setup({}, {}).button()).toBeNull();
+    const { el, labels } = setup({}, {});
+    expect(labels()).toEqual([]);
+    expect(el.textContent).not.toContain('GitHub');
+    expect(el.textContent).not.toContain('Apple');
+    expect(el.textContent).not.toContain('サインイン');
   });
 
-  it('shows why the GitHub login did not complete', () => {
-    const { el } = setup({ github: 'failed' });
-    expect(el.querySelector('[role="alert"]')!.textContent).toContain('GitHub ログインに失敗');
+  it.each([
+    [{ github: 'failed' }, 'GitHub ログインに失敗'],
+    [{ apple: 'failed' }, 'Apple ログインに失敗'],
+    [{ apple: 'limited' }, '試行回数が上限に達しました'],
+  ])('shows why the login did not complete (%o)', (query, text) => {
+    const { el } = setup(query);
+    expect(el.querySelector('[role="alert"]')!.textContent).toContain(text);
   });
 
   it('offers sign-up only when it is open, and passes the return URL on', () => {

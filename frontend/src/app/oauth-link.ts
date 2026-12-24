@@ -1,30 +1,28 @@
-import { Component, DestroyRef, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, input, OnInit, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { Api } from './api';
 import { errorMessage } from './api-error';
-import { githubNotice } from './github-notice';
 import { NAVIGATE_OUT } from './navigate-out';
+import { oauthNotice } from './oauth-notice';
+import type { OAuthProvider } from './oauth-provider';
 
 @Component({
-  selector: 'app-github-link',
+  selector: 'app-oauth-link',
   host: { '(window:pageshow)': 'busy.set(false)' },
   template: `
-    @if (notice; as result) {
+    @if (notice(); as result) {
       <p [attr.role]="result.error ? 'alert' : 'status'">{{ result.text }}</p>
     }
     @if (error()) {
       <p role="alert">{{ error() }}</p>
     }
     @if (linked() === true) {
-      <p role="status">GitHub アカウント連携済み</p>
+      <p role="status">{{ provider().name }} アカウント連携済み</p>
     } @else if (linked() === false) {
-      <p>
-        未連携の場合は、下のボタンからご本人の GitHub
-        アカウントを選択してください。連携後は変更できません。
-      </p>
+      <p>{{ provider().linkHint }}</p>
       <button type="button" class="secondary" [disabled]="busy()" (click)="link()">
-        GitHub と連携
+        {{ provider().name }} と連携
       </button>
     } @else if (error()) {
       <button type="button" class="secondary" (click)="load()">再試行</button>
@@ -33,13 +31,14 @@ import { NAVIGATE_OUT } from './navigate-out';
     }
   `,
 })
-export class GitHubLink implements OnInit {
+export class OAuthLink implements OnInit {
   private readonly api = inject(Api);
   private readonly destroy = inject(DestroyRef);
   private readonly navigate = inject(NAVIGATE_OUT);
-  readonly notice = githubNotice(
-    inject(ActivatedRoute).snapshot.queryParamMap.get('github'),
-    'settings',
+  private readonly params = inject(ActivatedRoute).snapshot.queryParamMap;
+  readonly provider = input.required<OAuthProvider>();
+  readonly notice = computed(() =>
+    oauthNotice(this.provider(), this.params.get(this.provider().key), 'settings'),
   );
   /** null until the status is known. */
   readonly linked = signal<boolean | null>(null);
@@ -53,7 +52,7 @@ export class GitHubLink implements OnInit {
   load() {
     this.error.set('');
     this.api
-      .githubStatus()
+      .oauthStatus(this.provider().key)
       .pipe(takeUntilDestroyed(this.destroy))
       .subscribe({
         next: ({ linked }) => this.linked.set(linked),
@@ -66,7 +65,7 @@ export class GitHubLink implements OnInit {
     this.busy.set(true);
     this.error.set('');
     this.api
-      .githubLinkStart()
+      .oauthLinkStart(this.provider().key)
       .pipe(takeUntilDestroyed(this.destroy))
       .subscribe({
         next: ({ url }) => this.navigate(url),

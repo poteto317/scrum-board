@@ -7,9 +7,10 @@ import { injectAfterLogin, injectReturnUrlParams } from './login-flow';
 import { errorMessage } from './api-error';
 import { Api, FirebasePublicConfig } from './api';
 import { signInWithEmailPassword } from './firebase-sign-in';
-import { githubLoginUrl } from './github-login';
-import { githubNotice } from './github-notice';
 import { NAVIGATE_OUT } from './navigate-out';
+import { oauthLoginUrl } from './oauth-login';
+import { oauthNotice } from './oauth-notice';
+import { enabledOAuthProviders, type OAuthProvider, oauthProviders } from './oauth-provider';
 import { from, switchMap } from 'rxjs';
 
 @Component({
@@ -40,17 +41,20 @@ export class Login implements OnInit {
 
   readonly googleClientId = signal('');
 
-  readonly githubLogin = signal(false);
+  readonly oauthLogins = signal<OAuthProvider[]>([]);
 
   readonly signUpOpen = signal(false);
 
   ngOnInit() {
-    const result = githubNotice(this.route.snapshot.queryParamMap.get('github'), 'login');
-    if (result) this.error.set(result.text);
+    const params = this.route.snapshot.queryParamMap;
+    for (const provider of oauthProviders) {
+      const result = oauthNotice(provider, params.get(provider.key), 'login');
+      if (result) this.error.set(result.text);
+    }
     this.api.publicConfig().subscribe({
       next: (cfg) => {
         this.googleClientId.set(cfg.googleClientId?.trim() ?? '');
-        this.githubLogin.set(cfg.githubLogin === true);
+        this.oauthLogins.set(enabledOAuthProviders(cfg));
         this.signUpOpen.set(cfg.signup === true);
         this.firebase.set(cfg.firebase ?? null);
         this.configLoaded.set(true);
@@ -71,8 +75,8 @@ export class Login implements OnInit {
     this.submitting.set(false);
   }
 
-  loginWithGitHub() {
-    this.navigateOut(githubLoginUrl(this.route.snapshot.queryParamMap.get('returnUrl')));
+  loginWith(provider: OAuthProvider) {
+    this.navigateOut(oauthLoginUrl(provider, this.route.snapshot.queryParamMap.get('returnUrl')));
   }
 
   submit() {

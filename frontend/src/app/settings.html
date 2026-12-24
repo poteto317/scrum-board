@@ -28,10 +28,10 @@
     </section>
   }
 
-  @if (githubLogin()) {
-    <section class="settings-section" aria-labelledby="github-heading">
-      <h2 id="github-heading">GitHub アカウント連携</h2>
-      <app-github-link />
+  @for (provider of oauthLinks(); track provider.key) {
+    <section class="settings-section" [attr.aria-labelledby]="provider.key + '-heading'">
+      <h2 [id]="provider.key + '-heading'">{{ provider.name }} アカウント連携</h2>
+      <app-oauth-link [provider]="provider" />
     </section>
   }
 

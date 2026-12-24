@@ -1,6 +1,7 @@
 import type { HttpClient } from '@angular/common/http';
 import { UserPublic } from './auth';
 import { SecurityAuditEvent } from './models';
+import type { OAuthProvider } from './oauth-provider';
 import type { SignUpInput } from './sign-up-input';
 
 export type FirebasePublicConfig = {
@@ -13,6 +14,7 @@ export type PublicConfig = {
   publicOrigin: string;
   googleClientId?: string;
   githubLogin?: boolean;
+  appleLogin?: boolean;
   /** 会員登録を受け付けているときだけ true */
   signup?: boolean;
   firebase?: FirebasePublicConfig;
@@ -57,11 +59,11 @@ export function authApi(http: HttpClient) {
     linkGoogle(idToken: string) {
       return http.post<{ linked: boolean }>('/api/users/me/google', { idToken });
     },
-    githubStatus() {
-      return http.get<{ linked: boolean }>('/api/users/me/github');
+    oauthStatus(provider: OAuthProvider['key']) {
+      return http.get<{ linked: boolean }>(`/api/users/me/${provider}`);
     },
-    githubLinkStart() {
-      return http.post<{ url: string }>('/api/users/me/github/start', {});
+    oauthLinkStart(provider: OAuthProvider['key']) {
+      return http.post<{ url: string }>(`/api/users/me/${provider}/start`, {});
     },
     firebaseLogin(idToken: string) {
       return http.post<UserPublic>('/api/auth/firebase', { idToken });
