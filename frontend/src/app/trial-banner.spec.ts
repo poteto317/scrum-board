@@ -31,6 +31,8 @@ describe('TrialBanner', () => {
     vi.restoreAllMocks();
   });
 
+  const settle = () => new Promise((resolve) => setTimeout(resolve));
+
   async function setup(
     config: Observable<PublicConfig> = of({ publicOrigin: '' }),
     logout: () => Observable<void> = () => of(undefined),
@@ -88,8 +90,24 @@ describe('TrialBanner', () => {
     expect(auth.logout).not.toHaveBeenCalled();
     confirm.mockReturnValue(true);
     press(label);
+    await settle();
     expect(auth.logout).toHaveBeenCalledTimes(1);
-    expect(navigate).toHaveBeenCalledWith(destination);
+    expect(navigate.mock.calls).toEqual([['/settings'], [destination]]);
+    expect(navigate.mock.invocationCallOrder[0]).toBeLessThan(
+      auth.logout.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('keeps the trial when the page asks to stay, for example with unsaved changes', async () => {
+    const { press, auth, navigate } = await setup();
+    navigate.mockResolvedValueOnce(false);
+    press('お試しを終える');
+    await settle();
+    expect(auth.logout).not.toHaveBeenCalled();
+    navigate.mockResolvedValueOnce(null as never); // on the settings page already
+    press('お試しを終える');
+    await settle();
+    expect(auth.logout).toHaveBeenCalledTimes(1);
   });
 
   it('leaves once, also when the logout fails after the banner is gone', async () => {
@@ -97,10 +115,11 @@ describe('TrialBanner', () => {
     const { f, press, auth, navigate } = await setup(undefined, () => pending);
     press('お試しを終える');
     f.componentInstance.end('/login');
+    await settle();
     expect(auth.logout).toHaveBeenCalledTimes(1);
     f.destroy();
     pending.error({ status: 500 });
-    expect(navigate).toHaveBeenCalledExactlyOnceWith('/login');
+    expect(navigate.mock.calls).toEqual([['/settings'], ['/login']]);
   });
 
   it('goes to the login page when the trial ended', async () => {
