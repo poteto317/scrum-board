@@ -26,6 +26,8 @@ const (
 // until it is added here, so nobody adds one without deciding who may use it.
 var routeAccessTable = map[routeAccess][]string{
 	routePublic: {
+		"GET /api/auth/apple/callback",
+		"GET /api/auth/apple/start",
 		"GET /api/auth/github/callback",
 		"GET /api/auth/github/start",
 		"GET /api/auth/google/challenge",
@@ -65,12 +67,14 @@ var routeAccessTable = map[routeAccess][]string{
 		"DELETE /api/users/me/api-keys/{id}",
 		"GET /api/auth/me",
 		"GET /api/users/me/api-keys",
+		"GET /api/users/me/apple",
 		"GET /api/users/me/github",
 		"GET /api/users/me/google",
 		"GET /api/weekly-reports",
 		"POST /api/auth/change-password",
 		"POST /api/auth/logout-all",
 		"POST /api/users/me/api-keys",
+		"POST /api/users/me/apple/start",
 		"POST /api/users/me/github/start",
 		"POST /api/users/me/google",
 		"PUT /api/weekly-reports",

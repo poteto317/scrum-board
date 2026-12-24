@@ -25,6 +25,9 @@ func (h handler) publicConfig(w http.ResponseWriter, _ *http.Request) {
 	if h.gitHubConfigured() {
 		out["githubLogin"] = true
 	}
+	if h.appleConfigured() {
+		out["appleLogin"] = true
+	}
 	if h.signUpConfig.Enabled {
 		out["signup"] = true
 	}

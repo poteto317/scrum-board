@@ -3,7 +3,12 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"io"
 	"log"
@@ -889,6 +894,30 @@ func TestBuildHandlerGitHubLogin(t *testing.T) {
 		ServeHTTP(w, httptest.NewRequest("GET", "/api/public-config", nil))
 	if !strings.Contains(w.Body.String(), `"githubLogin":true`) {
 		t.Fatal(w.Body)
+	}
+}
+
+func TestBuildHandlerAppleLogin(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := map[string]string{
+		"APPLE_LOGIN_CLIENT_ID": "services.id", "APPLE_LOGIN_TEAM_ID": "TEAM123456", "APPLE_LOGIN_KEY_ID": "KEY1234567",
+		"APPLE_LOGIN_PRIVATE_KEY": string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})),
+	}
+	for origin, on := range map[string]bool{"https://board.example": true, "http://board.example": false} {
+		env["PUBLIC_ORIGIN"] = origin
+		w := httptest.NewRecorder()
+		buildHandler(&smallRepo{}, func(k string) string { return env[k] }).
+			ServeHTTP(w, httptest.NewRequest("GET", "/api/public-config", nil))
+		if strings.Contains(w.Body.String(), `"appleLogin":true`) != on {
+			t.Fatal(origin, w.Body)
+		}
 	}
 }
 
