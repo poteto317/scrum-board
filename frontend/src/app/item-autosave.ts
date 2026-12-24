@@ -39,7 +39,7 @@ export class ItemAutosave {
   private retryFields = new Set<Field>();
   private edits: Record<Field, number> = { title: 0, description: 0, columnId: 0, closeReason: 0 };
   private sideDirty = new Set<SideField>();
-  /** Shield projectId from an in-flight title/description flush after a move. */
+  /** Shield projectId, number and labels from a title/description flush sent before a move. */
   private projectDirty = false;
   /** Shield favorite from an in-flight title/description flush after a toggle. */
   private favoriteDirty = false;
@@ -70,6 +70,7 @@ export class ItemAutosave {
     this.clearTimers();
     this.request?.unsubscribe();
     this.request = undefined;
+    this.projectDirty = false;
     this.saving.set(false);
     for (const resolve of this.waiters.splice(0)) resolve(false);
   }
@@ -182,14 +183,17 @@ export class ItemAutosave {
   markDueSideDirty() {
     this.sideDirty.add('dueAt');
   }
-  /** Merge a project move without going through the autosave form. */
-  applyProjectSave(updated: Pick<Item, 'projectId' | 'updatedAt'>) {
+  /** Merge a project move, with the number and labels the item has there, outside the autosave form. */
+  applyProjectSave(updated: Pick<Item, 'projectId' | 'number' | 'labels' | 'updatedAt'>) {
     const card = this.item();
     if (!card) return;
-    this.projectDirty = true;
+    // Only a flush sent before the move can bring the old project back.
+    this.projectDirty = this.saving();
     this.item.set({
       ...card,
       projectId: updated.projectId,
+      number: updated.number,
+      labels: normalizeLabels(updated.labels),
       updatedAt: updated.updatedAt || card.updatedAt,
     });
   }
@@ -205,8 +209,12 @@ export class ItemAutosave {
       updatedAt: updated.updatedAt || card.updatedAt,
     });
   }
-  applyLabelsSave(updated: Pick<Item, 'labels' | 'updatedAt'>) {
-    this.applySideSave(updated);
+  applyLabelsSave(updated: Item) {
+    // Another project can only mean that someone else moved the item: a move of our own and a label
+    // save never overlap. The labels then belong to that project, so they come together.
+    if (updated.projectId !== undefined && updated.projectId !== this.item()?.projectId)
+      this.applyProjectSave(updated);
+    else this.applySideSave(updated);
   }
   applyCatalogLabelUpdate(updated: Label) {
     const card = this.item();
@@ -332,10 +340,12 @@ export class ItemAutosave {
             merged.favorite = local.favorite === true;
             this.favoriteDirty = false;
           }
-          if (this.projectDirty) {
+          if (this.projectDirty && card.projectId !== local.projectId) {
             merged.projectId = local.projectId;
-            this.projectDirty = false;
+            merged.number = local.number;
+            merged.labels = normalizeLabels(local.labels);
           }
+          this.projectDirty = false;
         }
         this.item.set(merged);
       },
@@ -344,6 +354,7 @@ export class ItemAutosave {
         // A lost response can mean the write committed; resend these fields even if reverted locally.
         for (const field of fields) if (field in patch) this.retryFields.add(field);
         this.sideDirty.clear();
+        this.projectDirty = false;
         this.saving.set(false);
         this.clearTimers();
         this.error.set(errorMessage(error));

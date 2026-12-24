@@ -111,7 +111,10 @@ describe('ItemDetail project move', () => {
         },
         {
           provide: Router,
-          useValue: { navigate: vi.fn(), navigateByUrl: vi.fn().mockResolvedValue(true) },
+          useValue: {
+            navigate: vi.fn().mockResolvedValue(true),
+            navigateByUrl: vi.fn().mockResolvedValue(true),
+          },
         },
       ],
     });
@@ -144,6 +147,7 @@ describe('ItemDetail project move', () => {
   });
 
   it('switches active project then loads by number when project query is set', () => {
+    current = card(2);
     query.next(convertToParamMap({ project: '2' }));
     const { session } = create(1);
     expect(api.patchBoardSettings).toHaveBeenCalledWith({ activeProjectId: 2 });
@@ -162,6 +166,7 @@ describe('ItemDetail project move', () => {
   });
 
   it('includes project switching in busy until load completes', () => {
+    current = card(2);
     const pending = new Subject<Item>();
     api.itemByNumber.mockReturnValue(pending.asObservable());
     query.next(convertToParamMap({ project: '2' }));
