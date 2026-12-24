@@ -134,10 +134,11 @@ if awk '/^} >"\$ENV_VARS_FILE"/{exit} /echo "X_LOGIN_CLIENT_SECRET/{found=1; exi
   exit 1
 fi
 
-# Behaviour of all three: a login mounts its secret only with every setting, and the secret (the
-# last name) never appears in the block that writes the plaintext env file.
+# Behaviour of all three: a login mounts its secret (the last name) and writes its other settings to
+# the plaintext env file only with every setting, and the secret never appears in that file's block.
 env_block="$(sed -n '/^{$/,/^} >"\$ENV_VARS_FILE"/p' "$DEPLOY")"
 [[ "$env_block" == *'PUBLIC_ORIGIN'* ]] || { echo "error: could not find the env file block" >&2; exit 1; }
+yaml_fn="$(sed -n '/^yaml_env_value()/,/^}/p' "$DEPLOY")"
 check_login() {
   local prefix="$1" secret first block names case_name name blank got want
   shift
@@ -162,15 +163,25 @@ check_login() {
         fi
       done
       want=""
-      [[ "$case_name" != nothing ]] || want="$secret=v-${names[$((${#names[@]} - 1))]}"
+      if [[ "$case_name" == nothing ]]; then
+        want="$secret=id=v-${secret#"${prefix}_"}"
+        for name in "${names[@]}"; do
+          [[ "${prefix}_$name" == "$secret" ]] || want+=$'\n'"${prefix}_$name: \"v-$name\""
+        done
+      fi
       got="$(env -i PATH="$PATH" SECRET_ID_"$secret"=id ${env_args[@]+"${env_args[@]}"} "$BASH_BIN" -c "
 set -euo pipefail
 OPT_SECRET_ENV=(); OPT_SECRET_ID=(); OPT_SECRET_VAL=()
+MOUNT_GITHUB_OAUTH=0; MOUNT_APPLE_LOGIN=0; MOUNT_X_LOGIN=0
 $block
-[[ \${#OPT_SECRET_ENV[@]} -eq 0 ]] || echo \"\${OPT_SECRET_ENV[*]}=\${OPT_SECRET_VAL[*]}\"
+[[ \${#OPT_SECRET_ENV[@]} -eq 0 ]] || echo \"\${OPT_SECRET_ENV[*]}=\${OPT_SECRET_ID[*]}=\${OPT_SECRET_VAL[*]}\"
+DB_USER=; DB_NAME=; DB_SOCKET=; PUBLIC_ORIGIN=; AUTH_USER=; ATTACHMENT_GCS_BUCKET=; ENV_VARS_FILE=/dev/stdout
+$yaml_fn
+$env_block
 " 2>/dev/null)" || { echo "error: the $prefix block of deploy-gcp.sh fails (case: $case_name)" >&2; exit 1; }
+      got="$(grep "^${prefix}_" <<<"$got" || true)"
       [[ "$got" == "$want" ]] || {
-        echo "error: $prefix (left out: $case_name) mounts '$got', want '$want'" >&2
+        echo "error: $prefix (left out: $case_name) passes '$got', want '$want'" >&2
         exit 1
       }
     done
