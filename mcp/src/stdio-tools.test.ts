@@ -72,6 +72,10 @@ describe('MCP stdio tool registration and calls', () => {
         }
         return;
       }
+      if (method === 'GET' && pathOnly(url) === '/api/board') {
+        json(200, { items: [] });
+        return;
+      }
       json(404, { message: 'not found' });
     });
 
@@ -130,6 +134,14 @@ describe('MCP stdio tool registration and calls', () => {
     expect(recorded.some((r) => r.method === 'GET' && pathOnly(r.url) === '/api/items/by-number/8')).toBe(
       true,
     );
+  });
+
+  it('get_board passes a projectId on, and refuses one that is not a positive integer', async () => {
+    const call = (args: Record<string, unknown>) => client.callTool({ name: 'get_board', arguments: args });
+    expect((await call({ projectId: 7 })).isError).toBeUndefined();
+    expect((await call({})).isError).toBeUndefined();
+    expect((await call({ projectId: 0 })).isError).toBe(true);
+    expect(recorded.map((r) => r.url)).toEqual(['/api/board?projectId=7', '/api/board']);
   });
 
   it('update_status success reaches mock PATCH with body', async () => {
