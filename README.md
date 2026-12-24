@@ -374,7 +374,7 @@ docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysqldump
 
 URLは起動時に `backend/internal/kanban/pr_link.go` が準備する補助表 `item_pr_links` に保存します（1アイテム複数行）。既存のアイテム・番号は変更しません。既存DBの更新では、APIを停止してバックアップを取り、新しいAPIとWebへ切り替えてください。起動時に旧スキーマ（1アイテム1行）から自動移行します。MySQLボリュームの削除や再初期化は不要です。古いAPIに戻してもURLデータは補助表に残りますが、古い画面では表示できません。
 
-更新前のバックアップから復元する場合は、ダンプに含まれない補助表が取り残されないよう、復元の前にAPIを止めて補助表を削除してください。取り残された行は、復元で戻ったアイテムやその後に作ったアイテムと内部IDが重なり、別のアイテムにPR URLや番号が付くおそれがあります。`project_members`（プロジェクトの参加者）と`user_active_projects`（利用者ごとの使用中のプロジェクト）、`user_ai_daily_usage`（利用者ごとのAIの今日の件数）、`user_signups`（自分で登録した利用者）、`user_oauth_accounts`（Apple アカウントの連携）に残った行も、内部IDが重なった別のプロジェクトや利用者に適用されるおそれがあります。`project_board_settings`（プロジェクトごとの表示の設定）、`user_list_filters`（絞り込み）、`user_header_menus`（ヘッダーメニュー）に行が残ると、復元した設定より優先されます。更新後に保存したPR URLは失われ、番号は次のAPI起動時に作成日時・内部ID順で採番し直されます。
+更新前のバックアップから復元する場合は、ダンプに含まれない補助表が取り残されないよう、復元の前にAPIを止めて補助表を削除してください。取り残された行は、復元で戻ったアイテムやその後に作ったアイテムと内部IDが重なり、別のアイテムにPR URLや番号が付くおそれがあります。`project_members`（プロジェクトの参加者）と`user_active_projects`（利用者ごとの使用中のプロジェクト）、`user_ai_daily_usage`（利用者ごとのAIの今日の件数）、`user_signups`（自分で登録した利用者）、`user_oauth_accounts`（Apple と X のアカウントの連携）に残った行も、内部IDが重なった別のプロジェクトや利用者に適用されるおそれがあります。`project_board_settings`（プロジェクトごとの表示の設定）、`user_list_filters`（絞り込み）、`user_header_menus`（ヘッダーメニュー）に行が残ると、復元した設定より優先されます。更新後に保存したPR URLは失われ、番号は次のAPI起動時に作成日時・内部ID順で採番し直されます。
 
 ```sh
 docker compose stop api
@@ -501,7 +501,7 @@ gcloud sql users create scrum \
 
 **添付の上限とメモリ:** 添付は画像・PDF が 1 ファイル 5MiB、動画（MP4・WebM・MOV）が 25MiB までです。動画は縮小せずサーバーのメモリに読み込むため、Cloud Run のメモリは `deploy-gcp.sh` で 1Gi にしています（同時 4 枠 × 25MiB の約 3 倍に nginx の一時ファイルを含めた見積もり）。アップロードの本体上限は nginx `client_max_body_size` 27m、Cloud Run の 1 リクエスト上限 32MiB 以内です。
 
-**秘密の正本は Secret Manager です。** `export` した `DB_PASSWORD` / `ADMIN_INITIAL_PASSWORD` / `SCHEDULER_JOB_TOKEN`（および任意の `ANTHROPIC_API_KEY`・`GITHUB_OAUTH_CLIENT_SECRET`・`APPLE_LOGIN_PRIVATE_KEY`）はスクリプトが SM に載せる一時入力であり、Cloud Run の平文環境変数には残りません（`--set-secrets` + 平文の `--remove-env-vars`）。必須 3 秘密は **再デプロイでも毎回 require**（シード後もキーを残し、値はローテ可）。`ANTHROPIC_API_KEY` は **任意**: 非空なら SM（既定 `scrum-board-anthropic-api-key`）へ載せてマウントし、空なら `--set-secrets` から除外して既存マウントも外れ AI は 503 のままです。`GITHUB_OAUTH_CLIENT_SECRET` も任意で、`GITHUB_OAUTH_CLIENT_ID` と両方あるときだけ SM（既定 `scrum-board-github-oauth-client-secret`）へ載せてマウントします。`APPLE_LOGIN_PRIVATE_KEY` も任意で、ほかの 3 つの `APPLE_LOGIN_*` とすべてあるときだけ SM（既定 `scrum-board-apple-login-private-key`）へ載せてマウントします。
+**秘密の正本は Secret Manager です。** `export` した `DB_PASSWORD` / `ADMIN_INITIAL_PASSWORD` / `SCHEDULER_JOB_TOKEN`（および任意の `ANTHROPIC_API_KEY`・`GITHUB_OAUTH_CLIENT_SECRET`・`APPLE_LOGIN_PRIVATE_KEY`・`X_LOGIN_CLIENT_SECRET`）はスクリプトが SM に載せる一時入力であり、Cloud Run の平文環境変数には残りません（`--set-secrets` + 平文の `--remove-env-vars`）。必須 3 秘密は **再デプロイでも毎回 require**（シード後もキーを残し、値はローテ可）。`ANTHROPIC_API_KEY` は **任意**: 非空なら SM（既定 `scrum-board-anthropic-api-key`）へ載せてマウントし、空なら `--set-secrets` から除外して既存マウントも外れ AI は 503 のままです。`GITHUB_OAUTH_CLIENT_SECRET` も任意で、`GITHUB_OAUTH_CLIENT_ID` と両方あるときだけ SM（既定 `scrum-board-github-oauth-client-secret`）へ載せてマウントします。`APPLE_LOGIN_PRIVATE_KEY` も任意で、ほかの 3 つの `APPLE_LOGIN_*` とすべてあるときだけ SM（既定 `scrum-board-apple-login-private-key`）へ載せてマウントします。`X_LOGIN_CLIENT_SECRET` も任意で、`X_LOGIN_CLIENT_ID` と両方あるときだけ SM（既定 `scrum-board-x-login-client-secret`）へ載せてマウントします。
 
 ```sh
 export GCP_PROJECT=YOUR_GCP_PROJECT_ID   # 必須。自分のプロジェクト ID に置き換える
@@ -522,6 +522,9 @@ export ADMIN_INITIAL_PASSWORD='STRONG_ADMIN_INITIAL_PASSWORD'  # 初期 admin。
 # export APPLE_LOGIN_TEAM_ID='YOUR_TEAM_ID'
 # export APPLE_LOGIN_KEY_ID='YOUR_KEY_ID'
 # export APPLE_LOGIN_PRIVATE_KEY="$(cat /リポジトリの外/AuthKey_YOUR_KEY_ID.p8)"
+# 任意: X ログインを有効にするときだけ（2 つとも指定する。料金がかかるので、先に「X でログインする」の節を読む）。secret は → SM scrum-board-x-login-client-secret
+# export X_LOGIN_CLIENT_ID='YOUR_X_CLIENT_ID'
+# export X_LOGIN_CLIENT_SECRET='YOUR_X_CLIENT_SECRET'
 # 任意: 会員登録を有効にするときだけ（先に「会員登録」の節を読む）。渡さずにデプロイすると無効に戻る
 # export SIGNUP_ENABLED=true
 # export SIGNUP_DAILY_LIMIT=100
@@ -531,6 +534,7 @@ export ADMIN_INITIAL_PASSWORD='STRONG_ADMIN_INITIAL_PASSWORD'  # 初期 admin。
 # export SECRET_ID_ANTHROPIC_API_KEY=...
 # export SECRET_ID_GITHUB_OAUTH_CLIENT_SECRET=...
 # export SECRET_ID_APPLE_LOGIN_PRIVATE_KEY=...
+# export SECRET_ID_X_LOGIN_CLIENT_SECRET=...
 # 省略可: 未設定ならスクリプトが https://example.com で起動し、デプロイ後に実 URL へ自動更新する
 # export PUBLIC_ORIGIN='https://scrum-board-xxxxx.asia-northeast1.run.app'
 
@@ -540,7 +544,7 @@ gcloud services enable secretmanager.googleapis.com --project="$GCP_PROJECT"
 ./scripts/deploy-gcp.sh
 ```
 
-スクリプトは `secretmanager.googleapis.com` を有効化し、必須 3 秘密（DB / AUTH / ADMIN / SCHEDULER。と非空なら Anthropic・GitHub OAuth・Apple の秘密鍵）を create / versions add します。
+スクリプトは `secretmanager.googleapis.com` を有効化し、必須 3 秘密（DB / AUTH / ADMIN / SCHEDULER。と非空なら Anthropic・GitHub OAuth・Apple の秘密鍵・X の Client Secret）を create / versions add します。
 
 **ランタイム SA:** 既定 `${SERVICE_NAME}-runtime@${GCP_PROJECT}.iam.gserviceaccount.com`（account-id 全体は 6-30 文字のため、`SERVICE_NAME` は `-runtime` 分を含めこの上限に収まる長さにする。収まらない／既存 SA を使う場合は `RUNTIME_SERVICE_ACCOUNT`）。付与は `roles/cloudsql.client` と各シークレットの `roles/secretmanager.secretAccessor`。`gcloud run deploy --service-account=…` で載せ、プロジェクト既定の Compute SA は使いません。デプロイ実行者にはその SA への `roles/iam.serviceAccountUser`（actAs）が必要です（不足時は手動付与）。
 
@@ -693,6 +697,27 @@ GitHub と同じく、既存ユーザーが設定画面の「Apple と連携」�
 ```sql
 DELETE a FROM user_oauth_accounts a JOIN users u ON u.id = a.user_id
 WHERE a.provider = 'apple' AND u.login_name = '<ログイン名>';
+```
+
+### X でログインする
+
+GitHub と同じく、既存ユーザーが設定画面の「X と連携」で自分の X アカウントを連携すると、次回からログイン画面の「X でログイン」を使えます。連携先は 1 人 1 アカウントで、登録後の変更・解除は画面からはできません。ユーザーの自動作成は行いません。X の画面ではポストを見る権限も求められますが（利用者の確認に X が必要としています）、読み取るのは利用者の ID だけです。
+
+**本物の X での動作はまだ確かめていません。** テストは偽の X で行いました。有効にしたら、下の 5 を必ず行ってください。
+
+**X の料金がかかります。** ログインか連携のたびに、利用者の情報を 1 回読み取ります（2026 年 12 月の時点で 1 回 0.010 ドル。最新の額は X の料金の説明で確かめてください）。アプリの回数制限は失敗だけを数えるので、全体の額は抑えられません。[会員登録](#会員登録)を有効にしていると、外部の人も連携を繰り返して読み取りを起こせます。支出の上限に達すると、全員が X でログインできなくなります。
+
+1. X の Developer Console で、残高を用意し、**支出の上限を先に設定します。**
+2. アプリを作り、OAuth 2.0 を有効にします。種類は「Web App」（Client Secret を使うもの）、戻り先（Callback URI）は `<PUBLIC_ORIGIN>/api/auth/x/callback` です。戻り先は 1 文字でも違うと断られます。`scripts/deploy-gcp.sh` で配備する場合は、配備の後に表示される `PUBLIC_ORIGIN` を登録し、その URL で開きます。
+3. サーバーに `X_LOGIN_CLIENT_ID` と `X_LOGIN_CLIENT_SECRET`（OAuth 2.0 の Client ID と Client Secret。API Key とは別）を設定します。`PUBLIC_ORIGIN` とそろったときだけ有効です。Docker Compose では、代わりに `COMPOSE_PUBLIC_ORIGIN` に書きます。`scripts/deploy-gcp.sh` で配備する場合は、配備のたびに 2 つとも環境変数で渡します（Client Secret は Secret Manager に登録してマウントします）。渡さないと無効に戻ります。
+4. 手元で試すときは、`localhost` ではなく `127.0.0.1` を使います（X の指定）。`COMPOSE_PUBLIC_ORIGIN`、X に登録する戻り先、ブラウザーで開く URL の 3 つを、ポート番号まで同じにします。`COMPOSE_PUBLIC_ORIGIN` はほかのログインにも効くので、変えた後に `localhost` で開くとパスワードのログインも断られます。GitHub に `localhost` で登録した戻り先なども `127.0.0.1` に変えてください。
+5. 設定画面で連携し、ログアウトして X でログインします。未連携の別アカウントでログインできないことと、X の画面でやめるとログイン画面に戻ることも確かめます。X の画面にエラーが出て戻らないときは、Client ID と戻り先（手順 2）を確かめます。戻ってから失敗するときは、ログの `x oauth failed` を見ます。`x user lookup: status …` は、Developer Console の残高と支出の上限を先に確かめます。`x token exchange: status …` は、Client ID・Client Secret・戻り先の誤りを疑います。これが無く、監査ログの `auth.login`（`auth_method=x`）に `failure` があれば、連携していないアカウント、無効にした利用者、X の画面でやめた場合のどれかです。`locked` は失敗の回数の上限です。`x login` か `x link` のエラーは、データベースなどサーバー側の失敗です。どれも無いときは、`PUBLIC_ORIGIN` と同じ URL で開いているかを確かめます。
+
+間違えて連携したときは、バックアップを取ってから、利用者のログイン名を指定して連携を消します。本人が設定画面で連携し直せます。
+
+```sql
+DELETE a FROM user_oauth_accounts a JOIN users u ON u.id = a.user_id
+WHERE a.provider = 'x' AND u.login_name = '<ログイン名>';
 ```
 
 ### 会員登録

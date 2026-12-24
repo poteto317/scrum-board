@@ -114,7 +114,27 @@ if awk '/^} >"\$ENV_VARS_FILE"/{exit} /echo "APPLE_LOGIN_PRIVATE_KEY/{found=1; e
   exit 1
 fi
 
-# Behaviour of both: a login mounts its secret only with every setting, and the secret (the
+# X login too: both settings or none, and the secret only via SM.
+for want in 'MOUNT_X_LOGIN=0' \
+  '"${X_LOGIN_CLIENT_ID:-}"' \
+  '"${X_LOGIN_CLIENT_SECRET:-}"' \
+  'if [[ -n "$X_LOGIN_CLIENT_ID_TRIMMED" && -n "$X_LOGIN_CLIENT_SECRET_TRIMMED" ]]; then' \
+  'set both X_LOGIN_CLIENT_ID and X_LOGIN_CLIENT_SECRET' \
+  'OPT_SECRET_ENV+=(X_LOGIN_CLIENT_SECRET)' \
+  'OPT_SECRET_ID+=("$SECRET_ID_X_LOGIN_CLIENT_SECRET")' \
+  'OPT_SECRET_VAL+=("$X_LOGIN_CLIENT_SECRET_TRIMMED")' \
+  'echo "X_LOGIN_CLIENT_ID: $(yaml_env_value "$X_LOGIN_CLIENT_ID_TRIMMED")"'; do
+  grep -Fq "$want" "$DEPLOY" || {
+    echo "error: deploy-gcp.sh missing X login contract: $want" >&2
+    exit 1
+  }
+done
+if awk '/^} >"\$ENV_VARS_FILE"/{exit} /echo "X_LOGIN_CLIENT_SECRET/{found=1; exit} END{exit !found}' "$DEPLOY"; then
+  echo "error: deploy-gcp.sh writes X_LOGIN_CLIENT_SECRET to the plaintext env file" >&2
+  exit 1
+fi
+
+# Behaviour of all three: a login mounts its secret only with every setting, and the secret (the
 # last name) never appears in the block that writes the plaintext env file.
 env_block="$(sed -n '/^{$/,/^} >"\$ENV_VARS_FILE"/p' "$DEPLOY")"
 [[ "$env_block" == *'PUBLIC_ORIGIN'* ]] || { echo "error: could not find the env file block" >&2; exit 1; }
@@ -158,6 +178,7 @@ $block
 }
 check_login GITHUB_OAUTH CLIENT_ID CLIENT_SECRET
 check_login APPLE_LOGIN CLIENT_ID TEAM_ID KEY_ID PRIVATE_KEY
+check_login X_LOGIN CLIENT_ID CLIENT_SECRET
 
 # A downloaded Apple key must reach neither git nor a build context (the root .dockerignore is
 # covered by check-root-dockerignore.sh).
