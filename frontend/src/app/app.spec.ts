@@ -451,8 +451,10 @@ describe('App sidebar width resize', () => {
 
   it('reads the browser URL for login and ?project= before the first navigation (#374)', () => {
     const at = (url: string) => setupApp({}, [], () => TestBed.inject(Location).go(url));
-    expect(at('/login').f.nativeElement.querySelector('.app-header')).toBeNull();
-    TestBed.resetTestingModule();
+    for (const url of ['/login', '/signup?returnUrl=%2Fbacklog']) {
+      expect(at(url).f.nativeElement.querySelector('.app-header')).toBeNull();
+      TestBed.resetTestingModule();
+    }
     expect(at('/?project=2').session.activeId()).toBe(2);
   });
 

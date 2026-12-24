@@ -105,6 +105,7 @@ describe('ai-chat-target', () => {
     expect(isAiChatRoute('/ai-chat/')).toBe(false);
     expect(isAiChatRoute('/login')).toBe(false);
     expect(isAiChatRoute('/login/')).toBe(false);
+    expect(isAiChatRoute('/signup')).toBe(false);
   });
 
   it('isUnchangedItem compares the content too: number itemId title canEdit', () => {

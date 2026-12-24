@@ -1,13 +1,11 @@
 import { GoogleButton } from './google-button';
 import { Component, inject, signal, ChangeDetectionStrategy, OnInit } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthSession } from './auth-session';
-import { safeReturnUrl } from './auth';
+import { injectAfterLogin, injectReturnUrlParams } from './login-flow';
 import { errorMessage } from './api-error';
 import { Api, FirebasePublicConfig } from './api';
-import { ProjectSession } from './project-session';
-import { HeaderMenuSession } from './header-menu-session';
 import { signInWithEmailPassword } from './firebase-sign-in';
 import { githubLoginUrl } from './github-login';
 import { githubNotice } from './github-notice';
@@ -16,7 +14,7 @@ import { from, switchMap } from 'rxjs';
 
 @Component({
   selector: 'app-login',
-  imports: [GoogleButton, ReactiveFormsModule],
+  imports: [GoogleButton, ReactiveFormsModule, RouterLink],
   templateUrl: './login.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './login.css',
@@ -25,10 +23,10 @@ export class Login implements OnInit {
   private readonly auth = inject(AuthSession);
   private readonly api = inject(Api);
   private readonly route = inject(ActivatedRoute);
-  private readonly router = inject(Router);
-  private readonly projects = inject(ProjectSession);
-  private readonly headerMenu = inject(HeaderMenuSession);
   private readonly navigateOut = inject(NAVIGATE_OUT);
+  private readonly afterLogin = injectAfterLogin();
+
+  readonly signUpParams = injectReturnUrlParams();
 
   readonly submitting = signal(false);
   readonly error = signal('');
@@ -44,6 +42,8 @@ export class Login implements OnInit {
 
   readonly githubLogin = signal(false);
 
+  readonly signUpOpen = signal(false);
+
   ngOnInit() {
     const result = githubNotice(this.route.snapshot.queryParamMap.get('github'), 'login');
     if (result) this.error.set(result.text);
@@ -51,6 +51,7 @@ export class Login implements OnInit {
       next: (cfg) => {
         this.googleClientId.set(cfg.googleClientId?.trim() ?? '');
         this.githubLogin.set(cfg.githubLogin === true);
+        this.signUpOpen.set(cfg.signup === true);
         this.firebase.set(cfg.firebase ?? null);
         this.configLoaded.set(true);
       },
@@ -66,10 +67,7 @@ export class Login implements OnInit {
   }
 
   finishLogin() {
-    this.projects.load();
-    this.headerMenu.load({ force: true });
-    const dest = safeReturnUrl(this.route.snapshot.queryParamMap.get('returnUrl')) ?? '/';
-    void this.router.navigateByUrl(dest);
+    this.afterLogin();
     this.submitting.set(false);
   }
 

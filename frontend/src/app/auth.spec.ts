@@ -9,6 +9,7 @@ describe('safeReturnUrl', () => {
     expect(safeReturnUrl('//evil.com')).toBeNull();
     expect(safeReturnUrl('https://evil.com')).toBeNull();
     expect(safeReturnUrl('/login')).toBeNull();
+    expect(safeReturnUrl('/signup?returnUrl=%2F')).toBeNull();
     expect(safeReturnUrl(null)).toBeNull();
   });
 });

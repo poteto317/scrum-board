@@ -12,6 +12,11 @@ export const routes: Routes = [
     canActivate: [guestGuard],
   },
   {
+    path: 'signup',
+    loadComponent: () => import('./sign-up').then((m) => m.SignUp),
+    canActivate: [guestGuard],
+  },
+  {
     path: '',
     loadComponent: () => import('./board').then((m) => m.Board),
     canActivate: [authGuard],

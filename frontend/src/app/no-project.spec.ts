@@ -1,3 +1,4 @@
+import { isGuestPage } from './guest-page';
 import { Component } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
@@ -105,7 +106,7 @@ describe('no project', () => {
 
   it('has decided for every screen whether it needs a project', () => {
     const paths = routes
-      .filter((r) => r.loadComponent && r.path !== 'login')
+      .filter((r) => r.loadComponent && !isGuestPage('/' + r.path))
       .map((r) => `/${r.path}`);
     const decided = [...replaced, ...kept].map((url) =>
       url.replace('/3', '/:id').replace('/5', '/:number'),

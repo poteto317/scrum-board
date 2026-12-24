@@ -1,3 +1,5 @@
+import { isGuestPage } from './guest-page';
+
 export type UserRole = 'admin' | 'member';
 
 export type UserPublic = {
@@ -16,9 +18,7 @@ export function safeReturnUrl(raw: string | null | undefined): string | null {
   const value = raw.trim();
   if (!value.startsWith('/') || value.startsWith('//')) return null;
   if (value.includes('://')) return null;
-  if (value === '/login' || value.startsWith('/login?') || value.startsWith('/login#')) {
-    return null;
-  }
+  if (isGuestPage(value)) return null;
   return value;
 }
 
