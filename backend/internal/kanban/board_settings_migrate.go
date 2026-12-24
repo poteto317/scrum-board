@@ -52,3 +52,24 @@ SELECT ?, ?
 	}
 	return seedActiveProjectID(ctx, r.DB)
 }
+
+// runOnce executes query unless marker is in board_settings already. The marker commits together
+// with the rows, so a start that stops halfway does it again.
+func (r MySQLRepository) runOnce(ctx context.Context, marker, query string) error {
+	tx, err := r.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `INSERT IGNORE INTO board_settings(setting_key, setting_value) VALUES(?, '1')`, marker)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, query); err != nil {
+		return err
+	}
+	return tx.Commit()
+}

@@ -59,23 +59,11 @@ func (r MySQLRepository) InitializeProjectMembers(ctx context.Context) error {
 const settingKeyProjectMembersSeeded = "project_members_seeded"
 
 // seedProjectMembers makes everyone who exists a member of every project that exists, once: before
-// membership was enforced everyone could use every project. The marker commits together with the
-// rows, so a start that stops halfway does it again, and users who come later are never added.
+// membership was enforced everyone could use every project. Users who come later are never added.
 func (r MySQLRepository) seedProjectMembers(ctx context.Context) error {
-	tx, err := r.DB.BeginTx(ctx, nil)
-	if err != nil {
+	if err := r.runOnce(ctx, settingKeyProjectMembersSeeded,
+		`INSERT IGNORE INTO project_members(project_id, user_id) SELECT p.id, u.id FROM projects p CROSS JOIN users u`); err != nil {
 		return fmt.Errorf("seed project_members: %w", err)
 	}
-	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `INSERT IGNORE INTO board_settings(setting_key, setting_value) VALUES(?, '1')`, settingKeyProjectMembersSeeded)
-	if err != nil {
-		return fmt.Errorf("mark project_members as seeded: %w", err)
-	}
-	if n, err := res.RowsAffected(); err != nil || n == 0 {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `INSERT IGNORE INTO project_members(project_id, user_id) SELECT p.id, u.id FROM projects p CROSS JOIN users u`); err != nil {
-		return fmt.Errorf("seed project_members: %w", err)
-	}
-	return tx.Commit()
+	return nil
 }
