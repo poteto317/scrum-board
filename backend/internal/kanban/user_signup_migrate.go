@@ -21,7 +21,7 @@ func (r MySQLRepository) InitializeUserSignups(ctx context.Context) error {
 	if _, err := r.DB.ExecContext(ctx, userSignupsDDL); err != nil {
 		return fmt.Errorf("create user_signups: %w", err)
 	}
-	if err := forgetOldSignUpNetworks(ctx, r.DB, signUpWindowStart(time.Now())); err != nil {
+	if err := signUpLedger.forgetNetworks(ctx, r.DB, accountQuotaStart(time.Now())); err != nil {
 		return fmt.Errorf("forget old sign-up networks: %w", err)
 	}
 	return nil

@@ -11,14 +11,14 @@ import (
 
 var signUpTestNow = time.Date(2026, 12, 24, 3, 0, 0, 0, time.UTC)
 
-func signUpAs(t *testing.T, r Repository, name, network string, quota SignUpQuota, now time.Time) (User, error) {
+func signUpAs(t *testing.T, r Repository, name, network string, quota AccountQuota, now time.Time) (User, error) {
 	t.Helper()
 	return r.SignUpUser(t.Context(), UserCreateInput{LoginName: name, DisplayName: name, Password: "correct horse", Role: RoleAdmin}, network, quota, now)
 }
 
 // checkSignUpUser is what both the MySQL repository and the in-memory one of the tests must do.
 func checkSignUpUser(t *testing.T, r Repository) {
-	quota := SignUpQuota{PerNetwork: 2, PerDay: 3}
+	quota := AccountQuota{PerNetwork: 2, PerDay: 3}
 	now := signUpTestNow
 	expect := func(name, network string, now time.Time, want error) {
 		t.Helper()
@@ -39,8 +39,8 @@ func checkSignUpUser(t *testing.T, r Repository) {
 	expect("adm1n", "a", now, ErrSignUpNetworkLimit) // the limit comes before the name
 	expect("saburo", "b", now, nil)
 	expect("hanako", "c", now, ErrSignUpDailyLimit)
-	expect("hanako", "a", now.Add(signUpWindow-time.Second), ErrSignUpNetworkLimit)
-	expect("hanako", "a", now.Add(signUpWindow), nil) // exactly 24 hours later they no longer count
+	expect("hanako", "a", now.Add(accountQuotaWindow-time.Second), ErrSignUpNetworkLimit)
+	expect("hanako", "a", now.Add(accountQuotaWindow), nil) // exactly 24 hours later they no longer count
 }
 
 func TestSignUpUserMemory(t *testing.T) { checkSignUpUser(t, fresh()) }
@@ -58,7 +58,7 @@ func TestSignUpUserMySQL(t *testing.T) {
 		t.Fatalf("networks: %d kept, %d cleared", kept, cleared)
 	}
 	mustExec(t, db, `UPDATE users SET disabled = 1 WHERE login_name = 'taro'`)
-	if _, err := signUpAs(t, r, "tar0", "z", SignUpQuota{10, 10}, signUpTestNow); !errors.Is(err, ErrLoginNameTaken) {
+	if _, err := signUpAs(t, r, "tar0", "z", AccountQuota{10, 10}, signUpTestNow); !errors.Is(err, ErrLoginNameTaken) {
 		t.Fatalf("name of a disabled user: %v", err)
 	}
 	mustExec(t, db, `DELETE FROM users WHERE login_name = 'taro'`)
@@ -71,7 +71,7 @@ func TestSignUpUserMySQL(t *testing.T) {
 func TestSignUpUserIsAllOrNothingMySQL(t *testing.T) {
 	db := mysqlTestDB(t, "")
 	r := MySQLRepository{DB: db}
-	if _, err := signUpAs(t, r, "taro", strings.Repeat("x", 65), SignUpQuota{5, 5}, signUpTestNow); err == nil {
+	if _, err := signUpAs(t, r, "taro", strings.Repeat("x", 65), AccountQuota{5, 5}, signUpTestNow); err == nil {
 		t.Fatal("a network that does not fit the column was saved")
 	}
 	if _, err := r.GetUserByLoginName(t.Context(), "taro"); !errors.Is(err, ErrNotFound) {
@@ -81,7 +81,7 @@ func TestSignUpUserIsAllOrNothingMySQL(t *testing.T) {
 
 func TestSignUpUserConcurrentMySQL(t *testing.T) {
 	r := MySQLRepository{DB: mysqlTestDB(t, "")}
-	together := func(names []string, quota SignUpQuota, refused error) int {
+	together := func(names []string, quota AccountQuota, refused error) int {
 		var wg sync.WaitGroup
 		var mu sync.Mutex
 		created := 0
@@ -108,10 +108,10 @@ func TestSignUpUserConcurrentMySQL(t *testing.T) {
 	for i := range 10 {
 		names = append(names, "user"+strings.Repeat("x", i))
 	}
-	if got := together(names, SignUpQuota{5, 4}, ErrSignUpDailyLimit); got != 4 {
+	if got := together(names, AccountQuota{5, 4}, ErrSignUpDailyLimit); got != 4 {
 		t.Fatalf("created %d, want 4", got)
 	}
-	if got := together([]string{"taro", "tar0", "t.aro"}, SignUpQuota{5, 100}, ErrLoginNameTaken); got != 1 {
+	if got := together([]string{"taro", "tar0", "t.aro"}, AccountQuota{5, 100}, ErrLoginNameTaken); got != 1 {
 		t.Fatalf("look-alikes created: %d, want 1", got)
 	}
 }
@@ -129,11 +129,11 @@ func TestSignUpUserBusyMySQL(t *testing.T) {
 	}
 	defer release()
 	r := MySQLRepository{DB: db}
-	if _, err := signUpAs(t, r, "taro", "a", SignUpQuota{5, 5}, signUpTestNow); !errors.Is(err, ErrSignUpBusy) {
+	if _, err := signUpAs(t, r, "taro", "a", AccountQuota{5, 5}, signUpTestNow); !errors.Is(err, ErrSignUpBusy) {
 		t.Fatalf("got %v", err)
 	}
 	// Over the quota nobody waits for the lock (nor hashes a password).
-	if _, err := signUpAs(t, r, "taro", "a", SignUpQuota{5, 0}, signUpTestNow); !errors.Is(err, ErrSignUpDailyLimit) {
+	if _, err := signUpAs(t, r, "taro", "a", AccountQuota{5, 0}, signUpTestNow); !errors.Is(err, ErrSignUpDailyLimit) {
 		t.Fatalf("over the quota: %v", err)
 	}
 }
@@ -150,7 +150,7 @@ func TestInitializeUserSignupsMySQL(t *testing.T) {
 		t.Errorf("got\n%s\nwant (001_schema.sql)\n%s", got, want)
 	}
 	for name, at := range map[string]time.Time{"old": time.Now().Add(-25 * time.Hour), "new": time.Now()} {
-		if _, err := signUpAs(t, r, name+"-user", name, SignUpQuota{5, 5}, at); err != nil {
+		if _, err := signUpAs(t, r, name+"-user", name, AccountQuota{5, 5}, at); err != nil {
 			t.Fatal(err)
 		}
 	}

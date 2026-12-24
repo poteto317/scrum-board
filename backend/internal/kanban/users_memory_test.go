@@ -86,17 +86,17 @@ type memorySignUp struct {
 	at       time.Time
 }
 
-func (m *memoryRepo) SignUpUser(ctx context.Context, in UserCreateInput, ipBucket string, quota SignUpQuota, now time.Time) (User, error) {
+func (m *memoryRepo) SignUpUser(ctx context.Context, in UserCreateInput, ipBucket string, quota AccountQuota, now time.Time) (User, error) {
 	total, fromNetwork := 0, 0
 	for _, s := range m.signups {
-		if s.at.After(signUpWindowStart(now)) {
+		if s.at.After(accountQuotaStart(now)) {
 			total++
 			if s.ipBucket == ipBucket {
 				fromNetwork++
 			}
 		}
 	}
-	if err := quota.check(fromNetwork, total); err != nil {
+	if err := signUpLedger.fits(quota, fromNetwork, total); err != nil {
 		return User{}, err
 	}
 	var names []string

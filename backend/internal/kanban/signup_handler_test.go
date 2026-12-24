@@ -166,7 +166,7 @@ func TestSignUpLimits(t *testing.T) {
 
 func TestFailSignUpBusy(t *testing.T) {
 	w := httptest.NewRecorder()
-	failSignUp(w, fmt.Errorf("wrapped: %w", ErrSignUpBusy), "192.0.2.1")
+	signUpRefusals.fail(w, fmt.Errorf("wrapped: %w", ErrSignUpBusy), signUpEvent, "192.0.2.1")
 	wantRefusal(t, w, 503, "signup_busy")
 }
 
@@ -201,7 +201,7 @@ type signUpGate struct {
 	entered, release chan struct{}
 }
 
-func (g signUpGate) SignUpUser(context.Context, UserCreateInput, string, SignUpQuota, time.Time) (User, error) {
+func (g signUpGate) SignUpUser(context.Context, UserCreateInput, string, AccountQuota, time.Time) (User, error) {
 	if g.started.CompareAndSwap(false, true) {
 		close(g.entered)
 		<-g.release
