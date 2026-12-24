@@ -161,7 +161,7 @@ func loadBoardHead(ctx context.Context, tx *sql.Tx) (boardHead, error) {
 	if err != nil {
 		return boardHead{}, err
 	}
-	rawSettings, err := loadBoardSettings(ctx, tx)
+	rawSettings, err := loadUserBoardSettings(ctx, tx)
 	if err != nil {
 		return boardHead{}, err
 	}
@@ -191,14 +191,14 @@ func (r MySQLRepository) BoardMeta(ctx context.Context) (BoardMeta, error) {
 	return BoardMeta{Columns: head.Columns, Settings: head.Settings}, tx.Commit()
 }
 
-// ActiveProjectID resolves the active project from settings and projects only.
+// ActiveProjectID resolves the active project from settings, the user's own choice and projects only.
 func (r MySQLRepository) ActiveProjectID(ctx context.Context) (int64, error) {
 	tx, err := r.DB.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return 0, err
 	}
 	defer tx.Rollback()
-	rawSettings, err := loadBoardSettings(ctx, tx)
+	rawSettings, err := loadUserBoardSettings(ctx, tx)
 	if err != nil {
 		return 0, err
 	}
@@ -338,7 +338,7 @@ func createItemInTx(ctx context.Context, tx *sql.Tx, in ItemInput) (Item, error)
 	if err != nil {
 		return Item{}, err
 	}
-	layout, err := loadBoardSettings(ctx, tx)
+	settings, err := loadUserBoardSettings(ctx, tx)
 	if err != nil {
 		return Item{}, err
 	}
@@ -346,7 +346,7 @@ func createItemInTx(ctx context.Context, tx *sql.Tx, in ItemInput) (Item, error)
 	if err != nil {
 		return Item{}, err
 	}
-	projectID, err := resolveCreateProjectID(in, layout, projects)
+	projectID, err := resolveCreateProjectID(in, settings, projects)
 	if err != nil {
 		return Item{}, err
 	}
@@ -365,7 +365,7 @@ func createItemInTx(ctx context.Context, tx *sql.Tx, in ItemInput) (Item, error)
 		return Item{}, err
 	}
 	offsetY := 0
-	if layout.CardLayout == CardLayoutFree {
+	if settings.CardLayout == CardLayoutFree {
 		offsetY, err = nextFreeOffsetY(ctx, tx, in.ColumnID, projectID)
 		if err != nil {
 			return Item{}, err

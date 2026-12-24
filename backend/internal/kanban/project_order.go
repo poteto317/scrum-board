@@ -40,6 +40,11 @@ func lockProjectRows(ctx context.Context, tx *sql.Tx) ([]Project, error) {
 	return queryProjects(ctx, tx, `SELECT `+projectSelectCols+` FROM projects ORDER BY id FOR UPDATE`)
 }
 
+func lockProjectRowsForShare(ctx context.Context, tx *sql.Tx) error {
+	_, err := queryProjects(ctx, tx, `SELECT `+projectSelectCols+` FROM projects ORDER BY id FOR SHARE`)
+	return err
+}
+
 func sameProjectIDSet(existing []Project, requested []int64) bool {
 	if len(existing) != len(requested) {
 		return false

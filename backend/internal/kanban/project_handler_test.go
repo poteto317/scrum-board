@@ -292,8 +292,8 @@ func TestActiveProjectSettingsHTTP(t *testing.T) {
 	if patched.Settings.ActiveProjectID != other.ID || patched.Settings.CardLayout != CardLayoutFree || patched.Settings.MobileBoardColumnID != 1 {
 		t.Fatalf("healed response: %+v", patched.Settings)
 	}
-	if repo.settings.ActiveProjectID != other.ID || repo.settings.CardLayout != CardLayoutFree {
-		t.Fatalf("raw healed: %+v", repo.settings)
+	if repo.userActive[1] != other.ID || repo.settings.ActiveProjectID != 999 || repo.settings.CardLayout != CardLayoutFree {
+		t.Fatalf("own choice %v, shared %+v", repo.userActive, repo.settings)
 	}
 	w = request(h, "GET", "/api/board", "")
 	if err := json.Unmarshal(w.Body.Bytes(), &board); err != nil || board.Settings.ActiveProjectID != other.ID {
@@ -305,8 +305,8 @@ func TestActiveProjectSettingsHTTP(t *testing.T) {
 			t.Fatalf("%s: %d %s", body, w.Code, w.Body)
 		}
 	}
-	if repo.settings.ActiveProjectID != other.ID {
-		t.Fatal("rejected patch changed raw")
+	if repo.userActive[1] != other.ID {
+		t.Fatal("rejected patch changed the choice")
 	}
 
 	empty := request(h, "POST", "/api/projects", `{"name":"empty"}`)
@@ -320,8 +320,8 @@ func TestActiveProjectSettingsHTTP(t *testing.T) {
 	if w = request(h, "DELETE", "/api/projects/"+itoa(doomed.ID), ""); w.Code != 204 {
 		t.Fatalf("delete active empty: %d %s", w.Code, w.Body)
 	}
-	if repo.settings.ActiveProjectID != doomed.ID {
-		t.Fatal("delete rewrote raw active")
+	if repo.settings.ActiveProjectID != 999 {
+		t.Fatal("delete rewrote the shared value")
 	}
 	w = request(h, "GET", "/api/board", "")
 	if err := json.Unmarshal(w.Body.Bytes(), &board); err != nil || board.Settings.ActiveProjectID != 1 {

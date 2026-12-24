@@ -123,13 +123,13 @@ func waitForRowLockWait(t *testing.T, db *sql.DB, base int, done <-chan error, w
 		select {
 		case err := <-done:
 			release()
-			t.Fatalf("%s finished (err=%v) while the card was row-locked by another transaction", what, err)
+			t.Fatalf("%s finished (err=%v) while the row was locked by another transaction", what, err)
 		default:
 		}
 		if time.Now().After(deadline) {
 			release()
 			<-done
-			t.Fatalf("%s never waited on the held card", what)
+			t.Fatalf("%s never waited on the held row", what)
 		}
 		time.Sleep(5 * time.Millisecond)
 	}

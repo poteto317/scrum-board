@@ -292,7 +292,7 @@ export class ProjectSession {
   }
 
   /**
-   * Show a project from `/?project=` without persisting shared activeProjectId.
+   * Show a project from `/?project=` without persisting activeProjectId.
    * Notifies board/backlog to reload for `id` when listeners exist.
    */
   viewFromDeepLink(id: number): void {

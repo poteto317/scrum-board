@@ -786,7 +786,7 @@ describe('App project URL deep link', () => {
     vi.restoreAllMocks();
   });
 
-  it('views the project from /?project= without patching shared settings', async () => {
+  it('views the project from /?project= without patching activeProjectId', async () => {
     const { api, session } = await setupAppAtUrl('/?project=2');
     expect(api.patchBoardSettings).not.toHaveBeenCalled();
     expect(session.activeId()).toBe(2);

@@ -17,7 +17,8 @@ func TestBoardQueryProjectIdScopesItemsWithoutChangingActive(t *testing.T) {
 	if err := json.Unmarshal(seed.Body.Bytes(), &other); err != nil {
 		t.Fatal(err)
 	}
-	activeBefore := repo.resolvedActive()
+	admin := withUser(t.Context(), repo.users[0])
+	activeBefore := repo.resolvedActive(admin)
 	if activeBefore == other.ID {
 		t.Fatal("expected default active to differ from other")
 	}
@@ -74,8 +75,8 @@ func TestBoardQueryProjectIdScopesItemsWithoutChangingActive(t *testing.T) {
 			t.Fatalf("scoped item project %d want %d", it.ProjectID, other.ID)
 		}
 	}
-	if repo.resolvedActive() != activeBefore {
-		t.Fatalf("DB/active changed: %d", repo.resolvedActive())
+	if repo.resolvedActive(admin) != activeBefore {
+		t.Fatalf("DB/active changed: %d", repo.resolvedActive(admin))
 	}
 
 	if w := request(h, "GET", "/api/board?projectId=0", ""); w.Code != 400 {
@@ -94,7 +95,8 @@ func TestBacklogQueryProjectIdScopesItemsWithoutChangingActive(t *testing.T) {
 	if err := json.Unmarshal(seed.Body.Bytes(), &other); err != nil {
 		t.Fatal(err)
 	}
-	activeBefore := repo.resolvedActive()
+	admin := withUser(t.Context(), repo.users[0])
+	activeBefore := repo.resolvedActive(admin)
 	todo := mustColumnID(t, h, "Todo")
 	if w := request(h, "POST", "/api/items", `{"columnId":`+itoa(todo)+`,"title":"on-active"}`); w.Code != 201 {
 		t.Fatalf("create: %s", w.Body)
@@ -127,7 +129,7 @@ func TestBacklogQueryProjectIdScopesItemsWithoutChangingActive(t *testing.T) {
 			t.Fatalf("item project %d", it.ProjectID)
 		}
 	}
-	if repo.resolvedActive() != activeBefore {
+	if repo.resolvedActive(admin) != activeBefore {
 		t.Fatal("active changed")
 	}
 	if w := request(h, "GET", "/api/backlog?projectId=0", ""); w.Code != 400 {
