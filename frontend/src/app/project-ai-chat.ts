@@ -35,6 +35,7 @@ import { errorMessage, isNotFound } from './api-error';
 import { AuthSession } from './auth-session';
 import { ProjectSession } from './project-session';
 import { blockedReason, isComposeBlocked, isLowRemaining } from './ai-credits-state';
+import { TRIAL_NO_FILES, Trial } from './trial';
 import { dailyQuotaMessage, isDailyLimitError, isDailyQuotaUsedUp } from './ai-daily-quota';
 import { AI_LOW_REMAINING_MESSAGE } from './ai-unavailable-copy';
 import {
@@ -150,6 +151,7 @@ export class ProjectAiChat implements OnChanges {
   private readonly injector = inject(Injector);
   private readonly auth = inject(AuthSession);
   private readonly projectSession = inject(ProjectSession);
+  protected readonly trial = inject(Trial);
   private readonly inputRef = viewChild<ElementRef<HTMLTextAreaElement>>('messageInput');
   private readonly messageList = viewChild<ElementRef<HTMLElement>>('messageList');
   private readonly proposalCards = viewChildren(ProjectAiProposalCard);
@@ -677,6 +679,10 @@ export class ProjectAiChat implements OnChanges {
 
   private attachImages(files: readonly File[]): Promise<void> {
     if (this.editing()) return Promise.resolve();
+    if (this.trial.active()) {
+      this.error.set(TRIAL_NO_FILES);
+      return Promise.resolve();
+    }
     if (this.composeInactive() || this.imageBusy()) {
       this.error.set(AI_CHAT_IMAGE_BUSY_HINT);
       return Promise.resolve();
@@ -794,7 +800,7 @@ export class ProjectAiChat implements OnChanges {
         this.clearPendingImages();
         this.todoMode.set(false);
         this.error.set(attachImagesFailureMessage(failed, imageIds.length));
-        this.todoNotice.set(todoCreatedMessage(item.number, proofread));
+        this.todoNotice.set(todoCreatedMessage(item.number, proofread, this.trial.active()));
         this.loadCredits(scope, { keep: true });
       },
       error: (err) => {

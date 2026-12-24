@@ -23,14 +23,18 @@ export function droppedAttachmentsMessage(max: number, dropped: number): string 
   return `添付は${max}件までのため、${dropped}件を外しました。`;
 }
 
-/** Todo を作ったとき。校正できなかった理由が 1 日の上限なら、そう書く */
+/** Todo を作ったとき。校正できなかった理由が 1 日の上限（お試しでは、その回数）なら、そう書く */
 export function todoCreatedMessage(
   number: number,
   proofread: { proofreadFailed: boolean; proofreadLimited: boolean },
+  trial = false,
 ): string {
   const created = `Todo #${number} を作成しました。`;
   if (proofread.proofreadLimited) {
-    return `今日のAIでの校正の上限に達したため、原文で${created}`;
+    const reason = trial
+      ? 'お試しで使えるAIの回数を使い切ったため'
+      : '今日のAIでの校正の上限に達したため';
+    return `${reason}、原文で${created}`;
   }
   return proofread.proofreadFailed ? `AI校正ができなかったため、原文で${created}` : created;
 }

@@ -6,6 +6,7 @@ import { UsersSession } from './users-session';
 import { errorMessage } from './api-error';
 import { Api } from './api';
 import { UserPublic } from './auth';
+import { Trial } from './trial';
 
 @Component({
   selector: 'app-users',
@@ -19,6 +20,7 @@ export class UsersPage implements OnInit {
   readonly session = inject(UsersSession);
   private readonly api = inject(Api);
   private readonly router = inject(Router);
+  private readonly trial = inject(Trial);
 
   readonly actionError = signal('');
   readonly creating = signal(false);
@@ -120,6 +122,7 @@ export class UsersPage implements OnInit {
   }
 
   logout() {
+    if (!this.trial.confirmLogout()) return;
     this.auth.logout().subscribe({
       next: () => void this.router.navigateByUrl('/login'),
       error: () => void this.router.navigateByUrl('/login'),

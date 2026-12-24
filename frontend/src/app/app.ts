@@ -30,6 +30,8 @@ import { ItemSearch } from './item-search';
 import { TodoCount } from './todo-count';
 import { isGuestPage } from './guest-page';
 import { ProjectSwitcher } from './project-switcher';
+import { Trial } from './trial';
+import { TrialBanner } from './trial-banner';
 import { isBoardPath, resolveProjectDeepLinkAction } from './project-query';
 import { initAiChatDockWidthSync } from './ai-chat-dock-width-prefs';
 import { readSidebarCollapsed, writeSidebarCollapsed } from './sidebar-collapse-storage';
@@ -43,7 +45,7 @@ import {
 
 @Component({
   selector: 'app-root',
-  imports: [SidebarHistoryMenu, RouterLink, RouterLinkActive, RouterOutlet, HeaderMenu, ProjectSwitcher, ItemSearch, TodoCount, AiChatFab, BackToTop, NoProject],
+  imports: [SidebarHistoryMenu, RouterLink, RouterLinkActive, RouterOutlet, HeaderMenu, ProjectSwitcher, ItemSearch, TodoCount, AiChatFab, BackToTop, NoProject, TrialBanner],
   templateUrl: './app.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './app.css',
@@ -53,6 +55,7 @@ export class App implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly headerMenuSession = inject(HeaderMenuSession);
   readonly auth = inject(AuthSession);
+  protected readonly trial = inject(Trial);
   readonly favorites = inject(FavoritesSession);
   protected readonly recent = inject(RecentPages);
   protected readonly recentLinks = computed(() => this.recent.forProject(this.projectSession.activeId()));

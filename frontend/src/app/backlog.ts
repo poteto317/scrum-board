@@ -76,6 +76,7 @@ import { scopedProjectId } from './api-query';
 import { CommandMenuList } from './command-menu-list';
 import { AddItemPanel } from './add-item-panel';
 import { AddItemDraft } from './add-item-draft';
+import { Trial } from './trial';
 
 type RowBounds = { top: number; height: number };
 type RowSnapshot = { elements: HTMLElement[]; bounds: RowBounds[]; scrollOffset: number };
@@ -167,6 +168,7 @@ export class Backlog implements OnInit {
     itemTemplates: this.itemTemplates,
     saving: this.saving,
     formError: this.formError,
+    trial: inject(Trial),
   });
   readonly itemForm = this.addDraft.form;
   readonly titleErrorArmed = this.addDraft.titleErrorArmed;

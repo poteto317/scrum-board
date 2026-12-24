@@ -3,6 +3,7 @@ import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/route
 import { BehaviorSubject, map, of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Api } from './api';
+import { AuthSession } from './auth-session';
 import { DESCRIPTION_MAX_LEN } from './description-blocks';
 import { ItemSolution } from './item-solution';
 import type { Item } from './models';
@@ -59,6 +60,7 @@ describe('ItemSolution', () => {
       providers: [
         provideRouter([]),
         { provide: Api, useValue: api },
+        { provide: AuthSession, useValue: { user: () => null } },
         {
           provide: ActivatedRoute,
           useValue: {

@@ -28,6 +28,19 @@ describe('dailyQuotaMessage', () => {
     expect(dailyQuotaMessage(utc, 'chat')).toContain('1月1日0時（日本時間）');
   });
 
+  it('counts the uses of a trial, which do not come back', () => {
+    const trial = (used: number): AIDaily => {
+      const quota = { limit: 3, used, remaining: 3 - used };
+      return { resetAt: '', chat: quota, format: quota };
+    };
+    expect(dailyQuotaMessage(trial(1), 'chat')).toBe('お試しで使えるAI: あと2回');
+    expect(dailyQuotaMessage(trial(1), 'format')).toBe('お試しで使えるAI: あと2回');
+    expect(dailyQuotaMessage(trial(3), 'chat')).toBe('お試しで使えるAIの3回は使い切りました。');
+    expect(dailyQuotaMessage(trial(3), 'format')).toBe(
+      'お試しで使えるAIの3回は使い切りました。原文のまま作成します。',
+    );
+  });
+
   it('is empty without a limit or an answer', () => {
     expect(dailyQuotaMessage(null, 'chat')).toBe('');
     expect(dailyQuotaMessage(undefined, 'format')).toBe('');

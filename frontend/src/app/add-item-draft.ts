@@ -14,6 +14,7 @@ import { Column, Item } from './models';
 import { clipboardFilesToAttach } from './paste-content';
 import { ProjectSession } from './project-session';
 import { TODO_COLUMN_MISSING, todoColumnId } from './todo-column';
+import { TRIAL_NO_FILES, Trial } from './trial';
 
 export type AddItemDraftDeps = {
   api: Api;
@@ -21,6 +22,7 @@ export type AddItemDraftDeps = {
   itemTemplates: ItemTemplatesCreateSession;
   saving: WritableSignal<boolean>;
   formError: WritableSignal<string>;
+  trial: Trial;
 };
 
 export type AddItemSubmit = {
@@ -80,6 +82,10 @@ export class AddItemDraft {
     const files = clipboardFilesToAttach(event.clipboardData);
     if (!files.length) return;
     event.preventDefault();
+    if (this.deps.trial.active()) {
+      this.pending.setHint(TRIAL_NO_FILES);
+      return;
+    }
     void this.pending.queue(files, this.deps.saving());
   }
 

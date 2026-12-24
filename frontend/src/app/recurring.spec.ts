@@ -3,6 +3,8 @@ import { TestBed } from '@angular/core/testing';
 import { of, Subject, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Api, RecurringRule } from './api';
+import type { UserPublic } from './auth';
+import { AuthSession } from './auth-session';
 import { resolvePageKind } from './header-menu';
 import { ProjectSession } from './project-session';
 import { RecurringPage } from './recurring';
@@ -211,6 +213,16 @@ describe('Recurring page', () => {
     f.detectChanges();
     expect(f.componentInstance.form.controls.enabled.value).toBe(true);
     f.destroy();
+  });
+
+  it('says on a trial that rules are not run', () => {
+    const { f } = setup();
+    const text = () => (f.nativeElement as HTMLElement).querySelector('.page-heading')!.textContent;
+    expect(text()).toContain('自動起票します');
+    TestBed.inject(AuthSession).user.set({ id: 9, trialEndsAt: '2099-01-01T00:00:00Z' } as UserPublic);
+    f.detectChanges();
+    expect(text()).toContain('お試しでは、自動起票されません。');
+    expect(text()).not.toContain('自動起票します');
   });
 
   describe('cron label (#260)', () => {

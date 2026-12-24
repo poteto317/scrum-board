@@ -50,6 +50,7 @@ import { Column, Item, RelatedItem } from './models';
 import { ASSIGNEE_PRESETS, assigneeKind } from './assignee';
 import { UsersSession } from './users-session';
 import { AuthSession } from './auth-session';
+import { Trial } from './trial';
 import { canEditItem, canManageItem, viewAccessLabel } from './item-acl';
 import { ItemAclPanel } from './item-acl-panel';
 import { formatDueAtLocal } from './due-at';
@@ -147,6 +148,7 @@ export class ItemDetail implements OnInit {
   readonly assignee = inject(ItemAssignee);
   readonly usersSession = inject(UsersSession);
   private readonly auth = inject(AuthSession);
+  protected readonly trial = inject(Trial);
   readonly favorite = inject(ItemFavorite);
   readonly acl = inject(ItemAclPanel);
   private readonly itemMenuActions = inject(ItemMenuActions);

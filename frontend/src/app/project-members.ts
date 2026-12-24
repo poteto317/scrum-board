@@ -17,6 +17,7 @@ import { errorMessage } from './api-error';
 import { AuthSession } from './auth-session';
 import { Project, ProjectMember } from './models';
 import { ProjectSession } from './project-session';
+import { Trial } from './trial';
 
 /** The members of one project: the list, adding and removing for those who may, and leaving. */
 @Component({
@@ -59,7 +60,7 @@ import { ProjectSession } from './project-session';
     } @else {
       <button type="button" class="secondary" (click)="load()">再読み込み</button>
     }
-    @if (project().canManage) {
+    @if (project().canManage && !trial.active()) {
       <form (submit)="$event.preventDefault(); add()">
         <label [attr.for]="inputId()">追加する人のログイン名</label>
         <div class="row">
@@ -124,6 +125,7 @@ export class ProjectMembers {
   private readonly api = inject(Api);
   private readonly session = inject(ProjectSession);
   readonly auth = inject(AuthSession);
+  protected readonly trial = inject(Trial);
   readonly project = input.required<Project>();
   /** The user left and cannot see the project any more, so this component is about to go away. */
   readonly left = output<void>();

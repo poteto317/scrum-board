@@ -10,6 +10,7 @@ import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { ItemTemplateCreatePanel } from './item-template-create-panel';
 import { LabelPicker } from './label-picker';
 import { LabelsSession } from './labels-session';
+import { Trial } from './trial';
 
 /**
  * The "new item" part of the board's and the backlog's dialogs: the template select and the form.
@@ -46,4 +47,5 @@ export class AddItemPanel {
   readonly labelIdsChange = output<number[]>();
 
   readonly labelsSession = inject(LabelsSession);
+  protected readonly trial = inject(Trial);
 }

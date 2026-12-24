@@ -142,7 +142,7 @@ export class CreateItemPendingAttachments {
     this._pendingBusy.set(busy);
   }
 
-  /** テスト用: hint を直接置く。 */
+  /** 添付できない理由を出す。 */
   setHint(hint: string) {
     this._pendingHint.set(hint);
   }

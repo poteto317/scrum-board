@@ -298,17 +298,19 @@
                 Todoアイテムの作成
               </label>
             </div>
-            <label class="secondary ai-chat-attach">
-              <input
-                type="file"
-                class="sr-only"
-                [accept]="imageAccept"
-                multiple
-                (change)="onComposeImageSelected($event)"
-                [attr.disabled]="imageAttachInactive() ? true : null"
-              />
-              画像・動画
-            </label>
+            @if (!trial.active()) {
+              <label class="secondary ai-chat-attach">
+                <input
+                  type="file"
+                  class="sr-only"
+                  [accept]="imageAccept"
+                  multiple
+                  (change)="onComposeImageSelected($event)"
+                  [attr.disabled]="imageAttachInactive() ? true : null"
+                />
+                画像・動画
+              </label>
+            }
             @if (editing()) {
               <button
                 type="button"

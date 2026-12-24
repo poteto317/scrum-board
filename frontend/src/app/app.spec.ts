@@ -131,6 +131,19 @@ describe('App header and sidebar', () => {
     expect(search()).toBeNull();
   });
 
+  it('shows the trial banner below the header only during a trial', () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    const publicConfig = () => of({ publicOrigin: '' });
+    expect(setup().f.nativeElement.querySelector('app-trial-banner')).toBeNull();
+    TestBed.resetTestingModule();
+    const trialEndsAt = new Date(Date.now() + 3600_000).toISOString();
+    const me = () => of({ id: 1, loginName: 'trial-1', displayName: 'お試し', disabled: false, trialEndsAt });
+    const { f } = setup({ me, publicConfig });
+    const banner = f.nativeElement.querySelector('app-trial-banner');
+    expect(banner.previousElementSibling.matches('.app-header')).toBe(true);
+    vi.unstubAllGlobals();
+  });
+
   it('renders the project switcher centered in the header', () => {
     const { f } = setup();
     const header = f.nativeElement.querySelector('.app-header') as HTMLElement;

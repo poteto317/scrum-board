@@ -26,17 +26,19 @@
   @if (form().controls.description.invalid) {
     <p class="form-error">説明は10000文字以内で入力してください。</p>
   }
-  <label class="secondary create-pending-attach">
-    <input
-      type="file"
-      class="sr-only"
-      [accept]="attachmentAccept()"
-      multiple
-      [disabled]="saving()() || pendingBusy()"
-      (change)="filesSelected.emit($event)"
-    />
-    ファイルを添付
-  </label>
+  @if (!trial.active()) {
+    <label class="secondary create-pending-attach">
+      <input
+        type="file"
+        class="sr-only"
+        [accept]="attachmentAccept()"
+        multiple
+        [disabled]="saving()() || pendingBusy()"
+        (change)="filesSelected.emit($event)"
+      />
+      ファイルを添付
+    </label>
+  }
   @if (pendingFiles().length) {
     <ul class="create-pending-files" aria-label="追加する添付">
       @for (file of pendingFiles(); track $index) {

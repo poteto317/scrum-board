@@ -14,7 +14,7 @@
     >
       リンク
     </button>
-    @if (itemNumber() > 0 && attachmentField()) {
+    @if (itemNumber() > 0 && attachmentField() && !trial.active()) {
       <button
         type="button"
         class="secondary blocks-link-btn"
