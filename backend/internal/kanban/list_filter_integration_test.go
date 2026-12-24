@@ -1,24 +1,20 @@
 package kanban
 
-import (
-	"context"
-	"testing"
-)
+import "testing"
 
 func TestListFilterMySQLCorruptJSONDoesNotOverwrite(t *testing.T) {
 	db := mysqlTestDB(t, "")
 	r := MySQLRepository{DB: db}
-	ctx := context.Background()
+	admin, ctx := adminContext(t, r)
 	if _, err := db.ExecContext(ctx, `
-UPDATE workspace_list_filter SET
+INSERT INTO user_list_filters SET user_id = ?, project_id = 1,
   board_query_text = 'saved',
-  board_status_ids = CAST('"bad"' AS JSON),
+  board_status_ids = CAST('"bad"' AS JSON), board_label_ids = CAST('[]' AS JSON),
   backlog_query_text = 'kept',
-  backlog_status_ids = CAST('[]' AS JSON)
-WHERE id = 1`); err != nil {
+  backlog_status_ids = CAST('[]' AS JSON), backlog_label_ids = CAST('[]' AS JSON)`, admin.ID); err != nil {
 		t.Fatal(err)
 	}
-	got, err := r.GetListFilter(ctx)
+	got, err := r.GetListFilter(ctx, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +26,7 @@ WHERE id = 1`); err != nil {
 	}
 	var query string
 	var raw []byte
-	if err := db.QueryRowContext(ctx, `SELECT board_query_text, board_status_ids FROM workspace_list_filter WHERE id = 1`).Scan(&query, &raw); err != nil {
+	if err := db.QueryRowContext(ctx, `SELECT board_query_text, board_status_ids FROM user_list_filters WHERE user_id = ? AND project_id = 1`, admin.ID).Scan(&query, &raw); err != nil {
 		t.Fatal(err)
 	}
 	if query != "saved" {
@@ -41,11 +37,11 @@ WHERE id = 1`); err != nil {
 func TestListFilterMySQLPutGet(t *testing.T) {
 	db := mysqlTestDB(t, "")
 	r := MySQLRepository{DB: db}
-	ctx := context.Background()
+	_, ctx := adminContext(t, r)
 	if _, err := r.CreateColumn(ctx, "Extra"); err != nil {
 		t.Fatal(err)
 	}
-	out, err := r.PutListFilter(ctx, WorkspaceListFilters{
+	out, err := r.PutListFilter(ctx, 1, WorkspaceListFilters{
 		Board:   ListFilter{Query: "  x  ", StatusIDs: []int64{1, 1, 999}},
 		Backlog: ListFilter{Query: "", StatusIDs: []int64{}},
 	})
@@ -58,7 +54,7 @@ func TestListFilterMySQLPutGet(t *testing.T) {
 	if len(out.Backlog.StatusIDs) != 0 {
 		t.Fatalf("put backlog %+v", out.Backlog)
 	}
-	got, err := r.GetListFilter(ctx)
+	got, err := r.GetListFilter(ctx, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +69,7 @@ func TestListFilterMySQLPutGet(t *testing.T) {
 func TestListFilterMySQLLabelIDsAndMigration(t *testing.T) {
 	db := mysqlTestDB(t, "")
 	r := MySQLRepository{DB: db}
-	ctx := context.Background()
+	_, ctx := adminContext(t, r)
 	l1, err := r.CreateLabel(ctx, 1, LabelInput{Name: "bug", Color: "#ef4444"})
 	if err != nil {
 		t.Fatal(err)
@@ -82,7 +78,7 @@ func TestListFilterMySQLLabelIDsAndMigration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := r.PutListFilter(ctx, WorkspaceListFilters{
+	out, err := r.PutListFilter(ctx, 1, WorkspaceListFilters{
 		Board:   ListFilter{Query: "q", StatusIDs: []int64{1}, LabelIDs: []int64{l2.ID, l1.ID, l2.ID, 99999}},
 		Backlog: ListFilter{Query: "", StatusIDs: []int64{}, LabelIDs: []int64{l1.ID}},
 	})
@@ -92,7 +88,7 @@ func TestListFilterMySQLLabelIDsAndMigration(t *testing.T) {
 	if len(out.Board.LabelIDs) != 2 || out.Board.LabelIDs[0] != l2.ID || out.Board.LabelIDs[1] != l1.ID {
 		t.Fatalf("unexpected put board labels: %+v", out.Board.LabelIDs)
 	}
-	got, err := r.GetListFilter(ctx)
+	got, err := r.GetListFilter(ctx, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,10 +97,10 @@ func TestListFilterMySQLLabelIDsAndMigration(t *testing.T) {
 	}
 
 	// Corrupt board_label_ids falls back without mutating healthy backlog.
-	if _, err := db.ExecContext(ctx, `UPDATE workspace_list_filter SET board_label_ids = CAST('"bad"' AS JSON) WHERE id = 1`); err != nil {
+	if _, err := db.ExecContext(ctx, `UPDATE user_list_filters SET board_label_ids = CAST('"bad"' AS JSON)`); err != nil {
 		t.Fatal(err)
 	}
-	got, err = r.GetListFilter(ctx)
+	got, err = r.GetListFilter(ctx, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +131,8 @@ func TestListFilterMySQLLabelIDsAndMigration(t *testing.T) {
 	if err := r.InitializeListFilter(ctx); err != nil {
 		t.Fatal(err)
 	}
-	got, err = r.GetListFilter(ctx)
+	handOutSharedSettings(t, r)
+	got, err = r.GetListFilter(ctx, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,8 +144,9 @@ func TestListFilterMySQLLabelIDsAndMigration(t *testing.T) {
 func TestListFilterMySQLInitializeSeedsTodo(t *testing.T) {
 	db := mysqlTestDB(t, "")
 	r := MySQLRepository{DB: db}
-	ctx := context.Background()
-	got, err := r.GetListFilter(ctx)
+	_, ctx := adminContext(t, r)
+	handOutSharedSettings(t, r)
+	got, err := r.GetListFilter(ctx, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +160,8 @@ func TestListFilterMySQLInitializeSeedsTodo(t *testing.T) {
 
 func TestListFilterMySQLLegacyMigrateCopiesBoardAndSeedsBacklog(t *testing.T) {
 	db := mysqlTestDB(t, "")
-	ctx := context.Background()
+	r := MySQLRepository{DB: db}
+	_, ctx := adminContext(t, r)
 	if _, err := db.ExecContext(ctx, `DROP TABLE IF EXISTS workspace_list_filter`); err != nil {
 		t.Fatal(err)
 	}
@@ -177,11 +176,11 @@ func TestListFilterMySQLLegacyMigrateCopiesBoardAndSeedsBacklog(t *testing.T) {
 	if _, err := db.ExecContext(ctx, `INSERT INTO workspace_list_filter (id, query_text, status_ids) VALUES (1, 'legacy', CAST('[2]' AS JSON))`); err != nil {
 		t.Fatal(err)
 	}
-	r := MySQLRepository{DB: db}
 	if err := r.InitializeListFilter(ctx); err != nil {
 		t.Fatal(err)
 	}
-	got, err := r.GetListFilter(ctx)
+	handOutSharedSettings(t, r)
+	got, err := r.GetListFilter(ctx, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,8 +204,8 @@ WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'workspace_list_filter'
 
 func TestListFilterMySQLResumesPartialNullableLabelColumns(t *testing.T) {
 	db := mysqlTestDB(t, "")
-	ctx := context.Background()
 	r := MySQLRepository{DB: db}
+	_, ctx := adminContext(t, r)
 	if err := r.InitializeListFilter(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +230,8 @@ func TestListFilterMySQLResumesPartialNullableLabelColumns(t *testing.T) {
 	if err != nil || !backlogReady {
 		t.Fatalf("backlog_label_ids should be NOT NULL after resume: ready=%v err=%v", backlogReady, err)
 	}
-	got, err := r.GetListFilter(ctx)
+	handOutSharedSettings(t, r)
+	got, err := r.GetListFilter(ctx, 1)
 	if err != nil {
 		t.Fatal(err)
 	}

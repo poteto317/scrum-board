@@ -194,7 +194,7 @@ VALUES (1, '', CAST(? AS JSON), CAST(? AS JSON), '', CAST(? AS JSON), CAST(? AS 
 }
 
 func (r MySQLRepository) lookupTodoColumnID(ctx context.Context) (int64, error) {
-	_, cols, err := r.columnsWithKnownIDs(ctx)
+	cols, err := r.Columns(ctx)
 	if err != nil {
 		return 0, err
 	}

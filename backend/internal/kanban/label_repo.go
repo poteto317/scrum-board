@@ -202,9 +202,9 @@ func (r MySQLRepository) DeleteLabel(ctx context.Context, id int64) error {
 	return tx.Commit()
 }
 
-// knownLabelIDs is the set of existing label ids.
-func knownLabelIDs(ctx context.Context, q queryable) (map[int64]struct{}, error) {
-	rows, err := q.QueryContext(ctx, `SELECT id FROM labels`)
+// knownLabelIDs is the set of label ids of the project.
+func knownLabelIDs(ctx context.Context, q queryable, projectID int64) (map[int64]struct{}, error) {
+	rows, err := q.QueryContext(ctx, `SELECT id FROM labels WHERE project_id=?`, projectID)
 	if err != nil {
 		return nil, err
 	}

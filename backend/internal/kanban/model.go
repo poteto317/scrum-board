@@ -366,10 +366,12 @@ type Repository interface {
 	ListCommandTemplateDefaults(context.Context) ([]int64, error)
 	ReplaceCommandTemplateDefaults(context.Context, []int64) ([]int64, error)
 	ApplyCommandTemplatesToAllItems(context.Context, []int64) error
-	GetListFilter(context.Context) (WorkspaceListFilters, error)
-	PutListFilter(context.Context, WorkspaceListFilters) (WorkspaceListFilters, error)
-	GetHeaderMenu(context.Context) (WorkspaceHeaderMenu, error)
-	PutHeaderMenu(context.Context, WorkspaceHeaderMenu) (WorkspaceHeaderMenu, error)
+	// The list filter and the header menu the user of ctx keeps for one project. Without a user the
+	// reads give the defaults, and for project 0 (none usable) empty ones.
+	GetListFilter(ctx context.Context, projectID int64) (WorkspaceListFilters, error)
+	PutListFilter(ctx context.Context, projectID int64, in WorkspaceListFilters) (WorkspaceListFilters, error)
+	GetHeaderMenu(ctx context.Context, projectID int64) (WorkspaceHeaderMenu, error)
+	PutHeaderMenu(ctx context.Context, projectID int64, in WorkspaceHeaderMenu) (WorkspaceHeaderMenu, error)
 	ListComments(context.Context, int64) ([]Comment, error)
 	ListCommentsPage(context.Context, int64, int64) (CommentPage, error)
 	GetComment(context.Context, int64, int64) (Comment, error)

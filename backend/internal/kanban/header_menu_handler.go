@@ -7,7 +7,12 @@ import (
 )
 
 func (h handler) getHeaderMenu(w http.ResponseWriter, r *http.Request) {
-	m, err := h.repo.GetHeaderMenu(r.Context())
+	projectID, err := h.resolveQueryProjectID(r)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	m, err := h.repo.GetHeaderMenu(r.Context(), projectID)
 	if err != nil {
 		fail(w, err)
 		return
@@ -16,11 +21,18 @@ func (h handler) getHeaderMenu(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h handler) putHeaderMenu(w http.ResponseWriter, r *http.Request) {
+	if _, ok := requireUser(w, r); !ok {
+		return
+	}
 	m, ok := decodeWorkspaceHeaderMenu(w, r)
 	if !ok {
 		return
 	}
-	out, err := h.repo.PutHeaderMenu(r.Context(), m)
+	projectID, ok := h.viewSettingsProject(w, r)
+	if !ok {
+		return
+	}
+	out, err := h.repo.PutHeaderMenu(r.Context(), projectID, m)
 	if err != nil {
 		fail(w, err)
 		return
