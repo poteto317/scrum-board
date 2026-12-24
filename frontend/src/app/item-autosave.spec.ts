@@ -63,6 +63,58 @@ describe('ItemAutosave', () => {
     expect(edit.form.controls.title.value).toBe('hello ');
     expect(edit.hasChanges()).toBe(false);
   });
+  describe('when a save with a status is refused as wrong (400)', () => {
+    const refuse = (index: number) =>
+      requests[index].response.error({ status: 400, error: { message: '列がありません' } });
+
+    it('goes back to the saved status, and sends the rest again without it, once', async () => {
+      edit.form.patchValue({ columnId: 2, title: '編集' });
+      const settled = edit.settle();
+      expect(requests[0].patch).toEqual({ columnId: 2, title: '編集' });
+      refuse(0);
+      expect(await settled).toBe(false);
+      expect(edit.form.controls.columnId.value).toBe(1);
+      vi.advanceTimersByTime(600);
+      expect(requests[1].patch).toEqual({ title: '編集' });
+      refuse(1);
+      expect(edit.error()).toBe('列がありません');
+      vi.advanceTimersByTime(5000);
+      expect(requests).toHaveLength(2);
+      expect(edit.form.controls.title.value).toBe('編集');
+    });
+
+    it('has nothing left when only the status was sent, though it was not saved', async () => {
+      edit.form.controls.columnId.setValue(2);
+      const settled = edit.settle();
+      refuse(0);
+      expect(await settled).toBe(false);
+      expect(edit.hasChanges()).toBe(false);
+      expect(edit.error()).toBe('');
+      vi.advanceTimersByTime(5000);
+      expect(requests).toHaveLength(1);
+    });
+
+    it('tells it until another status is chosen, also after the rest was saved', () => {
+      edit.form.patchValue({ columnId: 2, title: '編集' });
+      edit.flush();
+      expect(edit.columnRefused()).toBe(false);
+      refuse(0);
+      vi.advanceTimersByTime(600);
+      finish(1);
+      expect([edit.columnRefused(), edit.error(), edit.hasChanges()]).toEqual([true, '', false]);
+      edit.form.controls.columnId.setValue(3);
+      expect(edit.columnRefused()).toBe(false);
+    });
+
+    it('keeps a status chosen while the save was on its way', () => {
+      edit.form.controls.columnId.setValue(2);
+      edit.flush();
+      edit.form.controls.columnId.setValue(3);
+      refuse(0);
+      expect(edit.form.controls.columnId.value).toBe(3);
+      expect(edit.hasChanges()).toBe(true);
+    });
+  });
   it('caps continuous typing at two seconds', () => {
     for (let i = 0; i < 5; i++) {
       edit.form.controls.title.setValue(`入力${i}`);
