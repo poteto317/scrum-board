@@ -129,7 +129,7 @@ Cloud Scheduler calls six session-exempt routes (`/api/trash/purge`, `/api/sessi
 - Docker Compose binds services to `127.0.0.1` by default. Do not expose the stack to the public internet without TLS and reviewing auth settings.
 - Default database passwords in `.env.example` / Compose (`scrum_dev`, `root_dev_only`) and local seed passwords (`local_dev_admin`, etc.) are for **local development only**. Change them before any shared or hosted use.
 - Production deploy uses Secret Manager for `DB_PASSWORD`, `ADMIN_INITIAL_PASSWORD` and `SCHEDULER_JOB_TOKEN`. Rotate values and restrict IAM.
-- Optional AI card formatting (`POST /api/cards/refined`) sends draft text to Anthropic when `ANTHROPIC_API_KEY` is set and may incur usage charges. Keep the key in an untracked `.env` (or your secret store), never in git.
+- Optional AI card formatting (`POST /api/items/refined`) sends draft text to Anthropic when `ANTHROPIC_API_KEY` is set and may incur usage charges. Keep the key in an untracked `.env` (or your secret store), never in git. Each non-admin user has a daily limit for the AI chats (`AI_CHAT_DAILY_LIMIT`) and one for proofreading and AI card creation (`AI_FORMAT_DAILY_LIMIT`), 20 each by default; `0` turns a limit off.
 
 ## Secret hygiene
 
