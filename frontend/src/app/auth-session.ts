@@ -7,6 +7,7 @@ import { UserPublic, isUnauthorized } from './auth';
 import { LabelsSession } from './labels-session';
 import { ProjectBoardCache } from './project-board-cache';
 import { ProjectSession } from './project-session';
+import type { SignUpInput } from './sign-up-input';
 import { UsersSession } from './users-session';
 
 export type AuthStatus = 'unknown' | 'authenticated' | 'anonymous' | 'error';
@@ -88,6 +89,11 @@ export class AuthSession {
 
   login(loginName: string, password: string): Observable<UserPublic> {
     return this.startSession(this.api.login(loginName, password));
+  }
+
+  /** アカウントを作り、そのままログインする */
+  signUp(input: SignUpInput): Observable<UserPublic> {
+    return this.startSession(this.api.signUp(input));
   }
 
   loginWithFirebase(idToken: string): Observable<UserPublic> {
