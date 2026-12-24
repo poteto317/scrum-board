@@ -625,3 +625,47 @@ func (m *memoryRepo) UserByGitHubID(ctx context.Context, githubID int64) (User, 
 	}
 	return User{}, ErrNotFound
 }
+
+type oauthAccountKey struct {
+	provider string
+	userID   int64
+}
+
+func (m *memoryRepo) OAuthLinked(ctx context.Context, provider string, id int64) (bool, error) {
+	m.accountLinkMu.Lock()
+	defer m.accountLinkMu.Unlock()
+	if u, err := m.GetUser(ctx, id); err != nil || u.Disabled {
+		return false, ErrNotFound
+	}
+	_, linked := m.oauthSubjects[oauthAccountKey{provider, id}]
+	return linked, nil
+}
+func (m *memoryRepo) LinkOAuth(ctx context.Context, provider string, id int64, subject string) error {
+	m.accountLinkMu.Lock()
+	defer m.accountLinkMu.Unlock()
+	if u, err := m.GetUser(ctx, id); err != nil || u.Disabled || !validOAuthSubject(subject) {
+		return ErrNotFound
+	}
+	for owner, linked := range m.oauthSubjects {
+		if owner.provider == provider && (owner.userID == id || linked == subject) {
+			return errOAuthLinkConflict
+		}
+	}
+	if m.oauthSubjects == nil {
+		m.oauthSubjects = make(map[oauthAccountKey]string)
+	}
+	m.oauthSubjects[oauthAccountKey{provider, id}] = subject
+	return nil
+}
+func (m *memoryRepo) UserByOAuthSubject(ctx context.Context, provider, subject string) (User, error) {
+	m.accountLinkMu.Lock()
+	defer m.accountLinkMu.Unlock()
+	for owner, linked := range m.oauthSubjects {
+		if owner.provider == provider && linked == subject {
+			if u, err := m.GetUser(ctx, owner.userID); err == nil && !u.Disabled {
+				return u, nil
+			}
+		}
+	}
+	return User{}, ErrNotFound
+}

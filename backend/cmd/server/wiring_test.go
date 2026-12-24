@@ -865,6 +865,13 @@ func TestUploadTimeoutExceedsServerDefaultDeadlines(t *testing.T) {
 	}
 }
 
+func (*smallRepo) OAuthLinked(context.Context, string, int64) (bool, error) {
+	panic("not used")
+}
+func (*smallRepo) LinkOAuth(context.Context, string, int64, string) error { panic("not used") }
+func (*smallRepo) UserByOAuthSubject(context.Context, string, string) (kanban.User, error) {
+	panic("not used")
+}
 func (*smallRepo) GitHubLinked(context.Context, int64) (bool, error) {
 	return false, kanban.ErrNotFound
 }

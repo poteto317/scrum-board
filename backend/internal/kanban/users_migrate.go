@@ -37,6 +37,16 @@ const githubAccountsDDL = `CREATE TABLE IF NOT EXISTS user_github_accounts (
  CONSTRAINT fk_github_accounts_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB`
 
+// Keep in sync with database/init/001_schema.sql (user_oauth_accounts).
+const oauthAccountsDDL = `CREATE TABLE IF NOT EXISTS user_oauth_accounts (
+ user_id BIGINT NOT NULL,
+ provider VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ subject VARBINARY(255) NOT NULL,
+ PRIMARY KEY (user_id, provider),
+ UNIQUE KEY uq_user_oauth_accounts_subject (provider, subject),
+ CONSTRAINT fk_oauth_accounts_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB`
+
 // Keep in sync with database/init/001_schema.sql (sessions).
 const sessionsDDL = `CREATE TABLE IF NOT EXISTS sessions (
   id VARCHAR(64) NOT NULL PRIMARY KEY,
@@ -58,6 +68,9 @@ func (r MySQLRepository) InitializeUsers(ctx context.Context) error {
 	}
 	if _, err := r.DB.ExecContext(ctx, githubAccountsDDL); err != nil {
 		return fmt.Errorf("create user_github_accounts: %w", err)
+	}
+	if _, err := r.DB.ExecContext(ctx, oauthAccountsDDL); err != nil {
+		return fmt.Errorf("create user_oauth_accounts: %w", err)
 	}
 	if err := r.ensureUsersPasswordChangedAt(ctx); err != nil {
 		return err
