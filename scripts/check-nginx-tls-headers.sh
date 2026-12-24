@@ -32,14 +32,15 @@ do
     exit 1
   fi
 done
-# Keep rate limits on both the form login and other API requests.
+# Keep rate limits on the form login, sign-up and other API requests.
 grep -q 'location /api/' "$CONF"
 awk '
   /location = \/api\/auth\/login/,/^    \}/ { if ($0 ~ /limit_req zone=api_login /) login_limit=1 }
+  /location = \/api\/auth\/signup/,/^    \}/ { if ($0 ~ /limit_req zone=api_signup /) signup_limit=1 }
   /location \/api\//,/^    \}/ { if ($0 ~ /limit_req zone=api_general /) api_limit=1 }
-  END { exit (login_limit && api_limit) ? 0 : 1 }
+  END { exit (login_limit && signup_limit && api_limit) ? 0 : 1 }
 ' "$CONF" || {
-  echo "error: rate limits required in /api/auth/login and /api/ locations" >&2
+  echo "error: rate limits required in /api/auth/login, /api/auth/signup and /api/ locations" >&2
   exit 1
 }
 if grep -q 'proxy_set_header X-Forwarded-Proto \$scheme' "$CONF"; then

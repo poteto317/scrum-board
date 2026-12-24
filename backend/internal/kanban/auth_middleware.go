@@ -31,6 +31,8 @@ func sessionExempt(r *http.Request) bool {
 		return true
 	case r.Method == http.MethodPost && path == "/api/auth/login":
 		return true
+	case r.Method == http.MethodPost && path == "/api/auth/signup":
+		return true
 	case r.Method == http.MethodPost && path == "/api/auth/firebase":
 		return true
 	case r.Method == http.MethodPost && path == "/api/auth/logout":

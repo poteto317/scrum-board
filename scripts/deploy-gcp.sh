@@ -12,6 +12,9 @@
 #   ANTHROPIC_API_KEY (non-empty → SM mount; empty → omit from --set-secrets, clears prior mount),
 #   AI_CHAT_DAILY_LIMIT, AI_FORMAT_DAILY_LIMIT (AI uses per person and day; unset → 20, 0 → no limit.
 #   Each deploy replaces every env var, so pass a changed value every time),
+#   SIGNUP_ENABLED (true → anyone can create an account; unset → off; read "会員登録" in README.md first),
+#   SIGNUP_DAILY_LIMIT (accounts in 24 hours, unset → 100). Pass both every time too: a deploy without
+#   SIGNUP_ENABLED turns sign-up off,
 #   GITHUB_OAUTH_CLIENT_ID and GITHUB_OAUTH_CLIENT_SECRET (both non-empty → GitHub login on;
 #   the secret is SM mounted),
 #   SECRET_ID_*,
@@ -461,6 +464,12 @@ trap 'rm -f "$ENV_VARS_FILE" "$ENV_YAML_FILE" ${KEYS_STATE_FILE:+"$KEYS_STATE_FI
   fi
   if [[ -n "${AI_FORMAT_DAILY_LIMIT:-}" ]]; then
     echo "AI_FORMAT_DAILY_LIMIT: $(yaml_env_value "$AI_FORMAT_DAILY_LIMIT")"
+  fi
+  if [[ -n "${SIGNUP_ENABLED:-}" ]]; then
+    echo "SIGNUP_ENABLED: $(yaml_env_value "$SIGNUP_ENABLED")"
+  fi
+  if [[ -n "${SIGNUP_DAILY_LIMIT:-}" ]]; then
+    echo "SIGNUP_DAILY_LIMIT: $(yaml_env_value "$SIGNUP_DAILY_LIMIT")"
   fi
   echo "AUTH_USER: $(yaml_env_value "$AUTH_USER")"
   echo "ATTACHMENT_GCS_BUCKET: $(yaml_env_value "$ATTACHMENT_GCS_BUCKET")"

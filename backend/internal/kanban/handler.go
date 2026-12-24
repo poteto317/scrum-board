@@ -33,6 +33,11 @@ type handler struct {
 	apiKeyAttempts LoginAttemptLimiter
 	// firebaseAttempts limits Firebase exchange failures (same thresholds, separate counters).
 	firebaseAttempts LoginAttemptLimiter
+	// signUpConfig says whether people may create accounts; signUpAttempts limits the login names they
+	// ask for in vain per client IP (same thresholds, separate counters).
+	signUpConfig   SignUpConfig
+	signUpAttempts LoginAttemptLimiter
+	signUps        *inFlight[string] // by network
 	// schedulerAttempts limits X-Scheduler-Token failures per client IP (same thresholds, separate counters).
 	schedulerAttempts LoginAttemptLimiter
 	// checkPassword compares a bcrypt hash; injectable so tests can pin "always compare once" (L-085).
@@ -87,6 +92,11 @@ func WithAIChat(c ItemChatter) Option {
 // WithPublicOrigin sets the canonical public origin for GET /api/public-config (already normalized).
 func WithPublicOrigin(origin string) Option {
 	return func(h *handler) { h.publicOrigin = NormalizePublicOrigin(origin) }
+}
+
+// WithSignUp opens or closes sign-up (closed by default).
+func WithSignUp(cfg SignUpConfig) Option {
+	return func(h *handler) { h.signUpConfig = cfg }
 }
 
 // WithPRTitleResolver injects PR title resolution for tests; production uses GitHub with optional GITHUB_TOKEN.
@@ -264,6 +274,8 @@ func NewHandler(repo Repository, opts ...Option) http.Handler {
 		apiKeyAttempts:    NewMemoryLoginAttemptLimiter(),
 		firebaseAttempts:  NewMemoryLoginAttemptLimiter(),
 		schedulerAttempts: NewMemoryLoginAttemptLimiter(),
+		signUpAttempts:    NewMemoryLoginAttemptLimiter(),
+		signUps:           newInFlight[string](),
 		checkPassword:     CheckPassword,
 		credSuccessCache:  newCredentialSuccessCache(),
 		messageMax:        maxAIChatMessageLen,

@@ -76,9 +76,11 @@ func buildHandler(repo kanban.Repository, getenv func(string) string, opts ...op
 	handlerOpts = append(handlerOpts, kanban.WithAILimits(limits))
 	handlerOpts = append(handlerOpts, kanban.WithPublicOrigin(getenv("PUBLIC_ORIGIN")))
 	handlerOpts = append(handlerOpts, kanban.WithSchedulerJobToken(strings.TrimSpace(getenv("SCHEDULER_JOB_TOKEN"))))
-	if cfg := firebasePublicFromEnv(getenv); cfg != nil {
-		handlerOpts = append(handlerOpts, kanban.WithFirebasePublicConfig(cfg))
+	firebase := firebasePublicFromEnv(getenv)
+	if firebase != nil {
+		handlerOpts = append(handlerOpts, kanban.WithFirebasePublicConfig(firebase))
 	}
+	handlerOpts = append(handlerOpts, kanban.WithSignUp(signUpConfig(getenv, firebase != nil)))
 	if projectID := strings.TrimSpace(getenv("FIREBASE_PROJECT_ID")); projectID != "" {
 		handlerOpts = append(handlerOpts, kanban.WithFirebaseTokenVerifier(kanban.NewGoogleFirebaseVerifier(projectID)))
 	}
@@ -89,6 +91,17 @@ func buildHandler(repo kanban.Repository, getenv func(string) string, opts ...op
 	)
 	handlerOpts = append(handlerOpts, kanban.WithBlobStorage(kanban.NewBlobStorageFromEnv(context.Background(), getenv)))
 	return withRouteTimeouts(kanban.NewHandler(repo, handlerOpts...))
+}
+
+// signUpConfig is closed when Firebase is configured: the login page then only takes Firebase
+// accounts, so people who signed up could not log in.
+func signUpConfig(getenv func(string) string, firebase bool) kanban.SignUpConfig {
+	cfg := kanban.ParseSignUpConfig(getenv)
+	if cfg.Enabled && firebase {
+		slog.Warn("SIGNUP_ENABLED ignored; sign-up stays off", "reason", "Firebase login is configured")
+		cfg.Enabled = false
+	}
+	return cfg
 }
 
 func firebasePublicFromEnv(getenv func(string) string) *kanban.FirebasePublicConfig {

@@ -117,6 +117,71 @@ paths:
                 password:
                   type: string
               additionalProperties: false
+  /api/auth/signup:
+    post:
+      summary: 会員登録（誰でもアカウントを作り、そのままログインする）
+      operationId: post_api_auth_signup
+      responses:
+        '201':
+          description: '登録成功。ログインと同じ形の利用者を返す（Set-Cookie: sb_session）。ロールは常に member'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JsonValue'
+        '400':
+          description: 入力の誤り（決まりに合わない値は `code` が `invalid`。JSON の誤りと未知の項目には `code` が無い）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 登録が無効（`code` は `signup_disabled`）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: 使えないログイン名（`login_name_taken`。使用中、似た名前、予約済みのどれかは区別しない）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: 上限（`code` は `signup_attempts`、`signup_network_limit`、`signup_daily_limit` のどれか）。ゲートウェイの 429 は本文形式が異なる場合がある
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: 混雑（`signup_busy`）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security: []
+      description: >-
+        セッション Cookie 不要（sessionExempt）。`SIGNUP_ENABLED=true` のときだけ使える。
+        `Content-Type: application/json` 必須。Origin の検証は冒頭の共通の拒否（#172）に従う。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - loginName
+              - password
+              properties:
+                loginName:
+                  type: string
+                  description: 前後の空白を除き小文字にする。半角英数字と . _ - の 3〜30 文字で、先頭と末尾は英数字
+                password:
+                  type: string
+                  description: 8 文字以上、72 バイト以下。ログイン名と同じ値は不可
+                displayName:
+                  type: string
+                  description: 80 文字以下。空ならログイン名
+              additionalProperties: false
   /api/auth/google/challenge:
     get:
       operationId: get_api_auth_google_challenge
@@ -3806,7 +3871,7 @@ paths:
     post:
       summary: プロジェクト作成
       operationId: post_api_projects
-      description: 標準の 5 列（Todo、Doing、Review、Done、Close）を持つプロジェクトを作る。
+      description: 標準の 5 列（Todo、Doing、Review、Done、Close）を持つプロジェクトを作る。管理者以外が作れるのは 3 件まで。
       responses:
         '201':
           description: 作成成功
@@ -3822,6 +3887,12 @@ paths:
                 $ref: '#/components/schemas/Error'
         '401':
           description: 未認証
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: 作れる数の上限（`code` は `project_limit`）
           content:
             application/json:
               schema:
@@ -4836,7 +4907,7 @@ paths:
       responses:
         '200':
           description: >-
-            成功。Google 設定時のみ `googleClientId`、GitHub ログイン設定時のみ `githubLogin: true` を返す。`publicOrigin` に加え、FIREBASE_API_KEY / FIREBASE_AUTH_DOMAIN / FIREBASE_PROJECT_ID
+            成功。Google 設定時のみ `googleClientId`、GitHub ログイン設定時のみ `githubLogin: true`、会員登録が有効なときのみ `signup: true` を返す。`publicOrigin` に加え、FIREBASE_API_KEY / FIREBASE_AUTH_DOMAIN / FIREBASE_PROJECT_ID
             が揃うときだけ `firebase: { apiKey, authDomain, projectId }` を含む（欠けるときはキー省略）。
           content:
             application/json:
