@@ -2,7 +2,6 @@ import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } f
 import { Subscription } from 'rxjs';
 import { Api } from './api';
 import { scopedProjectId } from './api-query';
-import { columnsForProject } from './column-scope';
 import { resolveBoardMetaConditional } from './conditional-get';
 import { ItemAutosave } from './item-autosave';
 import { Column } from './models';
@@ -24,9 +23,7 @@ export class ItemColumns {
     const loaded = this.loaded();
     return !!loaded && loaded.projectId === this.projectId();
   });
-  readonly columns = computed(() =>
-    this.ready() ? columnsForProject(this.loaded()!.columns, this.projectId()) : [],
-  );
+  readonly columns = computed(() => (this.ready() ? this.loaded()!.columns : []));
 
   constructor() {
     effect(() => {

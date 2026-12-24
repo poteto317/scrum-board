@@ -78,9 +78,8 @@ describe('Board shown from the cache on return (#124)', () => {
     vi.restoreAllMocks();
   });
 
-  it('hides scoped columns from cached and fresh boards and falls back to Todo on mobile', () => {
+  it('falls back to Todo on mobile when the chosen column is not one of the project', () => {
     const data = boardData([]);
-    data.columns.push({ id: 12, name: '受付', position: 2, projectIds: [8] });
     data.settings!.mobileBoardColumnId = 12;
     const { f, held } = mountBoard({ cached: data });
     expect(f.componentInstance.columns().map((c) => c.id)).toEqual([1, 2]);
@@ -109,7 +108,7 @@ describe('Board shown from the cache on return (#124)', () => {
   it('ignores a reorder response for the previous project', () => {
     const { f, held, session, cache } = mountBoard({});
     const data = boardData([]);
-    data.columns.push({ id: 12, name: '受付', position: 2, projectIds: [1] });
+    data.columns.push({ id: 12, name: '受付', position: 2 });
     held.next(data);
     held.complete();
     const pending = new Subject<{ columns: BoardData['columns'] }>();
@@ -242,7 +241,7 @@ describe('Board shown from the cache on return (#124)', () => {
     const board = f.componentInstance;
     const data = boardData([]);
     data.settings!.cardLayout = 'free';
-    data.columns.push({ id: 12, name: '受付', position: 2, projectIds: [1] });
+    data.columns.push({ id: 12, name: '受付', position: 2 });
     held.next(data);
     held.complete();
     const pending = new Subject<never>();

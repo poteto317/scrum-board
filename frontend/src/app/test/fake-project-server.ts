@@ -15,8 +15,8 @@ export function fakeProjectServer() {
   const server = { active: 1, revision: 1, listFails: false };
   const meta = (projectId = server.active) => ({
     columns: [
-      { id: 1, name: 'Todo', position: 0 },
-      { id: 10 + projectId, name: `Only P${projectId}`, position: 1, projectIds: [projectId] },
+      { id: 100 + projectId, name: 'Todo', position: 0 },
+      { id: 10 + projectId, name: `Only P${projectId}`, position: 1 },
     ],
     settings: { cardLayout: 'pack' as const, activeProjectId: server.active },
   });
@@ -24,7 +24,7 @@ export function fakeProjectServer() {
     itemFixture({
       id: projectId,
       projectId,
-      columnId: 1,
+      columnId: 100 + projectId,
       title: `P${projectId}`,
       position: 0,
     }),

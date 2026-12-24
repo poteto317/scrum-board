@@ -272,9 +272,9 @@ describe('SettingsPage', () => {
     expect(getAICredits).toHaveBeenCalledTimes(2);
   });
 
-  it.each([true, false])('shows project scope settings only to admins (admin=%s)', (isAdmin) => {
-    const { f } = setup({ isAdmin });
-    expect(!!f.nativeElement.querySelector('app-column-scope-settings')).toBe(isAdmin);
+  it('has no setting for the projects of a status: each project has its own', () => {
+    const { f } = setup({ isAdmin: true });
+    expect(f.nativeElement.textContent).not.toContain('ステータスの表示対象');
   });
 
   it('shows low remaining status with message', () => {

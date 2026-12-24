@@ -72,7 +72,6 @@ export class Api {
   readonly listProjectMembers = this.boardArea.listProjectMembers;
   readonly addProjectMember = this.boardArea.addProjectMember;
   readonly removeProjectMember = this.boardArea.removeProjectMember;
-  readonly setColumnProjects = this.boardArea.setColumnProjects;
   readonly createColumn = this.boardArea.createColumn;
   readonly reorderColumns = this.boardArea.reorderColumns;
   readonly reorderItems = this.boardArea.reorderItems;

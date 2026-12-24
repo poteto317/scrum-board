@@ -1,7 +1,6 @@
 import type { Label } from './label';
 
 export interface Column {
-  projectIds?: number[];
   id: number;
   name: string;
   position: number;

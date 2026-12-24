@@ -67,7 +67,6 @@ const CALLS: Record<string, ((api: Api) => unknown)[]> = {
   listProjectMembers: one((a) => a.listProjectMembers(12)),
   addProjectMember: one((a) => a.addProjectMember(12, 'n')),
   removeProjectMember: one((a) => a.removeProjectMember(12, 8)),
-  setColumnProjects: one((a) => a.setColumnProjects(12, [8])),
   createColumn: optional((a, p) => a.createColumn('n', p)),
   reorderColumns: one((a) => a.reorderColumns([2, 1])),
   reorderItems: one((a) => a.reorderItems([{ columnId: 1, itemIds: [2] }])),
@@ -383,7 +382,6 @@ const EXPECTED: Record<string, string[]> = {
   listProjectMembers: ['GET /api/projects/12/members'],
   addProjectMember: ['POST /api/projects/12/members {"loginName":"n"}'],
   removeProjectMember: ['DELETE /api/projects/12/members/8'],
-  setColumnProjects: ['PUT /api/columns/12/projects {"projectIds":[8]}'],
   createColumn: [
     'POST /api/columns?projectId=7 {"name":"n"}',
     'POST /api/columns {"name":"n"}',

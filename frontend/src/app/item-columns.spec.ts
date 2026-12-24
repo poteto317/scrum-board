@@ -32,7 +32,7 @@ describe('ItemColumns', () => {
     );
     TestBed.tick();
   }
-  const column = (id: number, projectIds?: number[]) => ({ id, name: `C${id}`, position: id, projectIds });
+  const column = (id: number) => ({ id, name: `C${id}`, position: id });
   const ok = (id: number, etag = '"e"') => ({
     status: 'ok' as const,
     etag,
@@ -42,7 +42,7 @@ describe('ItemColumns', () => {
 
   it('asks for nothing while there is no item, or when its columns are here', () => {
     TestBed.tick();
-    columns.set(1, [column(1), column(2, [2])]);
+    columns.set(1, [column(1)]);
     show(1);
     expect(boardMetaConditional).not.toHaveBeenCalled();
     expect([columns.ready(), ids()]).toEqual([true, [1]]);
