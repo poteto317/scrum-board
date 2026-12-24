@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { oauthNotice } from './oauth-notice';
-import { apple, github } from './oauth-provider';
+import { apple, github, x } from './oauth-provider';
 
 describe('oauthNotice', () => {
   it.each([
     [github, 'GitHub ログインに失敗', 'GitHub との連携に失敗', 'GitHub アカウントを連携しました'],
     [apple, 'Apple ログインに失敗', 'Apple との連携に失敗', 'Apple アカウントを連携しました'],
+    [x, 'X ログインに失敗', 'X との連携に失敗', 'X アカウントを連携しました'],
   ])('maps the callback result for each page ($name)', (provider, login, settings, linked) => {
     expect(oauthNotice(provider, 'failed', 'login')).toMatchObject({ error: true });
     expect(oauthNotice(provider, 'failed', 'login')!.text).toContain(login);

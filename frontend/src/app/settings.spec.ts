@@ -48,7 +48,7 @@ function setup(opts: {
   logout?: ReturnType<typeof vi.fn>;
   boardMeta?: ReturnType<typeof vi.fn>;
   patchBoardSettings?: ReturnType<typeof vi.fn>;
-  oauth?: { githubLogin?: boolean; appleLogin?: boolean };
+  oauth?: { githubLogin?: boolean; appleLogin?: boolean; xLogin?: boolean };
   getSecurityAudit?: ReturnType<typeof vi.fn>;
 } = {}) {
   const getAIUsage = opts.getAIUsage ?? vi.fn(() => of(okUsage));
@@ -142,7 +142,7 @@ describe('SettingsPage', () => {
   });
 
   it('shows a section for each configured provider', () => {
-    const headings = (oauth?: { githubLogin?: boolean; appleLogin?: boolean }) => {
+    const headings = (oauth?: Record<string, boolean>) => {
       const el = setup({ oauth }).f.nativeElement as HTMLElement;
       const found = [...el.querySelectorAll('section:has(app-oauth-link)')].map((section) => [
         section.querySelector(`#${section.getAttribute('aria-labelledby')}`)!.textContent,
@@ -153,10 +153,16 @@ describe('SettingsPage', () => {
     };
     const github = ['GitHub アカウント連携', 'GitHub と連携'];
     const apple = ['Apple アカウント連携', 'Apple と連携'];
+    const x = ['X アカウント連携', 'X と連携'];
     expect(headings()).toEqual([]);
     expect(headings({ githubLogin: true })).toEqual([github]);
     expect(headings({ appleLogin: true })).toEqual([apple]);
-    expect(headings({ githubLogin: true, appleLogin: true })).toEqual([github, apple]);
+    expect(headings({ xLogin: true })).toEqual([x]);
+    expect(headings({ githubLogin: true, appleLogin: true, xLogin: true })).toEqual([
+      github,
+      apple,
+      x,
+    ]);
   });
 
   it('shows the issued scope in the one-time result and key list', () => {

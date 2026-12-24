@@ -215,6 +215,7 @@ describe('Login page with other providers', () => {
   it.each([
     ['githubLogin', 'GitHub でログイン', '/api/auth/github/start?returnUrl=%2Fitems%2F1'],
     ['appleLogin', 'Appleでサインイン', '/api/auth/apple/start?returnUrl=%2Fitems%2F1'],
+    ['xLogin', 'X でログイン', '/api/auth/x/start?returnUrl=%2Fitems%2F1'],
   ])('starts the flow of the provider with the return URL (%s)', (flag, label, url) => {
     const { buttons, labels, navigate } = setup({ returnUrl: '/items/1' }, { [flag]: true });
     expect(labels()).toEqual([label]);
@@ -224,22 +225,25 @@ describe('Login page with other providers', () => {
 
   it('offers them together with the Firebase form and hides them when not configured', () => {
     const firebase = { apiKey: 'k', authDomain: 'd', projectId: 'p' };
-    const both = { appleLogin: true, githubLogin: true };
-    expect(setup({}, { ...both, firebase }).labels()).toEqual([
+    const all = { xLogin: true, appleLogin: true, githubLogin: true };
+    expect(setup({}, { ...all, firebase }).labels()).toEqual([
       'GitHub でログイン',
       'Appleでサインイン',
+      'X でログイン',
     ]);
     TestBed.resetTestingModule();
     const { el, labels } = setup({}, {});
     expect(labels()).toEqual([]);
     expect(el.textContent).not.toContain('GitHub');
     expect(el.textContent).not.toContain('Apple');
+    expect(el.textContent).not.toContain('X で');
     expect(el.textContent).not.toContain('サインイン');
   });
 
   it.each([
     [{ github: 'failed' }, 'GitHub ログインに失敗'],
     [{ apple: 'failed' }, 'Apple ログインに失敗'],
+    [{ x: 'failed' }, 'X ログインに失敗'],
     [{ apple: 'limited' }, '試行回数が上限に達しました'],
   ])('shows why the login did not complete (%o)', (query, text) => {
     const { el } = setup(query);

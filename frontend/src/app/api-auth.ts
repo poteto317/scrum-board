@@ -15,6 +15,7 @@ export type PublicConfig = {
   googleClientId?: string;
   githubLogin?: boolean;
   appleLogin?: boolean;
+  xLogin?: boolean;
   /** 会員登録を受け付けているときだけ true */
   signup?: boolean;
   firebase?: FirebasePublicConfig;
