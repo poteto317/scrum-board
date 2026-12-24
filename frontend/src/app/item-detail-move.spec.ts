@@ -105,7 +105,13 @@ function fakeServer() {
     patchBoardSettings: (p: { activeProjectId: number }) =>
       of({ settings: { cardLayout: 'pack' as const, activeProjectId: p.activeProjectId } }),
     listCommandTemplates: () => of({ templates: [] }),
-    listItemCommandTemplatesByNumber: vi.fn(() => of({ templates: [] })),
+    listItemCommandTemplatesByNumber: vi.fn(
+      (_number: number, _projectId?: number): Observable<{ templates: never[] }> =>
+        of({ templates: [] }),
+    ),
+    replaceItemCommandTemplatesByNumber: vi.fn(() => of({ templates: [] })),
+    deleteCommandTemplate: () => of(undefined),
+    applyCommandTemplatesToAllItems: () => of(undefined),
     listLabels: vi.fn((projectId: number) => of({ labels: [LABEL[projectId]] })),
     listUsers: () => of([]),
     listAttachments: () => of([]),
@@ -145,6 +151,7 @@ describe('ItemDetail after a move to another project', () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     TestBed.resetTestingModule();
     vi.useRealTimers();
   });
@@ -345,6 +352,40 @@ describe('ItemDetail after a move to another project', () => {
       late.complete();
       await settle();
       expect(labelIds()).toEqual([]);
+    });
+  });
+
+  describe.each([
+    ['deleting a command', () => detail.deleteCatalogCommand(5)],
+    [
+      'applying the commands to all items',
+      () => {
+        vi.spyOn(window, 'confirm').mockReturnValue(true);
+        detail.applyCommandsToAllItems();
+      },
+    ],
+  ])('%s', (_name, act) => {
+    const read = () => fake.api.listItemCommandTemplatesByNumber;
+
+    it('reads the commands of the item again, wherever the active project is', async () => {
+      TestBed.inject(ProjectSession).activeId.set(2);
+      read().mockClear();
+      act();
+      await settle();
+      expect(read().mock.calls).toEqual([[3, 1]]);
+    });
+
+    it('stays on the item after a move by someone else, for reading and saving', async () => {
+      fake.server.move(18, 2);
+      detail.form.controls.title.setValue('edited');
+      await settle(700);
+      read().mockClear();
+      act();
+      await settle();
+      expect(read().mock.calls).toEqual([[9, 2]]);
+      detail.itemCommands.toggle(5, true);
+      detail.itemCommands.save();
+      expect(fake.api.replaceItemCommandTemplatesByNumber).toHaveBeenCalledWith(9, [5], 2);
     });
   });
 

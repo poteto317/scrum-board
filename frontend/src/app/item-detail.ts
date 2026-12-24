@@ -960,10 +960,7 @@ export class ItemDetail implements OnInit {
 
   applyCommandsToAllItems() {
     if (!this.canAdministerCommandTemplates()) return;
-    this.commands.applyToAllItems(undefined, () => {
-      const card = this.item();
-      if (card) this.itemCommands.load(card.number);
-    });
+    this.commands.applyToAllItems(undefined, () => this.itemCommands.reload());
   }
 
   setCommandDefaults() {
@@ -973,10 +970,7 @@ export class ItemDetail implements OnInit {
 
   deleteCatalogCommand(id: number) {
     if (!this.canAdministerCommandTemplates()) return;
-    this.commands.delete(id, () => {
-      const card = this.item();
-      if (card) this.itemCommands.load(card.number);
-    });
+    this.commands.delete(id, () => this.itemCommands.reload());
   }
 
   @HostListener('document:click', ['$event'])
