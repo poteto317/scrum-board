@@ -21,6 +21,7 @@ type memoryRepo struct {
 	accountLinkMu        sync.Mutex
 	googleSubjects       map[int64]string
 	githubIDs            map[int64]int64
+	oauthSubjects        map[oauthAccountKey]string
 	columns              []Column
 	cards                map[int64]Item
 	next                 int64

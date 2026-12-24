@@ -166,6 +166,14 @@ CREATE TABLE IF NOT EXISTS user_github_accounts (
  github_id BIGINT NOT NULL UNIQUE,
  CONSTRAINT fk_github_accounts_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS user_oauth_accounts (
+ user_id BIGINT NOT NULL,
+ provider VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ subject VARBINARY(255) NOT NULL,
+ PRIMARY KEY (user_id, provider),
+ UNIQUE KEY uq_user_oauth_accounts_subject (provider, subject),
+ CONSTRAINT fk_oauth_accounts_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
 -- sessions.id stores SHA-256 hex of the cookie session ID (not the raw value).
 -- Keep in sync with backend/internal/kanban/users_migrate.go (sessionsDDL / sessionIDHashMarkerDDL).
 CREATE TABLE IF NOT EXISTS sessions (

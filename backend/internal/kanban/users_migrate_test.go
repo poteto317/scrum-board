@@ -31,7 +31,7 @@ func dropUsersTables(t *testing.T, db *sql.DB) {
 	mustExec(t, db, `DROP TABLE IF EXISTS user_ai_daily_usage`)
 	mustExec(t, db, `DROP TABLE IF EXISTS user_signups`)
 	mustExec(t, db, `DROP TABLE IF EXISTS user_list_filters, user_header_menus`)
-	mustExec(t, db, `DROP TABLE IF EXISTS user_github_accounts`)
+	mustExec(t, db, `DROP TABLE IF EXISTS user_github_accounts, user_oauth_accounts`)
 	mustExec(t, db, `DROP TABLE IF EXISTS user_google_accounts`)
 	mustExec(t, db, `DROP TABLE IF EXISTS user_api_keys`)
 	mustExec(t, db, `DROP TABLE IF EXISTS sessions`)

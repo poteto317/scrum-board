@@ -84,7 +84,7 @@ func mysqlTestDB(t *testing.T, suffix string) *sql.DB {
 		"items", "cards",
 		"weekly_reports",
 		"security_audit_events",
-		"user_github_accounts", "user_google_accounts", "user_api_keys",
+		"user_github_accounts", "user_oauth_accounts", "user_google_accounts", "user_api_keys",
 		"project_members", "user_active_projects", "user_ai_daily_usage", "user_signups",
 		"board_settings", "project_board_settings",
 		"board_columns",

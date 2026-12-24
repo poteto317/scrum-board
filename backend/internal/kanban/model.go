@@ -468,6 +468,9 @@ type Repository interface {
 	GitHubLinked(context.Context, int64) (bool, error)
 	LinkGitHub(context.Context, int64, int64) error
 	UserByGitHubID(context.Context, int64) (User, error)
+	OAuthLinked(ctx context.Context, provider string, userID int64) (bool, error)
+	LinkOAuth(ctx context.Context, provider string, userID int64, subject string) error
+	UserByOAuthSubject(ctx context.Context, provider, subject string) (User, error)
 	UserByFirebaseUID(context.Context, string) (User, error)
 	CreateUser(context.Context, UserCreateInput) (User, error)
 	// SignUpUser creates a member account for someone who signed up from the network ipBucket. in comes
