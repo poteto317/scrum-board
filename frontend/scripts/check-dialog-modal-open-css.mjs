@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Guard: styles.css shared chrome + dialog flex; app.css header project switcher center (#225); list-filter-bar.css label margin reset (#253); styles.css .layout-toggle label margin/nowrap/input width (#254); styles.css .primary background and the shared button nowrap (#256); recurring.css .checkbox-row checkbox flex/width/margin, no-wrap and top margin (#257); recurring.css .recurring-main flex + wrap so the cron label wraps on narrow screens (#260); recurring.css .recurring-date-hint list margin/indent/wrap (#261); settings.css .reopen-mode options layout (#262); settings.css .unlimited-label white-space and .unlimited-label input width/margin (#263); item-templates.css list layout (#264); project-ai-chat.css .ai-chat-cross-project nowrap + no shrink (#290). */
+/** Guard: styles.css shared chrome + dialog flex; app.css header project switcher center (#225); list-filter-bar.css label margin reset (#253); styles.css .layout-toggle label margin/nowrap/input width (#254); styles.css .primary background and the shared button nowrap (#256); recurring.css .checkbox-row checkbox flex/width/margin, no-wrap and top margin (#257); recurring.css .recurring-main flex + wrap so the cron label wraps on narrow screens (#260); recurring.css .recurring-date-hint list margin/indent/wrap (#261); settings.css .reopen-mode options layout (#262); settings.css .unlimited-label white-space and .unlimited-label input width/margin (#263); item-templates.css list layout (#264); project-ai-chat.css .ai-chat-cross-project nowrap (#290); project-ai-chat.css .ai-chat-options column layout and checkbox margin/width resets (#371); app.css header lists above the AI chat dock (#372); styles.css breadcrumb, page heading and sr-only rules that the pages rely on (#385). */
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -229,10 +229,24 @@ if (/\.page-topbar\s*>\s*app-project-switcher\s*\{/.test(styles)) {
 // Pin the AI chat "プロジェクト横断で検索" label to one line; narrow screens wrap the whole flex row (#290).
 for (const [selector, prop, value, card] of [
   ['.ai-chat-cross-project', 'white-space', 'nowrap', '#290'],
-  ['.ai-chat-cross-project', 'flex-shrink', '0', '#290'],
+  // The two compose checkboxes stack, without the global label margin and input width.
+  ['.ai-chat-options', 'display', 'flex', '#371'],
+  ['.ai-chat-options', 'flex-direction', 'column', '#371'],
+  ['.ai-chat-cross-project', 'margin', '0', '#371'],
+  ['.ai-chat-cross-project input', 'width', 'auto', '#371'],
 ]) {
   if (!ruleDeclares(projectAiChatCss, selector, prop, value)) {
     console.error(`project-ai-chat.css missing contract: ${selector} { ${prop}: ${value} } (${card})`);
+    failed = true;
+  }
+}
+// The header lists must open above the AI chat dock: the header stacking context is lifted while one is open (#372).
+for (const [css, file, selector, value] of [
+  [withoutAtRuleBlocks(appCss), 'app.css', '.app-header:has(.header-menu-popover, .project-select-list)', '14'],
+  [withoutAtRuleBlocks(readCss('src/app/ai-chat-fab.css')), 'ai-chat-fab.css', '.ai-chat-fab-root', '13'],
+]) {
+  if (!ruleDeclares(css, selector, 'z-index', value)) {
+    console.error(`${file} missing contract: ${selector} { z-index: ${value} } (#372)`);
     failed = true;
   }
 }
@@ -247,6 +261,68 @@ for (const [prop, value] of [
   if (!ruleDeclares(bannerCss, '.copy-feedback-banner', prop, value)) {
     console.error(`copy-feedback-banner.css missing contract: ${prop}: ${value} (#345)`);
     failed = true;
+  }
+}
+// The pages dropped their own copies of these rules (#385), so these styles.css declarations are now their only source.
+const unconditionalStyles = withoutAtRuleBlocks(styles);
+for (const [selector, declarations] of [
+  ['.breadcrumb', { color: 'var(--muted)', 'font-size': '12px', display: 'flex', gap: '12px' }],
+  ['.breadcrumb a', { 'text-decoration': 'none', color: 'var(--muted)' }],
+  ['.breadcrumb a:hover', { color: 'var(--ink)' }],
+  ['.breadcrumb strong', { 'font-weight': '500', color: 'var(--ink)' }],
+  ['.breadcrumb span', { color: '#c3c7c2' }],
+  [
+    '.page-heading',
+    {
+      display: 'flex',
+      'align-items': 'flex-start',
+      'justify-content': 'space-between',
+      gap: '20px',
+      margin: '37px 0 28px',
+    },
+  ],
+  [
+    '.eyebrow',
+    {
+      color: 'var(--accent)',
+      'font-size': '10px',
+      'font-weight': '750',
+      'letter-spacing': '2.3px',
+      'margin-bottom': '12px',
+    },
+  ],
+  [
+    'h1',
+    {
+      'font-size': '36px',
+      'letter-spacing': '-1px',
+      'line-height': '1.4',
+      'font-weight': '650',
+      margin: '0',
+    },
+  ],
+  ['.heading-dot', { color: 'var(--accent)' }],
+  ['.page-heading p', { 'font-size': '14px', color: 'var(--muted)', margin: '12px 0 0' }],
+  [
+    '.sr-only',
+    {
+      position: 'absolute',
+      width: '1px',
+      height: '1px',
+      padding: '0',
+      margin: '-1px',
+      overflow: 'hidden',
+      clip: 'rect(0, 0, 0, 0)',
+      'white-space': 'nowrap',
+      border: '0',
+    },
+  ],
+]) {
+  for (const [prop, value] of Object.entries(declarations)) {
+    if (!ruleDeclares(unconditionalStyles, selector, prop, value)) {
+      console.error(`styles.css missing contract: ${selector} { ${prop}: ${value} } (#385)`);
+      failed = true;
+    }
   }
 }
 if (failed) process.exit(1);

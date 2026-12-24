@@ -13,11 +13,12 @@
         <select
           aria-label="表示するステータス"
           [disabled]="loading() || projectSwitching() || data().columns.length === 0 || selectedMobileColumnId() === 0 || settingsSaving()"
-          [value]="selectedMobileColumnId()"
           (change)="onMobileColumnChange($any($event.target).value)"
         >
           @for (column of data().columns; track column.id) {
-            <option [value]="column.id">{{ column.name }}</option>
+            <option [value]="column.id" [selected]="column.id === selectedMobileColumnId()">
+              {{ column.name }}
+            </option>
           }
         </select>
       </label>
@@ -381,6 +382,7 @@
         />
       } @else {
         <app-add-item-panel
+          idPrefix=""
           [form]="itemForm"
           [error]="formError()"
           [saving]="saving"
@@ -390,12 +392,13 @@
           [pendingHint]="pendingHint()"
           [pendingBusy]="pendingBusy()"
           [labelIds]="newItemLabelIds()"
+          [labelNotice]="newItemLabelNotice()"
           (submitted)="addItem()"
           (templateApplied)="onItemTemplateApplied($event)"
           (descriptionPaste)="onCreateDescriptionPaste($event)"
           (filesSelected)="onCreateAttachmentSelected($event)"
           (fileRemoved)="removeCreatePendingAt($event)"
-          (labelIdsChange)="newItemLabelIds.set($event)"
+          (labelIdsChange)="chooseNewItemLabels($event)"
         />
       }
     </section>

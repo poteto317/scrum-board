@@ -1,26 +1,15 @@
 package kanban
 
 import (
-	"errors"
 	"net/http"
-	"strconv"
 )
 
 func failCoverage(w http.ResponseWriter, err error) {
-	if errors.Is(err, ErrNotFound) {
-		reply(w, 404, map[string]string{"message": "カバレッジ記録が見つかりません。"})
-		return
-	}
-	fail(w, err)
+	failNotFound(w, err, "カバレッジ記録が見つかりません。")
 }
 
 func coveragePathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	n, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || n <= 0 {
-		invalid(w, "カバレッジ記録IDが不正です。")
-		return 0, false
-	}
-	return n, true
+	return pathID(w, r, "id", "カバレッジ記録IDが不正です。")
 }
 
 // coverageHandler serves the coverage records. The project check is shared with other features,
@@ -31,8 +20,7 @@ type coverageHandler struct {
 }
 
 func (h coverageHandler) listCoverageRecords(w http.ResponseWriter, r *http.Request) {
-	if _, ok := CurrentUser(r.Context()); !ok {
-		reply(w, 401, map[string]string{"message": msgLoginRequired})
+	if _, ok := requireUser(w, r); !ok {
 		return
 	}
 	projectID, ok := h.requireProjectID(w, r)
@@ -56,8 +44,7 @@ func (h coverageHandler) listCoverageRecords(w http.ResponseWriter, r *http.Requ
 }
 
 func (h coverageHandler) getCoverageRecord(w http.ResponseWriter, r *http.Request) {
-	if _, ok := CurrentUser(r.Context()); !ok {
-		reply(w, 401, map[string]string{"message": msgLoginRequired})
+	if _, ok := requireUser(w, r); !ok {
 		return
 	}
 	id, ok := coveragePathID(w, r)
@@ -86,9 +73,8 @@ func (h coverageHandler) getCoverageRecord(w http.ResponseWriter, r *http.Reques
 const coverageCreateMaxBodyBytes = 2 << 20
 
 func (h coverageHandler) createCoverageRecord(w http.ResponseWriter, r *http.Request) {
-	actor, ok := CurrentUser(r.Context())
+	actor, ok := requireUser(w, r)
 	if !ok {
-		reply(w, 401, map[string]string{"message": msgLoginRequired})
 		return
 	}
 	projectID, ok := h.requireProjectID(w, r)
@@ -113,9 +99,7 @@ func (h coverageHandler) createCoverageRecord(w http.ResponseWriter, r *http.Req
 }
 
 func (h coverageHandler) deleteCoverageRecord(w http.ResponseWriter, r *http.Request) {
-	_, ok := CurrentUser(r.Context())
-	if !ok {
-		reply(w, 401, map[string]string{"message": msgLoginRequired})
+	if _, ok := requireUser(w, r); !ok {
 		return
 	}
 	id, ok := coveragePathID(w, r)

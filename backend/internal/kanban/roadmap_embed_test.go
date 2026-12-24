@@ -43,7 +43,7 @@ func TestRoadmapEmbedUnsetNull(t *testing.T) {
 	}
 }
 
-func TestRoadmapEmbedPublicAnonymous(t *testing.T) {
+func TestRoadmapEmbedPublicRequiresLogin(t *testing.T) {
 	r := fresh()
 	const share = "https://draw-my-map.example/share/abc"
 	r.drawMyMapEmbedURLs = map[int64]string{1: share}
@@ -56,8 +56,12 @@ func TestRoadmapEmbedPublicAnonymous(t *testing.T) {
 	}
 	h := NewHandler(r)
 	w := requestAnon(h, "GET", "/api/roadmap-embed?projectId=1", "")
-	if w.Code != 200 {
+	if w.Code != 401 || strings.Contains(w.Body.String(), share) {
 		t.Fatalf("anon: %d %s", w.Code, w.Body.String())
+	}
+	w = request(h, "GET", "/api/roadmap-embed?projectId=1", "")
+	if w.Code != 200 {
+		t.Fatalf("signed-in: %d %s", w.Code, w.Body)
 	}
 	var body struct {
 		EmbedURL *string `json:"embedUrl"`

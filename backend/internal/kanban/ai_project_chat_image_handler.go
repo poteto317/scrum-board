@@ -3,7 +3,6 @@ package kanban
 import (
 	"bytes"
 	"errors"
-	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -12,7 +11,8 @@ import (
 const (
 	projectAIChatImageMultipartMaxMemory = attachmentMultipartMaxMemory
 	projectAIChatImageMultipartOverhead  = attachmentMultipartOverhead
-	projectAIChatImageMaxMultipartBytes  = projectAIChatImageMaxBytes + projectAIChatImageMultipartMaxMemory + projectAIChatImageMultipartOverhead
+	// The cap is applied before the type is known, so it is the video limit.
+	projectAIChatImageMaxMultipartBytes = attachmentVideoMaxBytes + projectAIChatImageMultipartMaxMemory + projectAIChatImageMultipartOverhead
 )
 
 func (h handler) createProjectAIChatImage(w http.ResponseWriter, r *http.Request) {
@@ -20,6 +20,10 @@ func (h handler) createProjectAIChatImage(w http.ResponseWriter, r *http.Request
 	if !ok {
 		return
 	}
+	h.withAttachmentSlot(w, r, attachmentSlotNoWait, func() { h.createProjectAIChatImageBody(w, r, user, project) })
+}
+
+func (h handler) createProjectAIChatImageBody(w http.ResponseWriter, r *http.Request, user User, project Project) {
 	r.Body = http.MaxBytesReader(w, r.Body, projectAIChatImageMaxMultipartBytes)
 	err := r.ParseMultipartForm(projectAIChatImageMultipartMaxMemory)
 	if r.MultipartForm != nil {
@@ -29,7 +33,7 @@ func (h handler) createProjectAIChatImage(w http.ResponseWriter, r *http.Request
 	if err != nil {
 		var maxBytes *http.MaxBytesError
 		if errors.As(err, &maxBytes) {
-			invalid(w, "添付は5MiB以下にしてください。")
+			invalid(w, msgAttachmentTooLarge)
 			return
 		}
 		invalid(w, "multipart の形式を確認してください。")
@@ -41,15 +45,6 @@ func (h handler) createProjectAIChatImage(w http.ResponseWriter, r *http.Request
 		return
 	}
 	defer file.Close()
-	data, err := io.ReadAll(io.LimitReader(file, projectAIChatImageMaxBytes+1))
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	if int64(len(data)) > projectAIChatImageMaxBytes {
-		invalid(w, "添付は5MiB以下にしてください。")
-		return
-	}
 	contentType := header.Header.Get("Content-Type")
 	if contentType == "" {
 		contentType = "application/octet-stream"
@@ -57,27 +52,40 @@ func (h handler) createProjectAIChatImage(w http.ResponseWriter, r *http.Request
 	if i := strings.Index(contentType, ";"); i >= 0 {
 		contentType = strings.TrimSpace(contentType[:i])
 	}
-	if err := validateProjectAIChatImageMIME(contentType, data); err != nil {
-		invalid(w, "画像ファイル（jpeg / png / gif / webp）を指定してください。")
+	contentType = strings.ToLower(strings.TrimSpace(contentType))
+	if !isChatAttachableMIME(contentType) {
+		invalid(w, msgProjectChatImageType)
 		return
 	}
-	contentType = strings.ToLower(strings.TrimSpace(contentType))
-	pending, err := h.repo.CountPendingProjectAIChatImages(r.Context(), project.ID, user.ID)
+	data, tooLarge, err := readUpToLimit(file, attachmentMaxBytesFor(contentType))
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	if pending >= projectAIChatImagePendingMax {
-		invalid(w, "未送信の画像が多すぎます。送信するか、不要な下書きをやめてから追加してください。")
+	if tooLarge {
+		invalid(w, attachmentTooLargeMessage(contentType))
 		return
 	}
+	if err := validateProjectAIChatImageMIME(contentType, data); err != nil {
+		invalid(w, msgProjectChatImageType)
+		return
+	}
+	// The count and byte limits of the unlinked uploads are checked and the row inserted in one
+	// transaction by the repository, so concurrent uploads cannot pass them together.
 	created, err := h.repo.CreateProjectAIChatImage(r.Context(), project.ID, user.ID, contentType, data)
 	if err != nil {
-		if errors.Is(err, ErrAttachmentInvalid) {
-			invalid(w, "画像ファイル（jpeg / png / gif / webp）を指定してください。")
-			return
+		switch {
+		case errors.Is(err, errProjectAIChatImagePendingFull):
+			invalid(w, msgProjectChatImagePendingMax)
+		case errors.Is(err, errProjectAIChatImagePendingBytes):
+			invalid(w, msgProjectChatImagePendingBytes)
+		case errors.Is(err, errProjectAIChatImageBusy):
+			reply(w, http.StatusServiceUnavailable, map[string]string{"message": attachmentSlotBusyMsg})
+		case errors.Is(err, ErrAttachmentInvalid):
+			invalid(w, msgProjectChatImageType)
+		default:
+			fail(w, err)
 		}
-		fail(w, err)
 		return
 	}
 	reply(w, http.StatusCreated, created)
@@ -91,7 +99,7 @@ func (h handler) getProjectAIChatImageContent(w http.ResponseWriter, r *http.Req
 	if !ok {
 		return
 	}
-	imageID, ok := pathPositiveInt64(w, r, "iid")
+	imageID, ok := pathID(w, r, "iid", "IDが不正です。")
 	if !ok {
 		return
 	}
@@ -108,11 +116,36 @@ func (h handler) getProjectAIChatImageContent(w http.ResponseWriter, r *http.Req
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
-	img, data, err := h.repo.GetProjectAIChatImage(r.Context(), project.ID, user.ID, imageID)
-	if err != nil {
-		failProjectAIChatImage(w, err)
+	// The bytes are read inside the slot (the database read is the heavy part, with several
+	// copies of a video in memory) and written after it is given back, so a slow player does
+	// not hold a slot. http.ServeContent answers Range (seeking a video).
+	var img ProjectAIChatImage
+	var data []byte
+	var loaded bool
+	release := func() {}
+	h.withAttachmentSlot(w, r, h.contentSlotWait(), func() {
+		// A video is held in memory until ServeContent has written it out; the hold (shared with
+		// the attachment videos) is taken before the read and given back after the write.
+		if isVideoAttachmentMIME(meta.ContentType) {
+			rel, ok := h.acquireVideoHold(w)
+			if !ok {
+				return
+			}
+			release = rel
+		}
+		var gerr error
+		img, data, gerr = h.repo.GetProjectAIChatImage(r.Context(), project.ID, user.ID, imageID)
+		if gerr != nil {
+			release()
+			failProjectAIChatImage(w, gerr)
+			return
+		}
+		loaded = true
+	})
+	if !loaded {
 		return
 	}
+	defer release()
 	// The cache headers are set only now that the bytes are in hand: a row that vanished between
 	// the two reads is a plain 404.
 	setAttachmentCacheHeaders(w, etag)
@@ -135,11 +168,12 @@ func projectAIChatImageETag(meta ProjectAIChatImageMeta) string {
 }
 
 func (h handler) purgeExpiredPendingAIChatImages(w http.ResponseWriter, r *http.Request) {
-	if !h.requireJobRunnerAuth(w, r) {
+	ctx, ok := h.requireJobRunnerAuth(w, r)
+	if !ok {
 		return
 	}
 	cutoff := h.now().UTC().Add(-projectAIChatImagePendingTTL)
-	n, err := h.repo.PurgeExpiredPendingProjectAIChatImages(r.Context(), cutoff)
+	n, err := h.repo.PurgeExpiredPendingProjectAIChatImages(ctx, cutoff)
 	if err != nil {
 		fail(w, err)
 		return

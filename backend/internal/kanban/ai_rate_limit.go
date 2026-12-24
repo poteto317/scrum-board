@@ -27,10 +27,12 @@ func (noopAIRateLimiter) Release(int64, time.Time)    {}
 // NewNoopAIRateLimiter returns a limiter that never rejects.
 func NewNoopAIRateLimiter() AIRateLimiter { return noopAIRateLimiter{} }
 
-type slidingAIRateLimiter struct {
-	n    int
-	mu   sync.Mutex
-	hits map[int64][]time.Time
+// slidingLimiter allows each user n tries in any window. It is not only for AI.
+type slidingLimiter struct {
+	n      int
+	window time.Duration
+	mu     sync.Mutex
+	hits   map[int64][]time.Time
 }
 
 // NewSlidingAIRateLimiter allows at most n reserved/permitted calls per user in any 60s window.
@@ -39,12 +41,16 @@ func NewSlidingAIRateLimiter(n int) AIRateLimiter {
 	if n <= 0 {
 		return NewNoopAIRateLimiter()
 	}
-	return &slidingAIRateLimiter{n: n, hits: make(map[int64][]time.Time)}
+	return newSlidingLimiter(n, aiRateWindow)
 }
 
-func (l *slidingAIRateLimiter) Enabled() bool { return true }
+func newSlidingLimiter(n int, window time.Duration) *slidingLimiter {
+	return &slidingLimiter{n: n, window: window, hits: make(map[int64][]time.Time)}
+}
 
-func (l *slidingAIRateLimiter) Try(userID int64, now time.Time) bool {
+func (l *slidingLimiter) Enabled() bool { return true }
+
+func (l *slidingLimiter) Try(userID int64, now time.Time) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	kept := l.pruneLocked(userID, now)
@@ -55,7 +61,7 @@ func (l *slidingAIRateLimiter) Try(userID int64, now time.Time) bool {
 	return true
 }
 
-func (l *slidingAIRateLimiter) Release(userID int64, at time.Time) {
+func (l *slidingLimiter) Release(userID int64, at time.Time) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	hits := l.hits[userID]
@@ -74,8 +80,8 @@ func (l *slidingAIRateLimiter) Release(userID int64, at time.Time) {
 	}
 }
 
-func (l *slidingAIRateLimiter) pruneLocked(userID int64, now time.Time) []time.Time {
-	cut := now.Add(-aiRateWindow)
+func (l *slidingLimiter) pruneLocked(userID int64, now time.Time) []time.Time {
+	cut := now.Add(-l.window)
 	old := l.hits[userID]
 	kept := old[:0]
 	for _, t := range old {

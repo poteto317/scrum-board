@@ -27,28 +27,17 @@ const recurringRulesDDL = `CREATE TABLE IF NOT EXISTS recurring_rules (
 
 // InitializeRecurringRules creates recurring_rules if missing (additive; L-456).
 func (r MySQLRepository) InitializeRecurringRules(ctx context.Context) error {
-	var locked int
-	if err := r.DB.QueryRowContext(ctx, "SELECT GET_LOCK('scrumboard_recurring_rules_migrate', 30)").Scan(&locked); err != nil {
+	release, err := r.acquireMigrateLock(ctx, "scrumboard_recurring_rules_migrate", migrateLockWaitSeconds, "recurring_rules migrate lock busy")
+	if err != nil {
 		return err
 	}
-	if locked != 1 {
-		return fmt.Errorf("recurring_rules migrate lock busy")
-	}
-	defer r.DB.ExecContext(ctx, "SELECT RELEASE_LOCK('scrumboard_recurring_rules_migrate')")
+	defer release()
 	if _, err := r.DB.ExecContext(ctx, recurringRulesDDL); err != nil {
 		return fmt.Errorf("create recurring_rules: %w", err)
 	}
 	for _, c := range recurringIntervalColumns {
-		var count int
-		if err := r.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM information_schema.COLUMNS
- WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'recurring_rules' AND COLUMN_NAME = ?`, c.name).Scan(&count); err != nil {
-			return fmt.Errorf("check recurring_rules.%s: %w", c.name, err)
-		}
-		if count > 0 {
-			continue
-		}
-		if _, err := r.DB.ExecContext(ctx, "ALTER TABLE recurring_rules ADD COLUMN "+c.ddl); err != nil {
-			return fmt.Errorf("add recurring_rules.%s: %w", c.name, err)
+		if _, err := r.addColumnIfMissing(ctx, "recurring_rules", c.name, "ALTER TABLE recurring_rules ADD COLUMN "+c.ddl); err != nil {
+			return err
 		}
 	}
 	return nil

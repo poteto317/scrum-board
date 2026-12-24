@@ -46,17 +46,6 @@ func (r MySQLRepository) InitializeAIChat(ctx context.Context) error {
 }
 
 func (r MySQLRepository) ensureAIUsageLimitTokensColumn(ctx context.Context) error {
-	var count int
-	err := r.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM information_schema.COLUMNS
- WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'ai_usage' AND COLUMN_NAME = 'limit_tokens'`).Scan(&count)
-	if err != nil {
-		return fmt.Errorf("check ai_usage.limit_tokens: %w", err)
-	}
-	if count > 0 {
-		return nil
-	}
-	if _, err = r.DB.ExecContext(ctx, `ALTER TABLE ai_usage ADD COLUMN limit_tokens BIGINT NULL`); err != nil {
-		return fmt.Errorf("add ai_usage.limit_tokens: %w", err)
-	}
-	return nil
+	_, err := r.addColumnIfMissing(ctx, "ai_usage", "limit_tokens", `ALTER TABLE ai_usage ADD COLUMN limit_tokens BIGINT NULL`)
+	return err
 }

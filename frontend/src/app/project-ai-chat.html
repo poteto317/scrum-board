@@ -111,16 +111,33 @@
                 <span class="ai-chat-role">{{ msg.role === 'user' ? 'あなた' : 'AI' }}</span>
                 <pre class="ai-chat-body">{{ msg.body }}</pre>
                 @if (msg.images?.length) {
-                  <ul class="ai-chat-msg-images" aria-label="添付画像">
+                  <ul class="ai-chat-msg-images" aria-label="添付画像・動画">
                     @for (img of msg.images; track img.id) {
                       <li>
-                        <img
-                          class="ai-chat-msg-thumb"
-                          [src]="img.contentUrl"
-                          loading="lazy"
-                          decoding="async"
-                          [alt]="''"
-                        />
+                        @if (isVideo(img.contentType)) {
+                          <button
+                            type="button"
+                            class="ai-chat-thumb-button"
+                            [attr.aria-label]="'動画を再生: 添付動画'"
+                            (click)="toggleThumbVideo($event)"
+                          >
+                            <video
+                              class="ai-chat-msg-thumb ai-chat-msg-video"
+                              [src]="img.contentUrl"
+                              preload="metadata"
+                              [muted]="true"
+                              playsinline
+                            ></video>
+                          </button>
+                        } @else {
+                          <img
+                            class="ai-chat-msg-thumb"
+                            [src]="img.contentUrl"
+                            loading="lazy"
+                            decoding="async"
+                            [alt]="''"
+                          />
+                        }
                       </li>
                     }
                   </ul>
@@ -185,7 +202,7 @@
           </p>
         }
 
-        @if (todoMode() && !creatingTodo()) {
+        @if (showProofreadHint()) {
           <p class="ai-chat-status">タイトルと説明をAIで校正します。校正できない場合は原文で作成します。</p>
         }
         @if (creatingTodo() || todoNotice()) {
@@ -202,6 +219,9 @@
           </p>
         }
 
+        @if (dailyMessage()) {
+          <p id="ai-chat-daily" class="ai-chat-status">{{ dailyMessage() }}</p>
+        }
         <form class="ai-chat-compose" (ngSubmit)="send()">
           <label class="sr-only" for="ai-chat-input">メッセージ</label>
           <textarea
@@ -212,22 +232,40 @@
             [ngModel]="draft()"
             (ngModelChange)="draft.set($event)"
             [attr.disabled]="composeInactive() ? true : null"
+            [attr.aria-describedby]="dailyMessage() ? 'ai-chat-daily' : null"
             maxlength="4000"
             placeholder="質問や依頼を入力…"
             (keydown.enter)="onComposeKeydown($event)"
             (paste)="onComposePaste($event)"
           ></textarea>
           @if (pendingImages().length) {
-            <ul class="ai-chat-pending-images" aria-label="送信する画像">
+            <ul class="ai-chat-pending-images" aria-label="送信する画像・動画">
               @for (img of pendingImages(); track img.id) {
                 <li class="ai-chat-pending-image">
-                  <img class="ai-chat-pending-thumb" [src]="img.previewUrl" alt="" />
+                  @if (isVideo(img.contentType)) {
+                    <button
+                      type="button"
+                      class="ai-chat-thumb-button"
+                      [attr.aria-label]="'動画を再生: 添付動画'"
+                      (click)="toggleThumbVideo($event)"
+                    >
+                      <video
+                        class="ai-chat-pending-thumb ai-chat-pending-video"
+                        [src]="img.previewUrl"
+                        preload="metadata"
+                        [muted]="true"
+                        playsinline
+                      ></video>
+                    </button>
+                  } @else {
+                    <img class="ai-chat-pending-thumb" [src]="img.previewUrl" alt="" />
+                  }
                   <button
                     type="button"
                     class="secondary ai-chat-pending-remove"
                     (click)="removePendingImage(img.id)"
-                    [attr.disabled]="composeInactive() || imageBusy() ? true : null"
-                    [attr.aria-label]="'画像を削除'"
+                    [attr.disabled]="composeBusy() || imageBusy() ? true : null"
+                    [attr.aria-label]="'添付を削除'"
                   >
                     削除
                   </button>
@@ -236,28 +274,30 @@
             </ul>
           }
           <div class="ai-chat-compose-actions">
-            <label class="ai-chat-cross-project">
-              <input
-                type="checkbox"
-                name="crossProjectSearch"
-                [attr.disabled]="todoMode() ? true : null"
-                [ngModel]="crossProjectSearch()"
-                (ngModelChange)="setCrossProjectSearch($event)"
-              />
-              プロジェクト横断で検索
-            </label>
-            <label class="ai-chat-cross-project">
-              <input
-                #todo
-                type="checkbox"
-                name="createTodo"
-                [checked]="todoMode()"
-                [disabled]="todoLocked()"
-                (change)="todoMode.set(todo.checked)"
-                (paste)="todoMode() ? onComposePaste($event, true) : undefined"
-              />
-              Todoアイテムの作成
-            </label>
+            <div class="ai-chat-options">
+              <label class="ai-chat-cross-project">
+                <input
+                  type="checkbox"
+                  name="crossProjectSearch"
+                  [attr.disabled]="todoMode() ? true : null"
+                  [ngModel]="crossProjectSearch()"
+                  (ngModelChange)="setCrossProjectSearch($event)"
+                />
+                プロジェクト横断で検索
+              </label>
+              <label class="ai-chat-cross-project">
+                <input
+                  #todo
+                  type="checkbox"
+                  name="createTodo"
+                  [checked]="todoMode()"
+                  [disabled]="todoLocked()"
+                  (change)="todoMode.set(todo.checked)"
+                  (paste)="todoMode() ? onComposePaste($event, true) : undefined"
+                />
+                Todoアイテムの作成
+              </label>
+            </div>
             <label class="secondary ai-chat-attach">
               <input
                 type="file"
@@ -267,7 +307,7 @@
                 (change)="onComposeImageSelected($event)"
                 [attr.disabled]="imageAttachInactive() ? true : null"
               />
-              画像
+              画像・動画
             </label>
             @if (editing()) {
               <button

@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LabelsSession } from './labels-session';
 import { ListFilterBar } from './list-filter-bar';
 import { ListFilterSession } from './list-filter-session';
+import { ProjectSession } from './project-session';
+import { stubDialog } from './test/dialog-stub';
 
 describe('ListFilterBar', () => {
   let http: HttpTestingController;
@@ -13,29 +15,19 @@ describe('ListFilterBar', () => {
   let restoreDialog: () => void;
 
   beforeEach(() => {
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShowModal = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
-    restoreDialog = () => {
-      proto.showModal = origShowModal;
-      proto.close = origClose;
-    };
+    restoreDialog = stubDialog();
     vi.useFakeTimers();
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting()],
     });
     http = TestBed.inject(HttpTestingController);
+    TestBed.inject(ProjectSession).activeId.set(1);
     filterSession = TestBed.inject(ListFilterSession);
     labelsSession = TestBed.inject(LabelsSession);
+    labelsSession.use(1);
+    TestBed.inject(HttpTestingController)
+      .expectOne('/api/labels?projectId=1')
+      .flush({ labels: [] });
   });
 
   afterEach(() => {
@@ -52,7 +44,7 @@ describe('ListFilterBar', () => {
     ]);
     labelsSession.loaded.set(true);
     filterSession.load();
-    http.expectOne('/api/list-filter').flush({
+    http.expectOne('/api/list-filter?projectId=1').flush({
       board: { query: '', statusIds: [], labelIds: [] },
       backlog: { query: '', statusIds: [], labelIds: [] },
     });
@@ -104,13 +96,13 @@ describe('ListFilterBar', () => {
     });
 
     await vi.advanceTimersByTimeAsync(300);
-    const putReq = http.expectOne('/api/list-filter');
+    const putReq = http.expectOne('/api/list-filter?projectId=1');
     putReq.flush(putReq.request.body);
 
     // Manage button opens LabelManagerDialog (which triggers /api/labels load) and emits true.
     manageBtn.click();
     fx.detectChanges();
-    http.expectOne('/api/labels').flush({ labels: labelsSession.labels() });
+    http.expectOne('/api/labels?projectId=1').flush({ labels: labelsSession.labels() });
     expect(openedEvents).toEqual([true]);
 
     fx.componentInstance.setManagingLabels(false);

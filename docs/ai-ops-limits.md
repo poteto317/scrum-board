@@ -10,13 +10,25 @@
 | `AI_CHAT_MESSAGE_MAX` | `4000` | AI チャット 1 メッセージの最大文字数（≥1 のとき上書き） |
 | `AI_CHAT_HISTORY_TURNS` | `20` | モデルに渡す直近往復数（≥1 のとき上書き。`0` は未適用） |
 | `AI_CHAT_MAX_OUTPUT_TOKENS` | `4096` | chat のみの maxTokens（≥1 のとき上書き）。refined／format の 8192 は別 |
+| `AI_CHAT_DAILY_LIMIT` | `20` | 「AIに聞く」の、1 人 1 日の件数（プロジェクトとアイテムのチャットの合計）。`0` は上限なし、最大 `10000` |
+| `AI_FORMAT_DAILY_LIMIT` | `20` | 文章の校正（`POST /api/items/proofread`）と AI での起票（`POST /api/items/refined`）を合わせた、1 人 1 日の件数。`0` は上限なし、最大 `10000` |
 
 - 値は TrimSpace。空・空白のみ＝未設定。不正値はその項目だけ既定を維持し、起動時に slog 警告（黙って別数に読み替えない）。
 - **既定デプロイではレート制限は無効**。Anthropic 側で自動追加課金を ON にしていない前提で、機能だけ実装している。必要になったら `AI_RATE_LIMIT_PER_MINUTE` を設定する。
 - Compose やシェルで意図せず export するとレートが有効になる。公開環境の env 一覧を定期的に確認する。
-- 超過時は `POST .../ai-chat` と `POST /api/items/refined` が **429**、`code: ai_rate_limit`、固定文「AIの利用頻度が高すぎます。少し待って再試行してください。」。`ai_busy`／`ai_credit_limit` とは別 code。
+- 超過時は `POST .../ai-chat`、`POST /api/items/refined`、`POST /api/items/proofread` が **429**、`code: ai_rate_limit`、固定文「AIの利用頻度が高すぎます。少し待って再試行してください。」。`ai_busy`／`ai_credit_limit` とは別 code。
 
 既存の共有セマフォ（同時 4・`ai_busy`）とワークスペース・トークン上限（`ai_credit_limit`）はそのまま効く。
+
+### 1 人ごとの 1 日の上限
+
+- 日本時間の 0 時に戻る。管理者には適用しない。API キーでの呼び出しは、キーの持ち主の件数に数える。
+- 達すると AI を呼ばずに **429**、`code: ai_daily_limit`。文に、いつからまた使えるかを書く。ワークスペース・トークン上限（`ai_credit_limit`）は、これとは別に全員の合計で効く。
+- モデルを呼ぶ直前まで進んだ要求を 1 件と数える。その前に断られたとき（入力の誤り、`ai_busy` など）は数えない。モデルの呼び出しが失敗したときは数える。
+- 件数は `user_ai_daily_usage`（利用者と種類ごとに 1 行）に持つので、インスタンスが増えても、再起動しても変わらない。古い日の行は残らない。
+- 残りの件数は `GET /api/ai/credits` の `daily` と、AI のチャットの入力欄の上に出る。
+- デプロイは環境変数を全部置き換える。値を変えるときは、サービスに直接付けず、`scripts/deploy-gcp.sh` を動かすときの環境変数で渡す。
+- この上限より前の版に戻すと、件数は数えられず、上限も効かない。
 
 ### プロジェクトのチャット
 
@@ -63,7 +75,7 @@
 
 ### プロジェクトのチャットの提案（#150）
 
-モデルは、提案のツール（`propose_status_change`・`propose_description_edit`・`propose_item_create`）で、アイテムの操作を提案できる。提案はアイテムを変えず、回答と一緒に `project_ai_proposals` に保存される。値はコードの定数で、env では変えられない。
+モデルは、提案のツール（`propose_status_change`・`propose_description_edit`・`propose_item_create`・`propose_column_create`）で、アイテムの操作と列の追加を提案できる。提案はアイテムや列を変えず、回答と一緒に `project_ai_proposals` に保存される。値はコードの定数で、env では変えられない。
 
 | 上限 | 値 | 超えたとき |
 | --- | --- | --- |
@@ -72,7 +84,7 @@
 
 - 提案のツールは、上の「プロジェクトのチャット」の制限（モデル 4 回、ツールの結果 40000 文字、40 秒）の中で動く。トークン上限の残りが少ないと呼び出しの回数が減り、2 回分に満たないとき（回数が 1 のとき）はツールを使わずに答えるので、提案は出ない。ツールの結果は `{"proposed":true,"kind":…}` の短い固定文なので、結果の予算はほとんど使わない。
 - 説明の編集は、置き換え後の **全文** をモデルが出力するので、出力トークンを使う。説明が長いと、1 回の呼び出しの `AI_CHAT_MAX_OUTPUT_TOKENS`（既定 4096）を超えて途中で切れ（`max_tokens`）、チャット全体が失敗する。そのとき回答も提案も保存されない（ほかの失敗と同じ）。
-- 提案の状態の変更（`PATCH /api/projects/{id}/ai-proposals/{pid}`）と、適用（既存のアイテムの API）は AI を呼ばない。回数制限・トークン上限・`ai_busy` は掛からず、キーが未設定でも動く。
+- 提案の状態の変更（`PATCH /api/projects/{id}/ai-proposals/{pid}`）と、適用（既存のアイテム・列・繰り返しルールの API）は AI を呼ばない。回数制限・トークン上限・`ai_busy` は掛からず、キーが未設定でも動く。
 - 提案はメッセージに外部キー（`ON DELETE CASCADE`）で紐づくので、メッセージの刈り込み・会話の削除・全消去で一緒に消える。古い版のサーバー（このテーブルを知らない）がメッセージを消しても同じ。テーブルは起動時の初期化（`InitializeProjectAIChat` の同じロックの中）で作る。
 
 ## Anthropic コンソール（必須の運用確認）

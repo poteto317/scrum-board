@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildAttachmentMarkup,
+  buildAttachmentMarkupForKind,
   buildFileAttachmentMarkup,
   parseDescriptionLinks,
 } from './description-link';
-import { buildDescriptionView, collectBookmarkUrls, descriptionEditorPreview } from './description-view';
+import {
+  buildDescriptionView,
+  collectBookmarkUrls,
+  descriptionEditorPreview,
+  itemReferenceNumbers,
+} from './description-view';
 
 describe('buildDescriptionView', () => {
   it('keeps the whole text as one paragraph when block syntax is off', () => {
@@ -160,5 +166,38 @@ describe('descriptionEditorPreview', () => {
   it('keeps ordinary paragraphs when images occur only in lists or code', () => {
     const blocks = buildDescriptionView(['本文', '- ' + image, '```', image, '```'].join('\n'), 7, true);
     expect(descriptionEditorPreview(blocks)).toEqual(blocks);
+  });
+});
+
+describe('video segments', () => {
+  const video = buildAttachmentMarkupForKind('video', 7, 3, 'clip.mp4');
+
+  it('uses the video label for a task checkbox name', () => {
+    const [block] = buildDescriptionView(`- [ ] ${video}`, 7, true);
+    expect(block).toMatchObject({ kind: 'task-list', items: [{ label: 'clip.mp4' }] });
+  });
+
+  it('keeps a video segment in the editor preview even though text is dropped', () => {
+    const blocks = buildDescriptionView(`説明\n\n${video}`, 7, true);
+    const preview = descriptionEditorPreview(blocks);
+    expect(preview).toEqual([
+      {
+        kind: 'paragraph',
+        segments: [{ kind: 'video', label: 'clip.mp4', src: expect.any(String), attachmentId: 3 }],
+      },
+    ]);
+  });
+});
+
+describe('itemReferenceNumbers', () => {
+  it('collects from every block but code, ascending and unique', () => {
+    const text = '#5\n\n# #4\n\n- #3\n\n1. #2\n\n- [ ] #1\n\n> #5\n\n```\n#9\n```';
+    expect(itemReferenceNumbers(buildDescriptionView(text, 1, true))).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it('keeps the references in the preview of a description with media', () => {
+    const image = '![a](/api/items/by-number/1/attachments/2/content)';
+    const preview = descriptionEditorPreview(buildDescriptionView(`本文 #7\n${image}`, 1, true));
+    expect(itemReferenceNumbers(preview)).toEqual([7]);
   });
 });

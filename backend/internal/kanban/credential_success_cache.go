@@ -18,8 +18,8 @@ type credentialSuccessEntry struct {
 	inserted  uint64
 }
 
-// credentialSuccessCache remembers successful password checks so Basic (and shared
-// verifyCredentials) can skip bcrypt for a short TTL when the DB hash is unchanged.
+// credentialSuccessCache remembers successful password checks so repeated
+// form logins can skip bcrypt for a short TTL when the DB hash is unchanged.
 type credentialSuccessCache struct {
 	mu      sync.Mutex
 	ttl     time.Duration

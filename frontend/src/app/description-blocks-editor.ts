@@ -99,23 +99,9 @@ export class DescriptionBlocksEditor {
   readonly confirmDeleteId = signal<number | null>(null);
   readonly attachments = signal<ItemAttachment[]>([]);
   /** Server-copied chat images are attachments without inline Markdown. */
-  readonly attachmentPreviews = computed(() => {
-    const paths = new Map<number, string>();
-    const number = this.itemNumber();
-    const project = this.projectId();
-    if (this.attachmentField() !== 'description' || number <= 0 || !project) return paths;
-    for (const a of this.attachments()) {
-      if (a.field === 'description' && attachmentMarkupKind(a.contentType) === 'image') {
-        paths.set(a.id, attachmentContentPath(number, a.id) + '?projectId=' + project);
-      }
-    }
-    if (paths.size) {
-      for (const segment of parseDescriptionLinks(this.value(), number)) {
-        if (segment.kind === 'image') paths.delete(segment.attachmentId);
-      }
-    }
-    return paths;
-  });
+  readonly attachmentPreviews = computed(() => this.unreferencedPreviews('image'));
+  /** Same for chat videos (shown with `<video controls>` in the attachment list). */
+  readonly attachmentVideoPreviews = computed(() => this.unreferencedPreviews('video'));
   readonly blocks = signal<string[]>(['']);
   /** Insertion index for open menu; null when closed. */
   readonly insertMenuIndex = signal<number | null>(null);
@@ -148,7 +134,12 @@ export class DescriptionBlocksEditor {
     if (number <= 0 || text === '') return false;
     if (this.blockSyntax() && hasDescriptionBlockSyntax(text)) return true;
     return parseDescriptionLinks(text, number).some(
-      (seg) => seg.kind === 'link' || seg.kind === 'image' || seg.kind === 'file',
+      (seg) =>
+        seg.kind === 'link' ||
+        seg.kind === 'image' ||
+        seg.kind === 'video' ||
+        seg.kind === 'file' ||
+        seg.kind === 'item-ref',
     );
   });
 
@@ -281,6 +272,25 @@ export class DescriptionBlocksEditor {
         this.linkTitles.set(titles);
       },
     });
+  }
+
+  /** Description attachments of `kind` whose markup is not in the body yet, id → project-scoped path. */
+  private unreferencedPreviews(kind: 'image' | 'video'): Map<number, string> {
+    const paths = new Map<number, string>();
+    const number = this.itemNumber();
+    const project = this.projectId();
+    if (this.attachmentField() !== 'description' || number <= 0 || !project) return paths;
+    for (const a of this.attachments()) {
+      if (a.field === 'description' && attachmentMarkupKind(a.contentType) === kind) {
+        paths.set(a.id, attachmentContentPath(number, a.id) + '?projectId=' + project);
+      }
+    }
+    if (paths.size) {
+      for (const segment of parseDescriptionLinks(this.value(), number)) {
+        if (segment.kind === kind) paths.delete(segment.attachmentId);
+      }
+    }
+    return paths;
   }
 
   private reloadAttachments(): void {

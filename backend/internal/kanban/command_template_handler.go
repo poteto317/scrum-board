@@ -2,9 +2,7 @@ package kanban
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http"
-	"strconv"
 )
 
 func (h handler) listCommandTemplates(w http.ResponseWriter, r *http.Request) {
@@ -114,20 +112,11 @@ func normalizeCommandTemplateField(raw json.RawMessage, normalize func(string) (
 }
 
 func failCommandTemplate(w http.ResponseWriter, err error) {
-	if errors.Is(err, ErrNotFound) {
-		reply(w, 404, map[string]string{"message": "テンプレートが見つかりません。"})
-		return
-	}
-	fail(w, err)
+	failNotFound(w, err, "テンプレートが見つかりません。")
 }
 
 func commandTemplateID(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	n, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || n <= 0 {
-		invalid(w, "テンプレートIDが不正です。")
-		return 0, false
-	}
-	return n, true
+	return pathID(w, r, "id", "テンプレートIDが不正です。")
 }
 
 // registerCommandTemplateRoutes registers the command template routes.

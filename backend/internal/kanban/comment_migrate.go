@@ -28,17 +28,6 @@ func (r MySQLRepository) InitializeComments(ctx context.Context) error {
 }
 
 func (r MySQLRepository) migrateCommentCreatedByUserID(ctx context.Context) error {
-	var count int
-	err := r.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM information_schema.COLUMNS
- WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'item_comments' AND COLUMN_NAME = 'created_by_user_id'`).Scan(&count)
-	if err != nil {
-		return fmt.Errorf("check item_comments.created_by_user_id: %w", err)
-	}
-	if count > 0 {
-		return nil
-	}
-	if _, err = r.DB.ExecContext(ctx, "ALTER TABLE item_comments ADD COLUMN created_by_user_id BIGINT NULL"); err != nil {
-		return fmt.Errorf("add item_comments.created_by_user_id: %w", err)
-	}
-	return nil
+	_, err := r.addColumnIfMissing(ctx, "item_comments", "created_by_user_id", "ALTER TABLE item_comments ADD COLUMN created_by_user_id BIGINT NULL")
+	return err
 }

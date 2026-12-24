@@ -4,7 +4,7 @@ import "net/http"
 
 // mutateItemByNumber applies a change to the item with a public number: look it up, check that it
 // may be changed, save the patch and reply with the item. patch runs after the permission check.
-func (h handler) mutateItemByNumber(w http.ResponseWriter, r *http.Request, number int64, patch func() (ItemPatch, error)) {
+func (h handler) mutateItemByNumber(w http.ResponseWriter, r *http.Request, number int64, patch func(Item) (ItemPatch, error)) {
 	pid, err := h.resolveByNumberProjectID(r)
 	if err != nil {
 		fail(w, err)
@@ -19,7 +19,7 @@ func (h handler) mutateItemByNumber(w http.ResponseWriter, r *http.Request, numb
 	if !ok {
 		return
 	}
-	p, err := patch()
+	p, err := patch(card)
 	if err != nil {
 		fail(w, err)
 		return

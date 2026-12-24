@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Build deploy/Dockerfile, push to Artifact Registry, deploy Cloud Run (+ Cloud SQL or an external
 # MySQL-compatible DB such as TiDB Cloud Starter).
-# Passwords (AUTH_PASSWORD, ADMIN_INITIAL_PASSWORD, DB_PASSWORD) and optional
+# Passwords (ADMIN_INITIAL_PASSWORD, DB_PASSWORD) and optional
 # ANTHROPIC_API_KEY are written to Secret Manager and mounted with --set-secrets —
 # never left as plaintext Cloud Run env vars.
 # Non-secret config still uses --env-vars-file (avoids comma/= parsing issues in --set-env-vars).
 #
 # Required: GCP_PROJECT, DB_USER, DB_PASSWORD, DB_NAME,
-#   AUTH_USER, AUTH_PASSWORD, ADMIN_INITIAL_PASSWORD, SCHEDULER_JOB_TOKEN (32 bytes or more, no whitespace;
+#   AUTH_USER, ADMIN_INITIAL_PASSWORD, SCHEDULER_JOB_TOKEN (32 bytes or more, no whitespace;
 #   e.g. openssl rand -hex 32 — the server refuses to start with a shorter one)
 # DB target, exactly one of:
 #   CLOUDSQL_INSTANCE (PROJECT:REGION:INSTANCE) — Cloud SQL over the Unix socket (DB_SOCKET,
@@ -17,6 +17,15 @@
 #     does not remove an earlier cloudsql.client grant; remove it by hand once Cloud SQL is gone.
 # Optional: GCP_REGION (default asia-northeast1), AR_REPO, SERVICE_NAME, PUBLIC_ORIGIN,
 #   ANTHROPIC_API_KEY (non-empty → SM mount; empty → omit from --set-secrets, clears prior mount),
+#   AI_CHAT_DAILY_LIMIT, AI_FORMAT_DAILY_LIMIT (AI uses per person and day; unset → 20, 0 → no limit.
+#   Each deploy replaces every env var, so pass a changed value every time),
+#   SIGNUP_ENABLED (true → anyone can create an account; unset → off; read "会員登録" in README.md first),
+#   SIGNUP_DAILY_LIMIT (accounts in 24 hours, unset → 100). Pass both every time too: a deploy without
+#   SIGNUP_ENABLED turns sign-up off,
+#   GITHUB_OAUTH_CLIENT_ID and GITHUB_OAUTH_CLIENT_SECRET (both non-empty → GitHub login on;
+#   the secret is SM mounted),
+#   APPLE_LOGIN_CLIENT_ID, APPLE_LOGIN_TEAM_ID, APPLE_LOGIN_KEY_ID and APPLE_LOGIN_PRIVATE_KEY (all
+#   non-empty → Apple login on; the private key is SM mounted),
 #   SECRET_ID_*,
 #   RUNTIME_SERVICE_ACCOUNT (full email; skip create; must already exist),
 #   ATTACHMENT_GCS_BUCKET (default ${GCP_PROJECT}-attachments; created if missing; the runtime SA gets
@@ -29,6 +38,16 @@
 #   (account-id = ${SERVICE_NAME}-runtime must be 6–30 chars). Grants: cloudsql.client (Cloud SQL
 #   target only) + secretAccessor on mounted secrets. Deploy uses --service-account (not the Compute default).
 #   Deployer needs roles/iam.serviceAccountUser on that SA (grant manually if deploy fails).
+# Memory: Cloud Run runs with 1Gi. A video is up to 25 MiB and is held in memory. Downloads:
+#   at most 8 videos at once (attachments and AI chat together; 8 x 25 MiB = 200 MiB), the rest
+#   get a 503. Uploads: about 3 copies of a video each, 4 concurrent slots, on top of that.
+#   So 512Mi is not enough.
+# Cloud SQL: AI chat stores videos (up to 25 MiB) in a row, so set the instance flag
+#   max_allowed_packet to 32 MiB or more (33554432), e.g.
+#   gcloud sql instances patch INSTANCE --database-flags=max_allowed_packet=33554432
+#   (it restarts the instance; this script does not change the database flags).
+#   First start after this change also rebuilds project_ai_chat_images (bytes MEDIUMBLOB -> LONGBLOB,
+#   a table copy). On a large table run the ALTER by hand before deploying so startup stays short.
 # Post-deploy check (optional): describe serviceAccountName; IAM for cloudsql.client + accessors.
 set -euo pipefail
 
@@ -49,10 +68,31 @@ SERVICE_NAME="${SERVICE_NAME:-scrum-board}"
 IMAGE_NAME="${IMAGE_NAME:-app}"
 
 SECRET_ID_DB_PASSWORD="${SECRET_ID_DB_PASSWORD:-scrum-board-db-password}"
-SECRET_ID_AUTH_PASSWORD="${SECRET_ID_AUTH_PASSWORD:-scrum-board-auth-password}"
 SECRET_ID_ADMIN_INITIAL_PASSWORD="${SECRET_ID_ADMIN_INITIAL_PASSWORD:-scrum-board-admin-initial-password}"
 SECRET_ID_SCHEDULER_JOB_TOKEN="${SECRET_ID_SCHEDULER_JOB_TOKEN:-scrum-board-scheduler-job-token}"
 SECRET_ID_ANTHROPIC_API_KEY="${SECRET_ID_ANTHROPIC_API_KEY:-scrum-board-anthropic-api-key}"
+SECRET_ID_GITHUB_OAUTH_CLIENT_SECRET="${SECRET_ID_GITHUB_OAUTH_CLIENT_SECRET:-scrum-board-github-oauth-client-secret}"
+SECRET_ID_APPLE_LOGIN_PRIVATE_KEY="${SECRET_ID_APPLE_LOGIN_PRIVATE_KEY:-scrum-board-apple-login-private-key}"
+
+GITHUB_OAUTH_CLIENT_ID_TRIMMED="$(printf '%s' "${GITHUB_OAUTH_CLIENT_ID:-}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+GITHUB_OAUTH_CLIENT_SECRET_TRIMMED="$(printf '%s' "${GITHUB_OAUTH_CLIENT_SECRET:-}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+MOUNT_GITHUB_OAUTH=0
+if [[ -n "$GITHUB_OAUTH_CLIENT_ID_TRIMMED" && -n "$GITHUB_OAUTH_CLIENT_SECRET_TRIMMED" ]]; then
+  MOUNT_GITHUB_OAUTH=1
+elif [[ -n "$GITHUB_OAUTH_CLIENT_ID_TRIMMED$GITHUB_OAUTH_CLIENT_SECRET_TRIMMED" ]]; then
+  echo "warning: set both GITHUB_OAUTH_CLIENT_ID and GITHUB_OAUTH_CLIENT_SECRET; GitHub login stays off" >&2
+fi
+
+APPLE_LOGIN_CLIENT_ID_TRIMMED="$(printf '%s' "${APPLE_LOGIN_CLIENT_ID:-}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+APPLE_LOGIN_TEAM_ID_TRIMMED="$(printf '%s' "${APPLE_LOGIN_TEAM_ID:-}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+APPLE_LOGIN_KEY_ID_TRIMMED="$(printf '%s' "${APPLE_LOGIN_KEY_ID:-}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+APPLE_LOGIN_PRIVATE_KEY_TRIMMED="$(printf '%s' "${APPLE_LOGIN_PRIVATE_KEY:-}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+MOUNT_APPLE_LOGIN=0
+if [[ -n "$APPLE_LOGIN_CLIENT_ID_TRIMMED" && -n "$APPLE_LOGIN_TEAM_ID_TRIMMED" && -n "$APPLE_LOGIN_KEY_ID_TRIMMED" && -n "$APPLE_LOGIN_PRIVATE_KEY_TRIMMED" ]]; then
+  MOUNT_APPLE_LOGIN=1
+elif [[ -n "$APPLE_LOGIN_CLIENT_ID_TRIMMED$APPLE_LOGIN_TEAM_ID_TRIMMED$APPLE_LOGIN_KEY_ID_TRIMMED$APPLE_LOGIN_PRIVATE_KEY_TRIMMED" ]]; then
+  echo "warning: set all of APPLE_LOGIN_CLIENT_ID, APPLE_LOGIN_TEAM_ID, APPLE_LOGIN_KEY_ID and APPLE_LOGIN_PRIVATE_KEY; Apple login stays off" >&2
+fi
 
 ANTHROPIC_API_KEY_TRIMMED="$(printf '%s' "${ANTHROPIC_API_KEY:-}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
 MOUNT_ANTHROPIC=0
@@ -70,7 +110,6 @@ require DB_USER
 require DB_PASSWORD
 require DB_NAME
 require AUTH_USER
-require AUTH_PASSWORD
 require ADMIN_INITIAL_PASSWORD
 require SCHEDULER_JOB_TOKEN
 
@@ -113,9 +152,8 @@ resolve_db_target() {
 source "$ROOT/scripts/lib/scheduler-token.sh"
 require_scheduler_token_strength
 
-# Always enforce (even when users already exist and Go seed is a no-op): a shared
-# Basic/admin secret in env is a footgun for the next empty-DB rebuild.
-if [[ "$ADMIN_INITIAL_PASSWORD" == "$AUTH_PASSWORD" ]]; then
+# Reject reuse of a legacy edge password if still present in the deployment environment.
+if [[ "$ADMIN_INITIAL_PASSWORD" == "${AUTH_PASSWORD:-}" ]]; then
   echo "error: ADMIN_INITIAL_PASSWORD must differ from AUTH_PASSWORD" >&2
   exit 1
 fi
@@ -354,7 +392,7 @@ classify_password_env_yaml() {
   local any_missing=0 any_plain=0
   local tmp
   tmp="$(mktemp)"
-  classify_env_keys_yaml "$yaml_file" DB_PASSWORD AUTH_PASSWORD ADMIN_INITIAL_PASSWORD >"$tmp"
+  classify_env_keys_yaml "$yaml_file" DB_PASSWORD ADMIN_INITIAL_PASSWORD >"$tmp"
   while IFS=$'\t' read -r key state; do
     case "$state" in
       missing) any_missing=1 ;;
@@ -407,16 +445,14 @@ docker push "$IMAGE_URI_LATEST"
 # Publish secret versions only after the image is ready to deploy (avoid advancing
 # secret versions while build/push can still fail).
 # Required secrets: env_name secret_id value (parallel arrays).
-REQ_SECRET_ENV=(DB_PASSWORD AUTH_PASSWORD ADMIN_INITIAL_PASSWORD SCHEDULER_JOB_TOKEN)
+REQ_SECRET_ENV=(DB_PASSWORD ADMIN_INITIAL_PASSWORD SCHEDULER_JOB_TOKEN)
 REQ_SECRET_ID=(
   "$SECRET_ID_DB_PASSWORD"
-  "$SECRET_ID_AUTH_PASSWORD"
   "$SECRET_ID_ADMIN_INITIAL_PASSWORD"
   "$SECRET_ID_SCHEDULER_JOB_TOKEN"
 )
 REQ_SECRET_VAL=(
   "$DB_PASSWORD"
-  "$AUTH_PASSWORD"
   "$ADMIN_INITIAL_PASSWORD"
   "$SCHEDULER_JOB_TOKEN"
 )
@@ -424,7 +460,7 @@ if [[ "${#REQ_SECRET_ENV[@]}" -ne "${#REQ_SECRET_ID[@]}" || "${#REQ_SECRET_ENV[@
   echo "error: REQ_SECRET_* parallel arrays length mismatch" >&2
   exit 1
 fi
-# Optional secrets (same shape); empty when ANTHROPIC_API_KEY unset.
+# Optional secrets (same shape); empty when their settings are unset.
 OPT_SECRET_ENV=()
 OPT_SECRET_ID=()
 OPT_SECRET_VAL=()
@@ -432,6 +468,16 @@ if [[ "$MOUNT_ANTHROPIC" -eq 1 ]]; then
   OPT_SECRET_ENV+=(ANTHROPIC_API_KEY)
   OPT_SECRET_ID+=("$SECRET_ID_ANTHROPIC_API_KEY")
   OPT_SECRET_VAL+=("$ANTHROPIC_API_KEY_TRIMMED")
+fi
+if [[ "$MOUNT_GITHUB_OAUTH" -eq 1 ]]; then
+  OPT_SECRET_ENV+=(GITHUB_OAUTH_CLIENT_SECRET)
+  OPT_SECRET_ID+=("$SECRET_ID_GITHUB_OAUTH_CLIENT_SECRET")
+  OPT_SECRET_VAL+=("$GITHUB_OAUTH_CLIENT_SECRET_TRIMMED")
+fi
+if [[ "$MOUNT_APPLE_LOGIN" -eq 1 ]]; then
+  OPT_SECRET_ENV+=(APPLE_LOGIN_PRIVATE_KEY)
+  OPT_SECRET_ID+=("$SECRET_ID_APPLE_LOGIN_PRIVATE_KEY")
+  OPT_SECRET_VAL+=("$APPLE_LOGIN_PRIVATE_KEY_TRIMMED")
 fi
 if [[ "${#OPT_SECRET_ENV[@]}" -ne "${#OPT_SECRET_ID[@]}" || "${#OPT_SECRET_ENV[@]}" -ne "${#OPT_SECRET_VAL[@]}" ]]; then
   echo "error: OPT_SECRET_* parallel arrays length mismatch" >&2
@@ -482,6 +528,29 @@ trap 'rm -f "$ENV_VARS_FILE" "$ENV_YAML_FILE" ${KEYS_STATE_FILE:+"$KEYS_STATE_FI
     echo "DB_TLS: $(yaml_env_value true)"
   fi
   echo "PUBLIC_ORIGIN: $(yaml_env_value "$PUBLIC_ORIGIN")"
+  if [[ -n "${GOOGLE_CLIENT_ID:-}" ]]; then
+    echo "GOOGLE_CLIENT_ID: $(yaml_env_value "$GOOGLE_CLIENT_ID")"
+  fi
+  if [[ "$MOUNT_GITHUB_OAUTH" -eq 1 ]]; then
+    echo "GITHUB_OAUTH_CLIENT_ID: $(yaml_env_value "$GITHUB_OAUTH_CLIENT_ID_TRIMMED")"
+  fi
+  if [[ "$MOUNT_APPLE_LOGIN" -eq 1 ]]; then
+    echo "APPLE_LOGIN_CLIENT_ID: $(yaml_env_value "$APPLE_LOGIN_CLIENT_ID_TRIMMED")"
+    echo "APPLE_LOGIN_TEAM_ID: $(yaml_env_value "$APPLE_LOGIN_TEAM_ID_TRIMMED")"
+    echo "APPLE_LOGIN_KEY_ID: $(yaml_env_value "$APPLE_LOGIN_KEY_ID_TRIMMED")"
+  fi
+  if [[ -n "${AI_CHAT_DAILY_LIMIT:-}" ]]; then
+    echo "AI_CHAT_DAILY_LIMIT: $(yaml_env_value "$AI_CHAT_DAILY_LIMIT")"
+  fi
+  if [[ -n "${AI_FORMAT_DAILY_LIMIT:-}" ]]; then
+    echo "AI_FORMAT_DAILY_LIMIT: $(yaml_env_value "$AI_FORMAT_DAILY_LIMIT")"
+  fi
+  if [[ -n "${SIGNUP_ENABLED:-}" ]]; then
+    echo "SIGNUP_ENABLED: $(yaml_env_value "$SIGNUP_ENABLED")"
+  fi
+  if [[ -n "${SIGNUP_DAILY_LIMIT:-}" ]]; then
+    echo "SIGNUP_DAILY_LIMIT: $(yaml_env_value "$SIGNUP_DAILY_LIMIT")"
+  fi
   echo "AUTH_USER: $(yaml_env_value "$AUTH_USER")"
   echo "ATTACHMENT_GCS_BUCKET: $(yaml_env_value "$ATTACHMENT_GCS_BUCKET")"
 } >"$ENV_VARS_FILE"
@@ -513,7 +582,7 @@ gcloud run deploy "$SERVICE_NAME" \
   --min-instances=0 \
   --max-instances=2 \
   --cpu=1 \
-  --memory=512Mi \
+  --memory=1Gi \
   --cpu-boost \
   --timeout=300 \
   --startup-probe=tcpSocket.port=8080,periodSeconds=1,failureThreshold=240,timeoutSeconds=1
@@ -527,7 +596,7 @@ REMOVE_ENV_KEYS=()
 ANTHROPIC_STATE=missing
 KEYS_STATE_FILE="$(mktemp)"
 classify_env_keys_yaml "$ENV_YAML_FILE" \
-  DB_PASSWORD AUTH_PASSWORD ADMIN_INITIAL_PASSWORD ANTHROPIC_API_KEY >"$KEYS_STATE_FILE"
+  DB_PASSWORD ADMIN_INITIAL_PASSWORD ANTHROPIC_API_KEY >"$KEYS_STATE_FILE"
 while IFS=$'\t' read -r key state; do
   if [[ "$state" == "plain" ]]; then
     REMOVE_ENV_KEYS+=("$key")
@@ -597,7 +666,7 @@ else
   echo "DB: ${DB_ADDRESS} (TCP + TLS; Cloud SQL attachment cleared)"
 fi
 echo "PUBLIC_ORIGIN=${PUBLIC_ORIGIN}"
-echo "Secrets: ${SECRET_ID_DB_PASSWORD}, ${SECRET_ID_AUTH_PASSWORD}, ${SECRET_ID_ADMIN_INITIAL_PASSWORD} (values not shown)"
+echo "Secrets: ${SECRET_ID_DB_PASSWORD}, ${SECRET_ID_ADMIN_INITIAL_PASSWORD} (values not shown)"
 if [[ "$MOUNT_ANTHROPIC" -eq 1 ]]; then
   echo "Anthropic secret: ${SECRET_ID_ANTHROPIC_API_KEY} (value not shown)"
 else
@@ -606,14 +675,9 @@ fi
 echo ""
 echo "Smoke:"
 echo "  curl -sS -o /dev/null -w '%{http_code}\\n' '${SERVICE_URL}/health'   # expect 200"
-echo "  # Basic only (AUTH_*) → app 401 when admin password differs from AUTH (L-1001)"
-echo "  curl -sS -u '${AUTH_USER}:***' '${SERVICE_URL}/api/board' | head"
-echo "  # Basic + login Cookie (stdin JSON; use ADMIN_INITIAL_PASSWORD or current admin password)"
-echo "  curl -sS -u '${AUTH_USER}:***' -c /tmp/sb.ck -b /tmp/sb.ck -H 'Content-Type: application/json' \\"
-echo "    --data-binary @- '${SERVICE_URL}/api/auth/login' <<'EOF'"
-echo "  {\"loginName\":\"${AUTH_USER}\",\"password\":\"***\"}"
-echo "  EOF"
-echo "  curl -sS -u '${AUTH_USER}:***' -b /tmp/sb.ck '${SERVICE_URL}/api/board' | head"
+echo "  curl -sS -o /dev/null -w '%{http_code}\n' '${SERVICE_URL}/login'   # expect 200"
+echo "  curl -sS -o /dev/null -w '%{http_code}\n' '${SERVICE_URL}/api/board'   # expect 401 without a session"
+echo "  Open ${SERVICE_URL}/login and sign in with an app account to verify the board."
 echo ""
 echo "Scheduler jobs (export SCHEDULER_JOB_TOKEN first; do not put the token on the command line):"
 echo "Trash purge (REQUIRED: the trash list no longer purges; daily POST /api/trash/purge):"

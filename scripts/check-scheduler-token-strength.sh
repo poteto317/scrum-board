@@ -60,7 +60,7 @@ run_script() {
     cd "$dir"
     env PATH="$WORK/bin:$PATH" LC_ALL="$UTF8" STUB_LOG="$WORK/log" \
       GCP_PROJECT=p GCP_REGION=r AR_REPO=r SERVICE_NAME=s CLOUDSQL_INSTANCE=i DB_USER=u DB_PASSWORD=pw DB_NAME=d \
-      AUTH_USER=a AUTH_PASSWORD=ap ADMIN_INITIAL_PASSWORD=bp PUBLIC_ORIGIN=https://example.run.app \
+      AUTH_USER=a ADMIN_INITIAL_PASSWORD=bp PUBLIC_ORIGIN=https://example.run.app \
       SCHEDULER_JOB_TOKEN="$token" \
       bash "$script"
   ) >"$WORK/out" 2>&1 || RC=$?
@@ -87,6 +87,11 @@ TOK31="$(printf 'a%.0s' $(seq 1 31))"
 TOK32="$(printf 'b%.0s' $(seq 1 32))"
 TOKJA="$(printf 'あ%.0s' $(seq 1 11))" # 11 characters, 33 bytes
 TOKSPACE="${TOK32}x y"
+
+# Retired nginx credentials must not be needed or reused for the initial admin.
+unset AUTH_PASSWORD
+AUTH_PASSWORD=bp run_script "$ROOT" "scripts/deploy-gcp.sh" "$TOK32"
+expect_rejected "legacy password reuse" "ADMIN_INITIAL_PASSWORD must differ from AUTH_PASSWORD" "$TOK32"
 
 for s in $SCRIPTS; do
   run_script "$ROOT" "scripts/$s" "$TOK31"

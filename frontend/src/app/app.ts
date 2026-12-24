@@ -10,20 +10,25 @@ import {
   viewChild,
   ChangeDetectionStrategy,
 } from '@angular/core';
+import { Location } from '@angular/common';
+import { initProjectUrlSync } from './project-url-sync';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
 import { RecentPages } from './recent-pages';
 import { SidebarHistoryMenu } from './sidebar-history-menu';
 import { AiChatFab } from './ai-chat-fab';
 import { BackToTop } from './back-to-top.component';
-import { isAiChatRoute } from './ai-chat-target';
+import { isAiChatPageRoute, isAiChatRoute } from './ai-chat-target';
 import { AuthSession } from './auth-session';
 import { FavoritesSession, displayFavoriteTitle } from './favorites-session';
 import { HeaderMenuSession } from './header-menu-session';
 import { HeaderMenu } from './header-menu.component';
 import { ProjectSession } from './project-session';
+import { routeNeedsProject } from './needs-project';
+import { NoProject } from './no-project';
 import { ItemSearch } from './item-search';
 import { TodoCount } from './todo-count';
+import { isGuestPage } from './guest-page';
 import { ProjectSwitcher } from './project-switcher';
 import { isBoardPath, resolveProjectDeepLinkAction } from './project-query';
 import { initAiChatDockWidthSync } from './ai-chat-dock-width-prefs';
@@ -38,7 +43,7 @@ import {
 
 @Component({
   selector: 'app-root',
-  imports: [SidebarHistoryMenu, RouterLink, RouterLinkActive, RouterOutlet, HeaderMenu, ProjectSwitcher, ItemSearch, TodoCount, AiChatFab, BackToTop],
+  imports: [SidebarHistoryMenu, RouterLink, RouterLinkActive, RouterOutlet, HeaderMenu, ProjectSwitcher, ItemSearch, TodoCount, AiChatFab, BackToTop, NoProject],
   templateUrl: './app.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './app.css',
@@ -53,14 +58,23 @@ export class App implements OnInit {
   protected readonly recentLinks = computed(() => this.recent.forProject(this.projectSession.activeId()));
   readonly displayFavoriteTitle = displayFavoriteTitle;
   private readonly router = inject(Router);
-  private readonly loginPath = signal(false);
-  private readonly routeUrl = signal(this.router.url);
+  private readonly guestPage = signal(false);
+  private readonly location = inject(Location);
+  private readonly routeUrl = signal(this.currentUrl());
   readonly showChrome = computed(() => {
-    if (this.loginPath()) return false;
+    if (this.guestPage()) return false;
     const s = this.auth.status();
     return s === 'authenticated' || s === 'error';
   });
 
+  private readonly needsProject = signal(false);
+  /** プロジェクトが無い間は、必要な画面を外して案内を出す。画面が無くなるので、その要求も止まる。 */
+  readonly showNoProject = computed(
+    () => this.needsProject() && this.projectSession.hasNoProjects(),
+  );
+
+  /** 専用の AI チャット画面は、左メニューを出さず横幅いっぱいに使う（#374） */
+  readonly showSidebar = computed(() => !isAiChatPageRoute(this.routeUrl()));
   readonly showAiChatFab = computed(() => isAiChatRoute(this.routeUrl()));
   private readonly aiChatFab = viewChild(AiChatFab);
   readonly dockOpen = computed(() => this.aiChatFab()?.open() === true);
@@ -79,12 +93,16 @@ export class App implements OnInit {
       const stopDockWidthSync = initAiChatDockWidthSync(document);
       this.destroyRef.onDestroy(stopDockWidthSync);
     }
+    // 下の deep link と最近のページより先に登録する（古い一覧で URL を読ませない）
+    initProjectUrlSync(this.projectSession.projects, this.projectSession.bootstrapped, this.router, this.location, this.destroyRef);
     effect(() => {
       if (!this.projectSession.bootstrapped()) return;
       if (this.projectDeepLinkApplied) return;
       // Wait until board: load may finish on /login before returnUrl navigate (L-044 race).
       const path = this.routeUrl().split('?')[0];
       if (!isBoardPath(path)) return;
+      // 名前を解決するガードが終わるまで待つ（先に読むと「見つかりません」のまま再適用されない）
+      if (this.router.currentNavigation()) return;
       this.projectDeepLinkApplied = true;
       untracked(() => this.applyProjectDeepLink());
     });
@@ -104,11 +122,15 @@ export class App implements OnInit {
     });
   }
 
+  /** ハンドルが消える操作（折りたたみ、専用画面への移動）では、ドラッグ中の幅の変更を取り消す。 */
+  private cancelSidebarResize() {
+    if (this.sidebarResizePointerId == null) return;
+    this.sidebarResizeLastWidthPx = this.sidebarResizeStartWidthPx;
+    this.finishSidebarResize();
+  }
+
   toggleSidebar() {
-    if (this.sidebarResizePointerId != null) {
-      this.sidebarResizeLastWidthPx = this.sidebarResizeStartWidthPx;
-      this.finishSidebarResize();
-    }
+    this.cancelSidebarResize();
     const next = !this.collapsed();
     this.collapsed.set(next);
     writeSidebarCollapsed(next);
@@ -172,14 +194,21 @@ export class App implements OnInit {
     this.sidebarResizePointerId = null;
   }
 
+  /** 最初の遷移が終わるまで router.url は '/' のままなので、ブラウザの URL を先に見る。 */
+  private currentUrl(): string {
+    return this.location.path() || this.router.url;
+  }
+
   ngOnInit() {
-    this.loginPath.set(this.router.url.split('?')[0] === '/login');
-    this.routeUrl.set(this.router.url);
+    this.guestPage.set(isGuestPage(this.currentUrl()));
+    this.routeUrl.set(this.currentUrl());
     this.router.events
       .pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd))
       .subscribe((e) => {
-        this.loginPath.set(e.urlAfterRedirects.split('?')[0] === '/login');
+        this.guestPage.set(isGuestPage(e.urlAfterRedirects));
         this.routeUrl.set(e.urlAfterRedirects);
+        this.needsProject.set(routeNeedsProject(this.router.routerState.snapshot.root));
+        if (!this.showSidebar()) this.cancelSidebarResize();
       });
     this.auth.ensureMe().subscribe({
       next: () => {

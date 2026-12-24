@@ -7,6 +7,8 @@ import { AuthSession } from './auth-session';
 import { ProjectSession } from './project-session';
 import { Item, Sprint, SPRINT_GOAL_MAX_SCALARS } from './models';
 import { SprintDetail } from './sprint-detail';
+import { stubDialog } from './test/dialog-stub';
+import { itemFixture } from './test/item-fixture';
 
 function sprint(partial: Partial<Sprint> & Pick<Sprint, 'id' | 'name' | 'status'>): Sprint {
   return {
@@ -25,25 +27,7 @@ function sprint(partial: Partial<Sprint> & Pick<Sprint, 'id' | 'name' | 'status'
 }
 
 function item(partial: Partial<Item> & Pick<Item, 'id' | 'number' | 'title'>): Item {
-  return {
-    projectId: partial.projectId ?? 1,
-    columnId: partial.columnId ?? 1,
-    description: '',
-    solution: '',
-    position: 0,
-    backlogPosition: 0,
-    offsetY: 0,
-    prUrls: [],
-    relatedItems: [],
-    assignee: '',
-    closeReason: '',
-    favorite: false,
-    dueAt: null,
-    createdAt: '',
-    updatedAt: '',
-    canEdit: true,
-    ...partial,
-  };
+  return itemFixture({ columnId: 1, position: 0, canEdit: true, ...partial });
 }
 
 describe('SprintDetail page', () => {
@@ -52,22 +36,7 @@ describe('SprintDetail page', () => {
   let params: BehaviorSubject<Map<string, string>>;
 
   beforeEach(() => {
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShowModal = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
-    restoreDialog = () => {
-      proto.showModal = origShowModal;
-      proto.close = origClose;
-    };
+    restoreDialog = stubDialog();
     confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
     params = new BehaviorSubject(new Map([['id', '8']]));
   });

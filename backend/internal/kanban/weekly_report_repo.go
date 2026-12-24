@@ -67,7 +67,7 @@ type weeklyReportCandidate struct {
 func (r MySQLRepository) ListWeeklyReportSuggestions(ctx context.Context, user User, weekStart time.Time) ([]WeeklyReportSuggestion, error) {
 	weekEnd := weeklyReportWeekEnd(weekStart)
 	rows, err := r.DB.QueryContext(ctx, `
-SELECT i.id, n.item_number, i.title, i.column_id, i.assignee, i.view_access, i.edit_access,
+SELECT i.id, n.item_number, i.title, i.column_id, i.assignee, i.project_id, i.view_access, i.edit_access,
        i.created_by_user_id, i.updated_at, i.done_at
 FROM items i
 JOIN item_numbers n ON n.item_id = i.id
@@ -86,15 +86,12 @@ WHERE i.deleted_at IS NULL AND i.archived_at IS NULL
 		var createdBy sql.NullInt64
 		var doneAt time.Time
 		if err := rows.Scan(
-			&it.ID, &it.Number, &it.Title, &it.ColumnID, &it.Assignee,
+			&it.ID, &it.Number, &it.Title, &it.ColumnID, &it.Assignee, &it.ProjectID,
 			&it.ViewAccess, &it.EditAccess, &createdBy, &it.UpdatedAt, &doneAt,
 		); err != nil {
 			return nil, err
 		}
-		if createdBy.Valid {
-			v := createdBy.Int64
-			it.CreatedByUserID = &v
-		}
+		it.CreatedByUserID = nullInt64Ptr(createdBy)
 		d := doneAt.UTC()
 		it.DoneAt = &d
 		it.UpdatedAt = it.UpdatedAt.UTC()
@@ -131,11 +128,7 @@ func buildWeeklyReportSuggestions(
 		if !itemTouchedByUser(it, user, weekStart, weekEnd) {
 			continue
 		}
-		state := ItemACLState{
-			ViewAccess:      it.ViewAccess,
-			EditAccess:      it.EditAccess,
-			CreatedByUserID: it.CreatedByUserID,
-		}
+		state := aclStateFromItem(it)
 		if acl, ok := aclMap[it.ID]; ok {
 			state.ViewUserIDs = acl.ViewUserIDs
 			state.EditUserIDs = acl.EditUserIDs

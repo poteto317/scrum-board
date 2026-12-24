@@ -7,23 +7,24 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 	"unicode/utf8"
 )
 
 const (
-	apiKeyPrefix       = "sbk_"
-	apiKeyRandBytes    = 32
-	apiKeyPrefixLen    = 12 // "sbk_" + 8 hex
-	apiKeyNameMaxRunes = 80
+	projectAPIKeyPrefix = "sbk_p_"
+	apiKeyPrefix        = "sbk_"
+	apiKeyRandBytes     = 32
+	apiKeyPrefixLen     = 12 // first 12 characters for display and rate limiting
+	apiKeyNameMaxRunes  = 80
 )
 
 // Keep in sync with database/init/001_schema.sql (user_api_keys).
 const userAPIKeysDDL = `CREATE TABLE IF NOT EXISTS user_api_keys (
   id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
   user_id BIGINT NOT NULL,
+  project_id BIGINT NULL,
   name VARCHAR(80) NOT NULL,
   key_prefix VARCHAR(16) NOT NULL,
   key_hash CHAR(64) NOT NULL,
@@ -37,6 +38,7 @@ const userAPIKeysDDL = `CREATE TABLE IF NOT EXISTS user_api_keys (
 
 // APIKey is a stored user API key row (never includes plaintext).
 type APIKey struct {
+	ProjectID  int64 // Zero denotes an unrestricted key.
 	ID         int64
 	UserID     int64
 	Name       string
@@ -49,6 +51,7 @@ type APIKey struct {
 
 // APIKeyPublic is the list JSON shape (no hash, no plaintext).
 type APIKeyPublic struct {
+	ProjectID  int64      `json:"projectId,omitempty"`
 	ID         int64      `json:"id"`
 	Name       string     `json:"name"`
 	KeyPrefix  string     `json:"keyPrefix"`
@@ -58,6 +61,7 @@ type APIKeyPublic struct {
 
 // APIKeyCreated is returned once on mint (includes plaintext apiKey).
 type APIKeyCreated struct {
+	ProjectID int64     `json:"projectId,omitempty"`
 	ID        int64     `json:"id"`
 	Name      string    `json:"name"`
 	KeyPrefix string    `json:"keyPrefix"`
@@ -67,7 +71,7 @@ type APIKeyCreated struct {
 
 func (k APIKey) Public() APIKeyPublic {
 	return APIKeyPublic{
-		ID:         k.ID,
+		ID: k.ID, ProjectID: k.ProjectID,
 		Name:       k.Name,
 		KeyPrefix:  k.KeyPrefix,
 		CreatedAt:  k.CreatedAt,
@@ -76,16 +80,24 @@ func (k APIKey) Public() APIKeyPublic {
 }
 
 func hashAPIKeyPlaintext(plaintext string) string {
+	// Older servers hash the literal key and cannot enforce a project scope.
+	if strings.HasPrefix(plaintext, projectAPIKeyPrefix) {
+		plaintext = "project-api-key\x00" + plaintext
+	}
 	sum := sha256.Sum256([]byte(plaintext))
 	return hex.EncodeToString(sum[:])
 }
 
-func generateAPIKeyPlaintext() (plaintext, prefix string, err error) {
+func generateAPIKeyPlaintext(projectID int64) (plaintext, prefix string, err error) {
 	var b [apiKeyRandBytes]byte
 	if _, err = rand.Read(b[:]); err != nil {
 		return "", "", err
 	}
-	plaintext = apiKeyPrefix + hex.EncodeToString(b[:])
+	base := apiKeyPrefix
+	if projectID > 0 {
+		base = projectAPIKeyPrefix
+	}
+	plaintext = base + hex.EncodeToString(b[:])
 	prefix = plaintext[:apiKeyPrefixLen]
 	return plaintext, prefix, nil
 }
@@ -100,20 +112,42 @@ func validateAPIKeyName(name string) error {
 
 // CreateAPIKey mints a new key for userID. Plaintext is returned once; only the hash is stored.
 func (r MySQLRepository) CreateAPIKey(ctx context.Context, userID int64, name string) (APIKeyCreated, error) {
+	return r.createAPIKey(ctx, userID, 0, name)
+}
+
+func (r MySQLRepository) CreateProjectAPIKey(ctx context.Context, userID, projectID int64, name string) (APIKeyCreated, error) {
+	if projectID <= 0 {
+		return APIKeyCreated{}, ErrInvalidUserInput
+	}
+	if !projectAccessFrom(ctx).allows(projectID) {
+		return APIKeyCreated{}, ErrNotFound
+	}
+	return r.createAPIKey(ctx, userID, projectID, name)
+}
+
+func (r MySQLRepository) createAPIKey(ctx context.Context, userID, projectID int64, name string) (APIKeyCreated, error) {
 	name = strings.TrimSpace(name)
 	if err := validateAPIKeyName(name); err != nil {
 		return APIKeyCreated{}, err
 	}
-	plaintext, prefix, err := generateAPIKeyPlaintext()
+	plaintext, prefix, err := generateAPIKeyPlaintext(projectID)
 	if err != nil {
 		return APIKeyCreated{}, err
 	}
 	hash := hashAPIKeyPlaintext(plaintext)
 	res, err := r.DB.ExecContext(ctx, `
-INSERT INTO user_api_keys (user_id, name, key_prefix, key_hash)
-VALUES (?, ?, ?, ?)`, userID, name, prefix, hash)
+INSERT INTO user_api_keys (user_id, name, key_prefix, key_hash, project_id)
+SELECT ?, ?, ?, ?, NULLIF(?, 0)
+ WHERE ? = 0 OR EXISTS (SELECT 1 FROM projects WHERE id = ?)`, userID, name, prefix, hash, projectID, projectID, projectID)
 	if err != nil {
 		return APIKeyCreated{}, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return APIKeyCreated{}, err
+	}
+	if n == 0 {
+		return APIKeyCreated{}, ErrNotFound
 	}
 	id, err := res.LastInsertId()
 	if err != nil {
@@ -126,7 +160,7 @@ SELECT created_at FROM user_api_keys WHERE id = ?`, id)
 		return APIKeyCreated{}, err
 	}
 	return APIKeyCreated{
-		ID:        id,
+		ID: id, ProjectID: projectID,
 		Name:      name,
 		KeyPrefix: prefix,
 		APIKey:    plaintext,
@@ -137,7 +171,7 @@ SELECT created_at FROM user_api_keys WHERE id = ?`, id)
 // ListAPIKeys returns non-revoked keys for userID (newest first).
 func (r MySQLRepository) ListAPIKeys(ctx context.Context, userID int64) ([]APIKey, error) {
 	rows, err := r.DB.QueryContext(ctx, `
-SELECT id, user_id, name, key_prefix, key_hash, created_at, last_used_at, revoked_at
+SELECT id, user_id, COALESCE(project_id, 0), name, key_prefix, key_hash, created_at, last_used_at, revoked_at
   FROM user_api_keys
  WHERE user_id = ? AND revoked_at IS NULL
  ORDER BY id DESC`, userID)
@@ -190,16 +224,23 @@ UPDATE user_api_keys SET revoked_at = UTC_TIMESTAMP(3)
 func (r MySQLRepository) UserByAPIKeyHash(ctx context.Context, keyHash string) (User, APIKey, error) {
 	row := r.DB.QueryRowContext(ctx, `
 SELECT `+userSelectColsAliased("u")+`,
-       k.id, k.user_id, k.name, k.key_prefix, k.key_hash, k.created_at, k.last_used_at, k.revoked_at
+       k.id, k.user_id, COALESCE(k.project_id, 0), k.name, k.key_prefix, k.key_hash, k.created_at, k.last_used_at, k.revoked_at
   FROM user_api_keys k
   JOIN users u ON u.id = k.user_id
- WHERE k.key_hash = ? AND k.revoked_at IS NULL`, keyHash)
+ WHERE k.key_hash = ? AND k.revoked_at IS NULL
+ AND (k.project_id IS NULL OR EXISTS (SELECT 1 FROM projects WHERE id = k.project_id))`, keyHash)
 	u, k, err := scanUserAndAPIKey(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, APIKey{}, ErrUnauthorized
 	}
 	if err != nil {
 		return User{}, APIKey{}, err
+	}
+	if u, err = r.withMemberProjects(ctx, u); err != nil {
+		return User{}, APIKey{}, err
+	}
+	if k.ProjectID != 0 && !u.canAccessProject(k.ProjectID) {
+		return User{}, APIKey{}, ErrUnauthorized
 	}
 	return u, k, nil
 }
@@ -216,7 +257,7 @@ type apiKeyScanner interface {
 }
 
 func apiKeyScanDest(k *APIKey, lastUsed, revoked *sql.NullTime) []any {
-	return []any{&k.ID, &k.UserID, &k.Name, &k.KeyPrefix, &k.KeyHash, &k.CreatedAt, lastUsed, revoked}
+	return []any{&k.ID, &k.UserID, &k.ProjectID, &k.Name, &k.KeyPrefix, &k.KeyHash, &k.CreatedAt, lastUsed, revoked}
 }
 
 func applyAPIKeyScan(k *APIKey, lastUsed, revoked sql.NullTime) {
@@ -254,12 +295,4 @@ func scanUserAndAPIKey(s userScanner) (User, APIKey, error) {
 	applyUserScan(&u, disabled, firebase)
 	applyAPIKeyScan(&k, lastUsed, revoked)
 	return u, k, nil
-}
-
-// mintAPIKeyForTests derives prefix/hash for an already-formatted plaintext key.
-func mintAPIKeyForTests(plaintext string) (prefix, hash string) {
-	if !strings.HasPrefix(plaintext, apiKeyPrefix) {
-		panic(fmt.Sprintf("test key must start with %s", apiKeyPrefix))
-	}
-	return plaintext[:apiKeyPrefixLen], hashAPIKeyPlaintext(plaintext)
 }

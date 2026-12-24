@@ -7,30 +7,12 @@ import { Backlog } from './backlog';
 import { Column, Item } from './models';
 import { ProjectBoardCache } from './project-board-cache';
 import { ProjectSession } from './project-session';
+import { itemFixture } from './test/item-fixture';
 
 const SPINNER = '読み込み中…';
 
 function card(id: number, title: string): Item {
-  return {
-    id,
-    number: id,
-    projectId: 1,
-    columnId: 1,
-    title,
-    description: '',
-    position: id - 1,
-    backlogPosition: id - 1,
-    offsetY: 0,
-    prUrls: [],
-    relatedItems: [],
-    assignee: '',
-    closeReason: '',
-    solution: '',
-    favorite: false,
-    dueAt: null,
-    createdAt: '',
-    updatedAt: '',
-  };
+  return itemFixture({ id, columnId: 1, title, position: id - 1, backlogPosition: id - 1 });
 }
 
 const columns: Column[] = [
@@ -48,8 +30,8 @@ function mountBacklog(options: {
 }) {
   const heldBacklog = new Subject<{ items: Item[] }>();
   const heldBoard = new Subject<{ columns: Column[]; items: Item[] }>();
-  const backlog = vi.fn(() => heldBacklog.asObservable());
-  const board = vi.fn(() => heldBoard.asObservable());
+  const backlog = vi.fn((_projectId?: number) => heldBacklog.asObservable());
+  const board = vi.fn((_projectId?: number) => heldBoard.asObservable());
   const reorderBacklog = vi.fn();
   const createItem = vi.fn();
   TestBed.configureTestingModule({
@@ -112,18 +94,6 @@ describe('Backlog shown from the cache on return (#124)', () => {
   afterEach(() => {
     TestBed.resetTestingModule();
     vi.restoreAllMocks();
-  });
-
-  it('limits status choices when receiving shared metadata and changing project', () => {
-    const { f, heldBoard, heldBacklog } = mountBacklog({ activeId: 1 });
-    heldBacklog.next({ items: [] });
-    heldBacklog.complete();
-    heldBoard.next({ columns: [...columns, { id: 12, position: 2, name: '受付', projectIds: [8] }], items: [] });
-    heldBoard.complete();
-    expect(f.componentInstance.columns()).toEqual(columns);
-    TestBed.inject(ProjectSession).activeId.set(8);
-    expect(f.componentInstance.columns().map((c) => c.id)).toEqual([1, 2, 12]);
-    f.destroy();
   });
 
   it('shows the previous content at once, with no loading panel, while the request is pending', () => {
@@ -249,12 +219,16 @@ describe('Backlog shown from the cache on return (#124)', () => {
     f.destroy();
   });
 
-  it('does not show, nor store, a backlog while the view is a deep link (the fetch is not scoped to it)', () => {
-    const { f, titles, answer, cache } = mountBacklog({ cachedTitles: ['A'], ephemeral: true });
-    expect(f.nativeElement.textContent).toContain(SPINNER);
-    expect(titles()).toEqual([]);
-    answer(['Other project item']);
-    expect(cache.getBacklogView(1)?.items.map((i) => i.title)).toEqual(['A']);
+  it('shows, asks for and stores the project of a deep link, which cannot be reordered', () => {
+    const { f, titles, answer, cache, backlog, board } = mountBacklog({ cachedTitles: ['A'], ephemeral: true });
+    expect(titles()).toEqual(['A']);
+    expect([backlog.mock.lastCall, board.mock.lastCall]).toEqual([[1], [1]]);
+    answer(['A', 'B']);
+    expect(cache.getBacklogView(1)?.items.map((i) => i.title)).toEqual(['A', 'B']);
+    // The server reorders the active project only, and would refuse these ids.
+    expect(f.componentInstance.canReorder()).toBe(false);
+    TestBed.inject(ProjectSession).ephemeralActiveView.set(false);
+    expect(f.componentInstance.canReorder()).toBe(true);
     f.destroy();
   });
 

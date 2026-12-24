@@ -1,3 +1,4 @@
+DELETE /api/code-line-records/{id}	codeLineHandler.deleteCodeLineRecord
 DELETE /api/command-templates/{id}	handler.deleteCommandTemplate
 DELETE /api/coverage-records/{id}	coverageHandler.deleteCoverageRecord
 DELETE /api/item-templates/{id}	handler.deleteItemTemplate
@@ -10,6 +11,7 @@ DELETE /api/perf-records/{id}	handler.deletePerfRecord
 DELETE /api/projects/{id}	handler.deleteProject
 DELETE /api/projects/{id}/ai-chat	handler.clearProjectAIChat
 DELETE /api/projects/{id}/ai-conversations/{cid}	handler.deleteProjectAIConversation
+DELETE /api/projects/{id}/members/{userId}	handler.removeProjectMember
 DELETE /api/recurring-rules/{id}	handler.deleteRecurringRule
 DELETE /api/sprints/{id}	handler.deleteSprint
 DELETE /api/trash/{id}	handler.hardDeleteTrash
@@ -17,10 +19,16 @@ DELETE /api/users/me/api-keys/{id}	handler.revokeMyAPIKey
 GET /api/ai/credits	handler.getAICredits
 GET /api/ai/usage	handler.getAIUsage
 GET /api/archive	handler.listArchivedItems
+GET /api/auth/apple/callback	oauthLogin.callback
+GET /api/auth/apple/start	oauthLogin.loginStart
+GET /api/auth/github/callback	oauthLogin.callback
+GET /api/auth/github/start	oauthLogin.loginStart
+GET /api/auth/google/challenge	handler.googleLoginChallenge
 GET /api/auth/me	handler.me
 GET /api/backlog	handler.backlog
 GET /api/board	handler.board
 GET /api/board/meta	handler.boardMeta
+GET /api/code-line-records	codeLineHandler.listCodeLineRecords
 GET /api/command-template-defaults	handler.listCommandTemplateDefaults
 GET /api/command-templates	handler.listCommandTemplates
 GET /api/coverage-records	coverageHandler.listCoverageRecords
@@ -28,6 +36,7 @@ GET /api/coverage-records/{id}	coverageHandler.getCoverageRecord
 GET /api/header-menu	handler.getHeaderMenu
 GET /api/health	inline
 GET /api/item-templates	handler.listItemTemplates
+GET /api/item-titles	handler.itemTitles
 GET /api/items/by-number/{number}	handler.getItemByNumber
 GET /api/items/by-number/{number}/ai-chat	handler.listAIChat
 GET /api/items/by-number/{number}/attachments	handler.listAttachments
@@ -45,6 +54,7 @@ GET /api/projects/{id}/ai-chat	handler.latestProjectAIChat
 GET /api/projects/{id}/ai-chat-images/{iid}/content	handler.getProjectAIChatImageContent
 GET /api/projects/{id}/ai-conversations	handler.listProjectAIConversations
 GET /api/projects/{id}/ai-conversations/{cid}	handler.getProjectAIConversation
+GET /api/projects/{id}/members	handler.listProjectMembers
 GET /api/public-config	handler.publicConfig
 GET /api/recurring-rules	handler.listRecurringRules
 GET /api/roadmap-embed	handler.getRoadmapEmbed
@@ -57,6 +67,9 @@ GET /api/todo-count	handler.todoCount
 GET /api/trash	handler.listTrash
 GET /api/users	handler.listUsers
 GET /api/users/me/api-keys	handler.listMyAPIKeys
+GET /api/users/me/apple	oauthLogin.linkStatus
+GET /api/users/me/github	oauthLogin.linkStatus
+GET /api/users/me/google	handler.googleLinkStatus
 GET /api/weekly-reports	handler.getWeeklyReport
 GET /api/weekly-reports/suggestions	handler.listWeeklyReportSuggestions
 PATCH /api/board/settings	handler.updateBoardSettings
@@ -79,9 +92,12 @@ POST /api/ai-chat-images/purge	handler.purgeExpiredPendingAIChatImages
 POST /api/archive/auto-archive	handler.autoArchive
 POST /api/auth/change-password	handler.changePassword
 POST /api/auth/firebase	handler.firebaseLogin
+POST /api/auth/google	handler.googleLogin
 POST /api/auth/login	handler.login
 POST /api/auth/logout	handler.logout
 POST /api/auth/logout-all	handler.logoutAll
+POST /api/auth/signup	handler.signUp
+POST /api/code-line-records	codeLineHandler.createCodeLineRecord
 POST /api/columns	handler.createColumn
 POST /api/command-templates	handler.createCommandTemplate
 POST /api/command-templates/apply-to-all-items	handler.applyCommandTemplatesToAllItems
@@ -104,6 +120,7 @@ POST /api/pr-titles	handler.batchPRTitles
 POST /api/projects	handler.createProject
 POST /api/projects/{id}/ai-chat	handler.postProjectAIChat
 POST /api/projects/{id}/ai-chat-images	handler.createProjectAIChatImage
+POST /api/projects/{id}/members	handler.addProjectMember
 POST /api/recurring-rules	handler.createRecurringRule
 POST /api/recurring/run	handler.runRecurring
 POST /api/sessions/purge	handler.purgeSessions
@@ -114,10 +131,13 @@ POST /api/sprints/{id}/complete	handler.completeSprint
 POST /api/trash/purge	handler.purgeTrash
 POST /api/users	handler.createUser
 POST /api/users/me/api-keys	handler.createMyAPIKey
+POST /api/users/me/api-keys/projects/{projectId}	handler.createProjectAPIKey
+POST /api/users/me/apple/start	oauthLogin.linkStart
+POST /api/users/me/github/start	oauthLogin.linkStart
+POST /api/users/me/google	handler.googleLink
 PUT /api/ai/credits	handler.putAICredits
 PUT /api/backlog/order	handler.reorderBacklog
 PUT /api/columns/order	handler.reorderColumns
-PUT /api/columns/{id}/projects	handler.setColumnProjects
 PUT /api/command-template-defaults	handler.replaceCommandTemplateDefaults
 PUT /api/header-menu	handler.putHeaderMenu
 PUT /api/item-templates/order	handler.reorderItemTemplates

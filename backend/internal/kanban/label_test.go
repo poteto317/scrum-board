@@ -110,8 +110,38 @@ func TestLabelsHistoryJSON(t *testing.T) {
 	if got := labelsHistoryJSON(nil); got != "[]" {
 		t.Fatalf("nil labels history: got %q", got)
 	}
-	if got := labelsHistoryJSON([]Label{{ID: 1, Name: "bug", Color: "#ef4444"}, {ID: 2, Name: "api", Color: "#3b82f6"}}); got != `["bug","api"]` {
+	if got := labelsHistoryJSON([]Label{{ID: 1, Name: "bug", Color: "#ef4444"}, {ID: 2, Name: "api", Color: "#3b82f6"}}); got != `["api","bug"]` {
 		t.Fatalf("labels history: got %q", got)
+	}
+}
+
+func TestPlanLabelMove(t *testing.T) {
+	full := func(n int) []Label {
+		out := []Label{{ID: 1, Name: "bug"}}
+		for i := 2; i <= n; i++ {
+			out = append(out, Label{ID: int64(i), Name: fmt.Sprintf("l%d", i)})
+		}
+		return out
+	}
+	bug, api := Label{ID: 901, Name: "Bug", Color: "#111111"}, Label{ID: 902, Name: "API", Color: "#222222"}
+	for name, tc := range map[string]struct {
+		attached, there []Label
+		ids             []int64
+		missing         []LabelInput
+		err             error
+	}{
+		"no labels":                     {nil, full(3), nil, nil, nil},
+		"same name in another spelling": {[]Label{bug}, full(3), []int64{1}, nil, nil},
+		"one there, one missing":        {[]Label{bug, api}, full(3), []int64{1}, []LabelInput{{Name: "API", Color: "#222222"}}, nil},
+		"the same name twice":           {[]Label{api, {ID: 903, Name: "api"}}, nil, nil, []LabelInput{{Name: "API", Color: "#222222"}}, nil},
+		"the last free place":           {[]Label{api}, full(MaxProjectLabels - 1), nil, []LabelInput{{Name: "API", Color: "#222222"}}, nil},
+		"full":                          {[]Label{bug, api}, full(MaxProjectLabels), nil, nil, ErrLabelMoveLimit},
+		"over the limit, none missing":  {[]Label{bug}, full(MaxProjectLabels + 1), []int64{1}, nil, nil},
+	} {
+		ids, missing, err := planLabelMove(tc.attached, tc.there)
+		if !slices.Equal(ids, tc.ids) || !slices.Equal(missing, tc.missing) || !errors.Is(err, tc.err) {
+			t.Errorf("%s: ids=%v missing=%v err=%v", name, ids, missing, err)
+		}
 	}
 }
 
@@ -120,16 +150,16 @@ func TestLabelsMySQLRepository(t *testing.T) {
 	repo := MySQLRepository{DB: db}
 	ctx := context.Background()
 
-	l1, err := repo.CreateLabel(ctx, LabelInput{Name: "Bug", Color: "#ef4444"})
+	l1, err := repo.CreateLabel(ctx, 1, LabelInput{Name: "Bug", Color: "#ef4444"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	l2, err := repo.CreateLabel(ctx, LabelInput{Name: "API", Color: "#3b82f6"})
+	l2, err := repo.CreateLabel(ctx, 1, LabelInput{Name: "API", Color: "#3b82f6"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	// Duplicate key via full-width + case fold -> ErrLabelDuplicate.
-	if _, err := repo.CreateLabel(ctx, LabelInput{Name: "ｂｕｇ", Color: "#22c55e"}); !errors.Is(err, ErrLabelDuplicate) {
+	if _, err := repo.CreateLabel(ctx, 1, LabelInput{Name: "ｂｕｇ", Color: "#22c55e"}); !errors.Is(err, ErrLabelDuplicate) {
 		t.Fatalf("expected ErrLabelDuplicate, got %v", err)
 	}
 
@@ -196,8 +226,8 @@ func TestLabelsMySQLRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 	matches, err := repo.SearchProjectItems(ctx, 1, ItemSearch{
-		LabelIDs: []int64{l2.ID},
-		Viewer:   ItemSearchViewer{Admin: true},
+		LabelKeys: []string{LabelNameKey(newName)},
+		Viewer:    ItemSearchViewer{Admin: true, Projects: allProjects()},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -251,25 +281,25 @@ func TestLabelsMySQLRepository(t *testing.T) {
 		t.Fatalf("expected labels history entry in MySQL history, got %+v", hist.Events)
 	}
 
-	// 200-label workspace limit -> ErrLabelLimit.
-	existing, err := repo.ListLabels(ctx)
+	// 200-label project limit -> ErrLabelLimit.
+	existing, err := repo.ListLabels(ctx, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i := len(existing); i < MaxWorkspaceLabels; i++ {
-		if _, err := repo.CreateLabel(ctx, LabelInput{Name: fmt.Sprintf("L-%03d", i), Color: "#64748b"}); err != nil {
+	for i := len(existing); i < MaxProjectLabels; i++ {
+		if _, err := repo.CreateLabel(ctx, 1, LabelInput{Name: fmt.Sprintf("L-%03d", i), Color: "#64748b"}); err != nil {
 			t.Fatalf("fill label %d: %v", i, err)
 		}
 	}
-	if _, err := repo.CreateLabel(ctx, LabelInput{Name: "over-limit", Color: "#64748b"}); !errors.Is(err, ErrLabelLimit) {
+	if _, err := repo.CreateLabel(ctx, 1, LabelInput{Name: "over-limit", Color: "#64748b"}); !errors.Is(err, ErrLabelLimit) {
 		t.Fatalf("expected ErrLabelLimit, got %v", err)
 	}
 
-	list, err := repo.ListLabels(ctx)
+	list, err := repo.ListLabels(ctx, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(list) != MaxWorkspaceLabels || !slices.IsSortedFunc(list, func(a, b Label) int { return int(a.ID - b.ID) }) {
+	if len(list) != MaxProjectLabels || !slices.IsSortedFunc(list, func(a, b Label) int { return int(a.ID - b.ID) }) {
 		t.Fatalf("unexpected list len=%d", len(list))
 	}
 }
@@ -290,7 +320,7 @@ func TestLabelsMySQLConcurrentCreateAndUpdateDeleteNoDeadlock(t *testing.T) {
 		go func(i int) {
 			defer wg.Done()
 			<-start
-			l, err := repo.CreateLabel(ctx, LabelInput{Name: fmt.Sprintf("conc-%02d", i), Color: "#3b82f6"})
+			l, err := repo.CreateLabel(ctx, 1, LabelInput{Name: fmt.Sprintf("conc-%02d", i), Color: "#3b82f6"})
 			createErrs <- err
 			if err == nil {
 				created <- l

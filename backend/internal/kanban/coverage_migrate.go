@@ -22,14 +22,11 @@ const coverageRecordsDDL = `CREATE TABLE IF NOT EXISTS coverage_records (
 
 // InitializeCoverageRecords creates coverage_records if missing and adds packages_json (additive; L-456).
 func (r MySQLRepository) InitializeCoverageRecords(ctx context.Context) error {
-	var locked int
-	if err := r.DB.QueryRowContext(ctx, "SELECT GET_LOCK('scrumboard_coverage_records_migrate', 30)").Scan(&locked); err != nil {
+	release, err := r.acquireMigrateLock(ctx, "scrumboard_coverage_records_migrate", migrateLockWaitSeconds, "coverage_records migrate lock busy")
+	if err != nil {
 		return err
 	}
-	if locked != 1 {
-		return fmt.Errorf("coverage_records migrate lock busy")
-	}
-	defer r.DB.ExecContext(ctx, "SELECT RELEASE_LOCK('scrumboard_coverage_records_migrate')")
+	defer release()
 	if _, err := r.DB.ExecContext(ctx, coverageRecordsDDL); err != nil {
 		return fmt.Errorf("create coverage_records: %w", err)
 	}
@@ -37,18 +34,6 @@ func (r MySQLRepository) InitializeCoverageRecords(ctx context.Context) error {
 }
 
 func (r MySQLRepository) migrateCoveragePackagesJSON(ctx context.Context) error {
-	var n int
-	err := r.DB.QueryRowContext(ctx, `
-SELECT COUNT(*) FROM information_schema.COLUMNS
-WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'coverage_records' AND COLUMN_NAME = 'packages_json'`).Scan(&n)
-	if err != nil {
-		return fmt.Errorf("coverage_records packages_json column check: %w", err)
-	}
-	if n > 0 {
-		return nil
-	}
-	if _, err = r.DB.ExecContext(ctx, `ALTER TABLE coverage_records ADD COLUMN packages_json JSON NULL`); err != nil {
-		return fmt.Errorf("add coverage_records.packages_json: %w", err)
-	}
-	return nil
+	_, err := r.addColumnIfMissing(ctx, "coverage_records", "packages_json", `ALTER TABLE coverage_records ADD COLUMN packages_json JSON NULL`)
+	return err
 }

@@ -1,13 +1,16 @@
-import { DestroyRef, signal } from '@angular/core';
+import { computed, DestroyRef, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Observable } from 'rxjs';
 import { APIKeyCreated, APIKeyPublic } from './api';
 import { errorMessage } from './api-error';
 
+import type { Project } from './models';
+
 /** Narrow API surface used by the settings API-keys section. */
 export type ApiKeysSettingsApi = {
   listAPIKeys: () => Observable<APIKeyPublic[]>;
-  createAPIKey: (name: string) => Observable<APIKeyCreated>;
+  listProjects: () => Observable<{ projects: Project[] }>;
+  createAPIKey: (name: string, projectId?: number) => Observable<APIKeyCreated>;
   revokeAPIKey: (id: number) => Observable<unknown>;
 };
 
@@ -24,6 +27,43 @@ export function createApiKeysSettings(api: ApiKeysSettingsApi, destroyRef: Destr
   const apiKeyCreateError = signal('');
   const mintedKey = signal<APIKeyCreated | null>(null);
   const apiKeyRevokingId = signal<number | null>(null);
+  const projects = signal<Project[]>([]);
+  const projectId = signal<number | undefined>(undefined);
+  const projectsLoading = signal(false);
+  const projectsFailed = signal(false);
+  const canIssue = computed(
+    () =>
+      !projectsLoading() &&
+      !projectsFailed() &&
+      (projectId() === undefined || projects().some((p) => p.id === projectId())),
+  );
+
+  function loadProjects() {
+    if (projectsLoading()) return;
+    projectsLoading.set(true);
+    projectsFailed.set(false);
+    api
+      .listProjects()
+      .pipe(takeUntilDestroyed(destroyRef))
+      .subscribe({
+        next: (result) => {
+          projects.set(result.projects);
+          projectsLoading.set(false);
+        },
+        error: () => {
+          projectsFailed.set(true);
+          projectsLoading.set(false);
+        },
+      });
+  }
+
+  function scopeLabel(id?: number) {
+    if (id === undefined) return '全プロジェクト';
+    const project = projects().find((p) => p.id === id);
+    return `${project?.name ?? 'プロジェクト'} (#${id})`;
+  }
+
+  loadProjects();
   let apiKeysGeneration = 0;
 
   function reloadAPIKeys() {
@@ -48,7 +88,7 @@ export function createApiKeysSettings(api: ApiKeysSettingsApi, destroyRef: Destr
   }
 
   function createAPIKey() {
-    if (apiKeyCreating()) return;
+    if (apiKeyCreating() || !canIssue()) return;
     const name = apiKeyName().trim();
     if (!name) {
       apiKeyCreateError.set('名前を入力してください。');
@@ -57,21 +97,20 @@ export function createApiKeysSettings(api: ApiKeysSettingsApi, destroyRef: Destr
     apiKeyCreateError.set('');
     mintedKey.set(null);
     apiKeyCreating.set(true);
-    api
-      .createAPIKey(name)
-      .pipe(takeUntilDestroyed(destroyRef))
-      .subscribe({
-        next: (created) => {
-          apiKeyCreating.set(false);
-          apiKeyName.set('');
-          mintedKey.set(created);
-          reloadAPIKeys();
-        },
-        error: (err) => {
-          apiKeyCreating.set(false);
-          apiKeyCreateError.set(errorMessage(err));
-        },
-      });
+    const id = projectId();
+    const request = id === undefined ? api.createAPIKey(name) : api.createAPIKey(name, id);
+    request.pipe(takeUntilDestroyed(destroyRef)).subscribe({
+      next: (created) => {
+        apiKeyCreating.set(false);
+        apiKeyName.set('');
+        mintedKey.set(created);
+        reloadAPIKeys();
+      },
+      error: (err) => {
+        apiKeyCreating.set(false);
+        apiKeyCreateError.set(errorMessage(err));
+      },
+    });
   }
 
   function revokeAPIKey(id: number) {
@@ -97,6 +136,13 @@ export function createApiKeysSettings(api: ApiKeysSettingsApi, destroyRef: Destr
   }
 
   return {
+    projects,
+    projectId,
+    projectsLoading,
+    projectsFailed,
+    canIssue,
+    loadProjects,
+    scopeLabel,
     apiKeysLoading,
     apiKeysError,
     apiKeys,
@@ -111,5 +157,3 @@ export function createApiKeysSettings(api: ApiKeysSettingsApi, destroyRef: Destr
     dismissMintedKey,
   };
 }
-
-export type ApiKeysSettings = ReturnType<typeof createApiKeysSettings>;

@@ -45,8 +45,10 @@ function setup(opts: {
   putAICredits?: ReturnType<typeof vi.fn>;
   changePassword?: ReturnType<typeof vi.fn>;
   logoutAll?: ReturnType<typeof vi.fn>;
+  logout?: ReturnType<typeof vi.fn>;
   boardMeta?: ReturnType<typeof vi.fn>;
   patchBoardSettings?: ReturnType<typeof vi.fn>;
+  oauth?: { githubLogin?: boolean; appleLogin?: boolean };
   getSecurityAudit?: ReturnType<typeof vi.fn>;
 } = {}) {
   const getAIUsage = opts.getAIUsage ?? vi.fn(() => of(okUsage));
@@ -54,6 +56,7 @@ function setup(opts: {
   const putAICredits = opts.putAICredits ?? vi.fn(() => of(credits({ limitTokens: 5000, remainingTokens: 4900 })));
   const changePassword = opts.changePassword ?? vi.fn(() => of({ id: 1, loginName: 'u', displayName: 'U', role: 'member' }));
   const logoutAll = opts.logoutAll ?? vi.fn(() => of(undefined));
+  const logout = opts.logout ?? vi.fn(() => of(undefined));
   const boardMeta =
     opts.boardMeta ??
     vi.fn(() =>
@@ -71,8 +74,9 @@ function setup(opts: {
     );
   const getSecurityAudit = opts.getSecurityAudit ?? vi.fn(() => of({ events: [] }));
   const listAPIKeys = vi.fn((): Observable<APIKeyPublic[]> => of([]));
-  const createAPIKey = vi.fn(() =>
+  const createAPIKey = vi.fn((_name: string, projectId?: number) =>
     of({
+      projectId,
       id: 1,
       name: 'cli',
       keyPrefix: 'sbk_abcd1234',
@@ -97,6 +101,8 @@ function setup(opts: {
       {
         provide: Api,
         useValue: {
+          publicConfig: () => of({ publicOrigin: '', ...opts.oauth }),
+          oauthStatus: () => of({ linked: false }),
           getAIUsage,
           getAICredits,
           putAICredits,
@@ -104,6 +110,7 @@ function setup(opts: {
           boardMeta,
           patchBoardSettings,
           getSecurityAudit,
+          listProjects: () => of({ projects: [{ id: 7, name: 'App', position: 1 }] }),
           listAPIKeys,
           createAPIKey,
           revokeAPIKey,
@@ -115,13 +122,14 @@ function setup(opts: {
           isAdmin: () => opts.isAdmin ?? false,
           user,
           logoutAll,
+          logout,
         },
       },
     ],
   });
   const f = TestBed.createComponent(SettingsPage);
   f.detectChanges();
-  return { f, getAIUsage, getAICredits, putAICredits, changePassword, logoutAll, listAPIKeys };
+  return { f, getAIUsage, getAICredits, putAICredits, changePassword, logoutAll, logout, listAPIKeys };
 }
 
 describe('SettingsPage', () => {
@@ -131,6 +139,51 @@ describe('SettingsPage', () => {
     localStorage.removeItem('scrumboard:recent-pages:1');
     TestBed.resetTestingModule();
     vi.restoreAllMocks();
+  });
+
+  it('shows a section for each configured provider', () => {
+    const headings = (oauth?: { githubLogin?: boolean; appleLogin?: boolean }) => {
+      const el = setup({ oauth }).f.nativeElement as HTMLElement;
+      const found = [...el.querySelectorAll('section:has(app-oauth-link)')].map((section) => [
+        section.querySelector(`#${section.getAttribute('aria-labelledby')}`)!.textContent,
+        section.querySelector('button')!.textContent!.trim(),
+      ]);
+      TestBed.resetTestingModule();
+      return found;
+    };
+    const github = ['GitHub アカウント連携', 'GitHub と連携'];
+    const apple = ['Apple アカウント連携', 'Apple と連携'];
+    expect(headings()).toEqual([]);
+    expect(headings({ githubLogin: true })).toEqual([github]);
+    expect(headings({ appleLogin: true })).toEqual([apple]);
+    expect(headings({ githubLogin: true, appleLogin: true })).toEqual([github, apple]);
+  });
+
+  it('shows the issued scope in the one-time result and key list', () => {
+    const { f, listAPIKeys } = setup();
+    const select = f.nativeElement.querySelector(
+      'select[name="apiKeyProject"]',
+    ) as HTMLSelectElement;
+    select.value = '7';
+    select.dispatchEvent(new Event('change'));
+    listAPIKeys.mockReturnValue(
+      of([
+        {
+          id: 1,
+          projectId: 7,
+          name: 'cli',
+          keyPrefix: 'sbk_p_abcd',
+          createdAt: '2026-01-01T00:00:00Z',
+          lastUsedAt: null,
+        },
+      ]),
+    );
+    f.componentInstance.apiKeyName.set('cli');
+    f.componentInstance.createAPIKey();
+    f.detectChanges();
+    const section = f.nativeElement.querySelector('[aria-labelledby="api-keys-heading"]');
+    expect(section.querySelector('[role="status"]').textContent).toContain('App (#7)');
+    expect(section.querySelector('tbody').textContent).toContain('App (#7)');
   });
 
   it('lets members toggle recent pages and reflects sidebar changes', () => {
@@ -231,9 +284,9 @@ describe('SettingsPage', () => {
     expect(getAICredits).toHaveBeenCalledTimes(2);
   });
 
-  it.each([true, false])('shows project scope settings only to admins (admin=%s)', (isAdmin) => {
-    const { f } = setup({ isAdmin });
-    expect(!!f.nativeElement.querySelector('app-column-scope-settings')).toBe(isAdmin);
+  it('has no setting for the projects of a status: each project has its own', () => {
+    const { f } = setup({ isAdmin: true });
+    expect(f.nativeElement.textContent).not.toContain('ステータスの表示対象');
   });
 
   it('shows low remaining status with message', () => {
@@ -580,6 +633,85 @@ describe('SettingsPage', () => {
     btn.click();
     expect(logoutAll).toHaveBeenCalled();
     expect(navigateByUrl).toHaveBeenCalledWith('/login');
+  });
+
+  describe('logout (this device)', () => {
+    const btn = (f: { nativeElement: HTMLElement }, block: string) =>
+      f.nativeElement.querySelector(`.${block} button`) as HTMLButtonElement;
+    const spyNav = (f: { componentInstance: SettingsPage }) =>
+      vi
+        .spyOn(f.componentInstance['router'], 'navigateByUrl')
+        .mockImplementation(() => Promise.resolve(true));
+
+    it('logs out and navigates to /login', () => {
+      const logout = vi.fn(() => of(undefined));
+      const { f } = setup({ logout });
+      const nav = spyNav(f);
+      expect(btn(f, 'logout-block')?.textContent?.trim()).toBe('ログアウト');
+      btn(f, 'logout-block').click();
+      expect(logout).toHaveBeenCalledTimes(1);
+      expect(nav).toHaveBeenCalledWith('/login');
+    });
+
+    it('navigates to /login even when logout fails', () => {
+      const logout = vi.fn(() => throwError(() => ({ status: 500 })));
+      const { f } = setup({ logout });
+      const nav = spyNav(f);
+      btn(f, 'logout-block').click();
+      expect(nav).toHaveBeenCalledWith('/login');
+      expect(f.componentInstance.logoutSaving()).toBe(false);
+    });
+
+    it('disables and ignores re-entry while pending, then recovers', () => {
+      const pending = new Subject<void>();
+      const logout = vi.fn(() => pending);
+      const { f } = setup({ logout });
+      const nav = spyNav(f);
+      btn(f, 'logout-block').click();
+      f.detectChanges();
+      expect(btn(f, 'logout-block').disabled).toBe(true);
+      expect(btn(f, 'logout-block').textContent?.trim()).toBe('ログアウト中…');
+      f.componentInstance.logout();
+      expect(logout).toHaveBeenCalledTimes(1);
+      pending.next();
+      pending.complete();
+      expect(f.componentInstance.logoutSaving()).toBe(false);
+      expect(nav).toHaveBeenCalledWith('/login');
+    });
+
+    it('completes logout and navigates even if the page is destroyed while pending', () => {
+      const pending = new Subject<void>();
+      const { f } = setup({ logout: vi.fn(() => pending) });
+      const nav = spyNav(f);
+      btn(f, 'logout-block').click();
+      f.destroy();
+      expect(pending.observed).toBe(true);
+      pending.next();
+      pending.complete();
+      expect(nav).toHaveBeenCalledWith('/login');
+    });
+
+    it('blocks logoutAll while logout is pending', () => {
+      const logoutAll = vi.fn(() => of(undefined));
+      const { f } = setup({ logout: vi.fn(() => new Subject<void>()), logoutAll });
+      spyNav(f);
+      btn(f, 'logout-block').click();
+      f.detectChanges();
+      expect(btn(f, 'logout-all-block').disabled).toBe(true);
+      f.componentInstance.logoutAllDevices();
+      expect(logoutAll).not.toHaveBeenCalled();
+    });
+
+    it('blocks logout while logoutAll is pending', () => {
+      const logout = vi.fn(() => of(undefined));
+      const { f } = setup({ logout, logoutAll: vi.fn(() => new Subject<void>()) });
+      spyNav(f);
+      btn(f, 'logout-all-block').click();
+      f.detectChanges();
+      expect(btn(f, 'logout-block').disabled).toBe(true);
+      f.componentInstance.logout();
+      expect(logout).not.toHaveBeenCalled();
+    });
   });
 
   it('shows AI chat reopen radios when AI is unconfigured', () => {

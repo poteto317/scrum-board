@@ -23,89 +23,15 @@ import {
 import { COPY_LINK_SUCCESS } from './copy-link-feedback';
 import { itemDetailUrl } from './item-link';
 import { ProjectSession } from './project-session';
+import { stubDialog } from './test/dialog-stub';
+import { itemFixture } from './test/item-fixture';
 
 function makeCards(): Item[] {
   return [
-    {
-      id: 1,
-      projectId: 1,
-      number: 1,
-      columnId: 1,
-      title: 'A',
-      description: '',
-      position: 0,
-      backlogPosition: 0,
-    offsetY: 0,
-      prUrls: [],
-      relatedItems: [],
-      assignee: '',
-      closeReason: '',
-      solution: '',
-      favorite: false,
-      dueAt: null,
-      createdAt: '',
-      updatedAt: '',
-    },
-    {
-      id: 2,
-      projectId: 1,
-      number: 2,
-      columnId: 2,
-      title: 'B',
-      description: '',
-      position: 1,
-      backlogPosition: 1,
-    offsetY: 0,
-      prUrls: [],
-      relatedItems: [],
-      assignee: '',
-      closeReason: '',
-      solution: '',
-      favorite: false,
-      dueAt: null,
-      createdAt: '',
-      updatedAt: '',
-    },
-    {
-      id: 3,
-      projectId: 1,
-      number: 3,
-      columnId: 3,
-      title: 'C',
-      description: '',
-      position: 2,
-      backlogPosition: 2,
-    offsetY: 0,
-      prUrls: [],
-      relatedItems: [],
-      assignee: '',
-      closeReason: '',
-      solution: '',
-      favorite: false,
-      dueAt: null,
-      createdAt: '',
-      updatedAt: '',
-    },
-    {
-      id: 9,
-      projectId: 1,
-      number: 9,
-      columnId: 1,
-      title: 'D',
-      description: '',
-      position: 3,
-      backlogPosition: 3,
-    offsetY: 0,
-      prUrls: [],
-      relatedItems: [],
-      assignee: '',
-      closeReason: '',
-      solution: '',
-      favorite: false,
-      dueAt: null,
-      createdAt: '',
-      updatedAt: '',
-    },
+    itemFixture({ id: 1, columnId: 1, title: 'A', position: 0 }),
+    itemFixture({ id: 2, columnId: 2, title: 'B', position: 1, backlogPosition: 1 }),
+    itemFixture({ id: 3, columnId: 3, title: 'C', position: 2, backlogPosition: 2 }),
+    itemFixture({ id: 9, columnId: 1, title: 'D', position: 3, backlogPosition: 3 }),
   ];
 }
 
@@ -457,18 +383,7 @@ describe('Backlog reordering', () => {
     const f = TestBed.createComponent(Backlog);
     f.detectChanges();
     await f.whenStable();
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShowModal = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
+    const restoreDialog = stubDialog();
     try {
       f.componentInstance.openItem();
       f.detectChanges();
@@ -479,12 +394,16 @@ describe('Backlog reordering', () => {
       });
       f.componentInstance.addItem();
       f.detectChanges();
-      expect(createItem).toHaveBeenCalledWith({ title: 'New', description: 'd', columnId: 1 });
+      expect(createItem).toHaveBeenCalledWith({
+        title: 'New',
+        description: 'd',
+        columnId: 1,
+        projectId: 1,
+      });
       expect(f.componentInstance.items().at(-1)?.id).toBe(10);
       expect(f.componentInstance.modal()).toBeNull();
     } finally {
-      proto.showModal = origShowModal;
-      proto.close = origClose;
+      restoreDialog();
     }
   });
 
@@ -637,7 +556,7 @@ describe('Backlog board meta wiring (#118)', () => {
         throw new Error('GET /api/board must not be used by backlog');
       }),
       boardMetaConditional: vi.fn(
-        (_etag?: string | null): Observable<ConditionalGetResult<BoardMeta>> =>
+        (_projectId?: number, _etag?: string | null): Observable<ConditionalGetResult<BoardMeta>> =>
           of({
             status: 'ok' as const,
             etag: '"m1"',
@@ -666,7 +585,7 @@ describe('Backlog board meta wiring (#118)', () => {
     const f = TestBed.createComponent(Backlog);
     f.detectChanges();
     expect(api.boardMetaConditional).toHaveBeenCalledTimes(1);
-    expect(api.boardMetaConditional.mock.calls[0][0]).toBeUndefined();
+    expect(api.boardMetaConditional.mock.calls[0][1]).toBeUndefined();
     expect(api.board).not.toHaveBeenCalled();
     expect(api.boardConditional).not.toHaveBeenCalled();
     expect(f.componentInstance.columns()).toEqual(columns);
@@ -680,7 +599,7 @@ describe('Backlog board meta wiring (#118)', () => {
     f.detectChanges();
     await vi.advanceTimersByTimeAsync(5000);
     expect(api.boardMetaConditional.mock.calls.length).toBeGreaterThanOrEqual(2);
-    expect(api.boardMetaConditional.mock.calls[1][0]).toBe('"m1"');
+    expect(api.boardMetaConditional.mock.calls[1][1]).toBe('"m1"');
     expect(api.board).not.toHaveBeenCalled();
     expect(api.boardConditional).not.toHaveBeenCalled();
     f.destroy();
@@ -729,7 +648,7 @@ describe('Backlog board meta wiring (#118)', () => {
     session.switchTo(2).subscribe({ error: () => undefined });
     await vi.advanceTimersByTimeAsync(0);
     expect(api.boardMetaConditional.mock.calls.length).toBe(before + 1);
-    expect(api.boardMetaConditional.mock.calls[before][0]).toBeUndefined();
+    expect(api.boardMetaConditional.mock.calls[before]).toEqual([2, undefined]);
     expect(api.board).not.toHaveBeenCalled();
     expect(api.boardConditional).not.toHaveBeenCalled();
     f.destroy();
@@ -976,18 +895,7 @@ describe('Backlog add dialog accidental close', () => {
     const f = TestBed.createComponent(Backlog);
     f.detectChanges();
     await f.whenStable();
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShowModal = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
+    const restoreDialog = stubDialog();
     try {
       f.componentInstance.openItem();
       f.detectChanges();
@@ -1015,8 +923,7 @@ describe('Backlog add dialog accidental close', () => {
       f.detectChanges();
       expect(f.componentInstance.modal()).toBeNull();
     } finally {
-      proto.showModal = origShowModal;
-      proto.close = origClose;
+      restoreDialog();
     }
   });
 });
@@ -1581,35 +1488,31 @@ describe('Backlog item templates', () => {
     const f = TestBed.createComponent(Backlog);
     f.detectChanges();
     await f.whenStable();
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
-    f.componentInstance.openItem();
-    f.detectChanges();
-    await f.whenStable();
-    f.detectChanges();
-    expect(f.nativeElement.querySelector('#backlog-item-template')).toBeTruthy();
-    expect(f.nativeElement.textContent).not.toContain('テンプレート管理');
-    f.componentInstance.itemTemplates.onSelect('5');
-    const applied = f.componentInstance.itemTemplates.appliedFields();
-    expect(applied.title).not.toContain('{{url}}');
-    expect(applied.description).not.toContain('{{url}}');
-    f.componentInstance.onItemTemplateApplied(applied);
-    expect(f.componentInstance.itemForm.getRawValue()).toEqual({
-      title: '[調査] ',
-      description: '## 目的\n',
-    });
-    expect(f.componentInstance.itemTemplates.templates()[0]?.titleTemplate).toContain('{{url}}');
-    const before = f.componentInstance.itemTemplates.list().slice();
-    f.componentInstance.itemTemplates.reorder(1, before.slice().reverse(), f.componentInstance.saving);
-    expect(f.componentInstance.itemTemplates.list()[0]?.id).toBe(6);
+    const restoreDialog = stubDialog();
+    try {
+      f.componentInstance.openItem();
+      f.detectChanges();
+      await f.whenStable();
+      f.detectChanges();
+      expect(f.nativeElement.querySelector('#backlog-item-template')).toBeTruthy();
+      expect(f.nativeElement.textContent).not.toContain('テンプレート管理');
+      f.componentInstance.itemTemplates.onSelect('5');
+      const applied = f.componentInstance.itemTemplates.appliedFields();
+      expect(applied.title).not.toContain('{{url}}');
+      expect(applied.description).not.toContain('{{url}}');
+      f.componentInstance.onItemTemplateApplied(applied);
+      expect(f.componentInstance.itemForm.getRawValue()).toEqual({
+        title: '[調査] ',
+        description: '## 目的\n',
+      });
+      expect(f.componentInstance.itemTemplates.templates()[0]?.titleTemplate).toContain('{{url}}');
+      const before = f.componentInstance.itemTemplates.list().slice();
+      f.componentInstance.itemTemplates.reorder(1, before.slice().reverse(), f.componentInstance.saving);
+      expect(f.componentInstance.itemTemplates.list()[0]?.id).toBe(6);
+    } finally {
+      f.destroy();
+      restoreDialog();
+    }
   });
 });
 
@@ -1719,11 +1622,7 @@ describe('Backlog labels integration', () => {
     expect(filterSession.filter('backlog').labelIds).toEqual([20]);
 
     // Open modal sends labelIds & resets selection cleanly.
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & { showModal?: () => void; close?: () => void };
-    const origShow = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () { this.open = true; };
-    proto.close = function () { this.open = false; };
+    const restoreDialog = stubDialog();
     try {
       f.componentInstance.openItem();
       f.componentInstance.newItemLabelIds.set([20]);
@@ -1733,13 +1632,13 @@ describe('Backlog labels integration', () => {
         title: 'NewRow',
         description: '',
         columnId: 1,
+        projectId: 1,
         labelIds: [20],
       });
       f.componentInstance.openItem();
       expect(f.componentInstance.newItemLabelIds()).toEqual([]);
     } finally {
-      proto.showModal = origShow;
-      proto.close = origClose;
+      restoreDialog();
       f.destroy();
     }
   });
@@ -1823,22 +1722,10 @@ describe('Backlog create-item pending attachments (#251)', () => {
     const f = TestBed.createComponent(Backlog);
     f.detectChanges();
     await f.whenStable();
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShow = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
+    const restoreDialog = stubDialog();
     return { f, createItem, uploadAttachment, restore: () => {
-      proto.showModal = origShow;
-      proto.close = origClose;
       f.destroy();
+      restoreDialog();
     } };
   }
 

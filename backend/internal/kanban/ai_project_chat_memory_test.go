@@ -245,10 +245,11 @@ func (m *memoryRepo) dropProjectAIMessages(projectID int64) {
 // with the allowlists as they are stored.
 func (m *memoryRepo) searchViewerCanView(card Item, v ItemSearchViewer) bool {
 	state := aclStateFromItem(card)
+	state.ProjectID = m.cardProjectID(card)
 	if acl, ok := m.aclEntries[card.ID]; ok {
 		state.ViewUserIDs, state.EditUserIDs = acl.ViewUserIDs, acl.EditUserIDs
 	}
-	viewer := User{ID: v.UserID, Role: RoleMember}
+	viewer := User{ID: v.UserID, Role: RoleMember, memberOf: v.Projects}
 	if v.Admin {
 		viewer.Role = RoleAdmin
 	}
@@ -300,7 +301,7 @@ func (m *memoryRepo) matchingCards(projectID int64, s ItemSearch) []Item {
 		if !m.searchViewerCanView(card, s.Viewer) {
 			continue
 		}
-		if s.ColumnID != nil && card.ColumnID != *s.ColumnID {
+		if len(s.ColumnIDs) > 0 && !slices.Contains(s.ColumnIDs, card.ColumnID) {
 			continue
 		}
 		if s.Assignee != "" && !strings.EqualFold(card.Assignee, s.Assignee) {
@@ -321,7 +322,7 @@ func (m *memoryRepo) matchingCards(projectID int64, s ItemSearch) []Item {
 		if !m.matchesAllTerms(card, s) {
 			continue
 		}
-		if !itemHasAllLabels(card, s.LabelIDs) {
+		if !itemHasAllLabels(card, s.LabelKeys) {
 			continue
 		}
 		out = append(out, card)

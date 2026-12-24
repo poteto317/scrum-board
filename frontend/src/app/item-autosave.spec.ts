@@ -4,7 +4,8 @@ import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
 import { ItemAutosave } from './item-autosave';
 import { Api } from './api';
 import { Item, ItemInput } from './models';
-const initial: Item = {
+import { itemFixture } from './test/item-fixture';
+const initial: Item = itemFixture({
   id: 27,
   projectId: 0,
   number: 12,
@@ -12,22 +13,11 @@ const initial: Item = {
   title: '元のタイトル',
   description: '本文',
   position: 0,
-  backlogPosition: 0,
-    offsetY: 0,
-  prUrls: [],
-  relatedItems: [],
-  assignee: '',
-  closeReason: '',
-  solution: '',
-  favorite: false,
-  dueAt: null,
-  createdAt: '',
-  updatedAt: '',
-};
+});
 describe('ItemAutosave', () => {
   let edit: ItemAutosave;
   let requests: { patch: Partial<ItemInput>; response: Subject<Item> }[];
-  let api: { updateItem: ReturnType<typeof vi.fn> };
+  let api: { updateItem: ReturnType<typeof vi.fn>; item: ReturnType<typeof vi.fn> };
   let stored: Item;
   beforeEach(() => {
     vi.useFakeTimers();
@@ -39,6 +29,7 @@ describe('ItemAutosave', () => {
         requests.push({ patch, response });
         return response;
       }),
+      item: vi.fn(() => of(stored)),
     };
     TestBed.configureTestingModule({ providers: [ItemAutosave, { provide: Api, useValue: api }] });
     edit = TestBed.inject(ItemAutosave);
@@ -72,6 +63,109 @@ describe('ItemAutosave', () => {
     // The user may keep typing after the pause; the saved response must not eat the space.
     expect(edit.form.controls.title.value).toBe('hello ');
     expect(edit.hasChanges()).toBe(false);
+  });
+  describe('when a save with a status is refused as wrong (400)', () => {
+    const refuse = (index: number) =>
+      requests[index].response.error({ status: 400, error: { message: '列がありません' } });
+
+    it('goes back to the saved status, and sends the rest again without it, once', async () => {
+      edit.form.patchValue({ columnId: 2, title: '編集' });
+      const settled = edit.settle();
+      expect(requests[0].patch).toEqual({ columnId: 2, title: '編集' });
+      refuse(0);
+      expect(await settled).toBe(false);
+      expect(edit.form.controls.columnId.value).toBe(1);
+      vi.advanceTimersByTime(600);
+      expect(requests[1].patch).toEqual({ title: '編集' });
+      refuse(1);
+      expect(edit.error()).toBe('列がありません');
+      vi.advanceTimersByTime(5000);
+      expect(requests).toHaveLength(2);
+      expect(edit.form.controls.title.value).toBe('編集');
+    });
+
+    it('has nothing left when only the status was sent, though it was not saved', async () => {
+      edit.form.controls.columnId.setValue(2);
+      const settled = edit.settle();
+      refuse(0);
+      expect(await settled).toBe(false);
+      expect(edit.hasChanges()).toBe(false);
+      expect(edit.error()).toBe('');
+      vi.advanceTimersByTime(5000);
+      expect(requests).toHaveLength(1);
+    });
+
+    it('tells it until another status is chosen, also after the rest was saved', () => {
+      edit.form.patchValue({ columnId: 2, title: '編集' });
+      edit.flush();
+      expect(edit.columnRefused()).toBe(false);
+      refuse(0);
+      vi.advanceTimersByTime(600);
+      finish(1);
+      expect([edit.columnRefused(), edit.error(), edit.hasChanges()]).toEqual([true, '', false]);
+      edit.form.controls.columnId.setValue(3);
+      expect(edit.columnRefused()).toBe(false);
+    });
+
+    describe('and the item is looked up', () => {
+      let found: Subject<Item>;
+      const moved: Item = { ...initial, projectId: 2, number: 9, columnId: 21 };
+      beforeEach(() => {
+        found = new Subject<Item>();
+        api.item.mockReturnValueOnce(found);
+        edit.form.controls.columnId.setValue(2);
+        edit.flush();
+        refuse(0);
+        expect(api.item).toHaveBeenCalledExactlyOnceWith(27);
+      });
+
+      it('follows a move by someone else and keeps what was typed meanwhile', () => {
+        edit.form.controls.title.setValue('入力中');
+        found.next(moved);
+        expect(edit.item()).toMatchObject({ projectId: 2, number: 9, columnId: 21 });
+        expect(edit.form.getRawValue()).toMatchObject({ title: '入力中', columnId: 21 });
+        expect(edit.columnRefused()).toBe(true);
+      });
+
+      it('tells that a status chosen meanwhile was dropped with the old project', () => {
+        edit.form.controls.columnId.setValue(3);
+        expect(edit.columnRefused()).toBe(false);
+        found.next(moved);
+        expect([edit.form.controls.columnId.value, edit.columnRefused()]).toEqual([21, true]);
+      });
+
+      it('changes nothing when the item is where it was', () => {
+        const before = edit.item();
+        found.next({ ...initial, title: '別の人の変更' });
+        expect(edit.item()).toBe(before);
+      });
+
+      it('ignores an answer older than a move of its own', () => {
+        edit.applyProjectSave({ ...initial, projectId: 3, number: 5, columnId: 31 });
+        found.next(moved);
+        expect(edit.item()).toMatchObject({ projectId: 3, columnId: 31 });
+      });
+
+      it('ignores an answer for an item that is not shown any more', () => {
+        edit.reset({ ...initial, id: 28 });
+        found.next(moved);
+        expect(edit.item()).toMatchObject({ id: 28, projectId: 0 });
+      });
+
+      it('keeps the notice when the item cannot be read', () => {
+        found.error({ status: 500 });
+        expect([edit.columnRefused(), edit.error()]).toEqual([true, '']);
+      });
+    });
+
+    it('keeps a status chosen while the save was on its way', () => {
+      edit.form.controls.columnId.setValue(2);
+      edit.flush();
+      edit.form.controls.columnId.setValue(3);
+      refuse(0);
+      expect(edit.form.controls.columnId.value).toBe(3);
+      expect(edit.hasChanges()).toBe(true);
+    });
   });
   it('caps continuous typing at two seconds', () => {
     for (let i = 0; i < 5; i++) {
@@ -118,6 +212,24 @@ describe('ItemAutosave', () => {
     finish(1);
     expect(edit.error()).toBe('');
     expect(edit.hasChanges()).toBe(false);
+  });
+  it('does not send a status of the old project again after a move', () => {
+    edit.form.controls.columnId.setValue(2);
+    edit.flush();
+    requests[0].response.error({ status: 500 });
+    expect(edit.hasChanges()).toBe(true); // it would be sent again
+    edit.applyProjectSave({ ...initial, projectId: 2, columnId: 21, doneAt: null });
+    expect(edit.form.controls.columnId.value).toBe(21);
+    expect(edit.hasChanges()).toBe(false);
+  });
+  it('does not send a status again when its save fails after a move', () => {
+    edit.form.controls.columnId.setValue(2);
+    edit.form.controls.title.setValue('t');
+    edit.flush();
+    edit.applyProjectSave({ ...initial, projectId: 2, columnId: 21, doneAt: null });
+    requests[0].response.error({ status: 500 });
+    edit.flush();
+    expect(requests[1].patch).toEqual({ title: 't' });
   });
   it('clears the failure and in-flight state when switching to another card', () => {
     edit.form.controls.description.setValue('失敗した本文');
@@ -568,11 +680,16 @@ describe('server changes to untouched fields', () => {
     edit.reset(initial);
 
     // Non-saving label update does not stick as sideDirty against future remote updates.
-    edit.applyLabelsSave({ labels: [{ id: 1, name: 'Bug', color: '#ef4444' }], updatedAt: 't1' });
+    edit.applyLabelsSave({
+      ...initial,
+      labels: [{ id: 1, name: 'Bug', color: '#ef4444' }],
+      updatedAt: 't1',
+    });
     edit.form.controls.title.setValue('編集中');
     edit.flush(); // starts saving()
     // While saving() is true, concurrent label save marks sideDirty.
     edit.applyLabelsSave({
+      ...initial,
       labels: [
         { id: 1, name: 'Bug', color: '#ef4444' },
         { id: 2, name: 'API', color: '#3b82f6' },

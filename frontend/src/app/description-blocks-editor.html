@@ -95,6 +95,7 @@
       <app-description-rich-text
         [text]="value()"
         [itemNumber]="itemNumber()"
+        [projectId]="projectId()"
         [blockSyntax]="blockSyntax()"
         [editorPreview]="attachmentField() === 'description'"
         [promoteBookmarks]="promoteBookmarks"
@@ -115,6 +116,15 @@
             <a class="attachment-preview" [href]="path" target="_blank" rel="noopener noreferrer">
               <img [src]="path" [alt]="a.originalName" loading="lazy" decoding="async" />
             </a>
+          }
+          @if (attachmentVideoPreviews().get(a.id); as path) {
+            <video
+              class="attachment-video"
+              [src]="path"
+              [attr.aria-label]="a.originalName"
+              controls
+              preload="metadata"
+            ></video>
           }
           <span>{{ a.originalName }} ({{ a.field }})</span>
           @if (imagesEnabled()) {

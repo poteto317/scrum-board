@@ -21,6 +21,7 @@ describe('header-menu pure helpers', () => {
     expect(resolvePageKind('/recurring')).toBe('board');
     expect(resolvePageKind('/coverage')).toBe('board');
     expect(resolvePageKind('/perf')).toBe('board');
+    expect(resolvePageKind('/code-lines')).toBe('board');
     expect(resolvePageKind('/weekly-report')).toBe('board');
     expect(resolvePageKind('/settings')).toBe('board');
     expect(resolvePageKind('/item-templates')).toBe('board');
@@ -43,6 +44,7 @@ describe('header-menu pure helpers', () => {
       '/recurring',
       '/coverage',
       '/perf',
+      '/code-lines',
       '/weekly-report',
       '/roadmap',
       '/settings',

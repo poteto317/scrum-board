@@ -18,12 +18,12 @@ export class ItemLabels {
 
   private busy = false;
   private current!: () => Item | null;
-  private apply!: (updated: Pick<Item, 'labels' | 'updatedAt'>) => void;
+  private apply!: (updated: Item) => void;
   private cancel$?: Observable<unknown>;
 
   bind(opts: {
     item: () => Item | null;
-    applyLabelsSave: (updated: Pick<Item, 'labels' | 'updatedAt'>) => void;
+    applyLabelsSave: (updated: Item) => void;
     cancel$: Observable<unknown>;
   }): void {
     this.current = opts.item;

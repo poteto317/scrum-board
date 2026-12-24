@@ -286,7 +286,7 @@ func mysqlSecondUserAndProject(t *testing.T, repo MySQLRepository) (User, Projec
 	if err != nil {
 		t.Fatal(err)
 	}
-	return member, other
+	return joinProjects(t, repo, member, 1, other.ID), other
 }
 
 func TestProjectAIHistoryScopeMySQL(t *testing.T) {
@@ -377,6 +377,7 @@ func TestSearchProjectItemsMySQL(t *testing.T) {
 	}
 	numbers := func(s ItemSearch) []int64 {
 		t.Helper()
+		s.Viewer.Projects = allProjects()
 		items, err := repo.SearchProjectItems(ctx, 1, s)
 		if err != nil {
 			t.Fatal(err)
@@ -414,13 +415,13 @@ func TestSearchProjectItemsMySQL(t *testing.T) {
 	if _, err := db.ExecContext(ctx, `UPDATE items SET archived_at=NOW(6) WHERE id=?`, archived.ID); err != nil {
 		t.Fatal(err)
 	}
-	mk(ItemInput{Title: "OAuth 別プロジェクト", ProjectID: &other.ID})
+	mk(ItemInput{Title: "OAuth 別プロジェクト", ColumnID: columnIn(t, repo, other.ID, "Todo"), ProjectID: &other.ID})
 
 	// タイトル・説明・ソリューション・コメント（大文字小文字を区別しない）。ゴミ箱と別プロジェクトは出ない。アーカイブは出る。
 	if got := sorted(ItemSearch{Terms: []string{"oauth"}}); !slices.Equal(got, []int64{byTitle.Number, byDesc.Number, bySolution.Number, byComment.Number, archived.Number}) {
 		t.Fatalf("fields: %v", got)
 	}
-	items, err := repo.SearchProjectItems(ctx, 1, ItemSearch{Terms: []string{"アーカイブ"}})
+	items, err := repo.SearchProjectItems(ctx, 1, ItemSearch{Terms: []string{"アーカイブ"}, Viewer: ItemSearchViewer{Projects: allProjects()}})
 	if err != nil || len(items) != 1 || items[0].ArchivedAt == nil {
 		t.Fatalf("archived item must come back with archivedAt: %+v err=%v", items, err)
 	}
@@ -458,7 +459,7 @@ func TestSearchProjectItemsMySQL(t *testing.T) {
 	}
 	// 列。
 	doing := int64(2)
-	if got := numbers(ItemSearch{Terms: []string{"oauth"}, ColumnID: &doing}); !slices.Equal(got, []int64{byDesc.Number}) {
+	if got := numbers(ItemSearch{Terms: []string{"oauth"}, ColumnIDs: []int64{doing}}); !slices.Equal(got, []int64{byDesc.Number}) {
 		t.Fatalf("column: %v", got)
 	}
 	// 担当（完全一致、大文字小文字を区別しない）。
@@ -491,7 +492,7 @@ func TestSearchProjectItemsMySQL(t *testing.T) {
 		t.Fatalf("sort by update: %v", got)
 	}
 	// 別プロジェクトは、そのプロジェクトの検索にだけ出る。
-	elsewhere, err := repo.SearchProjectItems(ctx, other.ID, ItemSearch{Terms: []string{"oauth"}})
+	elsewhere, err := repo.SearchProjectItems(ctx, other.ID, ItemSearch{Terms: []string{"oauth"}, Viewer: ItemSearchViewer{Projects: allProjects()}})
 	if err != nil || len(elsewhere) != 1 || elsewhere[0].Title != "OAuth 別プロジェクト" {
 		t.Fatalf("other project: %+v err=%v", elsewhere, err)
 	}
@@ -517,7 +518,7 @@ func TestSearchProjectItemsReturnsAtMost201MySQL(t *testing.T) {
 	if _, err := db.ExecContext(t.Context(), `INSERT INTO item_numbers(item_id, item_number, project_id) SELECT id, 5000 + id, 1 FROM items WHERE id >= ?`, first); err != nil {
 		t.Fatal(err)
 	}
-	items, err := repo.SearchProjectItems(t.Context(), 1, ItemSearch{Terms: []string{"大量"}})
+	items, err := repo.SearchProjectItems(t.Context(), 1, ItemSearch{Terms: []string{"大量"}, Viewer: ItemSearchViewer{Projects: allProjects()}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -529,7 +530,7 @@ func TestSearchProjectItemsReturnsAtMost201MySQL(t *testing.T) {
 func TestProjectItemSearchSQLEscapesAndBinds(t *testing.T) {
 	col := int64(2)
 	from := time.Date(2026, 11, 26, 0, 0, 0, 0, tokyo)
-	query, args := projectItemSearchSQL(7, ItemSearch{Terms: []string{"50%_QQQ", "#12"}, ColumnID: &col, Assignee: "Sato", DueFrom: &from, SortByDue: true, Viewer: ItemSearchViewer{UserID: 7341}})
+	query, args := projectItemSearchSQL(7, ItemSearch{Terms: []string{"50%_QQQ", "#12"}, ColumnIDs: []int64{col}, Assignee: "Sato", DueFrom: &from, SortByDue: true, Viewer: ItemSearchViewer{UserID: 7341, Projects: someProjects([]int64{7})}})
 	// 利用者の語と閲覧者の ID は、SQL の文字列には入らない（すべてプレースホルダー）。
 	// WHERE 以降だけ見る（SELECT の LEFT(..., 500) に "50" が含まれるため）。
 	where := query[strings.Index(query, " WHERE "):]
@@ -552,14 +553,20 @@ func TestProjectItemSearchSQLEscapesAndBinds(t *testing.T) {
 		t.Fatalf("view condition: %s", query)
 	}
 	want := `%50\%\_QQQ%`
-	if args[6] != want || args[0] != int64(7) || args[1] != int64(7341) || args[2] != int64(7341) || args[len(args)-1] != int64(12) {
+	if args[7] != want || args[0] != int64(7) || args[1] != int64(7) || args[2] != int64(7341) || args[3] != int64(7341) || args[len(args)-1] != int64(12) {
 		t.Fatalf("args=%v", args)
 	}
-	if due, ok := args[5].(time.Time); !ok || due.Location() != time.UTC || !due.Equal(from) {
-		t.Fatalf("due bound must be sent as UTC: %v", args[5])
+	if due, ok := args[6].(time.Time); !ok || due.Location() != time.UTC || !due.Equal(from) {
+		t.Fatalf("due bound must be sent as UTC: %v", args[6])
+	}
+	// 参加先が無い人の条件は常に偽で、対象のプロジェクトを省いても広がらない。
+	for _, project := range []int64{0, 7} {
+		if query, _ := projectItemSearchSQL(project, ItemSearch{Viewer: ItemSearchViewer{UserID: 7341}}); !strings.Contains(query, "AND FALSE") {
+			t.Fatalf("no projects: %s", query)
+		}
 	}
 	// 管理者は、作成者と許可の一覧を見ない（束縛する値も無い）。
-	query, args = projectItemSearchSQL(7, ItemSearch{Viewer: ItemSearchViewer{UserID: 7341, Admin: true}})
+	query, args = projectItemSearchSQL(7, ItemSearch{Viewer: ItemSearchViewer{UserID: 7341, Admin: true, Projects: allProjects()}})
 	if strings.Contains(query, "item_acl_entries") || !strings.Contains(query, "c.view_access") || len(args) != 1 {
 		t.Fatalf("admin query=%s args=%v", query, args)
 	}
@@ -568,11 +575,11 @@ func TestProjectItemSearchSQLEscapesAndBinds(t *testing.T) {
 		t.Fatalf("default order: %s", query)
 	}
 	// FetchLimit shrinks LIMIT; OmitCommentMatch skips comment LIKE.
-	query, _ = projectItemSearchSQL(7, ItemSearch{FetchLimit: 11, Viewer: ItemSearchViewer{UserID: 1, Admin: true}})
+	query, _ = projectItemSearchSQL(7, ItemSearch{FetchLimit: 11, Viewer: ItemSearchViewer{UserID: 1, Admin: true, Projects: allProjects()}})
 	if !strings.HasSuffix(query, "LIMIT 11") {
 		t.Fatalf("fetch limit: %s", query)
 	}
-	query, _ = projectItemSearchSQL(0, ItemSearch{Terms: []string{"zz"}, OmitCommentMatch: true, Viewer: ItemSearchViewer{UserID: 1, Admin: true}})
+	query, _ = projectItemSearchSQL(0, ItemSearch{Terms: []string{"zz"}, OmitCommentMatch: true, Viewer: ItemSearchViewer{UserID: 1, Admin: true, Projects: allProjects()}})
 	if strings.Contains(query, "item_comments") || !strings.HasPrefix(query, "SELECT "+cardListFields) {
 		t.Fatalf("OmitCommentMatch must skip comments: %s", query)
 	}
@@ -602,30 +609,30 @@ func TestProjectToolsRespectACLOnMySQL(t *testing.T) {
 	if _, err := repo.CreateComment(ctx, hidden.ID, "admin", "ZZTOOL のコメント", admin.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repo.CreateItem(ctx, ItemInput{ColumnID: 1, Title: "ZZTOOL 別プロジェクト", ProjectID: &other.ID}); err != nil {
+	if _, err := repo.CreateItem(ctx, ItemInput{ColumnID: columnIn(t, repo, other.ID, "Todo"), Title: "ZZTOOL 別プロジェクト", ProjectID: &other.ID}); err != nil {
 		t.Fatal(err)
 	}
 	columns, err := repo.Columns(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, numbers := searchNumbers(t, newProjectToolExecutor(repo, 1, &member, columns, nil, false, nil), `{"query":"zztool"}`)
+	_, numbers := searchNumbers(t, newProjectToolExecutor(repo, 1, &member, columns, columns, nil, false, nil), `{"query":"zztool"}`)
 	if !slices.Equal(numbers, []int64{open.Number}) {
 		t.Fatalf("member sees %v", numbers)
 	}
-	out, numbers := searchNumbers(t, newProjectToolExecutor(repo, 1, &admin, columns, nil, false, nil), `{"query":"zztool","status":"doing"}`)
+	out, numbers := searchNumbers(t, newProjectToolExecutor(repo, 1, &admin, columns, columns, nil, false, nil), `{"query":"zztool","status":"doing"}`)
 	if !slices.Equal(numbers, []int64{hidden.Number}) || out.Items[0].Status != "Doing" || !strings.Contains(out.Items[0].Snippet, "SECRET-BODY") {
 		t.Fatalf("admin sees %v %+v", numbers, out.Items)
 	}
 	notFound := toolErrorResult(toolErrItemNotFound)
-	memberTools := newProjectToolExecutor(repo, 1, &member, columns, nil, false, nil)
+	memberTools := newProjectToolExecutor(repo, 1, &member, columns, columns, nil, false, nil)
 	if got := runTool(t, memberTools, toolGetItem, fmt.Sprintf(`{"number":%d}`, hidden.Number)); got != notFound {
 		t.Fatalf("hidden item: %s", got)
 	}
 	if got := runTool(t, memberTools, toolGetItem, `{"number":987654}`); got != notFound {
 		t.Fatalf("missing item: %s", got)
 	}
-	got := runTool(t, newProjectToolExecutor(repo, 1, &admin, columns, nil, false, nil), toolGetItem, fmt.Sprintf(`{"number":%d}`, hidden.Number))
+	got := runTool(t, newProjectToolExecutor(repo, 1, &admin, columns, columns, nil, false, nil), toolGetItem, fmt.Sprintf(`{"number":%d}`, hidden.Number))
 	if !strings.Contains(got, "SECRET-BODY") || !strings.Contains(got, "ZZTOOL のコメント") || !strings.Contains(got, `"status":"Doing"`) {
 		t.Fatalf("admin get_item: %s", got)
 	}
@@ -694,11 +701,12 @@ func TestProjectItemSearchViewConditionMatchesCanViewMySQL(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return u
+		return joinProjects(t, repo, u, 1)
 	}
 	creator, viewAllowed, editAllowed, stranger := user("creator1", RoleMember), user("viewer1", RoleMember), user("editor1", RoleMember), user("stranger1", RoleMember)
 	secondAdmin := user("admin2", RoleAdmin)
-	viewers := map[string]User{"admin": admin, "second admin": secondAdmin, "creator": creator, "view allowed": viewAllowed, "edit allowed": editAllowed, "not allowed": stranger}
+	outside := apiKeyTestUser(t, repo, "outside", RoleMember)
+	viewers := map[string]User{"admin": admin, "second admin": secondAdmin, "creator": creator, "view allowed": viewAllowed, "edit allowed": editAllowed, "not allowed": stranger, "not a member": outside}
 
 	var ids []int64
 	labels := map[int64]string{}
@@ -747,7 +755,7 @@ func TestProjectItemSearchViewConditionMatchesCanViewMySQL(t *testing.T) {
 			if err := db.QueryRowContext(ctx, `SELECT view_access, edit_access, created_by_user_id FROM items WHERE id=?`, id).Scan(&view, &edit, &createdBy); err != nil {
 				t.Fatal(err)
 			}
-			state := ItemACLState{ViewAccess: view, EditAccess: edit, ViewUserIDs: entries[id].ViewUserIDs, EditUserIDs: entries[id].EditUserIDs}
+			state := ItemACLState{ProjectID: 1, ViewAccess: view, EditAccess: edit, ViewUserIDs: entries[id].ViewUserIDs, EditUserIDs: entries[id].EditUserIDs}
 			if createdBy.Valid {
 				state.CreatedByUserID = &createdBy.Int64
 			}
@@ -772,14 +780,14 @@ func TestItemSearchCountSQLSharesFromWhereWithTheList(t *testing.T) {
 		search    ItemSearch
 		fragments []string
 	}{
-		"empty":       {1, ItemSearch{}, []string{"c.deleted_at IS NULL", "c.project_id=?", "c.view_access"}},
-		"column":      {1, ItemSearch{ColumnID: &col}, []string{"c.column_id=?"}},
+		"empty":       {1, ItemSearch{Viewer: ItemSearchViewer{Projects: allProjects()}}, []string{"c.deleted_at IS NULL", "c.project_id=?", "c.view_access"}},
+		"column":      {1, ItemSearch{ColumnIDs: []int64{col}}, []string{"c.column_id IN (?)"}},
 		"terms":       {0, ItemSearch{Terms: []string{"abc"}}, []string{"c.title LIKE"}},
 		"number term": {1, ItemSearch{Terms: []string{"12"}}, []string{"n.item_number=?"}},
 		"assignee":    {0, ItemSearch{Assignee: "a"}, []string{"LOWER(c.assignee)"}},
 		"due":         {0, ItemSearch{DueFrom: &from, DueTo: &from}, []string{"c.due_at>=?", "c.due_at<?"}},
 		"done":        {0, ItemSearch{DoneFrom: &from, DoneTo: &from}, []string{"c.done_at>=?", "c.done_at<?"}},
-		"labels":      {1, ItemSearch{LabelIDs: []int64{3, 4}}, []string{"item_labels"}},
+		"labels":      {1, ItemSearch{LabelKeys: []string{"a", "b"}}, []string{"item_labels", "l.project_id=c.project_id", "l.name_key=?"}},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -838,6 +846,7 @@ func TestSearchProjectItemsDoneRangeMySQL(t *testing.T) {
 	from := time.Date(2026, 11, 28, 15, 0, 0, 0, time.UTC)
 	to := time.Date(2026, 11, 30, 3, 0, 0, 0, time.UTC)
 	nums := func(s ItemSearch) []int64 {
+		s.Viewer.Projects = allProjects()
 		items, err := repo.SearchProjectItems(ctx, 1, s)
 		if err != nil {
 			t.Fatal(err)
@@ -860,7 +869,7 @@ func TestSearchProjectItemsDoneRangeMySQL(t *testing.T) {
 	if got := nums(ItemSearch{DoneFrom: &from, DoneTo: &to}); !slices.Equal(got, []int64{mid.Number}) {
 		t.Fatalf("done range: %v", got)
 	}
-	n, err := repo.CountItemSearch(ctx, 1, ItemSearch{DoneFrom: &from, DoneTo: &to, Terms: []string{"zzdone"}})
+	n, err := repo.CountItemSearch(ctx, 1, ItemSearch{DoneFrom: &from, DoneTo: &to, Terms: []string{"zzdone"}, Viewer: ItemSearchViewer{Projects: allProjects()}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -877,13 +886,14 @@ func TestCountItemSearchMatchesSearchMySQL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	member = joinProjects(t, repo, member, other.ID)
 	mk := func(title string, projectID int64) Item {
 		in := ItemInput{ColumnID: 1, Title: title}
 		if title == "zzcount here 2" {
 			in.Assignee = "zztaro"
 		}
 		if projectID != 0 {
-			in.ProjectID = &projectID
+			in.ProjectID, in.ColumnID = &projectID, columnIn(t, repo, projectID, "Todo")
 		}
 		card, err := repo.CreateItem(ctx, in)
 		if err != nil {
@@ -907,8 +917,8 @@ func TestCountItemSearchMatchesSearchMySQL(t *testing.T) {
 	// Each variant is compared the same way; filters beyond the term must agree between list and count too.
 	variants := map[string]ItemSearch{
 		"term":         {Terms: []string{"zzcount"}},
-		"column":       {Terms: []string{"zzcount"}, ColumnID: &col1},
-		"other column": {Terms: []string{"zzcount"}, ColumnID: &noColumn},
+		"column":       {Terms: []string{"zzcount"}, ColumnIDs: []int64{col1}},
+		"other column": {Terms: []string{"zzcount"}, ColumnIDs: []int64{noColumn}},
 		"assignee":     {Terms: []string{"zzcount"}, Assignee: "zztaro"},
 		"number term":  {Terms: []string{"zzcount", "#1"}},
 		"sort by due":  {Terms: []string{"zzcount"}, SortByDue: true},

@@ -7,3 +7,5 @@ dist/
 .claude/
 backend/server
 /backups/
+# private keys downloaded from Apple
+*.p8

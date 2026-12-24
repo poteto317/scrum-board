@@ -12,7 +12,7 @@ const meta: BoardMeta = {
 function setup() {
   return {
     proofreadItem: vi.fn((draft: { title: string; description: string }) => of(draft)),
-    boardMeta: vi.fn(() => of(meta)),
+    boardMeta: vi.fn((_projectId?: number) => of(meta)),
     createItem: vi.fn(() => of({ number: 17 } as Item)),
   };
 }
@@ -23,6 +23,7 @@ describe('createChatTodo', () => {
     const title = '🦊'.repeat(200);
     const text = title + '末尾\n詳しい説明';
     const { item } = await firstValueFrom(createChatTodo(api, 8, text, () => true));
+    expect(api.boardMeta).toHaveBeenCalledExactlyOnceWith(8);
     expect(api.proofreadItem).toHaveBeenCalledExactlyOnceWith({ title, description: text });
     expect(item.number).toBe(17);
     expect(api.createItem).toHaveBeenCalledExactlyOnceWith({
@@ -97,6 +98,16 @@ describe('createChatTodoWithImages', () => {
     });
   });
 
+  it.each([
+    ['ai_daily_limit', true],
+    ['ai_busy', false],
+  ])('tells whether %s refused the proofreading', async (code, proofreadLimited) => {
+    const api = withImages();
+    api.proofreadItem.mockReturnValue(throwError(() => ({ status: 429, error: { code } })));
+    const result = await firstValueFrom(createChatTodoWithImages(api, 8, '元文', [], () => true));
+    expect(result).toMatchObject({ proofreadFailed: true, proofreadLimited });
+  });
+
   it.each([401, 403])('does not create after proofreading returns %i', async (status) => {
     const api = withImages();
     api.proofreadItem.mockReturnValue(throwError(() => ({ status })));
@@ -124,7 +135,7 @@ describe('createChatTodoWithImages', () => {
     });
     expect(api.attachmentsFromAIChatImages).toHaveBeenCalledExactlyOnceWith(17, [3, 7], 8);
     expect(api.proofreadItem).not.toHaveBeenCalled();
-    expect(result).toEqual({ item: { number: 17 }, proofreadFailed: false, failed: 0 });
+    expect(result).toEqual({ item: { number: 17 }, proofreadFailed: false, proofreadLimited: false, failed: 0 });
   });
 
   it('skips the copy for text alone and if creation fails', async () => {
@@ -144,7 +155,7 @@ describe('createChatTodoWithImages', () => {
       .mockReturnValueOnce(throwError(() => new Error('offline')));
     for (const failed of [1, 2]) {
       const created = await firstValueFrom(createChatTodoWithImages(api, 8, '本文', [3, 7], () => true));
-      expect(created).toEqual({ item: { number: 17 }, proofreadFailed: false, failed });
+      expect(created).toEqual({ item: { number: 17 }, proofreadFailed: false, proofreadLimited: false, failed });
     }
     expect(api.createItem).toHaveBeenCalledTimes(2);
   });

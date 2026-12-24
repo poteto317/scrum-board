@@ -33,13 +33,19 @@ import {
 import { createChatTodoWithImages } from './project-ai-todo';
 import { errorMessage, isNotFound } from './api-error';
 import { AuthSession } from './auth-session';
+import { ProjectSession } from './project-session';
 import { blockedReason, isComposeBlocked, isLowRemaining } from './ai-credits-state';
+import { dailyQuotaMessage, isDailyLimitError, isDailyQuotaUsedUp } from './ai-daily-quota';
 import { AI_LOW_REMAINING_MESSAGE } from './ai-unavailable-copy';
-import { isImageAttachmentType } from './attachment-image';
+import {
+  isAiChatAttachableType,
+  isVideoAttachmentType,
+  withVideoMimeFromExtension,
+} from './attachment-image';
 import { clipboardFilesToAttach, dataTransferHasFiles, filesFromDataTransfer } from './paste-content';
 import { Item } from './models';
 import { AI_CHAT_IMAGE_ACCEPT } from './prepare-ai-chat-image-uploads';
-import { executeProposalUndo, ProposalUndoSlot } from './project-ai-proposal-undo';
+import { executeProposalUndoAll, ProposalUndoSlot, type ProposalUndoSnapshot } from './project-ai-proposal-undo';
 import {
   AI_CHAT_IMAGE_BUSY_HINT,
   AI_CHAT_IMAGE_TURN_MAX,
@@ -63,7 +69,9 @@ import {
   PROJECT_AI_QUEUED_SEND_DROPPED_SWITCH,
   applyCommentConfirm,
   applyDescriptionConfirm,
+  droppedAttachmentsMessage,
   queuedSendCountMessage,
+  todoCreatedMessage,
 } from './project-ai-chat-copy';
 import {
   blockedReasonMessage,
@@ -73,9 +81,10 @@ import {
   sameChatScope,
   type ChatScope,
 } from './project-ai-chat-rules';
+import { restoreRefusedSends } from './project-ai-chat-restore';
 import { ProjectAiConversationList } from './project-ai-conversation-list';
 import { ProjectAiProposalCard } from './project-ai-proposal-card';
-import { attachImagesFailureMessage, replaceProposal, shouldAutoApplyProposal } from './project-ai-proposal-rules';
+import { attachImagesFailureMessage, autoApplyTargets, replaceProposal } from './project-ai-proposal-rules';
 import {
   conversationActionsLocked,
   conversationListView,
@@ -140,11 +149,13 @@ export class ProjectAiChat implements OnChanges {
   private readonly api = inject(Api);
   private readonly injector = inject(Injector);
   private readonly auth = inject(AuthSession);
+  private readonly projectSession = inject(ProjectSession);
   private readonly inputRef = viewChild<ElementRef<HTMLTextAreaElement>>('messageInput');
   private readonly messageList = viewChild<ElementRef<HTMLElement>>('messageList');
   private readonly proposalCards = viewChildren(ProjectAiProposalCard);
-  /** 即時適用の Undo（タブ内・単一スロット） */
+  /** 即時適用の Undo（タブ内・直近の回答の分） */
   readonly proposalUndo = new ProposalUndoSlot();
+  private autoApplyTail: Promise<void> = Promise.resolve();
   readonly undoAvailable = signal(false);
   /** 最下部付近にいるときだけ自動スクロールする */
   private stickToBottom = true;
@@ -199,11 +210,8 @@ export class ProjectAiChat implements OnChanges {
   readonly todoMode = signal(false);
   readonly creatingTodo = signal(false);
   readonly todoNotice = signal('');
-  private readonly todoCreateLocked = computed(
-    () => this.actionsLocked() || this.applying() || this.editing() || this.imageBusy(),
-  );
   readonly todoLocked = computed(
-    () => this.todoCreateLocked() || this.pendingImages().length > 0,
+    () => this.actionsLocked() || this.applying() || this.editing() || this.imageBusy(),
   );
   readonly sending = signal(false);
   readonly applying = signal(false);
@@ -219,6 +227,19 @@ export class ProjectAiChat implements OnChanges {
   readonly composeBlocked = computed(() => isComposeBlocked(this.credits()));
   readonly lowRemaining = computed(() => isLowRemaining(this.credits()));
   readonly blockReason = computed(() => blockedReason(this.credits()));
+  /** 今日の残り（1 人ごとの上限）。使えない理由を別に出しているときは出さない */
+  readonly dailyMessage = computed(() =>
+    this.blockReason()
+      ? ''
+      : dailyQuotaMessage(this.credits()?.daily, this.todoMode() ? 'format' : 'chat'),
+  );
+  /** Todo の作成で、AI が校正することを案内するか（残りが無いときは dailyMessage が原文で作ると伝える） */
+  readonly showProofreadHint = computed(
+    () =>
+      this.todoMode() &&
+      !this.creatingTodo() &&
+      (!!this.blockReason() || !isDailyQuotaUsedUp(this.credits()?.daily, 'format')),
+  );
   /** 表示中の会話が決まっているか（決まるまでは送れない） */
   readonly settled = computed(() =>
     isConversationSettled({
@@ -227,12 +248,13 @@ export class ProjectAiChat implements OnChanges {
       switching: this.switching(),
     }),
   );
+  /** Loading, deleting, applying or creating a Todo. Excludes image processing, sending and AI availability. */
+  readonly composeBusy = computed(
+    () => !this.settled() || this.deleting() || this.applying() || this.creatingTodo(),
+  );
   readonly composeInactive = computed(
     () =>
-      !this.settled() ||
-      this.deleting() ||
-      this.applying() ||
-      this.creatingTodo() ||
+      this.composeBusy() ||
       (!this.todoMode() && (this.creditsLoading() || this.composeBlocked())),
   );
   /**
@@ -469,11 +491,16 @@ export class ProjectAiChat implements OnChanges {
     if (!this.conversationList.patch(update)) this.loadConversations();
   }
 
-  /** Workspace credits（プロジェクト非依存）。読み直しのたびに取り直す */
-  private loadCredits(scope: ChatScope) {
+  /**
+   * Workspace credits（プロジェクト非依存）と今日の残り。
+   * keep は送信などの後の読み直し。読めるまで今の値を残し、入力と待機中の送信を止めない。
+   */
+  private loadCredits(scope: ChatScope, { keep = false } = {}) {
     this.creditsRequest?.unsubscribe();
-    this.creditsLoading.set(true);
-    this.credits.set(null);
+    if (!keep) {
+      this.creditsLoading.set(true);
+      this.credits.set(null);
+    }
     this.creditsRequest = this.api.getAICredits().subscribe({
       next: (view) => {
         if (!this.stillCurrent(scope)) return;
@@ -482,7 +509,7 @@ export class ProjectAiChat implements OnChanges {
       },
       error: () => {
         if (!this.stillCurrent(scope)) return;
-        this.credits.set(null);
+        if (!keep) this.credits.set(null);
         this.creditsLoading.set(false);
       },
     });
@@ -585,9 +612,12 @@ export class ProjectAiChat implements OnChanges {
   onComposePaste(event: ClipboardEvent, imagesOnly = false) {
     if (event.defaultPrevented || this.editing() || this.composeInactive()) return;
     if (imagesOnly && this.imageAttachLocked()) return;
-    // 入力欄以外からは画像だけを受け取り、入力欄では従来の添付エラーも表示する。
+    // 入力欄以外からは画像・動画だけを受け取り、入力欄では従来の添付エラーも表示する。
     const pasted = clipboardFilesToAttach(event.clipboardData);
-    const files = imagesOnly ? pasted.filter((file) => isImageAttachmentType(file.type)) : pasted;
+    // 拡張子から種類を補った結果だけで判定する。File.type の補完は prepareAiChatImageUploads に任せる。
+    const files = imagesOnly
+      ? pasted.filter((f) => isAiChatAttachableType(withVideoMimeFromExtension(f).type))
+      : pasted;
     if (!files.length) return;
     event.preventDefault();
     void this.attachImages(files);
@@ -622,6 +652,19 @@ export class ProjectAiChat implements OnChanges {
     void this.attachImages(files);
   }
 
+  /** 添付が動画か（サムネイルを `<video>` にする）。 */
+  isVideo(contentType: string): boolean {
+    return isVideoAttachmentType(contentType);
+  }
+
+  /** 動画サムネイルのボタン（クリック・Enter・Space）で再生・一時停止する。 */
+  toggleThumbVideo(event: Event) {
+    const video = (event.currentTarget as HTMLElement).querySelector('video');
+    if (!video) return;
+    if (video.paused) void video.play()?.catch(() => undefined);
+    else video.pause();
+  }
+
   removePendingImage(id: number) {
     this.pendingImages.set(removePendingChatImage(this.pendingImages(), id));
   }
@@ -647,12 +690,18 @@ export class ProjectAiChat implements OnChanges {
     const scope = this.scope();
     const generation = ++this.imageUploadGeneration;
     const stillCurrent = () => generation === this.imageUploadGeneration && this.stillCurrent(scope);
+    let dropped = 0;
     try {
       const result = await uploadAiChatComposeImages(files, {
         remainingSlots: AI_CHAT_IMAGE_TURN_MAX - this.pendingImages().length,
         upload: (file) => this.api.uploadProjectAIChatImage(scope.projectId, file),
         stillCurrent,
         onUploaded: (uploaded, file) => {
+          // アップロードの間に、断られた送信の画像が戻っていることがある
+          if (this.pendingImages().length >= AI_CHAT_IMAGE_TURN_MAX) {
+            dropped++;
+            return;
+          }
           this.pendingImages.update((list) => [
             ...list,
             {
@@ -664,10 +713,21 @@ export class ProjectAiChat implements OnChanges {
           ]);
         },
       });
-      if (stillCurrent() && result.message) this.error.set(result.message);
+      if (stillCurrent() && (result.message || dropped)) {
+        // アップロードの間に入った文のうち、送信が断られた理由は残し、処理中の案内は消す
+        this.error.update(
+          (error) => (error === AI_CHAT_IMAGE_BUSY_HINT ? '' : error) + result.message,
+        );
+      }
+      if (stillCurrent() && dropped) this.addDroppedAttachmentsError(dropped);
     } finally {
       if (stillCurrent()) this.imageBusy.set(false);
     }
+  }
+
+  private addDroppedAttachmentsError(dropped: number) {
+    const message = droppedAttachmentsMessage(AI_CHAT_IMAGE_TURN_MAX, dropped);
+    this.error.update((error) => error + message);
   }
 
   selectConversation(conversationId: number) {
@@ -727,22 +787,21 @@ export class ProjectAiChat implements OnChanges {
     this.todoRequest = createChatTodoWithImages(
       this.api, scope.projectId, text, imageIds, isCurrent,
     ).subscribe({
-      next: ({ item, failed, proofreadFailed }) => {
+      next: ({ item, failed, ...proofread }) => {
         if (!isCurrent()) return;
         this.creatingTodo.set(false);
         this.draft.set('');
         this.clearPendingImages();
         this.todoMode.set(false);
         this.error.set(attachImagesFailureMessage(failed, imageIds.length));
-        this.todoNotice.set(proofreadFailed
-          ? `AI校正ができなかったため、原文でTodo #${item.number} を作成しました。`
-          : `Todo #${item.number} を作成しました。`);
-        if (text) this.loadCredits(scope);
+        this.todoNotice.set(todoCreatedMessage(item.number, proofread));
+        this.loadCredits(scope, { keep: true });
       },
       error: (err) => {
         if (!isCurrent()) return;
         this.creatingTodo.set(false);
         this.error.set(errorMessage(err));
+        this.loadCredits(scope, { keep: true });
       },
     });
   }
@@ -762,7 +821,7 @@ export class ProjectAiChat implements OnChanges {
     }
     this.todoNotice.set('');
     if (this.todoMode()) {
-      if (!this.todoCreateLocked()) this.createTodo(draft.text);
+      if (!this.todoLocked()) this.createTodo(draft.text);
       return;
     }
     const target = this.resolveSendTarget();
@@ -814,6 +873,33 @@ export class ProjectAiChat implements OnChanges {
 
   private syncQueuedCount() {
     this.queuedCount.set(this.sendQueue.length);
+  }
+
+  /**
+   * 1 日の上限で断られた文と、待機中の文（どれも断られる）を入力欄に戻す。
+   * ほかの失敗では戻さない（すぐに送り直せる）。画像のプレビューは入力欄が引き継ぐ。
+   */
+  private restoreRefused(job: QueuedSend) {
+    const sends = [job, ...this.sendQueue].map(({ text, replaceFrom, pendingForStream }) => ({
+      text,
+      replaceFrom,
+      images: pendingForStream ?? [],
+    }));
+    this.sendQueue = [];
+    this.syncQueuedCount();
+    const restored = restoreRefusedSends(
+      sends,
+      { draft: this.draft(), images: this.pendingImages() },
+      AI_CHAT_IMAGE_TURN_MAX,
+    );
+    this.draft.set(restored.draft);
+    this.pendingImages.set(restored.images);
+    // アップロード中の画像は、終わると入力欄に並ぶ。編集の再送信では画像を送れない
+    this.editingFromMessageId.set(this.imageBusy() ? null : restored.editingFrom);
+    if (restored.dropped.length) {
+      clearPendingChatImages(restored.dropped);
+      this.addDroppedAttachmentsError(restored.dropped.length);
+    }
   }
 
   /** After a stream settles, start the next queued send if still valid. */
@@ -890,8 +976,9 @@ export class ProjectAiChat implements OnChanges {
             }
             this.streamRestoreMessages = null;
             this.clearStreamingPlaceholder();
-            this.onSent(job.sentTo, res);
+            this.onSent(job.sentTo, res, cross);
             this.releaseJobPreviews(job);
+            this.loadCredits(scope, { keep: true });
             this.drainSendQueue();
           },
           onError: (err) => {
@@ -903,8 +990,18 @@ export class ProjectAiChat implements OnChanges {
               return;
             }
             this.restorePreStreamMessages();
-            this.releaseJobPreviews(job);
             this.onSendFailed(job.sentTo, err);
+            this.loadCredits(scope, { keep: true });
+            if (isDailyLimitError(err) && sameConversation(job.sentTo, this.conversationId())) {
+              this.restoreRefused(job);
+              return;
+            }
+            this.releaseJobPreviews(job);
+            // The stream uses fetch, so projectAccessInterceptor does not see it.
+            this.projectSession.recheckIfRefused(
+              scope.projectId,
+              (err as { status?: number }).status ?? 0,
+            );
             this.drainSendQueue();
           },
         },
@@ -998,7 +1095,7 @@ export class ProjectAiChat implements OnChanges {
   }
 
   /** 回答が保存された。一覧に反映し、送った先がまだ表示中なら、やりとりも出す */
-  private onSent(sentTo: number | null, res: ProjectAIChatPostResponse) {
+  private onSent(sentTo: number | null, res: ProjectAIChatPostResponse, crossProject: boolean) {
     this.setSending(false);
     if (storedInSentConversation(sentTo, res.conversation.id)) {
       this.patchConversations((list) => upsertConversationFirst(list, res.conversation));
@@ -1008,57 +1105,71 @@ export class ProjectAiChat implements OnChanges {
     }
     // 表示中の会話が送ったときと違えば、回答は別の会話のものなので表示しない
     if (!sameConversation(sentTo, this.conversationId())) return;
-    const before = this.messages();
     this.messages.set(res.messages);
     this.draft.set('');
     this.clearPendingImages();
     this.clearEditing();
     this.showConversation(res.conversation.id);
-    void this.autoApplyNewPendings(sentTo, before, res.messages).catch((err) => {
-      this.error.set(errorMessage(err) || '提案の即時適用に失敗しました');
-    });
+    this.queueAutoApply(res.conversation.id, autoApplyTargets(res.assistant, crossProject));
   }
 
-  /** onDone で新たに付いた pending だけ直列即時適用（履歴 GET では呼ばない） */
-  private async autoApplyNewPendings(
-    sentTo: number | null,
-    before: ProjectAIMessage[],
-    after: ProjectAIMessage[],
-  ) {
-    const beforeIds = pendingProposalIds(before);
-    const newIds = [...pendingProposalIds(after)].filter((id) => !beforeIds.has(id));
-    if (newIds.length === 0) return;
+  /** 即時適用は回答ごとに順番に行い、取り消し対象が 2 回分混ざらないようにする */
+  private queueAutoApply(sentTo: number | null, ids: number[]) {
+    if (ids.length === 0) return;
+    this.autoApplyTail = this.autoApplyTail
+      .then(() => this.autoApply(sentTo, ids))
+      .catch((err) => {
+        this.error.set(errorMessage(err) || '提案の即時適用に失敗しました');
+      });
+  }
+
+  /** onDone の回答の提案を直列に即時適用する（履歴 GET では呼ばない） */
+  private async autoApply(sentTo: number | null, ids: number[]) {
     await new Promise<void>((resolve) => {
       afterNextRender(() => resolve(), { injector: this.injector });
     });
     if (!sameConversation(sentTo, this.conversationId())) return;
-    for (const id of newIds) {
-      if (!sameConversation(sentTo, this.conversationId())) return;
-      const proposal = findProposalById(after, id);
-      if (proposal && !shouldAutoApplyProposal(proposal.kind)) continue;
-      const card = this.proposalCards().find((c) => c.proposal().id === id);
-      if (!card) {
-        this.error.set('提案カードを表示できず、即時適用できませんでした');
-        continue;
+    this.proposalUndo.nextBatch();
+    this.undoAvailable.set(false);
+    const before = this.proposalUndo.peek();
+    try {
+      for (const id of ids) {
+        if (!sameConversation(sentTo, this.conversationId())) return;
+        const card = this.proposalCards().find((c) => c.proposal().id === id);
+        if (!card) {
+          this.error.set('提案カードを表示できず、即時適用できませんでした');
+          continue;
+        }
+        await card.applyFromAuto();
       }
-      await card.applyFromAuto();
-      this.undoAvailable.set(this.proposalUndo.peek() != null);
+    } finally {
+      const last = this.proposalUndo.peek();
+      this.undoAvailable.set(last != null);
+      // 会話を切り替えたカードは破棄されて変更を知らせられない（戻っても同じ）ので、ここでも知らせる
+      if (last !== before) this.itemsChanged.emit();
     }
   }
 
-  async undoLastProposalApply() {
-    const snap = this.proposalUndo.take();
+  /** 取り出すのは押した時点の対象。戻すのは、実行中の適用の後で、次の適用の前 */
+  undoLastProposalApply(): Promise<void> {
+    const epoch = this.proposalUndo.epoch();
+    const snaps = this.proposalUndo.takeAll();
     this.undoAvailable.set(false);
-    if (!snap) return;
-    try {
-      await executeProposalUndo(this.api, snap);
-      this.error.set('');
-      this.itemsChanged.emit();
-    } catch (err) {
-      this.error.set(errorMessage(err) || 'Undo できませんでした');
-      this.proposalUndo.set(snap);
-      this.undoAvailable.set(true);
-    }
+    if (snaps.length === 0) return this.autoApplyTail;
+    this.autoApplyTail = this.autoApplyTail
+      .then(() => this.runUndo(snaps, epoch))
+      .catch((err) => this.error.set(errorMessage(err) || 'Undo できませんでした'));
+    return this.autoApplyTail;
+  }
+
+  private async runUndo(snaps: ProposalUndoSnapshot[], epoch: number) {
+    const result = await executeProposalUndoAll(this.api, snaps);
+    if (result.undone) this.itemsChanged.emit();
+    // 途中でプロジェクトやユーザーが変わった
+    if (this.proposalUndo.epoch() !== epoch) return;
+    this.proposalUndo.restore(result.remaining, epoch);
+    this.undoAvailable.set(this.proposalUndo.peek() != null);
+    this.error.set(result.reasons.join(' '));
   }
 
   /** 送信が失敗した。送った先がまだ表示中なら、理由を出す */
@@ -1210,26 +1321,4 @@ export class ProjectAiChat implements OnChanges {
     this.crossProjectSearch.set(on);
     writeCrossProjectSearch(on);
   }
-}
-
-function pendingProposalIds(messages: readonly ProjectAIMessage[]): Set<number> {
-  const ids = new Set<number>();
-  for (const msg of messages) {
-    for (const p of msg.proposals ?? []) {
-      if (p.state === 'pending') ids.add(p.id);
-    }
-  }
-  return ids;
-}
-
-function findProposalById(
-  messages: readonly ProjectAIMessage[],
-  proposalId: number,
-): ProjectAIProposal | undefined {
-  for (const msg of messages) {
-    for (const p of msg.proposals ?? []) {
-      if (p.id === proposalId) return p;
-    }
-  }
-  return undefined;
 }

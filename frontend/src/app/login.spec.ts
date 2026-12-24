@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, provideRouter } from '@angular/router';
+import { NAVIGATE_OUT } from './navigate-out';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { of } from 'rxjs';
@@ -43,7 +44,10 @@ describe('Login page', () => {
     expect(el.querySelector('label[for="login-name"]')).toBeTruthy();
     expect(el.querySelector('label[for="login-password"]')).toBeTruthy();
     f.componentInstance.form.setValue({ loginName: 'a', password: 'b' });
-    f.componentInstance.submit();
+    const submitted = el.querySelector('form')!.dispatchEvent(
+      new Event('submit', { bubbles: true, cancelable: true }),
+    );
+    expect(submitted).toBe(false);
     f.detectChanges();
     const alert = el.querySelector('[role="alert"]');
     expect(alert?.textContent).toContain('ログインに失敗');
@@ -181,5 +185,75 @@ describe('Login page', () => {
     });
     expect(f.componentInstance.error()).not.toContain('通信に失敗');
     expect(f.componentInstance.error()).not.toContain('INVALID_PASSWORD');
+  });
+});
+
+describe('Login page with other providers', () => {
+  function setup(query: Record<string, string>, config: object = { githubLogin: true }) {
+    const navigate = vi.fn();
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { queryParamMap: { get: (k: string) => query[k] ?? null } } },
+        },
+        { provide: NAVIGATE_OUT, useValue: navigate },
+        { provide: AuthSession, useValue: {} },
+        { provide: ProjectSession, useValue: { load: () => undefined } },
+        { provide: HeaderMenuSession, useValue: { load: () => undefined } },
+        { provide: Api, useValue: { publicConfig: () => of({ publicOrigin: '', ...config }) } },
+      ],
+    });
+    const f = TestBed.createComponent(Login);
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    const buttons = () => [...el.querySelectorAll<HTMLButtonElement>('button.oauth-login')];
+    return { el, navigate, buttons, labels: () => buttons().map((b) => b.textContent!.trim()) };
+  }
+
+  it.each([
+    ['githubLogin', 'GitHub でログイン', '/api/auth/github/start?returnUrl=%2Fitems%2F1'],
+    ['appleLogin', 'Appleでサインイン', '/api/auth/apple/start?returnUrl=%2Fitems%2F1'],
+  ])('starts the flow of the provider with the return URL (%s)', (flag, label, url) => {
+    const { buttons, labels, navigate } = setup({ returnUrl: '/items/1' }, { [flag]: true });
+    expect(labels()).toEqual([label]);
+    buttons()[0].click();
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(url);
+  });
+
+  it('offers them together with the Firebase form and hides them when not configured', () => {
+    const firebase = { apiKey: 'k', authDomain: 'd', projectId: 'p' };
+    const both = { appleLogin: true, githubLogin: true };
+    expect(setup({}, { ...both, firebase }).labels()).toEqual([
+      'GitHub でログイン',
+      'Appleでサインイン',
+    ]);
+    TestBed.resetTestingModule();
+    const { el, labels } = setup({}, {});
+    expect(labels()).toEqual([]);
+    expect(el.textContent).not.toContain('GitHub');
+    expect(el.textContent).not.toContain('Apple');
+    expect(el.textContent).not.toContain('サインイン');
+  });
+
+  it.each([
+    [{ github: 'failed' }, 'GitHub ログインに失敗'],
+    [{ apple: 'failed' }, 'Apple ログインに失敗'],
+    [{ apple: 'limited' }, '試行回数が上限に達しました'],
+  ])('shows why the login did not complete (%o)', (query, text) => {
+    const { el } = setup(query);
+    expect(el.querySelector('[role="alert"]')!.textContent).toContain(text);
+  });
+
+  it('offers sign-up only when it is open, and passes the return URL on', () => {
+    const link = (el: HTMLElement) => el.querySelector('a[href^="/signup"]')?.getAttribute('href');
+    expect(link(setup({}, {}).el)).toBeUndefined();
+    TestBed.resetTestingModule();
+    expect(link(setup({}, { signup: true }).el)).toBe('/signup');
+    TestBed.resetTestingModule();
+    expect(link(setup({ returnUrl: '/items/1' }, { signup: true }).el)).toBe(
+      '/signup?returnUrl=%2Fitems%2F1',
+    );
   });
 });

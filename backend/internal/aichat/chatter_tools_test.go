@@ -662,3 +662,60 @@ func TestChatWithToolsSumsCacheUsageAcrossCalls(t *testing.T) {
 		t.Fatalf("in=%d out=%d", inTok, outTok)
 	}
 }
+
+// 動画は画像ブロックにしない: 「動画を添付しました」という文言だけを文脈に足す。
+func TestTurnParamsSendsVideosAsTextOnly(t *testing.T) {
+	content := func(turn kanban.ChatTurn) []map[string]any {
+		t.Helper()
+		params, ok := turnParams([]kanban.ChatTurn{turn}, 0)
+		if !ok {
+			t.Fatal("turnParams")
+		}
+		raw, err := json.Marshal(params)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var sent []struct {
+			Content []map[string]any `json:"content"`
+		}
+		if err := json.Unmarshal(raw, &sent); err != nil {
+			t.Fatal(err)
+		}
+		return sent[0].Content
+	}
+	video := kanban.ChatImage{MediaType: "video/mp4"}
+	only := content(kanban.ChatTurn{Role: kanban.AIRoleUser, Images: []kanban.ChatImage{video}})
+	if len(only) != 1 || only[0]["type"] != "text" || !strings.Contains(only[0]["text"].(string), "動画を添付しました") {
+		t.Fatalf("video only: %+v", only)
+	}
+	mixed := content(kanban.ChatTurn{Role: kanban.AIRoleUser, Body: "見て", Images: []kanban.ChatImage{
+		video, {MediaType: "image/png", Data: []byte{1, 2}}, {MediaType: "video/webm"},
+	}})
+	if len(mixed) != 3 || mixed[0]["text"] != "見て" || mixed[1]["type"] != "text" || mixed[2]["type"] != "image" {
+		t.Fatalf("mixed: %+v", mixed)
+	}
+	if !strings.Contains(mixed[1]["text"].(string), "2") {
+		t.Fatalf("note should count the videos: %v", mixed[1]["text"])
+	}
+	// A video adds nothing to the usage estimate.
+	var total usageTotal
+	appendChatTurnSentApprox(&total, "", []kanban.ChatTurn{{Role: kanban.AIRoleUser, Images: []kanban.ChatImage{{MediaType: "video/mp4", Data: make([]byte, 1000)}}}})
+	if total.sentExtraRunes != 0 {
+		t.Fatalf("sentExtraRunes=%d", total.sentExtraRunes)
+	}
+}
+
+// Data が空の画像は送らず読み飛ばす。全部読み飛ばしても空の content にはしない。
+func TestUserContentBlocksSkipsImageWithoutData(t *testing.T) {
+	empty := kanban.ChatImage{MediaType: "image/png"}
+	blocks := userContentBlocks(kanban.ChatTurn{Role: kanban.AIRoleUser, Body: "見て", Images: []kanban.ChatImage{
+		empty, {MediaType: "image/png", Data: []byte{1, 2}},
+	}})
+	if len(blocks) != 2 || blocks[0].OfText == nil || blocks[1].OfImage == nil {
+		t.Fatalf("blocks: %+v", blocks)
+	}
+	only := userContentBlocks(kanban.ChatTurn{Role: kanban.AIRoleUser, Images: []kanban.ChatImage{empty}})
+	if len(only) != 1 || only[0].OfText == nil {
+		t.Fatalf("only empty image must leave a text block: %+v", only)
+	}
+}

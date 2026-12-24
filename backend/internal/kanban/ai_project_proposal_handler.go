@@ -3,7 +3,6 @@ package kanban
 import (
 	"errors"
 	"net/http"
-	"strconv"
 )
 
 // PATCH /api/projects/{id}/ai-proposals/{pid}: the state of one of the caller's proposals.
@@ -49,9 +48,8 @@ func (h handler) updateProjectAIProposal(w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return
 	}
-	proposalID, err := strconv.ParseInt(r.PathValue("pid"), 10, 64)
-	if err != nil || proposalID <= 0 {
-		invalid(w, msgProjectAIProposalInvalidID)
+	proposalID, ok := pathID(w, r, "pid", msgProjectAIProposalInvalidID)
+	if !ok {
 		return
 	}
 	var req projectAIProposalRequest

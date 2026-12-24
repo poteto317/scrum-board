@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Fail if deploy/frontend nginx.conf lose the static-file Cache-Control contract (#121),
-# and if deploy's js/mjs/css location loses auth_basic off (#187).
+# or reintroduce an HTTP Basic challenge (#362).
 # Usage: ./scripts/check-nginx-cache.sh [--selftest] [-h|--help]
 set -euo pipefail
 
@@ -14,7 +14,7 @@ usage() {
   - add_header Cache-Control $static_cache_control が server 直下にあり、always が付かない。
     location の中には add_header を置かない（server 直下の nosniff・CSP・HSTS が継承されなくなる）
   - 存在しない js/mjs/css は try_files $uri =404 で 404 にする
-  - deploy/nginx.conf のみ: 当該 js/mjs/css location に auth_basic off（#187；frontend は対象外）
+  - nginx の Basic 認証を再導入しない（#362）
 使い方:
   ./scripts/check-nginx-cache.sh
   ./scripts/check-nginx-cache.sh --selftest
@@ -63,18 +63,20 @@ check_conf() {
     echo "error: $label needs 'add_header Cache-Control \$static_cache_control;' (no always) directly in server{}, and no add_header inside any location" >&2; return 1
   }
 
-  # location: js/mjs/css block must 404 missing files; deploy also requires auth_basic off (#187).
-  local need_basic_off=0 loc_rc=0
-  [[ "${3:-}" == "require_auth_basic_off" ]] && need_basic_off=1
+  if echo "$body" | grep -E '(^|[;{[:space:]])auth_basic(_user_file)?[[:space:]]' >/dev/null; then
+    echo "error: $label must not configure HTTP Basic authentication" >&2
+    return 1
+  fi
+
+  # Missing js/mjs/css files must still return 404.
+  local loc_rc=0
   set +e
-  echo "$body" | awk -v need_basic_off="$need_basic_off" '
+  echo "$body" | awk '
     /location[[:space:]]+~\*[[:space:]]+\^\/\(\?!api\/\)\.\+\\\.\(\?:js\|mjs\|css\)\$[[:space:]]*\{/ { in_loc=1; next }
     in_loc && /try_files[[:space:]]+\$uri[[:space:]]+=404;/ { ok_404=1 }
-    in_loc && /auth_basic[[:space:]]+off;/ { ok_basic=1 }
     in_loc && /\}/ { in_loc=0 }
     END {
       if (!ok_404) exit 1
-      if (need_basic_off && !ok_basic) exit 2
       exit 0
     }
   '
@@ -83,10 +85,34 @@ check_conf() {
   case $loc_rc in
     0) ;;
     1) echo "error: $label js/mjs/css location (excluding /api/) must use 'try_files \$uri =404;'" >&2; return 1 ;;
-    2) echo "error: $label js/mjs/css location must include 'auth_basic off;' (#187)" >&2; return 1 ;;
     *) echo "error: $label js/mjs/css location check failed" >&2; return 1 ;;
   esac
   return 0
+}
+
+# Prints the body of a provider's callback location, without comments.
+oauth_callback_body() {
+  sed 's/^[[:space:]]*#.*//' "$1" | awk -v path="/api/auth/$2/callback" '
+    $1 == "location" && $2 == "=" && $3 == path { in_loc=1; next }
+    in_loc && /\}/ { in_loc=0 }
+    in_loc && NF { $1=$1; print }
+  '
+}
+
+# The OAuth callbacks carry code and state in the query, so they must not be logged. They only
+# differ in their path: a header missing in one of them breaks the login or the rate limit there.
+check_oauth_callbacks() {
+  local conf="$1" label="$2" provider body first=""
+  for provider in github apple; do
+    body="$(oauth_callback_body "$conf" "$provider")"
+    if [[ $'\n'"$body"$'\n' != *$'\naccess_log off;\n'* || $'\n'"$body"$'\n' != *$'\nerror_log /dev/null crit;\n'* ]]; then
+      echo "error: $label must not log /api/auth/$provider/callback (access_log off; error_log /dev/null crit;)" >&2; return 1
+    fi
+    if [[ -n "$first" && "$body" != "$first" ]]; then
+      echo "error: $label: the /api/auth/$provider/callback location must match the other callbacks" >&2; return 1
+    fi
+    first="$body"
+  done
 }
 
 if [[ "${1:-}" == "--selftest" ]]; then
@@ -101,7 +127,6 @@ map $uri $static_cache_control {
 server {
     add_header Cache-Control $static_cache_control;
     location ~* ^/(?!api/).+\.(?:js|mjs|css)$ {
-        auth_basic off;
         try_files $uri =404;
     }
     location / {
@@ -109,15 +134,15 @@ server {
     }
 }
 CONF
-  check_conf "$tmp" "selftest-complete" require_auth_basic_off || { echo "error: --selftest expected success" >&2; exit 1; }
+  check_conf "$tmp" "selftest-complete" || { echo "error: --selftest expected success" >&2; exit 1; }
   expect_fail() { # name, sed-expression
     sed "$2" "$tmp" > "$tmp.b"
-    if check_conf "$tmp.b" "selftest-$1" require_auth_basic_off 2>/dev/null; then
+    if check_conf "$tmp.b" "selftest-$1" 2>/dev/null; then
       rm -f "$tmp.b"; echo "error: --selftest expected failure: $1" >&2; exit 1
     fi
   }
   expect_fail no-404 's/=404/\/index.html/'
-  expect_fail no-auth-basic-off '/auth_basic off;/d'
+  expect_fail basic-challenge 's/server {/server { auth_basic "Restricted";/'
   expect_fail always 's/Cache-Control \$static_cache_control;/Cache-Control $static_cache_control always;/'
   expect_fail cacheable-default 's/"no-cache"/"public"/'
   expect_fail no-immutable 's/, immutable//'
@@ -128,15 +153,28 @@ CONF
   expect_fail commented-default 's/^\(    default .*\)$/    # \1/'
   # add_header moved into a location (awk, not sed: BSD sed has no \n in replacements)
   awk '/^    add_header /{next} /^    location \/ \{/{print; print "        add_header Cache-Control $static_cache_control;"; next} {print}' "$tmp" > "$tmp.b"
-  if check_conf "$tmp.b" "selftest-add-header-in-location" require_auth_basic_off 2>/dev/null; then echo "error: --selftest expected failure: add-header-in-location" >&2; exit 1; fi
+  if check_conf "$tmp.b" "selftest-add-header-in-location" 2>/dev/null; then echo "error: --selftest expected failure: add-header-in-location" >&2; exit 1; fi
   # api rule after the js rule: /api/x.js would get immutable
   awk '/\^\/api\//{h=$0;next} {print} /immutable/{print h}' "$tmp" > "$tmp.b"
-  if check_conf "$tmp.b" "selftest-api-after-js" require_auth_basic_off 2>/dev/null; then rm -f "$tmp.b"; echo "error: --selftest expected failure: api-after-js" >&2; exit 1; fi
+  if check_conf "$tmp.b" "selftest-api-after-js" 2>/dev/null; then rm -f "$tmp.b"; echo "error: --selftest expected failure: api-after-js" >&2; exit 1; fi
   rm -f "$tmp.b"
+  for provider in github apple; do
+    printf 'location = /api/auth/%s/callback {\n    access_log off;\n    error_log /dev/null crit;\n    proxy_set_header X-Real-IP $remote_addr;\n}\n' "$provider"
+  done >"$tmp"
+  check_oauth_callbacks "$tmp" "selftest-callback" || { echo "error: --selftest expected success: callback" >&2; exit 1; }
+  # Each provider alone: line numbers of the two printed blocks.
+  for script in 2d 3d 4d 1,5d 7d 8d 9d 6,10d /access_log/d 's/off;/off; # x/' 's/^    access_log/    # access_log/'; do
+    sed "$script" "$tmp" >"$tmp.b"
+    if check_oauth_callbacks "$tmp.b" "selftest-callback" 2>/dev/null; then
+      echo "error: --selftest expected failure: callback $script" >&2; exit 1
+    fi
+  done
   echo "ok: check-nginx-cache --selftest"
   exit 0
 fi
 
-check_conf "$ROOT/deploy/nginx.conf" "deploy/nginx.conf" require_auth_basic_off
+check_conf "$ROOT/deploy/nginx.conf" "deploy/nginx.conf"
 check_conf "$ROOT/frontend/nginx.conf" "frontend/nginx.conf"
-echo "ok: nginx static Cache-Control + 404 for missing bundles (deploy + frontend); deploy js/css auth_basic off"
+check_oauth_callbacks "$ROOT/deploy/nginx.conf" "deploy/nginx.conf"
+check_oauth_callbacks "$ROOT/frontend/nginx.conf" "frontend/nginx.conf"
+echo "ok: nginx static Cache-Control + 404 for missing bundles + no HTTP Basic (deploy + frontend)"

@@ -75,15 +75,11 @@ func repositionItemForProjectChange(ctx context.Context, tx *sql.Tx, c *Item) er
 	}
 	c.Position = nextPos
 	c.BacklogPosition = nextBacklog
-	layout, err := loadBoardSettings(ctx, tx)
+	offsetY, free, err := placedOffsetY(ctx, tx, c.ColumnID, c.ProjectID)
 	if err != nil {
 		return err
 	}
-	if layout.CardLayout == CardLayoutFree {
-		offsetY, err := nextFreeOffsetY(ctx, tx, c.ColumnID, c.ProjectID)
-		if err != nil {
-			return err
-		}
+	if free {
 		c.OffsetY = offsetY
 	}
 	return nil
@@ -102,16 +98,18 @@ type settingsQuery interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }
 
-const projectSelectCols = `id, name, position, roadmap_view, roadmap_edit, repository_url, created_at, updated_at`
+const projectSelectCols = `id, name, position, roadmap_view, roadmap_edit, repository_url, created_at, updated_at, created_by_user_id`
 const projectPatchSelectCols = `id, name, position, roadmap_view, roadmap_edit, draw_my_map_embed_url, repository_url, created_at, updated_at`
 
 func scanProjectRow(scan func(dest ...any) error) (Project, error) {
 	var p Project
 	var view, edit string
 	var repo sql.NullString
-	if err := scan(&p.ID, &p.Name, &p.Position, &view, &edit, &repo, &p.CreatedAt, &p.UpdatedAt); err != nil {
+	var creator sql.NullInt64
+	if err := scan(&p.ID, &p.Name, &p.Position, &view, &edit, &repo, &p.CreatedAt, &p.UpdatedAt, &creator); err != nil {
 		return Project{}, err
 	}
+	p.CreatedByUserID = nullInt64Ptr(creator)
 	p.RoadmapView = roadmapViewDefault(view)
 	p.RoadmapEdit = roadmapEditDefault(edit)
 	p.RepositoryURL = nullStringPtr(repo)
@@ -133,7 +131,19 @@ func scanProjectPatchRow(scan func(dest ...any) error) (Project, sql.NullString,
 	return p, embed, repo, nil
 }
 
+// listProjects returns the projects the caller of ctx may use.
 func listProjects(ctx context.Context, q interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}) ([]Project, error) {
+	projects, err := listAllProjects(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	return projectAccessFrom(ctx).filter(projects), nil
+}
+
+// listAllProjects ignores who is asking. Callers must not return the result to the caller of ctx.
+func listAllProjects(ctx context.Context, q interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }) ([]Project, error) {
 	return queryProjects(ctx, q, `SELECT `+projectSelectCols+` FROM projects ORDER BY position, id`)
@@ -166,7 +176,7 @@ func resolvedActiveProjectID(ctx context.Context, q settingsQuery) (int64, error
 	if err != nil {
 		return 0, err
 	}
-	settings, err := loadBoardSettings(ctx, q)
+	settings, err := loadUserBoardSettings(ctx, q)
 	if err != nil {
 		return 0, err
 	}
@@ -182,19 +192,21 @@ func (r MySQLRepository) GetProject(ctx context.Context, id int64) (Project, err
 }
 
 func (r MySQLRepository) GetProjectDrawMyMapEmbedURL(ctx context.Context, id int64) (*string, error) {
+	if !projectAccessFrom(ctx).allows(id) {
+		return nil, ErrNotFound
+	}
 	var raw sql.NullString
 	err := r.DB.QueryRowContext(ctx, `SELECT draw_my_map_embed_url FROM projects WHERE id=?`, id).Scan(&raw)
 	if err != nil {
 		return nil, dbError(err)
 	}
-	if !raw.Valid {
-		return nil, nil
-	}
-	s := raw.String
-	return &s, nil
+	return nullStringPtr(raw), nil
 }
 
 func (r MySQLRepository) PatchProject(ctx context.Context, id int64, patch ProjectPatch) (Project, error) {
+	if !projectAccessFrom(ctx).allows(id) {
+		return Project{}, ErrNotFound
+	}
 	if patch.Empty() {
 		return Project{}, ErrProject
 	}
@@ -262,9 +274,9 @@ func (r MySQLRepository) PatchProject(ctx context.Context, id int64, patch Proje
 	return p, nil
 }
 
-// ProjectExists reports whether a project row exists (single SELECT 1).
+// ProjectExists reports whether the caller of ctx may use a project with this id (single SELECT 1).
 func (r MySQLRepository) ProjectExists(ctx context.Context, id int64) (bool, error) {
-	if id <= 0 {
+	if !projectAccessFrom(ctx).allows(id) {
 		return false, nil
 	}
 	var one int
@@ -278,29 +290,50 @@ func (r MySQLRepository) ProjectExists(ctx context.Context, id int64) (bool, err
 	return true, nil
 }
 
+// CreateProject records the logged in user of ctx as the creator and first member, in the same
+// transaction as the project. Without a user (jobs, tools) the project has neither.
 func (r MySQLRepository) CreateProject(ctx context.Context, name string) (Project, error) {
 	name, err := normalizeProjectName(name)
 	if err != nil {
 		return Project{}, err
+	}
+	creator, hasCreator := CurrentUser(ctx)
+	if hasCreator {
+		// Also before the lock: over the limit, nobody may make the others wait for it.
+		var created int
+		if err := r.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM projects WHERE created_by_user_id = ?`, creator.ID).Scan(&created); err != nil {
+			return Project{}, err
+		}
+		if err := checkProjectLimit(creator, created); err != nil {
+			return Project{}, err
+		}
 	}
 	tx, err := r.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return Project{}, err
 	}
 	defer tx.Rollback()
-	rows, err := tx.QueryContext(ctx, `SELECT position FROM projects ORDER BY id FOR UPDATE`)
+	// Columns before projects, as every writer that needs both.
+	if _, err := lockColumnRows(ctx, tx); err != nil {
+		return Project{}, err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT position, created_by_user_id FROM projects ORDER BY id FOR UPDATE`)
 	if err != nil {
 		return Project{}, err
 	}
-	maxPos := -1
+	maxPos, created := -1, 0
 	for rows.Next() {
 		var pos int
-		if err = rows.Scan(&pos); err != nil {
+		var by sql.NullInt64
+		if err = rows.Scan(&pos, &by); err != nil {
 			rows.Close()
 			return Project{}, err
 		}
 		if pos > maxPos {
 			maxPos = pos
+		}
+		if by.Valid && by.Int64 == creator.ID {
+			created++
 		}
 	}
 	if err = rows.Err(); err != nil {
@@ -308,7 +341,14 @@ func (r MySQLRepository) CreateProject(ctx context.Context, name string) (Projec
 		return Project{}, err
 	}
 	rows.Close()
-	res, err := tx.ExecContext(ctx, `INSERT INTO projects(name, position) VALUES(?, ?)`, name, maxPos+1)
+	var creatorID *int64
+	if hasCreator {
+		if err := checkProjectLimit(creator, created); err != nil {
+			return Project{}, err
+		}
+		creatorID = &creator.ID
+	}
+	res, err := tx.ExecContext(ctx, `INSERT INTO projects(name, position, created_by_user_id) VALUES(?, ?, ?)`, name, maxPos+1, creatorID)
 	if err != nil {
 		return Project{}, err
 	}
@@ -319,7 +359,16 @@ func (r MySQLRepository) CreateProject(ctx context.Context, name string) (Projec
 	if _, err = tx.ExecContext(ctx, `INSERT IGNORE INTO item_number_sequence(project_id, next_number) VALUES(?, 1)`, id); err != nil {
 		return Project{}, err
 	}
-	p, err := loadProject(ctx, tx, id)
+	if creatorID != nil {
+		if _, err = tx.ExecContext(ctx, `INSERT INTO project_members(project_id, user_id) VALUES(?, ?)`, id, *creatorID); err != nil {
+			return Project{}, err
+		}
+	}
+	if err = insertDefaultColumns(ctx, tx, id); err != nil {
+		return Project{}, err
+	}
+	// The access of ctx was read before this project existed.
+	p, err := loadAnyProject(ctx, tx, id)
 	if err != nil {
 		return Project{}, err
 	}
@@ -334,21 +383,16 @@ func (r MySQLRepository) UpdateProject(ctx context.Context, id int64, name strin
 }
 
 func (r MySQLRepository) DeleteProject(ctx context.Context, id int64) error {
+	if !projectAccessFrom(ctx).allows(id) {
+		return ErrNotFound
+	}
 	tx, err := r.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	cols, err := lockColumnRows(ctx, tx)
-	if err != nil {
+	if _, err = lockColumnRows(ctx, tx); err != nil {
 		return err
-	}
-	for _, c := range cols {
-		for _, pid := range c.ProjectIDs {
-			if pid == id {
-				return errProjectInScope
-			}
-		}
 	}
 	if err = assertProjectDeletable(ctx, tx, id); err != nil {
 		return err
@@ -410,6 +454,16 @@ func assertProjectDeletable(ctx context.Context, tx *sql.Tx, id int64) error {
 }
 
 func loadProject(ctx context.Context, q interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, id int64) (Project, error) {
+	if !projectAccessFrom(ctx).allows(id) {
+		return Project{}, ErrNotFound
+	}
+	return loadAnyProject(ctx, q, id)
+}
+
+// loadAnyProject ignores who is asking.
+func loadAnyProject(ctx context.Context, q interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }, id int64) (Project, error) {
 	row := q.QueryRowContext(ctx, `SELECT `+projectSelectCols+` FROM projects WHERE id=?`, id)

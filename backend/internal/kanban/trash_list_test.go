@@ -13,13 +13,14 @@ import (
 
 func TestFilterTrashForViewer(t *testing.T) {
 	creator := int64(5)
-	member := &User{ID: 7, Role: RoleMember}
-	creatorUser := &User{ID: 5, Role: RoleMember}
-	outsider := &User{ID: 8, Role: RoleMember}
-	editor := &User{ID: 9, Role: RoleMember}
-	disabled := &User{ID: 7, Role: RoleMember, Disabled: true}
+	member := &User{ID: 7, Role: RoleMember, memberOf: someProjects([]int64{1})}
+	creatorUser := &User{ID: 5, Role: RoleMember, memberOf: someProjects([]int64{1})}
+	outsider := &User{ID: 8, Role: RoleMember, memberOf: someProjects([]int64{1})}
+	editor := &User{ID: 9, Role: RoleMember, memberOf: someProjects([]int64{1})}
+	disabled := &User{ID: 7, Role: RoleMember, memberOf: someProjects([]int64{1}), Disabled: true}
 	admin := &User{ID: 1, Role: RoleAdmin}
 	entry := func(id int64, state ItemACLState) TrashEntry {
+		state.ProjectID = 1
 		return TrashEntry{TrashItem: TrashItem{ID: id}, ACL: state}
 	}
 	entries := []TrashEntry{
@@ -36,12 +37,13 @@ func TestFilterTrashForViewer(t *testing.T) {
 		user *User
 		want []int64
 	}{
-		{"anonymous sees only public", nil, []int64{1}},
+		{"anonymous is in no project and sees none", nil, []int64{}},
 		{"a listed member", member, []int64{1, 2, 3, 4, 7}},
 		{"an outsider", outsider, []int64{1, 2, 4, 7}},
 		{"the creator sees theirs without being on the allowlist", creatorUser, []int64{1, 2, 3, 4, 7}},
 		{"an editor on the edit allowlist", editor, []int64{1, 2, 4, 5, 7}},
-		{"a disabled user sees only public", disabled, []int64{1}},
+		{"a disabled user sees none", disabled, []int64{}},
+		{"someone outside the project sees none, public included", &User{ID: 7, Role: RoleMember, memberOf: someProjects([]int64{2})}, []int64{}},
 		{"an admin sees all valid ones", admin, []int64{1, 2, 3, 4, 5, 7}},
 	} {
 		got := []int64{}

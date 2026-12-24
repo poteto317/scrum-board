@@ -25,11 +25,13 @@ const (
 type Failure struct {
 	Kind   string
 	Status int
+	Reason string // which step rejected an invalid output; a fixed word
 }
 
-func (f *Failure) Error() string       { return "ai formatting failed: " + f.Kind }
-func (f *Failure) FailureKind() string { return f.Kind }
-func (f *Failure) UpstreamStatus() int { return f.Status }
+func (f *Failure) Error() string         { return "ai formatting failed: " + f.Kind }
+func (f *Failure) FailureKind() string   { return f.Kind }
+func (f *Failure) UpstreamStatus() int   { return f.Status }
+func (f *Failure) FailureReason() string { return f.Reason }
 
 // classify maps an SDK error to a Failure. The original error is dropped on purpose: its text can hold the request URL and the response body.
 func classify(err error) *Failure {
@@ -54,5 +56,5 @@ func classify(err error) *Failure {
 	if errors.As(err, &network) {
 		return &Failure{Kind: kindConnect}
 	}
-	return &Failure{Kind: kindInvalidOutput}
+	return &Failure{Kind: kindInvalidOutput, Reason: "response"}
 }

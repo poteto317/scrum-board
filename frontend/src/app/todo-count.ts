@@ -13,6 +13,9 @@ type CountResponse = { count: number; doing?: number; review?: number };
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (entries(); as counts) {
+      @if (counts.length) {
+        <span class="scope">全プロジェクト合計</span>
+      }
       @for (entry of counts; track entry.label) {
         <span>{{ entry.label }} {{ entry.count }}</span>
       }
@@ -33,11 +36,15 @@ type CountResponse = { count: number; doing?: number; review?: number };
       white-space: nowrap;
       font-variant-numeric: tabular-nums;
     }
-    @media (max-width: 1280px) {
+    .scope {
+      font-size: 11px;
+      align-self: center;
+    }
+    @media (max-width: 1400px) {
       :host(:not([hidden])) {
         flex-direction: column;
         gap: 0;
-        line-height: 17px;
+        line-height: 14px;
         border-radius: 12px;
       }
     }

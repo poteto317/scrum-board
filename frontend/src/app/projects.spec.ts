@@ -3,12 +3,14 @@ import { provideRouter } from '@angular/router';
 import { EMPTY, of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Api } from './api';
+import { AuthSession } from './auth-session';
 import { ProjectSession } from './project-session';
 import { ProjectsPage } from './projects';
+import { stubDialog } from './test/dialog-stub';
 
 const projects = [
-  { id: 1, name: 'メイン', position: 0, repositoryUrl: null as string | null },
-  { id: 2, name: '次', position: 1, repositoryUrl: null as string | null },
+  { id: 1, name: 'メイン', position: 0, repositoryUrl: null as string | null, canManage: true },
+  { id: 2, name: '次', position: 1, repositoryUrl: null as string | null, canManage: true },
 ];
 
 describe('ProjectsPage', () => {
@@ -57,26 +59,14 @@ describe('ProjectsPage', () => {
   }
 
   function withDialogPolyfill(f: ReturnType<typeof setup>['f'], run: () => void) {
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShowModal = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
+    const restoreDialog = stubDialog();
     try {
       run();
     } finally {
       f.componentInstance.saving.set(false);
       f.componentInstance.modalOpen.set(false);
       f.detectChanges();
-      proto.showModal = origShowModal;
-      proto.close = origClose;
+      restoreDialog();
     }
   }
 
@@ -88,6 +78,69 @@ describe('ProjectsPage', () => {
       (b) => b.textContent?.trim() === '削除',
     ) as HTMLButtonElement;
     expect(del.disabled).toBe(true);
+  });
+
+  it('offers delete only for a project the user manages', () => {
+    const { f, session } = setup();
+    session.projects.set([projects[0], { ...projects[1], canManage: false }]);
+    f.detectChanges();
+    const rows = [...f.nativeElement.querySelectorAll('.project-row')] as HTMLElement[];
+    expect(rows.map((row) => row.textContent?.includes('削除'))).toEqual([true, false]);
+  });
+
+  it('shows the members of one project at a time', () => {
+    const listProjectMembers = vi.fn((id: number) =>
+      of({ members: [{ id, loginName: `u${id}`, displayName: `U${id}`, isCreator: true }] }),
+    );
+    const { f } = setup({ listProjectMembers });
+    const buttons = [
+      ...f.nativeElement.querySelectorAll('[aria-label$="の参加者"]'),
+    ] as HTMLButtonElement[];
+    const shown = () => {
+      f.detectChanges();
+      return [...f.nativeElement.querySelectorAll('app-project-members .name')].map((e) =>
+        e.textContent.trim(),
+      );
+    };
+    buttons[0].click();
+    expect(shown()).toEqual(['U1（u1）']);
+    expect(buttons[0].getAttribute('aria-expanded')).toBe('true');
+    buttons[1].click();
+    expect(shown()).toEqual(['U2（u2）']);
+    buttons[1].click();
+    expect(shown()).toEqual([]);
+  });
+
+  it('says that the user left, although the row is gone, and moves the focus to the heading', () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    let list = projects;
+    const { f } = setup({
+      listProjects: () => of({ projects: list }),
+      listProjectMembers: () =>
+        of({ members: [{ id: 9, loginName: 'me', displayName: '私', isCreator: false }] }),
+      removeProjectMember: () => {
+        list = [projects[0]];
+        return of(undefined);
+      },
+    });
+    TestBed.inject(AuthSession).user.set({
+      id: 9,
+      loginName: 'me',
+      displayName: '私',
+      role: 'member',
+      disabled: false,
+    });
+    const el = f.nativeElement as HTMLElement;
+    el.querySelectorAll<HTMLButtonElement>('[aria-label$="の参加者"]')[1].click();
+    f.detectChanges();
+    el.querySelector<HTMLButtonElement>('app-project-members li button')!.click();
+    f.detectChanges();
+    expect(el.querySelectorAll('.project-row')).toHaveLength(1);
+    expect(el.querySelector('[role="status"]')?.textContent).toBe('「次」から抜けました。');
+    expect(document.activeElement).toBe(el.querySelector('h1'));
+    el.querySelector<HTMLButtonElement>('[aria-label$="の参加者"]')!.click();
+    f.detectChanges();
+    expect(el.querySelector('[role="status"]')?.textContent).toBe('');
   });
 
   it('ignores key repeat on delete before confirm', () => {
@@ -231,9 +284,10 @@ describe('ProjectsPage', () => {
           error: { message: 'アイテムがあるため削除できません' },
         })),
     });
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     f.componentInstance.delete(projects[0]);
     f.detectChanges();
+    expect(confirm.mock.calls[0][0]).toContain('このプロジェクトのラベルとステータスも消えます。');
     expect(session.projects()).toHaveLength(2);
     expect(session.error()).toContain('削除できません');
   });
@@ -274,5 +328,14 @@ describe('ProjectsPage', () => {
     f.detectChanges();
     expect(api.patchProject).not.toHaveBeenCalled();
     expect(f.componentInstance.repoErrors()[1]).toContain('https');
+  });
+
+  it('renders the URL error as a direct child of the row, outside the name column (#378)', () => {
+    const { f } = setup();
+    f.componentInstance.onRepoDraft(1, 'http://github.com/acme/app');
+    f.componentInstance.saveRepositoryUrl(projects[0]);
+    f.detectChanges();
+    const host = f.nativeElement as HTMLElement;
+    expect(host.querySelectorAll('.project-row > .project-repo-error')).toHaveLength(1);
   });
 });

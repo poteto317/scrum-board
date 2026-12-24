@@ -1,6 +1,8 @@
 import type { HttpClient } from '@angular/common/http';
 import { UserPublic } from './auth';
 import { SecurityAuditEvent } from './models';
+import type { OAuthProvider } from './oauth-provider';
+import type { SignUpInput } from './sign-up-input';
 
 export type FirebasePublicConfig = {
   apiKey: string;
@@ -10,10 +12,16 @@ export type FirebasePublicConfig = {
 
 export type PublicConfig = {
   publicOrigin: string;
+  googleClientId?: string;
+  githubLogin?: boolean;
+  appleLogin?: boolean;
+  /** 会員登録を受け付けているときだけ true */
+  signup?: boolean;
   firebase?: FirebasePublicConfig;
 };
 
 export type APIKeyPublic = {
+  projectId?: number;
   id: number;
   name: string;
   keyPrefix: string;
@@ -36,14 +44,37 @@ export function authApi(http: HttpClient) {
     login(loginName: string, password: string) {
       return http.post<UserPublic>('/api/auth/login', { loginName, password });
     },
+    signUp(input: SignUpInput) {
+      return http.post<UserPublic>('/api/auth/signup', input);
+    },
+    googleChallenge() {
+      return http.get<{ nonce: string }>('/api/auth/google/challenge');
+    },
+    googleLogin(idToken: string) {
+      return http.post<UserPublic>('/api/auth/google', { idToken });
+    },
+    googleStatus() {
+      return http.get<{ linked: boolean; nonce?: string }>('/api/users/me/google');
+    },
+    linkGoogle(idToken: string) {
+      return http.post<{ linked: boolean }>('/api/users/me/google', { idToken });
+    },
+    oauthStatus(provider: OAuthProvider['key']) {
+      return http.get<{ linked: boolean }>(`/api/users/me/${provider}`);
+    },
+    oauthLinkStart(provider: OAuthProvider['key']) {
+      return http.post<{ url: string }>(`/api/users/me/${provider}/start`, {});
+    },
     firebaseLogin(idToken: string) {
       return http.post<UserPublic>('/api/auth/firebase', { idToken });
     },
     listAPIKeys() {
       return http.get<APIKeyPublic[]>('/api/users/me/api-keys');
     },
-    createAPIKey(name: string) {
-      return http.post<APIKeyCreated>('/api/users/me/api-keys', { name });
+    createAPIKey(name: string, projectId?: number) {
+      const base = '/api/users/me/api-keys';
+      const url = projectId === undefined ? base : `${base}/projects/${projectId}`;
+      return http.post<APIKeyCreated>(url, { name });
     },
     revokeAPIKey(id: number) {
       return http.delete(`/api/users/me/api-keys/${id}`, { responseType: 'text' });

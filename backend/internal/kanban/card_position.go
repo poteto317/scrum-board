@@ -6,37 +6,16 @@ import (
 	"fmt"
 )
 
-// InitializeItemPositions adds cards.position when missing and backfills only columns
+// InitializeItemPositions adds items.position when missing and backfills only columns
 // that still have identical positions (so restart never wipes DnD order).
 func (r MySQLRepository) InitializeItemPositions(ctx context.Context) error {
-	var count int
-	err := r.DB.QueryRowContext(ctx, `
-SELECT COUNT(*) FROM information_schema.COLUMNS
- WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'items' AND COLUMN_NAME = 'position'`).Scan(&count)
-	if err != nil {
-		return fmt.Errorf("check cards.position: %w", err)
-	}
-	if count == 0 {
-		if _, err = r.DB.ExecContext(ctx, "ALTER TABLE items ADD COLUMN position INT NOT NULL DEFAULT 0"); err != nil {
-			return fmt.Errorf("add cards.position: %w", err)
-		}
-	}
-	if err = backfillIdenticalColumnPositions(ctx, r.DB); err != nil {
+	if _, err := r.addColumnIfMissing(ctx, "items", "position", "ALTER TABLE items ADD COLUMN position INT NOT NULL DEFAULT 0"); err != nil {
 		return err
 	}
-	var idx int
-	err = r.DB.QueryRowContext(ctx, `
-SELECT COUNT(*) FROM information_schema.STATISTICS
- WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'items' AND INDEX_NAME = 'items_column_position'`).Scan(&idx)
-	if err != nil {
-		return fmt.Errorf("check items_column_position: %w", err)
+	if err := backfillIdenticalColumnPositions(ctx, r.DB); err != nil {
+		return err
 	}
-	if idx == 0 {
-		if _, err = r.DB.ExecContext(ctx, "ALTER TABLE items ADD INDEX items_column_position (column_id, position, id)"); err != nil {
-			return fmt.Errorf("add items_column_position: %w", err)
-		}
-	}
-	return nil
+	return r.addIndexIfMissing(ctx, "items", "items_column_position", "ALTER TABLE items ADD INDEX items_column_position (column_id, position, id)")
 }
 
 func backfillIdenticalColumnPositions(ctx context.Context, db *sql.DB) error {
@@ -148,44 +127,30 @@ func nextFreeOffsetY(ctx context.Context, tx *sql.Tx, columnID, projectID int64)
 	return next, nil
 }
 
-// reassignPositionsByOffsetY renumbers positions by (offset_y, position, id)
-// within each (project_id, column_id) group. Used when switching free → pack so
-// pack order matches the free visual order without mixing projects (L-460).
-func reassignPositionsByOffsetY(ctx context.Context, tx *sql.Tx) error {
-	cols, err := listOrderedColumns(ctx, tx)
-	if err != nil {
-		return err
+// placedOffsetY is the offset_y of a card that arrives in a column. free is false in a packed
+// project, where the offset does not matter.
+func placedOffsetY(ctx context.Context, tx *sql.Tx, columnID, projectID int64) (offsetY int, free bool, err error) {
+	layout, _, err := projectBoardSettings(ctx, tx, projectID)
+	if err != nil || layout != CardLayoutFree {
+		return 0, false, err
 	}
-	projects, err := listProjects(ctx, tx)
-	if err != nil {
-		return err
-	}
-	for _, project := range projects {
-		for _, col := range cols {
-			rows, err := tx.QueryContext(ctx, `
+	offsetY, err = nextFreeOffsetY(ctx, tx, columnID, projectID)
+	return offsetY, true, err
+}
+
+// reassignPositionsByOffsetY renumbers positions by (offset_y, position, id) within each of the
+// columns. Used when a project switches free → pack so that the pack order matches what was seen.
+func reassignPositionsByOffsetY(ctx context.Context, tx *sql.Tx, columns projectColumns) error {
+	for _, col := range columns {
+		ids, err := queryIDs(ctx, tx, `
 SELECT id FROM items WHERE column_id=? AND project_id=? AND deleted_at IS NULL AND archived_at IS NULL
- ORDER BY offset_y, position, id FOR UPDATE`, col.ID, project.ID)
-			if err != nil {
+ ORDER BY offset_y, position, id FOR UPDATE`, col.ID, col.ProjectID)
+		if err != nil {
+			return err
+		}
+		for pos, id := range ids {
+			if _, err = tx.ExecContext(ctx, "UPDATE items SET position=?, updated_at=updated_at WHERE id=? AND position<>?", pos, id, pos); err != nil {
 				return err
-			}
-			var ids []int64
-			for rows.Next() {
-				var id int64
-				if err = rows.Scan(&id); err != nil {
-					rows.Close()
-					return err
-				}
-				ids = append(ids, id)
-			}
-			if err = rows.Err(); err != nil {
-				rows.Close()
-				return err
-			}
-			rows.Close()
-			for pos, id := range ids {
-				if _, err = tx.ExecContext(ctx, "UPDATE items SET position=?, updated_at=updated_at WHERE id=? AND position<>?", pos, id, pos); err != nil {
-					return err
-				}
 			}
 		}
 	}

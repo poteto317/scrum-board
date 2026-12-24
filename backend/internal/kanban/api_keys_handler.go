@@ -24,8 +24,22 @@ func (h handler) listMyAPIKeys(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h handler) createMyAPIKey(w http.ResponseWriter, r *http.Request) {
+	h.issueAPIKey(w, r, 0)
+}
+func (h handler) createProjectAPIKey(w http.ResponseWriter, r *http.Request) {
+	projectID, ok := pathID(w, r, "projectId", "プロジェクトIDが不正です。")
+	if !ok {
+		return
+	}
+	h.issueAPIKey(w, r, projectID)
+}
+func (h handler) issueAPIKey(w http.ResponseWriter, r *http.Request, projectID int64) {
 	actor, ok := h.requireCookieUser(w, r)
 	if !ok {
+		return
+	}
+	if r.URL.RawQuery != "" {
+		invalid(w, "クエリは指定できません。")
 		return
 	}
 	var in struct {
@@ -34,7 +48,17 @@ func (h handler) createMyAPIKey(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	created, err := h.repo.CreateAPIKey(r.Context(), actor.ID, in.Name)
+	var created APIKeyCreated
+	var err error
+	if projectID == 0 {
+		created, err = h.repo.CreateAPIKey(r.Context(), actor.ID, in.Name)
+	} else {
+		created, err = h.repo.CreateProjectAPIKey(r.Context(), actor.ID, projectID, in.Name)
+		if errors.Is(err, ErrNotFound) {
+			reply(w, 404, map[string]string{"message": "プロジェクトが見つかりません。"})
+			return
+		}
+	}
 	if err != nil {
 		failUserWrite(w, err)
 		return
@@ -69,5 +93,6 @@ func (h handler) revokeMyAPIKey(w http.ResponseWriter, r *http.Request) {
 func registerAPIKeyRoutes(mux routeRegistrar, h handler) {
 	mux.HandleFunc("GET /api/users/me/api-keys", h.listMyAPIKeys)
 	mux.HandleFunc("POST /api/users/me/api-keys", h.createMyAPIKey)
+	mux.HandleFunc("POST /api/users/me/api-keys/projects/{projectId}", h.createProjectAPIKey)
 	mux.HandleFunc("DELETE /api/users/me/api-keys/{id}", h.revokeMyAPIKey)
 }

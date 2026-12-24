@@ -61,6 +61,8 @@ type AICreditsView struct {
 	Approximate     bool   `json:"approximate"`
 	Period          string `json:"period"`
 	Configured      bool   `json:"configured"`
+	// Daily is what the caller has left today; nil when the caller has no daily limit.
+	Daily *AIDailyView `json:"daily"`
 }
 
 // BuildAICreditsView maps usage counters into the credits API view.
@@ -203,10 +205,7 @@ func (r MySQLRepository) GetAIUsage(ctx context.Context) (AIUsage, error) {
 	if err != nil {
 		return AIUsage{}, fmt.Errorf("get ai usage: %w", err)
 	}
-	if lim.Valid {
-		v := lim.Int64
-		u.LimitTokens = &v
-	}
+	u.LimitTokens = nullInt64Ptr(lim)
 	return u, nil
 }
 

@@ -14,7 +14,7 @@ func newTestMemo() (*etagMemo, *time.Time) {
 	return m, &now
 }
 
-var memoKeyA = memoKey{viewerID: 1, path: "/api/board", rawQuery: "projectId=1"}
+var memoKeyA = memoKey{viewerID: 1, projects: "[1]", path: "/api/board", rawQuery: "projectId=1"}
 
 func TestETagMemoMatchesOnlyTheSameKeyRevisionAndETag(t *testing.T) {
 	m, _ := newTestMemo()
@@ -29,9 +29,10 @@ func TestETagMemoMatchesOnlyTheSameKeyRevisionAndETag(t *testing.T) {
 		inm string
 	}{
 		"other revision": {memoKeyA, 6, `"abc"`},
-		"other viewer":   {memoKey{viewerID: 2, path: memoKeyA.path, rawQuery: memoKeyA.rawQuery}, 5, `"abc"`},
-		"other path":     {memoKey{viewerID: 1, path: "/api/backlog", rawQuery: memoKeyA.rawQuery}, 5, `"abc"`},
-		"other query":    {memoKey{viewerID: 1, path: memoKeyA.path, rawQuery: "projectId=2"}, 5, `"abc"`},
+		"other viewer":   {memoKey{viewerID: 2, projects: "[1]", path: memoKeyA.path, rawQuery: memoKeyA.rawQuery}, 5, `"abc"`},
+		"other path":     {memoKey{viewerID: 1, projects: "[1]", path: "/api/backlog", rawQuery: memoKeyA.rawQuery}, 5, `"abc"`},
+		"other projects": {memoKey{viewerID: 1, projects: "[]", path: memoKeyA.path, rawQuery: memoKeyA.rawQuery}, 5, `"abc"`},
+		"other query":    {memoKey{viewerID: 1, projects: "[1]", path: memoKeyA.path, rawQuery: "projectId=2"}, 5, `"abc"`},
 		"other etag":     {memoKeyA, 5, `"zzz"`},
 		"no etag":        {memoKeyA, 5, ``},
 	} {

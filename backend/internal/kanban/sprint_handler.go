@@ -3,55 +3,19 @@ package kanban
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
-	"strconv"
 )
 
 func sprintPathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	n, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || n <= 0 {
-		invalid(w, "スプリントIDが不正です。")
-		return 0, false
-	}
-	return n, true
+	return pathID(w, r, "id", "スプリントIDが不正です。")
 }
 
 func failSprint(w http.ResponseWriter, err error) {
-	switch {
-	case errors.Is(err, ErrNotFound):
-		reply(w, 404, map[string]string{"message": "スプリントが見つかりません。"})
-	case errors.Is(err, ErrSprint):
-		invalid(w, "スプリントの入力内容を確認してください。")
-	case errors.Is(err, ErrSprintConflict):
-		reply(w, 409, map[string]string{"message": "スプリントの状態またはメンバーの重複を確認してください。"})
-	case errors.Is(err, ErrProject):
-		fail(w, err)
-	default:
-		fail(w, err)
-	}
-}
-
-func (h handler) resolveSprintProjectID(r *http.Request) (int64, error) {
-	pid, scoped, err := optionalQueryProjectID(r)
-	if err != nil {
-		return 0, err
-	}
-	if scoped {
-		projects, err := h.repo.ListProjects(r.Context())
-		if err != nil {
-			return 0, err
-		}
-		if !projectIDExists(projects, pid) {
-			return 0, ErrProject
-		}
-		return pid, nil
-	}
-	return h.activeProjectForByNumber(r.Context())
+	failNotFound(w, err, "スプリントが見つかりません。")
 }
 
 func (h handler) listSprints(w http.ResponseWriter, r *http.Request) {
-	pid, err := h.resolveSprintProjectID(r)
+	pid, err := h.resolveQueryProjectID(r)
 	if err != nil {
 		fail(w, err)
 		return
@@ -147,7 +111,7 @@ func parseCreateSprintEndDate(raw json.RawMessage, weekly bool) (endDate string,
 
 func (h handler) resolveCreateSprintProjectID(r *http.Request, raw json.RawMessage) (int64, error) {
 	if len(raw) == 0 {
-		return h.resolveSprintProjectID(r)
+		return h.resolveQueryProjectID(r)
 	}
 	if string(raw) == "null" {
 		return 0, ErrProject
@@ -455,11 +419,11 @@ func (h handler) visibleSprintItemIDs(ctx context.Context, items []SprintItem, u
 	if len(items) == 0 {
 		return vis, nil
 	}
-	// filterBoardItems looks only at these three columns and the (here empty) related items. If it
+	// filterBoardItems looks only at these four columns and the (here empty) related items. If it
 	// ever looks at more, the member has to carry them too.
 	stubs := make([]Item, len(items))
 	for i, it := range items {
-		stubs[i] = Item{ID: it.ID, ViewAccess: it.ViewAccess, EditAccess: it.EditAccess, CreatedByUserID: it.CreatedByUserID}
+		stubs[i] = Item{ID: it.ID, ProjectID: it.ProjectID, ViewAccess: it.ViewAccess, EditAccess: it.EditAccess, CreatedByUserID: it.CreatedByUserID}
 	}
 	visible, err := h.filterBoardItems(ctx, stubs, user)
 	if err != nil {

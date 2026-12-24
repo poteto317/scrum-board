@@ -1,14 +1,15 @@
 import {
   buildAttachmentMarkup,
+  buildAttachmentMarkupForKind,
   buildFileAttachmentMarkup,
   formatDescriptionLink,
+  imageMarkupTitleKind,
   insertDescriptionLink,
   isBookmarkLink,
   normalizeDescriptionLinkLabel,
   normalizeDescriptionLinkUrl,
   normalizeImageDisplaySize,
   parseDescriptionLinks,
-  sanitizeAttachmentAlt,
   setAttachmentImageDisplaySize,
 } from './description-link';
 
@@ -173,9 +174,11 @@ describe('parseDescriptionLinks', () => {
   });
 
   it('sanitizes alt and builds markup', () => {
-    expect(sanitizeAttachmentAlt('a]b\nc')).toBe('abc');
-    expect(buildAttachmentMarkup(2, 9, 'a]b')).toBe(
-      '![ab](/api/items/by-number/2/attachments/9/content)',
+    expect(buildAttachmentMarkup(2, 9, 'a]b\nc')).toBe(
+      '![abc](/api/items/by-number/2/attachments/9/content)',
+    );
+    expect(buildAttachmentMarkup(2, 9, '  ')).toBe(
+      '![image](/api/items/by-number/2/attachments/9/content)',
     );
   });
 
@@ -193,4 +196,97 @@ describe('parseDescriptionLinks', () => {
       { kind: 'text', text: ' now' },
     ]);
   });
+});
+
+describe('video attachment markup', () => {
+  const src = '/api/items/by-number/7/attachments/3/content';
+
+  it('builds video markup with the "video" title', () => {
+    expect(buildAttachmentMarkupForKind('video', 7, 3, 'clip.mp4')).toBe(
+      `![clip.mp4](${src} "video")`,
+    );
+    expect(buildAttachmentMarkupForKind('video', 7, 3, ' ')).toBe(`![video](${src} "video")`);
+    expect(buildAttachmentMarkupForKind('image', 7, 3, 'a.png')).toBe(`![a.png](${src})`);
+    expect(buildAttachmentMarkupForKind('file', 7, 3, 'a.pdf')).toBe(`[a.pdf](${src})`);
+  });
+
+  it('round-trips through the parser as kind video', () => {
+    const markup = buildAttachmentMarkupForKind('video', 7, 3, 'clip.mp4');
+    expect(parseDescriptionLinks(`before ${markup} after`, 7)).toEqual([
+      { kind: 'text', text: 'before ' },
+      { kind: 'video', label: 'clip.mp4', src, attachmentId: 3 },
+      { kind: 'text', text: ' after' },
+    ]);
+  });
+
+  it('keeps image titles as images and leaves other-item video paths as text', () => {
+    expect(parseDescriptionLinks(`![a](${src} "sm")`, 7)).toEqual([
+      { kind: 'image', alt: 'a', src, attachmentId: 3, displaySize: 'sm' },
+    ]);
+    const other = '![x](/api/items/by-number/8/attachments/3/content "video")';
+    expect(parseDescriptionLinks(other, 7)).toEqual([{ kind: 'text', text: other }]);
+  });
+
+  it('does not rewrite video markup when setting an image display size', () => {
+    const text = `![v](${src} "video") and ![i](${src} "sm")`;
+    expect(setAttachmentImageDisplaySize(`![v](${src} "video")`, 7, 3, 'lg')).toBe(
+      `![v](${src} "video")`,
+    );
+    expect(setAttachmentImageDisplaySize(text, 7, 3, 'lg')).toBe(
+      `![v](${src} "video") and ![i](${src} "lg")`,
+    );
+  });
+});
+
+describe('imageMarkupTitleKind', () => {
+  it('separates video from sizes', () => {
+    expect(imageMarkupTitleKind('video')).toBe('video');
+    expect(imageMarkupTitleKind('sm')).toBe('size');
+    expect(imageMarkupTitleKind(null)).toBe('size');
+  });
+
+  it('size change rewrites "sm" but leaves "video" alone', () => {
+    const src = '/api/items/by-number/7/attachments/3/content';
+    expect(setAttachmentImageDisplaySize(`![a](${src} "sm")`, 7, 3, 'lg')).toBe(`![a](${src} "lg")`);
+    expect(setAttachmentImageDisplaySize(`![a](${src} "video")`, 7, 3, 'lg')).toBe(
+      `![a](${src} "video")`,
+    );
+  });
+});
+
+describe('image markup title table (parse and size change; same inputs as the backend deletion)', () => {
+  const src = '/api/items/by-number/7/attachments/3/content';
+  type Parsed = { kind: 'video' } | { kind: 'image'; displaySize: string } | { kind: 'text' };
+  const cases: { name: string; title: string; parsed: Parsed; toLg: string }[] = [
+    { name: 'video', title: ' "video"', parsed: { kind: 'video' }, toLg: ' "video"' },
+    { name: 'sm', title: ' "sm"', parsed: { kind: 'image', displaySize: 'sm' }, toLg: ' "lg"' },
+    { name: 'md', title: ' "md"', parsed: { kind: 'image', displaySize: 'md' }, toLg: ' "lg"' },
+    { name: 'lg', title: ' "lg"', parsed: { kind: 'image', displaySize: 'lg' }, toLg: ' "lg"' },
+    { name: 'no title', title: '', parsed: { kind: 'image', displaySize: 'md' }, toLg: ' "lg"' },
+    { name: 'unknown title', title: ' "xl"', parsed: { kind: 'image', displaySize: 'md' }, toLg: ' "lg"' },
+    { name: 'unclosed quote', title: ' "video', parsed: { kind: 'text' }, toLg: ' "video' },
+    {
+      name: 'newline in title',
+      title: ' "vi\ndeo"',
+      parsed: { kind: 'image', displaySize: 'md' },
+      toLg: ' "lg"',
+    },
+  ];
+
+  for (const c of cases) {
+    it(c.name, () => {
+      const text = `![a](${src}${c.title})`;
+      const segs = parseDescriptionLinks(text, 7);
+      const first = segs[0];
+      if (c.parsed.kind === 'text') {
+        expect(segs.every((s) => s.kind === 'text')).toBe(true);
+      } else if (c.parsed.kind === 'video') {
+        expect(first.kind).toBe('video');
+      } else {
+        expect(first.kind).toBe('image');
+        expect(first.kind === 'image' && first.displaySize).toBe(c.parsed.displaySize);
+      }
+      expect(setAttachmentImageDisplaySize(text, 7, 3, 'lg')).toBe(`![a](${src}${c.toLg})`);
+    });
+  }
 });

@@ -34,10 +34,44 @@ function listed(partial: Partial<APIKeyPublic> = {}): APIKeyPublic {
 }
 
 describe('createApiKeysSettings', () => {
+  it('blocks issuance during loading and failure, then issues only for the selected project', () => {
+    const pending = new Subject<{ projects: [] }>();
+    const createAPIKey = vi.fn(() => of(minted({ projectId: 7 })));
+    const settings = createApiKeysSettings(
+      {
+        listProjects: vi
+          .fn()
+          .mockReturnValueOnce(pending)
+          .mockReturnValue(
+            of({
+              projects: [{ id: 7, name: 'App', position: 1 }],
+            }),
+          ),
+        listAPIKeys: () => of([]),
+        revokeAPIKey: () => of(''),
+        createAPIKey,
+      },
+      mockDestroyRef(),
+    );
+    settings.apiKeyName.set('cli');
+    settings.createAPIKey();
+    pending.error(new Error());
+    settings.createAPIKey();
+    expect(createAPIKey).not.toHaveBeenCalled();
+    settings.loadProjects();
+    settings.projectId.set(7);
+    settings.createAPIKey();
+    expect(createAPIKey).toHaveBeenCalledWith('cli', 7);
+    expect(settings.scopeLabel(settings.mintedKey()?.projectId)).toBe('App (#7)');
+    expect(settings.scopeLabel(99)).toBe('プロジェクト (#99)');
+    expect(settings.scopeLabel()).toBe('全プロジェクト');
+  });
+
   it('rejects empty name without calling createAPIKey', () => {
     const createAPIKey = vi.fn(() => of(minted()));
     const settings = createApiKeysSettings(
       {
+        listProjects: () => of({ projects: [] }),
         listAPIKeys: vi.fn(() => of([])),
         createAPIKey,
         revokeAPIKey: vi.fn(() => of('')),
@@ -56,6 +90,7 @@ describe('createApiKeysSettings', () => {
     const listAPIKeys = vi.fn(() => of([listed({ name: 'deploy' })]));
     const settings = createApiKeysSettings(
       {
+        listProjects: () => of({ projects: [] }),
         listAPIKeys,
         createAPIKey,
         revokeAPIKey: vi.fn(() => of('')),
@@ -76,6 +111,7 @@ describe('createApiKeysSettings', () => {
     const listAPIKeys = vi.fn(() => of([]));
     const settings = createApiKeysSettings(
       {
+        listProjects: () => of({ projects: [] }),
         listAPIKeys,
         createAPIKey: vi.fn(() => of(minted())),
         revokeAPIKey,
@@ -97,6 +133,7 @@ describe('createApiKeysSettings', () => {
       .mockReturnValueOnce(second);
     const settings = createApiKeysSettings(
       {
+        listProjects: () => of({ projects: [] }),
         listAPIKeys,
         createAPIKey: vi.fn(() => of(minted())),
         revokeAPIKey: vi.fn(() => of('')),
@@ -123,6 +160,7 @@ describe('createApiKeysSettings', () => {
       .mockReturnValueOnce(second);
     const settings = createApiKeysSettings(
       {
+        listProjects: () => of({ projects: [] }),
         listAPIKeys,
         createAPIKey: vi.fn(() => of(minted())),
         revokeAPIKey: vi.fn(() => of('')),

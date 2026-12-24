@@ -204,7 +204,7 @@ func TestPatchMobileOnlyKeepsUnknownKeyMySQL(t *testing.T) {
 	mustExec(t, db, `INSERT INTO board_settings(setting_key, setting_value) VALUES('theme','dark')
  ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)`)
 	mobile := int64(2)
-	settings, items, err := r.PatchBoardSettings(ctx, BoardSettingsPatch{MobileBoardColumnID: &mobile})
+	settings, items, err := r.PatchBoardSettings(ctx, BoardSettingsPatch{MobileBoardColumnID: &mobile}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,7 +219,7 @@ func TestPatchMobileOnlyKeepsUnknownKeyMySQL(t *testing.T) {
 		t.Fatalf("theme=%q err=%v", theme, err)
 	}
 	var stored string
-	if err := db.QueryRow(`SELECT setting_value FROM board_settings WHERE setting_key='mobile_board_column_id'`).Scan(&stored); err != nil {
+	if err := db.QueryRow(`SELECT mobile_board_column_id FROM project_board_settings WHERE project_id=1`).Scan(&stored); err != nil {
 		t.Fatal(err)
 	}
 	if stored != "2" {

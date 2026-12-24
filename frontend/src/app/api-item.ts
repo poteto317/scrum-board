@@ -25,6 +25,9 @@ export type ItemAttachment = {
 
 export function itemApi(http: HttpClient) {
   return {
+    item(id: number) {
+      return http.get<Item>(`/api/items/${id}`);
+    },
     itemByNumber(number: number, projectId?: number) {
       return http.get<Item>(`/api/items/by-number/${number}`, projectQuery(projectId));
     },
@@ -126,6 +129,11 @@ export function itemApi(http: HttpClient) {
       return http.delete<void>(
         `/api/items/by-number/${number}/attachments/${id}`,
         projectQuery(projectId),
+      );
+    },
+    itemTitles(projectId: number, numbers: number[]) {
+      return http.get<{ items: { number: number; title: string }[] }>(
+        `/api/item-titles?projectId=${projectId}&numbers=${numbers.join(',')}`,
       );
     },
     prTitles(urls: string[]) {

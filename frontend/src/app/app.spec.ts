@@ -1,8 +1,12 @@
+import { Location } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter, Router, Routes } from '@angular/router';
+import { provideRouter, Router, Routes, UrlSerializer } from '@angular/router';
+import { urlProjects } from './project-url-names';
+import { resolveProjectUrl } from './project-url-resolve';
+import { ProjectUrlSerializer } from './project-url-serializer';
 import { of, Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Api } from './api';
@@ -56,7 +60,11 @@ function clickHeaderMenuItem(
   f.detectChanges();
 }
 
-function setupApp(extra: Record<string, unknown> = {}, routerRoutes: Routes = []) {
+function setupApp(
+  extra: Record<string, unknown> = {},
+  routerRoutes: Routes = [],
+  beforeCreate = () => {},
+) {
   const api = {
     me: vi.fn(() =>
       of({ id: 1, loginName: 'admin', displayName: 'admin', role: 'admin', disabled: false }),
@@ -83,6 +91,7 @@ function setupApp(extra: Record<string, unknown> = {}, routerRoutes: Routes = []
     imports: [App],
     providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(routerRoutes), { provide: Api, useValue: api }],
   });
+  beforeCreate();
   const f = TestBed.createComponent(App);
   f.detectChanges();
   return { f, api, session: TestBed.inject(ProjectSession) };
@@ -154,6 +163,37 @@ describe('App header and sidebar', () => {
     expect(headerSwitcherCount()).toBe(1);
   });
 
+  it('hides the sidebar on the dedicated AI chat page and brings it back elsewhere (#374)', async () => {
+    const { f } = setup({}, [...chromeToggleRoutes, { path: 'ai-chat', component: SpecStubPage }]);
+    const has = (selector: string) => f.nativeElement.querySelector(selector) !== null;
+    for (const [url, sidebar] of [
+      ['/ai-chat?project=1', false],
+      ['/', true],
+    ] as const) {
+      await TestBed.inject(Router).navigateByUrl(url);
+      f.detectChanges();
+      expect(has('.app-sidebar'), url).toBe(sidebar);
+      expect(has('.app-main'), url).toBe(true);
+    }
+  });
+
+  it('does not flash the sidebar before the first navigation to the AI chat page (#374)', () => {
+    const { f } = setupApp({}, [], () => TestBed.inject(Location).go('/ai-chat?project=1'));
+    expect(f.nativeElement.querySelector('.app-header')).not.toBeNull();
+    expect(f.nativeElement.querySelector('.app-sidebar')).toBeNull();
+    expect(f.nativeElement.querySelector('app-ai-chat-fab')).toBeNull();
+  });
+
+  it('keeps both header lists matching the lift selectors (#372)', () => {
+    const { f } = setup();
+    const header = f.nativeElement.querySelector('.app-header') as HTMLElement;
+    openHeaderMenu(f);
+    expect(header.querySelector('.header-menu-popover')).toBeTruthy();
+    (header.querySelector('#project-select-trigger') as HTMLButtonElement).click();
+    f.detectChanges();
+    expect(header.querySelector('.project-select-list')).toBeTruthy();
+  });
+
   it('keeps the app header sticky above content but below dialogs', () => {
     const { f } = setup();
     const header = f.nativeElement.querySelector('.app-header') as HTMLElement;
@@ -199,6 +239,7 @@ describe('App header and sidebar', () => {
       { href: '/archive', text: 'アーカイブ' },
       { href: '/coverage', text: 'カバレッジ' },
       { href: '/perf', text: '計測' },
+      { href: '/code-lines', text: 'コード行数' },
       { href: '/recurring', text: '繰り返し' },
     ]);
     expect(f.nativeElement.querySelector('header .app-nav')).toBeNull();
@@ -235,6 +276,7 @@ describe('App header and sidebar', () => {
       { path: 'archive', component: SpecStubPage },
       { path: 'coverage', component: SpecStubPage },
       { path: 'perf', component: SpecStubPage },
+      { path: 'code-lines', component: SpecStubPage },
       { path: 'recurring', component: SpecStubPage },
     ]);
     const router = TestBed.inject(Router);
@@ -242,7 +284,7 @@ describe('App header and sidebar', () => {
       [...f.nativeElement.querySelectorAll('.app-nav a[aria-current="page"]')].map((a) =>
         a.getAttribute('href'),
       );
-    for (const path of ['/archive', '/coverage', '/perf', '/recurring']) {
+    for (const path of ['/archive', '/coverage', '/perf', '/code-lines', '/recurring']) {
       await router.navigateByUrl('/');
       f.detectChanges();
       expect(current()).toEqual(['/']);
@@ -393,6 +435,29 @@ describe('App sidebar width resize', () => {
     expect(document.documentElement.style.getPropertyValue(SIDEBAR_WIDTH_CSS_VAR)).toBe('');
   });
 
+  it('cancels an in-progress resize when moving to the AI chat page (#374)', async () => {
+    const { f } = setupApp({}, [...chromeToggleRoutes, { path: 'ai-chat', component: SpecStubPage }]);
+    const handle = f.nativeElement.querySelector('.app-sidebar-resize-handle') as HTMLElement;
+    handle.setPointerCapture = vi.fn();
+    handle.releasePointerCapture = vi.fn();
+    handle.hasPointerCapture = vi.fn(() => true);
+    handle.dispatchEvent(
+      new PointerEvent('pointerdown', { bubbles: true, clientX: 220, pointerId: 4 }),
+    );
+    await TestBed.inject(Router).navigateByUrl('/ai-chat');
+    f.detectChanges();
+    expect(f.componentInstance['sidebarResizePointerId']).toBeNull();
+  });
+
+  it('reads the browser URL for login and ?project= before the first navigation (#374)', () => {
+    const at = (url: string) => setupApp({}, [], () => TestBed.inject(Location).go(url));
+    for (const url of ['/login', '/signup?returnUrl=%2Fbacklog']) {
+      expect(at(url).f.nativeElement.querySelector('.app-header')).toBeNull();
+      TestBed.resetTestingModule();
+    }
+    expect(at('/?project=2').session.activeId()).toBe(2);
+  });
+
   it('cancels an in-progress resize when the sidebar collapses', () => {
     const { f } = setupApp();
     const sidebar = f.nativeElement.querySelector('.app-sidebar') as HTMLElement;
@@ -521,6 +586,7 @@ describe('App sidebar collapse', () => {
       'アーカイブ',
       'カバレッジ',
       '計測',
+      'コード行数',
       '繰り返し',
     ]);
     expect(navLinks.every((a) => a.querySelector('.nav-label') == null)).toBe(true);
@@ -664,13 +730,65 @@ async function setupAppAtUrl(url: string, extra: Record<string, unknown> = {}) {
   return { f, api, session: TestBed.inject(ProjectSession), router };
 }
 
+describe('App project name deep link', () => {
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    urlProjects.set([]);
+  });
+
+  it('waits for the guard that resolves the name before reading the deep link', async () => {
+    const guardList = new Subject<{ projects: typeof projects }>();
+    const guardApi = { listProjects: () => guardList } as unknown as Api;
+    const target = projects.find((p) => p.id === 2)!;
+    const url = `/?project=${encodeURIComponent(target.name)}`;
+    const api = {
+      me: vi.fn(() => of({ id: 1, loginName: 'a', displayName: 'a', role: 'admin', disabled: false })),
+      listProjects: vi.fn(() => of({ projects })),
+      board: vi.fn(() => of({ columns: [], items: [], settings: { cardLayout: 'pack', activeProjectId: 1 } })),
+      headerMenu: vi.fn(() => of(headerMenuPrefs)),
+      listUsers: vi.fn(() => of([])),
+    };
+    TestBed.configureTestingModule({
+      imports: [App],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([
+          {
+            path: '',
+            component: SpecStubPage,
+            canActivate: [(_r, state) => resolveProjectUrl(state.url, guardApi, inject(Router))],
+          },
+        ]),
+        { provide: UrlSerializer, useClass: ProjectUrlSerializer },
+        { provide: Api, useValue: api },
+      ],
+    });
+    const router = TestBed.inject(Router);
+    TestBed.inject(Location).go(url);
+    const navigation = router.navigateByUrl(url);
+    const f = TestBed.createComponent(App);
+    f.detectChanges();
+    const session = TestBed.inject(ProjectSession);
+    expect(session.error()).toBe('');
+    await vi.waitFor(() => expect(guardList.observed).toBe(true));
+    guardList.next({ projects });
+    guardList.complete();
+    await navigation;
+    await f.whenStable();
+    f.detectChanges();
+    expect(session.error()).toBe('');
+    expect(session.activeId()).toBe(2);
+  });
+});
+
 describe('App project URL deep link', () => {
   afterEach(() => {
     TestBed.resetTestingModule();
     vi.restoreAllMocks();
   });
 
-  it('views the project from /?project= without patching shared settings', async () => {
+  it('views the project from /?project= without patching activeProjectId', async () => {
     const { api, session } = await setupAppAtUrl('/?project=2');
     expect(api.patchBoardSettings).not.toHaveBeenCalled();
     expect(session.activeId()).toBe(2);

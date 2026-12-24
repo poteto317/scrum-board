@@ -30,6 +30,9 @@ const (
 	toolErrSameStatus      = "すでにその列にあります。"
 	toolErrSameDescription = "説明が今と変わりません。"
 	toolErrNoTodoColumn    = "Todo の列が無いため、作成を提案できません。"
+	toolErrColumnName      = "列の名前は1〜60文字にし、改行や見えない文字を含めないでください。"
+	toolErrColumnReserved  = "Done と Close は完了扱いの列の名前のため、追加を提案できません。"
+	toolErrColumnExists    = "同じ名前の列がすでにあるか、すでに提案しています。"
 	toolErrProposalText    = "タイトルは1〜200文字、説明は10000文字以内にしてください。"
 	// The model must have read the whole current description: get_item clips long ones.
 	toolErrDescriptionNotRead = "説明の全文を読んでいないため、提案できません。先に get_item で今の説明を読んでください。説明が長くて全文を読めないアイテムには、説明の編集を提案できません。"
@@ -85,6 +88,21 @@ func clampWhole(v *float64, fallback, low, high int) (int, bool) {
 		return 0, false
 	}
 	return int(min(max(n, int64(low)), int64(high))), true
+}
+
+// uniqueColumnNames lists the names once each: projects share names.
+func uniqueColumnNames(columns []Column) []string {
+	names := make([]string, 0, len(columns))
+	seen := make(map[string]struct{}, len(columns))
+	for _, c := range columns {
+		key := strings.ToLower(c.Name)
+		if _, dup := seen[key]; dup {
+			continue
+		}
+		seen[key] = struct{}{}
+		names = append(names, c.Name)
+	}
+	return names
 }
 
 // columnNameByID gives the status name the tool results show for a column id.

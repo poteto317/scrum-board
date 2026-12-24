@@ -350,6 +350,7 @@ func TestDeleteItemMySQL(t *testing.T) {
 func TestCardWritersQueueOnTheAllColumnsLockMySQL(t *testing.T) {
 	ctx := context.Background()
 	three := int64(3)
+	var second int64 // another project
 	writers := map[string]func(r MySQLRepository, a, b Item) error{
 		"CreateItem": func(r MySQLRepository, _, _ Item) error {
 			_, err := r.CreateItem(ctx, ItemInput{ColumnID: 1, Title: "new"})
@@ -365,6 +366,28 @@ func TestCardWritersQueueOnTheAllColumnsLockMySQL(t *testing.T) {
 			return err
 		},
 		"DeleteItem": func(r MySQLRepository, _, b Item) error { return r.DeleteItem(ctx, b.ID) },
+		"UpdateItem moving to another project": func(r MySQLRepository, _, b Item) error {
+			_, err := r.UpdateItem(ctx, b.ID, ItemPatch{ProjectID: &second})
+			return err
+		},
+		"CreateLabel": func(r MySQLRepository, _, _ Item) error {
+			_, err := r.CreateLabel(ctx, 1, LabelInput{Name: "new", Color: "#ef4444"})
+			return err
+		},
+		"UpdateLabel": func(r MySQLRepository, _, _ Item) error {
+			name := "renamed"
+			// The lock comes before the label is read, so a missing one shows the order as well.
+			if _, err := r.UpdateLabel(ctx, 999999, LabelPatch{Name: &name}); !errors.Is(err, ErrNotFound) {
+				return fmt.Errorf("want ErrNotFound, got %v", err)
+			}
+			return nil
+		},
+		"DeleteLabel": func(r MySQLRepository, _, _ Item) error {
+			if err := r.DeleteLabel(ctx, 999999); !errors.Is(err, ErrNotFound) {
+				return fmt.Errorf("want ErrNotFound, got %v", err)
+			}
+			return nil
+		},
 		"ReorderItems": func(r MySQLRepository, _, _ Item) error {
 			_, err := r.ReorderItems(ctx, []ItemColumnOrder{{ColumnID: 1, ItemIDs: reverseIDs(t, r, 1)}})
 			return err
@@ -392,6 +415,7 @@ func TestCardWritersQueueOnTheAllColumnsLockMySQL(t *testing.T) {
 			if err := r.InitializeHistory(ctx); err != nil {
 				t.Fatal(err)
 			}
+			second = must(r.CreateProject(ctx, "second"))(t).ID
 			holder, err := r.DB.BeginTx(ctx, nil)
 			if err != nil {
 				t.Fatal(err)

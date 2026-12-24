@@ -2,8 +2,10 @@ package kanban
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"io"
+	"slices"
 	"strings"
 	"time"
 )
@@ -42,6 +44,8 @@ func (m *memoryRepo) ListAttachments(_ context.Context, itemID int64) ([]Attachm
 			out = append(out, a.Attachment)
 		}
 	}
+	// Like MySQL's ORDER BY id: map order is random.
+	slices.SortFunc(out, func(a, b Attachment) int { return cmp.Compare(a.ID, b.ID) })
 	return out, nil
 }
 
@@ -63,25 +67,15 @@ func (m *memoryRepo) CreateAttachment(
 	if err != nil {
 		return Attachment{}, err
 	}
-	data, err := io.ReadAll(io.LimitReader(body, attachmentMaxBytes+1))
-	if err != nil {
-		return Attachment{}, err
-	}
-	if len(data) == 0 || int64(len(data)) > attachmentMaxBytes {
-		return Attachment{}, ErrAttachmentInvalid
-	}
 	contentType = strings.ToLower(strings.TrimSpace(contentType))
 	if i := strings.Index(contentType, ";"); i >= 0 {
 		contentType = strings.TrimSpace(contentType[:i])
 	}
-	if err := validateAttachmentMIME(contentType, data); err != nil {
+	data, err := readAttachmentUpload(contentType, body)
+	if err != nil {
 		return Attachment{}, err
 	}
-	fallback := "file"
-	if isImageAttachmentMIME(contentType) {
-		fallback = "image"
-	}
-	name = sanitizeAttachmentName(name, fallback)
+	name = sanitizeAttachmentName(name, attachmentNameFallback(contentType))
 	m.ensureAttachments()
 	count := 0
 	for _, a := range m.attachments {

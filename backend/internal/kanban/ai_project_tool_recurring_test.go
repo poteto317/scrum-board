@@ -15,7 +15,7 @@ func testRecurringExecutor(t *testing.T) (*memoryRepo, *projectToolExecutor) {
 	}
 	repo.recurringRules[1] = RecurringRule{ID: 1, ProjectID: 1, Name: "週次", Title: "点検", Cron: "0 9 * * 6", Timezone: "Asia/Tokyo", ColumnID: 1, Enabled: true}
 	repo.recurringRules[2] = RecurringRule{ID: 2, ProjectID: 2, Name: "他PJ", Title: "x", Cron: "0 9 * * 1", Timezone: "Asia/Tokyo", ColumnID: 1, Enabled: true}
-	e := newProjectToolExecutor(repo, 1, &repo.users[0], repo.sortedColumns(), repo.labels, false, nil)
+	e := newProjectToolExecutor(repo, 1, &repo.users[0], repo.sortedColumns(), repo.sortedColumns(), repo.labels, false, nil)
 	return repo, e
 }
 

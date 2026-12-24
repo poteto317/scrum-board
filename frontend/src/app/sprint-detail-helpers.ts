@@ -2,7 +2,6 @@ import type { UserPublic } from './auth';
 import { canEditItem } from './item-acl';
 import { Item, Sprint, SprintItemRef, SprintPatch } from './models';
 import { itemsForActiveProject } from './project-items';
-import { validateSprintGoalScalars } from './sprint-meta';
 
 export { validateSprintGoalScalars, validateSprintMetaForSave } from './sprint-meta';
 
@@ -22,18 +21,6 @@ export function sprintMetaDraftFromSprint(sprint: Sprint): SprintMetaDraft {
     endDate: sprint.endDate ?? '',
     velocity: sprint.velocity == null ? '' : String(sprint.velocity),
   };
-}
-
-/** True when meta drafts differ from persisted sprint (incl. velocity draft). */
-export function isSprintMetaDirty(sprint: Sprint, draft: SprintMetaDraft): boolean {
-  const name = draft.name.trim();
-  if (name !== sprint.name) return true;
-  if (draft.goal !== (sprint.goal ?? '')) return true;
-  if (draft.startDate !== sprint.startDate) return true;
-  if (draft.endDate !== (sprint.endDate ?? '')) return true;
-  const vel = draft.velocity.trim();
-  const saved = sprint.velocity == null ? '' : String(sprint.velocity);
-  return vel !== saved;
 }
 
 /** Empty string when valid; otherwise user-facing error (matches saveMeta). */
@@ -81,6 +68,41 @@ export function buildSprintMetaPatch(sprint: Sprint, draft: SprintMetaDraft): Sp
   }
   if (Object.keys(patch).length === 0) return null;
   return patch;
+}
+
+export function isSprintVelocityChanged(sprint: Sprint, velocity: number | null): boolean {
+  return velocity !== (sprint.velocity ?? null);
+}
+
+function isVelocityEdited(sprint: Sprint, raw: string): boolean {
+  const parsed = parseOptionalSprintVelocityInput(raw);
+  return !parsed.ok || isSprintVelocityChanged(sprint, parsed.velocity);
+}
+
+/** Whether the draft holds anything that saveMeta or saveVelocity would still have to send. */
+export function hasUnsavedSprintMeta(sprint: Sprint, draft: SprintMetaDraft): boolean {
+  return buildSprintMetaPatch(sprint, draft) !== null || isVelocityEdited(sprint, draft.velocity);
+}
+
+/**
+ * The draft to show after a reload replaced `previous` by `next`. A field keeps the user's input only
+ * while it differs from both; an untouched or saved field follows the server.
+ */
+export function carryOverSprintMetaDraft(
+  previous: Sprint,
+  next: Sprint,
+  draft: SprintMetaDraft,
+): SprintMetaDraft {
+  const edited = buildSprintMetaPatch(previous, draft) ?? {};
+  const unsaved = buildSprintMetaPatch(next, draft) ?? {};
+  const kept = sprintMetaDraftFromSprint(next);
+  for (const field of ['name', 'goal', 'startDate', 'endDate'] as const) {
+    if (edited[field] !== undefined && unsaved[field] !== undefined) kept[field] = draft[field];
+  }
+  if (isVelocityEdited(previous, draft.velocity) && isVelocityEdited(next, draft.velocity)) {
+    kept.velocity = draft.velocity;
+  }
+  return kept;
 }
 
 function memberAsCandidateItem(member: SprintItemRef, projectId: number): Item {

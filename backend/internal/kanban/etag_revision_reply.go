@@ -28,10 +28,12 @@ func (t *revisionTicket) remember(etag string) {
 //
 // Call it before reading the body. For item detail that is before requireView: the memo
 // only holds answers this viewer was allowed to see, and any change to access (ACL,
-// deletion, user role or state) is a write that moves the revision.
+// deletion, user role or state) is a write that moves the revision. Project membership is read
+// before the revision, so it is part of the key.
 func (h handler) tryRevisionNotModified(w http.ResponseWriter, r *http.Request) (ticket *revisionTicket, done bool) {
 	user := requestUserPtr(r)
-	if user == nil || h.etagMemo == nil {
+	// The memo key has no credential scope. Never reuse a session response for a limited key.
+	if user == nil || h.etagMemo == nil || scopedProjectID(r.Context()) != 0 {
 		return nil, false
 	}
 	counter, ok := h.repo.(BoardRevisioner)
@@ -42,7 +44,7 @@ func (h handler) tryRevisionNotModified(w http.ResponseWriter, r *http.Request) 
 	if err != nil {
 		return nil, false
 	}
-	key := memoKey{viewerID: user.ID, path: r.URL.Path, rawQuery: r.URL.RawQuery}
+	key := memoKey{viewerID: user.ID, projects: user.projects().key(), path: r.URL.Path, rawQuery: r.URL.RawQuery}
 	if etag, hit := h.etagMemo.matches(key, rev, r.Header.Get("If-None-Match")); hit {
 		w.Header().Set("ETag", etag)
 		w.WriteHeader(http.StatusNotModified)

@@ -15,6 +15,13 @@ describe('Api', () => {
     http = TestBed.inject(HttpTestingController);
   });
   afterEach(() => http.verify());
+  it('issues a scoped API key through its dedicated endpoint', () => {
+    api.createAPIKey('cli', 7).subscribe();
+    const req = http.expectOne('/api/users/me/api-keys/projects/7');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ name: 'cli' });
+    req.flush({});
+  });
   it('boardMeta GETs /api/board/meta without items or query', () => {
     let body: unknown;
     api.boardMeta().subscribe((b) => (body = b));
@@ -26,7 +33,7 @@ describe('Api', () => {
   });
   it('boardMetaConditional sends If-None-Match and maps 304 to notModified', () => {
     let result: unknown;
-    api.boardMetaConditional('"abc"').subscribe((r) => (result = r));
+    api.boardMetaConditional(undefined, '"abc"').subscribe((r) => (result = r));
     const req = http.expectOne('/api/board/meta');
     expect(req.request.headers.get('If-None-Match')).toBe('"abc"');
     req.flush(null, { status: 304, statusText: 'Not Modified', headers: { ETag: '"abc"' } });
@@ -34,7 +41,7 @@ describe('Api', () => {
   });
   it('boardMetaConditional returns ok with the ETag on 200', () => {
     let result: unknown;
-    api.boardMetaConditional(null).subscribe((r) => (result = r));
+    api.boardMetaConditional(undefined, null).subscribe((r) => (result = r));
     const req = http.expectOne('/api/board/meta');
     expect(req.request.headers.has('If-None-Match')).toBe(false);
     req.flush({ columns: [], settings: { cardLayout: 'pack' } }, { headers: { ETag: '"v1"' } });
@@ -560,37 +567,37 @@ describe('Api', () => {
     removed.flush(null);
   });
   it('gets and puts header menu', () => {
-    api.headerMenu().subscribe();
-    http.expectOne('/api/header-menu').flush({
+    api.headerMenu(2).subscribe();
+    http.expectOne('/api/header-menu?projectId=2').flush({
       board: { hiddenIds: [] },
       backlog: { hiddenIds: [] },
       itemDetail: { hiddenIds: [] },
     });
     api
-      .putHeaderMenu({
+      .putHeaderMenu(2, {
         board: { hiddenIds: ['open_projects'] },
         backlog: { hiddenIds: [] },
         itemDetail: { hiddenIds: [] },
       })
       .subscribe();
-    const req = http.expectOne('/api/header-menu');
+    const req = http.expectOne('/api/header-menu?projectId=2');
     expect(req.request.method).toBe('PUT');
     expect(req.request.body.board.hiddenIds).toEqual(['open_projects']);
     req.flush(req.request.body);
   });
   it('gets and puts list filter', () => {
-    api.listFilter().subscribe();
-    http.expectOne('/api/list-filter').flush({
+    api.listFilter(2).subscribe();
+    http.expectOne('/api/list-filter?projectId=2').flush({
       board: { query: '', statusIds: [], labelIds: [] },
       backlog: { query: '', statusIds: [], labelIds: [] },
     });
     api
-      .putListFilter({
+      .putListFilter(2, {
         board: { query: 'x', statusIds: [1], labelIds: [3] },
         backlog: { query: '', statusIds: [], labelIds: [] },
       })
       .subscribe();
-    const req = http.expectOne('/api/list-filter');
+    const req = http.expectOne('/api/list-filter?projectId=2');
     expect(req.request.method).toBe('PUT');
     expect(req.request.body).toEqual({
       board: { query: 'x', statusIds: [1], labelIds: [3] },
@@ -600,11 +607,11 @@ describe('Api', () => {
   });
 
   it('lists, creates, updates, and deletes labels', () => {
-    api.listLabels().subscribe();
-    http.expectOne('/api/labels').flush({ labels: [] });
+    api.listLabels(3).subscribe();
+    http.expectOne('/api/labels?projectId=3').flush({ labels: [] });
 
-    api.createLabel({ name: 'Bug', color: '#ef4444' }).subscribe();
-    const postReq = http.expectOne('/api/labels');
+    api.createLabel(3, { name: 'Bug', color: '#ef4444' }).subscribe();
+    const postReq = http.expectOne('/api/labels?projectId=3');
     expect(postReq.request.method).toBe('POST');
     expect(postReq.request.body).toEqual({ name: 'Bug', color: '#ef4444' });
     postReq.flush({ id: 1, name: 'Bug', color: '#ef4444' });

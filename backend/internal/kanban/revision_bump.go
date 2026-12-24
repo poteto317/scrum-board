@@ -18,7 +18,8 @@ import (
 // Each of the settings and records below is read back only by its own GET.
 var revisionBumpExclusions = []string{
 	"POST /api/items/proofread", "POST /api/item-search", "POST /api/pr-titles", "POST /api/link-previews",
-	"POST /api/auth/login", "POST /api/auth/firebase", "POST /api/auth/logout",
+	"POST /api/auth/google", "POST /api/users/me/google", "POST /api/users/me/github/start", "POST /api/users/me/apple/start",
+	"POST /api/auth/signup", "POST /api/auth/login", "POST /api/auth/firebase", "POST /api/auth/logout",
 	"POST /api/auth/logout-all", "POST /api/auth/change-password", "POST /api/sessions/purge",
 	"POST /api/projects/{id}/ai-chat", "DELETE /api/projects/{id}/ai-chat",
 	"POST /api/projects/{id}/ai-chat-images",
@@ -29,8 +30,9 @@ var revisionBumpExclusions = []string{
 	// measurement records
 	"POST /api/perf-records", "DELETE /api/perf-records/{id}",
 	"POST /api/coverage-records", "DELETE /api/coverage-records/{id}",
+	"POST /api/code-line-records", "DELETE /api/code-line-records/{id}",
 	// the key list never appears in a board response, and the 304 check runs after authentication
-	"POST /api/users/me/api-keys", "DELETE /api/users/me/api-keys/{id}",
+	"POST /api/users/me/api-keys", "POST /api/users/me/api-keys/projects/{projectId}", "DELETE /api/users/me/api-keys/{id}",
 }
 
 // revisionBumpJobPatterns lists the routes that write many rows one at a time without one

@@ -8,17 +8,27 @@ CREATE TABLE projects (
  draw_my_map_embed_url TEXT NULL,
  repository_url TEXT NULL,
  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
- updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)
+ updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+ created_by_user_id BIGINT NULL
 ) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 INSERT INTO projects(id, name, position) VALUES (1, 'メイン', 0);
 CREATE TABLE board_columns (
  project_ids JSON NULL,
  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ project_id BIGINT NOT NULL,
  name VARCHAR(60) NOT NULL,
  position INT NOT NULL DEFAULT 0,
  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
- UNIQUE KEY unique_column_name (name)
+ UNIQUE KEY uq_board_columns_project_name (project_id, name),
+ CONSTRAINT fk_board_columns_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 ) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+-- Keep in sync with backend/internal/kanban/column_projects_migrate.go (projectBoardSettingsDDL).
+CREATE TABLE IF NOT EXISTS project_board_settings (
+ project_id BIGINT NOT NULL PRIMARY KEY,
+ card_layout VARCHAR(16) NOT NULL DEFAULT 'pack',
+ mobile_board_column_id BIGINT NULL,
+ CONSTRAINT fk_project_board_settings_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 CREATE TABLE items (
  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
  column_id BIGINT NOT NULL,
@@ -58,7 +68,9 @@ CREATE TABLE board_settings (
 ) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 INSERT INTO board_settings(setting_key, setting_value) VALUES ('card_layout', 'pack'), ('active_project_id', '1');
 -- IDs are used as the final sort key, so later columns naturally append.
-INSERT INTO board_columns(id,name) VALUES (1,'Todo'),(2,'Doing'),(3,'Done');
+INSERT INTO board_columns(id, project_id, project_ids, name, position) VALUES
+ (1, 1, JSON_ARRAY(1), 'Todo', 0), (2, 1, JSON_ARRAY(1), 'Doing', 1), (3, 1, JSON_ARRAY(1), 'Done', 3),
+ (4, 1, JSON_ARRAY(1), 'Review', 2), (5, 1, JSON_ARRAY(1), 'Close', 4);
 INSERT INTO items(column_id,title,description,project_id) VALUES
 (1,'ドラッグ＆ドロップでカードの移動・並べ替えを実装する','ボード上でカードをドラッグして列内の順番変更と別ステータスへの移動ができる。短いドラッグは詳細へ遷移する。詳細画面のステータス選択でも移動でき、移動先列の末尾に並ぶ。',1);
 -- Keep in sync with backend/internal/kanban/comment_migrate.go (itemCommentsDDL).
@@ -89,6 +101,79 @@ CREATE TABLE IF NOT EXISTS users (
  UNIQUE KEY uq_users_firebase_uid (firebase_uid),
  CONSTRAINT chk_users_role CHECK (role IN ('admin', 'member'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+ALTER TABLE projects
+ ADD CONSTRAINT fk_projects_created_by FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE SET NULL;
+CREATE TABLE IF NOT EXISTS project_members (
+ project_id BIGINT NOT NULL,
+ user_id BIGINT NOT NULL,
+ created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+ PRIMARY KEY (project_id, user_id),
+ INDEX project_members_user_id (user_id),
+ CONSTRAINT fk_project_members_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+ CONSTRAINT fk_project_members_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+CREATE TABLE IF NOT EXISTS user_active_projects (
+ user_id BIGINT NOT NULL PRIMARY KEY,
+ project_id BIGINT NOT NULL,
+ CONSTRAINT fk_user_active_projects_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+ CONSTRAINT fk_user_active_projects_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+CREATE TABLE IF NOT EXISTS user_ai_daily_usage (
+ user_id BIGINT NOT NULL,
+ kind VARCHAR(16) NOT NULL,
+ usage_date DATE NOT NULL,
+ used INT NOT NULL,
+ PRIMARY KEY (user_id, kind),
+ CONSTRAINT fk_user_ai_daily_usage_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+CREATE TABLE IF NOT EXISTS user_signups (
+ user_id BIGINT NOT NULL PRIMARY KEY,
+ ip_bucket VARCHAR(64) NOT NULL DEFAULT '',
+ created_at DATETIME(6) NOT NULL,
+ INDEX user_signups_created_at (created_at),
+ CONSTRAINT fk_user_signups_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+CREATE TABLE IF NOT EXISTS user_list_filters (
+ user_id BIGINT NOT NULL,
+ project_id BIGINT NOT NULL,
+ board_query_text VARCHAR(200) NOT NULL DEFAULT '',
+ board_status_ids JSON NOT NULL,
+ board_label_ids JSON NOT NULL,
+ backlog_query_text VARCHAR(200) NOT NULL DEFAULT '',
+ backlog_status_ids JSON NOT NULL,
+ backlog_label_ids JSON NOT NULL,
+ PRIMARY KEY (user_id, project_id),
+ INDEX user_list_filters_project_id (project_id),
+ CONSTRAINT fk_user_list_filters_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+ CONSTRAINT fk_user_list_filters_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+CREATE TABLE IF NOT EXISTS user_header_menus (
+ user_id BIGINT NOT NULL,
+ project_id BIGINT NOT NULL,
+ payload JSON NOT NULL,
+ PRIMARY KEY (user_id, project_id),
+ INDEX user_header_menus_project_id (project_id),
+ CONSTRAINT fk_user_header_menus_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+ CONSTRAINT fk_user_header_menus_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+CREATE TABLE IF NOT EXISTS user_google_accounts (
+ user_id BIGINT NOT NULL PRIMARY KEY,
+ subject VARBINARY(255) NOT NULL UNIQUE,
+ CONSTRAINT fk_google_accounts_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS user_github_accounts (
+ user_id BIGINT NOT NULL PRIMARY KEY,
+ github_id BIGINT NOT NULL UNIQUE,
+ CONSTRAINT fk_github_accounts_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS user_oauth_accounts (
+ user_id BIGINT NOT NULL,
+ provider VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ subject VARBINARY(255) NOT NULL,
+ PRIMARY KEY (user_id, provider),
+ UNIQUE KEY uq_user_oauth_accounts_subject (provider, subject),
+ CONSTRAINT fk_oauth_accounts_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
 -- sessions.id stores SHA-256 hex of the cookie session ID (not the raw value).
 -- Keep in sync with backend/internal/kanban/users_migrate.go (sessionsDDL / sessionIDHashMarkerDDL).
 CREATE TABLE IF NOT EXISTS sessions (
@@ -104,6 +189,7 @@ CREATE TABLE IF NOT EXISTS sessions (
 CREATE TABLE IF NOT EXISTS user_api_keys (
  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
  user_id BIGINT NOT NULL,
+ project_id BIGINT NULL,
  name VARCHAR(80) NOT NULL,
  key_prefix VARCHAR(16) NOT NULL,
  key_hash CHAR(64) NOT NULL,
@@ -202,6 +288,21 @@ CREATE TABLE IF NOT EXISTS recurring_rules (
  CONSTRAINT fk_recurring_rules_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
  INDEX recurring_rules_project_id (project_id, id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+-- Keep in sync with backend/internal/kanban/code_lines_migrate.go (codeLineRecordsDDL).
+CREATE TABLE IF NOT EXISTS code_line_records (
+ id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ project_id BIGINT NOT NULL,
+ product_lines BIGINT NOT NULL,
+ test_lines BIGINT NOT NULL,
+ branch VARCHAR(200) NOT NULL,
+ commit_sha VARCHAR(64) NOT NULL DEFAULT '',
+ note VARCHAR(500) NOT NULL DEFAULT '',
+ created_by_user_id BIGINT NOT NULL,
+ created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+ CONSTRAINT fk_code_line_records_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+ INDEX code_line_records_project_created (project_id, created_at DESC, id DESC)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
 -- Keep in sync with backend/internal/kanban/coverage_migrate.go (coverageRecordsDDL).
 CREATE TABLE IF NOT EXISTS coverage_records (
  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -311,7 +412,7 @@ CREATE TABLE IF NOT EXISTS project_ai_proposals (
  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
  CONSTRAINT fk_project_ai_proposal_message FOREIGN KEY (message_id) REFERENCES project_ai_messages(id) ON DELETE CASCADE,
- CONSTRAINT chk_project_ai_proposal_kind CHECK (kind IN ('status_change', 'description_edit', 'item_create', 'recurring_create', 'recurring_set_enabled', 'recurring_delete')),
+ CONSTRAINT chk_project_ai_proposal_kind CHECK (kind IN ('status_change', 'description_edit', 'item_create', 'recurring_create', 'recurring_set_enabled', 'recurring_delete', 'column_create')),
  CONSTRAINT chk_project_ai_proposal_state CHECK (state IN ('pending', 'applied', 'dismissed')),
  INDEX project_ai_proposals_message (message_id, id),
  INDEX project_ai_proposals_scope (project_id, user_id, id)
@@ -323,7 +424,7 @@ CREATE TABLE IF NOT EXISTS project_ai_chat_images (
  project_id BIGINT NOT NULL,
  user_id BIGINT NOT NULL,
  content_type VARCHAR(64) NOT NULL,
- bytes MEDIUMBLOB NOT NULL,
+ bytes LONGBLOB NOT NULL,
  message_id BIGINT NULL,
  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
  CONSTRAINT fk_project_ai_chat_image_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
@@ -361,12 +462,14 @@ CREATE TABLE IF NOT EXISTS item_attachments (
 -- item_labels references items and labels: it must stay after both.
 CREATE TABLE IF NOT EXISTS labels (
  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ project_id BIGINT NOT NULL,
  name VARCHAR(40) NOT NULL,
  name_key VARCHAR(720) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
  color CHAR(7) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
- UNIQUE KEY uq_labels_name_key (name_key)
+ UNIQUE KEY uq_labels_project_name_key (project_id, name_key),
+ CONSTRAINT fk_labels_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 CREATE TABLE IF NOT EXISTS item_labels (
  item_id BIGINT NOT NULL,

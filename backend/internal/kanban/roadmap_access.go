@@ -18,20 +18,11 @@ func (h handler) loadRoadmapProject(w http.ResponseWriter, r *http.Request, proj
 	return p, true
 }
 
-func (h handler) requireRoadmapView(w http.ResponseWriter, r *http.Request, projectID int64) bool {
-	p, ok := h.loadRoadmapProject(w, r, projectID)
-	if !ok {
-		return false
-	}
-	return h.allowRoadmapView(w, r, p)
-}
-
 func (h handler) allowRoadmapView(w http.ResponseWriter, r *http.Request, p Project) bool {
 	if p.RoadmapView == RoadmapViewPublic {
 		return true
 	}
-	if _, ok := CurrentUser(r.Context()); !ok {
-		reply(w, 401, map[string]string{"message": msgLoginRequired})
+	if _, ok := requireUser(w, r); !ok {
 		return false
 	}
 	return true
@@ -45,9 +36,8 @@ func (h handler) requireRoadmapEdit(w http.ResponseWriter, r *http.Request, proj
 	if !h.allowRoadmapView(w, r, p) {
 		return false
 	}
-	user, ok := CurrentUser(r.Context())
+	user, ok := requireUser(w, r)
 	if !ok {
-		reply(w, 401, map[string]string{"message": msgLoginRequired})
 		return false
 	}
 	if p.RoadmapEdit == RoadmapEditAdmins && user.Role != RoleAdmin {
@@ -60,13 +50,8 @@ func (h handler) requireRoadmapEdit(w http.ResponseWriter, r *http.Request, proj
 // requireRoadmapProject parses ?projectId= and loads the project in one GetProject
 // (existence + auth payload). Invalid/missing query → 400; missing row → 404.
 func (h handler) requireRoadmapProject(w http.ResponseWriter, r *http.Request) (Project, bool) {
-	pid, ok, err := optionalQueryProjectID(r)
-	if err != nil {
-		invalid(w, "projectId は正の整数で指定してください。")
-		return Project{}, false
-	}
+	pid, ok := queryProjectID(w, r)
 	if !ok {
-		invalid(w, "projectId を指定してください。")
 		return Project{}, false
 	}
 	return h.loadRoadmapProject(w, r, pid)

@@ -48,10 +48,8 @@ func scanTrashEntries(rows *sql.Rows) ([]TrashEntry, []int64, error) {
 			rows.Close()
 			return nil, nil, err
 		}
-		if createdBy.Valid {
-			id := createdBy.Int64
-			e.ACL.CreatedByUserID = &id
-		}
+		e.ACL.ProjectID = e.ProjectID
+		e.ACL.CreatedByUserID = nullInt64Ptr(createdBy)
 		e.ACL.ViewAccess = NormalizeViewAccess(e.ACL.ViewAccess)
 		if e.ACL.ViewAccess == ViewAccessRestricted || e.ACL.EditAccess == EditAccessRestricted {
 			restricted = append(restricted, e.ID)
@@ -81,14 +79,15 @@ func (r MySQLRepository) attachTrashAllowlists(ctx context.Context, entries []Tr
 }
 
 // RestoreItem clears deleted_at for a soft-deleted item in projectID.
-// If column_id is missing/invalid for the board, moves to Todo.
+// If the project does not have the column any more, moves to Todo.
 func (r MySQLRepository) RestoreItem(ctx context.Context, id, projectID int64) (Item, error) {
 	tx, err := r.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return Item{}, err
 	}
 	defer tx.Rollback()
-	if _, err = lockColumnRows(ctx, tx); err != nil {
+	allColumns, err := lockColumnRows(ctx, tx)
+	if err != nil {
 		return Item{}, err
 	}
 	var lockedID, lockedProject, columnID int64
@@ -100,11 +99,7 @@ SELECT id, project_id, column_id, done_at FROM items
 	if err != nil {
 		return Item{}, dbError(err)
 	}
-	cols, err := listOrderedColumns(ctx, tx)
-	if err != nil {
-		return Item{}, err
-	}
-	if err = restoreIntoColumnTx(ctx, tx, id, columnID, doneAt, cols); err != nil {
+	if err = restoreIntoColumnTx(ctx, tx, id, columnID, doneAt, columnsOf(allColumns, projectID)); err != nil {
 		return Item{}, err
 	}
 	if _, err = tx.ExecContext(ctx, "UPDATE items SET deleted_at=NULL WHERE id=?", id); err != nil {
@@ -122,20 +117,20 @@ SELECT id, project_id, column_id, done_at FROM items
 
 // planRestore settles where a trashed item returns to (its column, or Todo when that column is
 // gone) and the done_at it has there.
-func planRestore(columnID int64, doneAt *time.Time, cols []Column, now time.Time) (int64, *time.Time, error) {
-	targetID := columnID
-	if !columnIDExists(cols, columnID) {
-		todoID, err := todoColumnIDFromColumns(cols)
-		if err != nil {
-			return 0, nil, err
+func planRestore(columnID int64, doneAt *time.Time, cols projectColumns, now time.Time) (int64, *time.Time, error) {
+	from, err := cols.byID(columnID)
+	to := from
+	if err != nil {
+		var ok bool
+		if to, ok = cols.byName(todoColumnName); !ok {
+			return 0, nil, ErrColumn
 		}
-		targetID = todoID
 	}
-	return targetID, transitionDoneAt(doneAt, columnFinishedByID(cols, columnID), columnFinishedByID(cols, targetID), now), nil
+	return to.ID, transitionDoneAt(doneAt, from.role().Finished(), to.role().Finished(), now), nil
 }
 
 // restoreIntoColumnTx writes the result of planRestore. A row that keeps both values is not rewritten.
-func restoreIntoColumnTx(ctx context.Context, tx *sql.Tx, id, columnID int64, doneAt sql.NullTime, cols []Column) error {
+func restoreIntoColumnTx(ctx context.Context, tx *sql.Tx, id, columnID int64, doneAt sql.NullTime, cols projectColumns) error {
 	var previous *time.Time
 	if doneAt.Valid {
 		previous = &doneAt.Time
@@ -146,25 +141,6 @@ func restoreIntoColumnTx(ctx context.Context, tx *sql.Tx, id, columnID int64, do
 	}
 	_, err = tx.ExecContext(ctx, "UPDATE items SET column_id=?,done_at=? WHERE id=?", targetID, next, id)
 	return err
-}
-
-// columnFinishedByID is false for a column that no longer exists.
-func columnFinishedByID(cols []Column, id int64) bool {
-	for _, column := range cols {
-		if column.ID == id {
-			return isFinishedColumnName(column.Name)
-		}
-	}
-	return false
-}
-
-func todoColumnIDFromColumns(cols []Column) (int64, error) {
-	for _, c := range cols {
-		if c.Name == "Todo" {
-			return c.ID, nil
-		}
-	}
-	return 0, ErrColumn
 }
 
 // PurgeExpiredTrash hard-deletes soft-deleted rows across all projects at/ past retention.

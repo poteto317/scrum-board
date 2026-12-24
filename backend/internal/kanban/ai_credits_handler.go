@@ -8,21 +8,15 @@ import (
 )
 
 func (h handler) getAICredits(w http.ResponseWriter, r *http.Request) {
-	if _, ok := CurrentUser(r.Context()); !ok {
-		reply(w, 401, map[string]string{"message": msgLoginRequired})
+	if _, ok := requireUser(w, r); !ok {
 		return
 	}
 	h.replyAICredits(w, r)
 }
 
 func (h handler) putAICredits(w http.ResponseWriter, r *http.Request) {
-	actor, ok := CurrentUser(r.Context())
+	actor, ok := requireAdmin(w, r)
 	if !ok {
-		reply(w, 401, map[string]string{"message": msgLoginRequired})
-		return
-	}
-	if actor.Role != RoleAdmin {
-		reply(w, 403, map[string]string{"message": msgForbidden})
 		return
 	}
 	if !isJSONRequest(r) {
@@ -68,7 +62,12 @@ func (h handler) replyAICredits(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// configured matches GET /api/ai/usage (chatter wired when ANTHROPIC_API_KEY is set).
-	reply(w, http.StatusOK, BuildAICreditsView(u, h.chatter != nil))
+	view := BuildAICreditsView(u, h.chatter != nil)
+	if view.Daily, err = h.aiDailyView(r.Context()); err != nil {
+		fail(w, err)
+		return
+	}
+	reply(w, http.StatusOK, view)
 }
 
 func parseAICreditLimitJSON(w http.ResponseWriter, raw json.RawMessage) (int64, bool) {

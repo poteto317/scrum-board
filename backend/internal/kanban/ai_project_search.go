@@ -19,8 +19,8 @@ type ItemSearch struct {
 	// also matches the item number unless OmitNumberMatch is set.
 	Terms           []string
 	OmitNumberMatch bool
-	// ColumnID keeps only items in that column.
-	ColumnID *int64
+	// ColumnIDs keeps only items in one of those columns. Empty = no filter.
+	ColumnIDs []int64
 	// Assignee keeps only items whose assignee equals it (case-insensitive). Empty = no filter.
 	Assignee string
 	// DueFrom keeps items due at or after this instant; DueTo keeps items due before this
@@ -31,8 +31,9 @@ type ItemSearch struct {
 	DoneFrom, DoneTo *time.Time
 	// SortByDue orders by due date (soonest first, items without one last) instead of by update time.
 	SortByDue bool
-	// LabelIDs keeps only items that carry every one of these labels (AND).
-	LabelIDs []int64
+	// LabelKeys keeps only items that carry every one of these labels (AND). They are LabelNameKeys:
+	// the same name has another id in each project.
+	LabelKeys []string
 	// Viewer is who the search is for: only items this user may view are matched.
 	Viewer ItemSearchViewer
 	// FetchLimit is how many leading rows to read (0 = maxItemSearchMatches+1, capped there).
@@ -43,10 +44,11 @@ type ItemSearch struct {
 }
 
 // ItemSearchViewer is the logged-in, enabled user a search is for (the project chat has no
-// anonymous callers). The zero value is a member who created nothing and is on no allowlist.
+// anonymous callers). The zero value may view nothing.
 type ItemSearchViewer struct {
-	UserID int64
-	Admin  bool
+	UserID   int64
+	Admin    bool
+	Projects projectAccess
 }
 
 // itemSearchViewer is the viewer of a search run for user.
@@ -54,7 +56,7 @@ func itemSearchViewer(user *User) ItemSearchViewer {
 	if user == nil {
 		return ItemSearchViewer{}
 	}
-	return ItemSearchViewer{UserID: user.ID, Admin: user.Role == RoleAdmin}
+	return ItemSearchViewer{UserID: user.ID, Admin: user.Role == RoleAdmin, Projects: user.projects()}
 }
 
 // itemSearchViewSQL is CanView (item_acl.go) as a condition on items c, for a logged-in,
@@ -62,6 +64,7 @@ func itemSearchViewer(user *User) ItemSearchViewer {
 //   - public and open (an empty value reads as open): every such viewer.
 //   - restricted: an admin, the creator, or a user with a view or edit entry in item_acl_entries.
 //   - any other stored value: nobody.
+//   - whatever the value: only items of the projects the viewer may use.
 //
 // The values are compared byte by byte (the columns' collation ignores case, CanView does not).
 func itemSearchViewSQL(v ItemSearchViewer) (string, []any) {
@@ -70,12 +73,20 @@ func itemSearchViewSQL(v ItemSearchViewer) (string, []any) {
 		everyone   = access + " IN ('" + ViewAccessPublic + "','" + ViewAccessOpen + "','')"
 		restricted = access + "='" + ViewAccessRestricted + "'"
 	)
-	if v.Admin {
-		return "(" + everyone + " OR " + restricted + ")", nil
+	project, args := "", []any(nil)
+	if !v.Projects.all {
+		ids := v.Projects.sortedIDs()
+		if len(ids) == 0 {
+			return "FALSE", nil
+		}
+		project, args = "c.project_id IN ("+placeholders(len(ids))+") AND ", int64Args(ids)
 	}
-	return "(" + everyone + " OR (" + restricted + " AND (c.created_by_user_id=?" +
+	if v.Admin {
+		return "(" + project + "(" + everyone + " OR " + restricted + "))", args
+	}
+	return "(" + project + "(" + everyone + " OR (" + restricted + " AND (c.created_by_user_id=?" +
 		" OR EXISTS (SELECT 1 FROM item_acl_entries e WHERE e.item_id=c.id AND e.user_id=?" +
-		" AND e.capability COLLATE utf8mb4_0900_bin IN ('" + ACLCapabilityView + "','" + ACLCapabilityEdit + "')))))", []any{v.UserID, v.UserID}
+		" AND e.capability COLLATE utf8mb4_0900_bin IN ('" + ACLCapabilityView + "','" + ACLCapabilityEdit + "'))))))", append(args, v.UserID, v.UserID)
 }
 
 func itemSearchFetchLimit(s ItemSearch) int {
@@ -131,9 +142,9 @@ func itemSearchFromWhere(projectID int64, s ItemSearch) (string, []any) {
 	viewSQL, viewArgs := itemSearchViewSQL(s.Viewer)
 	b.WriteString(" AND " + viewSQL)
 	args = append(args, viewArgs...)
-	if s.ColumnID != nil {
-		b.WriteString(" AND c.column_id=?")
-		args = append(args, *s.ColumnID)
+	if len(s.ColumnIDs) > 0 {
+		b.WriteString(" AND c.column_id IN (" + placeholders(len(s.ColumnIDs)) + ")")
+		args = append(args, int64Args(s.ColumnIDs)...)
 	}
 	if s.Assignee != "" {
 		b.WriteString(" AND LOWER(c.assignee)=LOWER(?)")
@@ -155,9 +166,9 @@ func itemSearchFromWhere(projectID int64, s ItemSearch) (string, []any) {
 		b.WriteString(" AND c.done_at<?")
 		args = append(args, s.DoneTo.UTC())
 	}
-	for _, labelID := range s.LabelIDs {
-		b.WriteString(" AND EXISTS (SELECT 1 FROM item_labels il WHERE il.item_id=c.id AND il.label_id=?)")
-		args = append(args, labelID)
+	for _, key := range s.LabelKeys {
+		b.WriteString(" AND EXISTS (SELECT 1 FROM item_labels il JOIN labels l ON l.id=il.label_id WHERE il.item_id=c.id AND l.project_id=c.project_id AND l.name_key=?)")
+		args = append(args, key)
 	}
 	for _, term := range s.Terms {
 		pattern := "%" + escapeLike(term) + "%"

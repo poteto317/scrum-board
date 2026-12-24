@@ -51,7 +51,13 @@ func TestTodoCount(t *testing.T) {
 	m.aclEntries = map[int64]ItemACL{8: {ViewUserIDs: []int64{uid}}}
 	check(5, 1, 2)
 	m.users[0].Role = RoleMember
+	if _, err := m.CreateProject(t.Context(), "second"); err != nil {
+		t.Fatal(err)
+	}
 	check(4, 1, 1)
+	m.members = map[int64][]int64{uid: {1}}
+	check(1, 1, 0) // only project 1, whose Review item 11 is in the second Review column
+	m.members = nil
 	m.columns = m.columns[1:]
 	check(0, 1, 1)
 	m.columns = nil
@@ -96,7 +102,8 @@ func TestTodoCountMySQL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	card, err := r.CreateItem(ctx, ItemInput{ProjectID: &project.ID, Title: "private", ColumnID: 1})
+	member = joinProjects(t, r, member, project.ID)
+	card, err := r.CreateItem(ctx, ItemInput{ProjectID: &project.ID, Title: "private", ColumnID: columnIn(t, r, project.ID, "Todo")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +139,7 @@ func TestTodoCountMySQL(t *testing.T) {
 		}
 		id, ok := resolveNamedColumnID(cols, name)
 		if !ok {
-			col, err := r.CreateColumn(ctx, name)
+			col, err := r.CreateColumn(ctx, 1, name)
 			if err != nil {
 				t.Fatal(err)
 			}

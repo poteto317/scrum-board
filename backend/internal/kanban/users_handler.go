@@ -1,18 +1,21 @@
 package kanban
 
 import (
+	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 )
 
 func (h handler) listUsers(w http.ResponseWriter, r *http.Request) {
-	if _, ok := CurrentUser(r.Context()); !ok {
-		reply(w, 401, map[string]string{"message": msgLoginRequired})
+	viewer, ok := requireUser(w, r)
+	if !ok {
 		return
 	}
-	users, err := h.repo.ListUsers(r.Context())
+	users, err := h.visibleUsers(r.Context(), viewer)
 	if err != nil {
 		fail(w, err)
 		return
@@ -22,17 +25,34 @@ func (h handler) listUsers(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	if viewer.Role != RoleAdmin {
+		for i := range out {
+			if out[i].ID != viewer.ID {
+				out[i].Role = ""
+			}
+		}
+	}
 	reply(w, 200, out)
 }
 
-func (h handler) createUser(w http.ResponseWriter, r *http.Request) {
-	actor, ok := CurrentUser(r.Context())
-	if !ok {
-		reply(w, 401, map[string]string{"message": msgLoginRequired})
-		return
+// visibleUsers are the users viewer may know of, by id: everyone for an admin, otherwise viewer and
+// those who share a project with viewer.
+func (h handler) visibleUsers(ctx context.Context, viewer User) ([]User, error) {
+	if viewer.Role == RoleAdmin {
+		return h.repo.ListUsers(ctx)
 	}
-	if actor.Role != RoleAdmin {
-		reply(w, 403, map[string]string{"message": msgForbidden})
+	users, err := h.repo.ListCoMembers(ctx, viewer.ID)
+	if err != nil {
+		return nil, err
+	}
+	users = append(users, viewer)
+	slices.SortFunc(users, func(a, b User) int { return cmp.Compare(a.ID, b.ID) })
+	return users, nil
+}
+
+func (h handler) createUser(w http.ResponseWriter, r *http.Request) {
+	actor, ok := requireAdmin(w, r)
+	if !ok {
 		return
 	}
 	var in struct {
@@ -68,13 +88,8 @@ func (h handler) createUser(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h handler) patchUser(w http.ResponseWriter, r *http.Request) {
-	actor, ok := CurrentUser(r.Context())
+	actor, ok := requireAdmin(w, r)
 	if !ok {
-		reply(w, 401, map[string]string{"message": msgLoginRequired})
-		return
-	}
-	if actor.Role != RoleAdmin {
-		reply(w, 403, map[string]string{"message": msgForbidden})
 		return
 	}
 	id, ok := id(w, r)

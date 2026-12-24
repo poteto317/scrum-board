@@ -3,16 +3,10 @@ package kanban
 import (
 	"encoding/json"
 	"net/http"
-	"strconv"
 )
 
 func sprintWeeklyRulePathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	n, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || n <= 0 {
-		invalid(w, "週次ルールIDが不正です。")
-		return 0, false
-	}
-	return n, true
+	return pathID(w, r, "id", "週次ルールIDが不正です。")
 }
 
 func (h handler) requireSprintWeeklyProjectID(w http.ResponseWriter, r *http.Request) (int64, bool) {
@@ -94,10 +88,11 @@ func (h handler) patchSprintWeeklyRule(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h handler) runWeeklySprints(w http.ResponseWriter, r *http.Request) {
-	if !h.requireJobRunnerAuth(w, r) {
+	ctx, ok := h.requireJobRunnerAuth(w, r)
+	if !ok {
 		return
 	}
-	created, err := h.repo.RunWeeklySprints(r.Context())
+	created, err := h.repo.RunWeeklySprints(ctx)
 	if err != nil {
 		fail(w, err)
 		return
@@ -106,9 +101,5 @@ func (h handler) runWeeklySprints(w http.ResponseWriter, r *http.Request) {
 }
 
 func failSprintWeekly(w http.ResponseWriter, err error) {
-	if err == ErrNotFound {
-		reply(w, 404, map[string]string{"message": "週次ルールが見つかりません。"})
-		return
-	}
-	fail(w, err)
+	failNotFound(w, err, "週次ルールが見つかりません。")
 }

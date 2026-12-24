@@ -1,3 +1,5 @@
+import { isGuestPage } from './guest-page';
+
 export type PageKind = 'board' | 'backlog' | 'itemDetail';
 
 export type HeaderMenuItemId =
@@ -66,6 +68,7 @@ export function resolvePageKind(url: string): PageKind | null {
     normalized === '/recurring' ||
     normalized === '/coverage' ||
     normalized === '/perf' ||
+    normalized === '/code-lines' ||
     normalized === '/weekly-report' ||
     normalized === '/roadmap' ||
     normalized === '/settings' ||
@@ -73,9 +76,7 @@ export function resolvePageKind(url: string): PageKind | null {
   ) {
     return 'board';
   }
-  if (normalized === '/login') {
-    return null;
-  }
+  if (isGuestPage(normalized)) return null;
   if (/^\/items\/\d+$/.test(normalized)) return 'itemDetail';
   if (/^\/items\/\d+\/solution$/.test(normalized)) return 'itemDetail';
   return null;
@@ -108,10 +109,6 @@ export function filterMenuIdsForRole(
 
 export function isCatalogItemId(id: string): id is HeaderMenuItemId {
   return CATALOG_IDS.has(id as HeaderMenuItemId);
-}
-
-export function isItemVisible(prefs: HeaderMenuPagePrefs, itemId: HeaderMenuItemId): boolean {
-  return !prefs.hiddenIds.includes(itemId);
 }
 
 export function cloneHeaderMenuPagePrefs(

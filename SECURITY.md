@@ -13,21 +13,25 @@ Please do **not** open a public issue for security reports that include secrets 
 
 ## Authentication and authorization (current)
 
-App auth accepts **Cookie → API key → App Basic** (first match wins). Edge nginx Basic (`AUTH_*`) remains a separate HTML gate and is not mixed with app credentials (L-1001).
+Browsers sign in through the application. Protected routes require a session cookie or user API key. HTTP Basic credentials are ignored. nginx serves the SPA without an authentication challenge.
 
 The HTTP API is **not** open. Behavior depends on the layer:
 
 | Layer | Role |
 | --- | --- |
 | App Cookie session (`sb_session`) | Primary browser path after `POST /api/auth/login` or Firebase exchange `POST /api/auth/firebase` |
+| Sign-up | Off unless `SIGNUP_ENABLED=true` (and never with Firebase login). `POST /api/auth/signup` lets anyone create a `member` account with a login name and password. 5 accounts per network (IPv6 by /64) and `SIGNUP_DAILY_LIMIT` (default 100) in total within 24 hours, counted in the database; names that look like an existing or a reserved one are refused with one message; 5 refused names lock the network out for 15 minutes (counted per server instance), and one network has one sign-up processed at a time. The network is stored with the account (`user_signups.ip_bucket`) and cleared at the first successful sign-up or server start after those 24 hours |
+| Google Identity Services | Optional web OAuth client ID. A signed ID token with a five-minute browser challenge must match a linked Google subject. Linking requires the same application session that started the challenge. No email matching or account creation. |
+| GitHub OAuth | Optional (`GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET`, `PUBLIC_ORIGIN`). Authorization code with PKCE; a ten-minute `HttpOnly`, `SameSite=Lax` state cookie, bound to the session for linking. No scope; the access token is used once and not stored. No email matching or account creation. nginx does not log the callback URL; Cloud Run request logs still record it (the code is single-use and useless without the PKCE verifier and client secret). |
+| Apple login | Optional (`APPLE_LOGIN_CLIENT_ID`, `APPLE_LOGIN_TEAM_ID`, `APPLE_LOGIN_KEY_ID`, `APPLE_LOGIN_PRIVATE_KEY`, https `PUBLIC_ORIGIN`). Same flow as GitHub, with its own state cookies. Apple documents no PKCE; the ID token's `nonce` ties the code to the browser that started the flow. The ID token is read only from Apple's token endpoint over TLS, so its signature is not checked; `iss`, `aud`, `exp` and `nonce` are. No scope, and no token is stored. The private key signs a five-minute client secret per login and goes to Secret Manager. nginx does not log the callback URL; Cloud Run request logs still record it (the code is single-use, expires after 5 minutes, and is useless without the private key and the matching state cookie). |
 | Firebase Auth (email/password) | FE obtains an ID token; server verifies with `FIREBASE_PROJECT_ID` (JWKS) and matches `users.firebase_uid`. Unlinked / disabled → 401. Without `FIREBASE_PROJECT_ID` the exchange API returns 503; `GET /api/public-config` omits `firebase` unless `FIREBASE_API_KEY` / `FIREBASE_AUTH_DOMAIN` / `FIREBASE_PROJECT_ID` are all set |
-| User API key | Per-user key (`sbk_` + hex). Header `X-Api-Key` or `Authorization: Bearer sbk_…`. The MCP server (`mcp/`) sends it as `X-Api-Key` from `SCRUM_BOARD_API_KEY` (and then sends no Basic header); it does not follow redirects, so the key cannot be forwarded to another host (#338). DB stores **SHA-256 hash only** (plaintext shown once on mint). Failures rate-limited like login on **separate counters** (`api_key`). Success is not audited per request. Inherits the user’s role / disabled. All of a user’s keys are revoked on password change / admin reset / disable / logout-all (see Password change) |
-| App HTTP Basic | Credentials must match a row in `users` (browsers included; edge Basic that differs from the app password still fails); failures are rate limited like `POST /api/auth/login` (5 failures → 15 min lock per client IP and per login-name + client-IP pair) on **separate counters**, and a missing/disabled user still runs a dummy bcrypt compare. Successful Basic (and shared `verifyCredentials`) may skip bcrypt for up to **5 minutes** in process memory when the stored password hash is unchanged; password change or user deletion/missing forces a fresh compare. While a user is **disabled**, every attempt still compares (and rejects); after re-enable with the same password, a still-valid cache entry may skip bcrypt again until TTL/hash change. Plaintext passwords are not cached (only SHA-256 of the password + the bcrypt hash). Cache hits are faster than misses (timing difference is accepted for this mitigation). **Deprecated for new clients** (MVP still accepts) |
-| COOKIE_ONLY | `POST /api/auth/change-password`, `POST /api/auth/logout-all`, and `/api/users/me/api-keys` CRUD require a valid `sb_session` Cookie; API key / Basic alone → 401 |
+| User API key | Global keys use `sbk_` + hex. Project keys use `sbk_p_` + hex and a distinct hash input so older servers reject them. Project keys take precedence over session cookies, inherit the issuer’s ACLs and are restricted to an explicit set of routes and one project. A project key stops working (401) as soon as its owner is no longer a member of that project. Header `X-Api-Key` or `Authorization: Bearer sbk_…`. The MCP server (`mcp/`) sends it as `X-Api-Key` from `SCRUM_BOARD_API_KEY` (and then sends no Basic header); it does not follow redirects, so the key cannot be forwarded to another host (#338). DB stores **SHA-256 hash only** (plaintext shown once on mint). Failures rate-limited like login on **separate counters** (`api_key`). Success is not audited per request. Inherits the user’s role / disabled. All of a user’s keys are revoked on password change / admin reset / disable / logout-all (see Password change) |
+| COOKIE_ONLY | `POST /api/auth/change-password`, `POST /api/auth/logout-all`, and `/api/users/me/api-keys` CRUD require a valid `sb_session` Cookie; global API key alone → 401, project API key → 403 |
 | Roles | `admin` / `member` (and related checks in handlers) |
-| Item ACL | Per-item view/edit access where configured |
+| Project membership | Members use only the projects they belong to; admins use all of them. Every other project answers like one that does not exist, on every route (`project_outsider_routes_test.go` runs all project routes as an outsider). The creator and admins add and remove members and delete the project; a member can leave, the creator cannot. The user list shows a non-admin only themself and the people they share a project with, without roles. A label belongs to one project. The list filter and the header menu are kept per user and project, and a filter drops the column and label ids its project cannot use. Columns and board settings belong to one project; every member of it can change them. An item that moves to another project takes its history and the names of its labels with it |
+| Item ACL | Per-item view/edit access where configured, within the project's members: `public` items are not visible outside the project either |
 | CSRF | State-changing requests (not GET/HEAD/OPTIONS) must carry an `Origin` equal to `PUBLIC_ORIGIN` (or, when unset, the request's own origin); without `Origin`, `Sec-Fetch-Site: cross-site`/`same-site` is rejected and non-browser clients (no fetch metadata) pass. JSON bodies require `Content-Type: application/json`. SameSite=Lax cookies remain as a second layer (#172) |
-| Production nginx Basic (`AUTH_USER` / `AUTH_PASSWORD`) | Edge gate on **HTML / `location /`** in the Cloud Run image; the js/mjs/css extension location has `auth_basic off` (production uses `outputHashing`; nginx does not check for hashes in the URI). `/api/` is app session / API key / app Basic only (mobile browsers often omit `Authorization` on XHR). **Not** the same secret as the app admin password |
+| Browser entry | HTML and static files load without authentication. Even public items, attachments and roadmaps require authentication. Item ACLs still apply. |
 
 Cookie session storage and cleanup:
 
@@ -48,29 +52,36 @@ Password change (`POST /api/auth/change-password`, Cookie required):
 - Every password change also writes an `auth.password_change` row to the database (not to `slog`); see [Persisted audit events (DB)](#persisted-audit-events-db).
 - If session creation fails after the password update (same class of failure as login after credentials are accepted), the password is already changed and every prior session is gone; the client must log in again with the new password.
 
-`AUTH_USER` is also the login name for the empty-DB admin seed (Compose and Cloud Run). When `users` is empty, `AUTH_USER` and `ADMIN_INITIAL_PASSWORD` are required; when users already exist, seed is a no-op and those env vars may be omitted. **`ADMIN_INITIAL_PASSWORD` must differ from `AUTH_PASSWORD` when both are set** so shared edge Basic cannot log in as admin (L-1001). Create/Update also reject any user password equal to `AUTH_PASSWORD` (when set) with HTTP 400; seed still fails with `ErrAuthSeed`.
+`AUTH_USER` is the login name for the empty-DB admin seed (Compose and Cloud Run). When `users` is empty, `AUTH_USER` and `ADMIN_INITIAL_PASSWORD` are required; when users already exist, seed is a no-op and those env vars may be omitted. **`ADMIN_INITIAL_PASSWORD` must differ from `AUTH_PASSWORD` when both are set** to prevent reuse of a former shared password (L-1001). Create/Update also reject any user password equal to `AUTH_PASSWORD` (when set) with HTTP 400; seed still fails with `ErrAuthSeed`.
 
-Session-exempt and optional routes are documented in [docs/openapi.yaml](docs/openapi.yaml) (implementation: `auth_middleware.go`).
+Session-exempt routes are documented in [docs/openapi.yaml](docs/openapi.yaml) (implementation: `auth_middleware.go`).
 
 ### Security audit logging
 
-Privilege-related actions emit structured `slog` events (`msg` = `security audit`) to stdout → Cloud Run → Cloud Logging. Only one event, `auth.password_change`, is also stored in the database (`security_audit_events`; see [Persisted audit events (DB)](#persisted-audit-events-db)); every other event is `slog` only. Search Cloud Logging with `jsonPayload.event="auth.login"` (also `user.create`, `user.update`, `api_key.create`, `api_key.revoke`, `item.acl.update`, `ai.credits.update`, and the WARN `security_audit.persist`).
+Privilege-related actions emit structured `slog` events (`msg` = `security audit`) to stdout → Cloud Run → Cloud Logging. Only one event, `auth.password_change`, is also stored in the database (`security_audit_events`; see [Persisted audit events (DB)](#persisted-audit-events-db)); every other event is `slog` only. Search Cloud Logging with `jsonPayload.event="auth.login"` (also `auth.signup`, `user.create`, `user.update`, `api_key.create`, `api_key.revoke`, `item.acl.update`, `project.member.add`, `project.member.remove`, `ai.credits.update`, and the WARN `security_audit.persist`).
 
 | event | outcome | When |
 | --- | --- | --- |
-| `auth.login` | `success` | Form `POST /api/auth/login` or Firebase exchange after **CreateSession** (`auth_method=login` \| `firebase`). App Basic / API key success is **not** logged per request. |
-| `auth.login` | `failure` / `locked` | Form login, Firebase, app Basic, and API key (`auth_method` = `login` \| `firebase` \| `basic` \| `api_key`). Empty Basic Authorization is not audited. Current-password failures on change-password are **not** `auth.login`. Audit attrs never include plaintext passwords or API keys (key_prefix only). |
+| `auth.login` | `success` | Form `POST /api/auth/login` or Firebase / Google exchange / GitHub or Apple callback / sign-up after **CreateSession** (`auth_method=login` \| `firebase` \| `google` \| `github` \| `apple` \| `signup`). API key success is **not** logged per request. |
+| `auth.login` | `failure` / `locked` | Form login, Firebase, Google, GitHub, Apple, and API key (`auth_method` = `login` \| `firebase` \| `google` \| `github` \| `apple` \| `api_key`). Current-password failures on change-password are **not** `auth.login`. Audit attrs never include plaintext passwords or API keys (key_prefix only). |
+| `auth.signup` | `success` | Someone created an account. Logs the user ID, login name and client IP |
+| `auth.signup` | `failure` | A sign-up was refused: name not available, a limit, or busy (`reason`, client IP). Bad input and requests while sign-up is off are not logged |
+| `google.link` | `success` | User links Google to their own account. Logs the app user ID and client IP only. |
+| `github.link` | `success` | User links GitHub to their own account. Logs the app user ID and client IP only. |
+| `apple.link` | `success` | User links Apple to their own account. Logs the app user ID and client IP only. |
 | `user.create` | `success` | Admin creates a user |
 | `user.update` | `success` | Role / disabled / password / `firebase_uid` actually changed (one line per request; self password via change-password helper only). Attrs include `firebase_uid_changed` bool; never the UID value itself |
 | `api_key.create` | `success` | User mints an API key (`key_prefix` only; **no plaintext**) |
 | `api_key.revoke` | `success` | User revokes an API key (`api_key_id`; **no plaintext**) |
 | `item.acl.update` | `success` | Item ACL replaced |
+| `project.member.add` | `success` | A person was added to a project (not when they already were a member). Logs the actor, project and target user IDs and the client IP |
+| `project.member.remove` | `success` | A person was removed from a project or left it. Same attributes |
 | `ai.credits.update` | `success` | AI credit limit set or cleared |
 | `security_audit.persist` | `failure` | Writing an `auth.password_change` row to the database failed (WARN, `error` attribute). |
 
 **API keys and the audit trail.** Revoking API keys in bulk (#336) has no audit event of its own. A password change leaves `auth.password_change` (DB) and `user.update` (`slog`); disabling a user leaves `user.update` (`slog`) only when the user was actually disabled; `POST /api/auth/logout-all` leaves no audit record. `api_key.revoke` is emitted only when a user revokes a single key.
 
-`client_ip` uses the same `clientIP` helper as the login/Basic rate limiters (#170/#176). Logs must never include passwords, request bodies, or other secrets. Failures on user/ACL/credits HTTP paths do not emit audit events; brute-force is covered by `auth.login` failure/locked. (`security_audit.persist` warns about a failed database write, so it is not an exception to the HTTP-failure rule.) The same rule applies to the `detail` and `client_ip` columns of the database table below.
+`client_ip` uses the same `clientIP` helper as the login rate limiters (#170/#176). Logs must never include passwords, request bodies, or other secrets. Failures on user/ACL/credits HTTP paths do not emit audit events; brute-force is covered by `auth.login` failure/locked. Refused sign-ups do emit `auth.signup`, because that route is open to everyone. (`security_audit.persist` warns about a failed database write, so it is not an exception to the HTTP-failure rule.) The same rule applies to the `detail` and `client_ip` columns of the database table below.
 
 #### Persisted audit events (DB)
 
@@ -98,14 +109,35 @@ Cloud Scheduler calls six session-exempt routes (`/api/trash/purge`, `/api/sessi
 - **Side effect of the per-IP limit.** Cloud Scheduler calls come from shared Google addresses, so a job that keeps sending an old token (for example during rotation) can lock out the other jobs behind the same address for up to 15 minutes. Counters are process-local, so with several instances each one counts on its own. The key relies on nginx setting `X-Real-IP`; if `clientIP` cannot be determined (empty), all such requests share one bucket.
 - **Rotation.** Add a new Secret Manager version, then update all six jobs in the same session (the weekly sprint job has no ensure script: use `gcloud scheduler jobs update http` by hand), deploy, and check that all six return 2xx. Failures between the secret change and the last job update clear on their own within 15 minutes.
 
-### Known limitations of login / Basic rate limiting
+### Known limitations of login rate limiting
 
-- If browsers resend cached edge Basic to `/api/`, the client IP can get Basic-locked for 15 minutes; CLI users behind the same IP then get 401 with correct app credentials. Workaround: `POST /api/auth/login` and send the `sb_session` cookie (`-b`). The login form is not affected (separate counters).
-- `Allow` and `RecordFailure` run in separate critical sections with the DB lookup and bcrypt in between, so concurrent requests can exceed 5 attempts before the lock applies (L-986). The effective per-burst ceiling is nginx `api_login` (1r/s, burst 5) for login and `api_general` (10r/s, burst 20) for Basic.
+- `Allow` and `RecordFailure` run in separate critical sections with the DB lookup and bcrypt in between, so concurrent requests can exceed 5 attempts before the lock applies (L-986). The effective per-burst ceiling is nginx `api_login` (1r/s, burst 5) for login and `api_general` (10r/s, burst 20) for other API requests.
 - Counters are process-local memory; they are not shared across instances.
 - The per-IP key comes from nginx: `deploy/nginx.conf` trusts only Cloud Run's front end (`set_real_ip_from 169.254.0.0/16`, `real_ip_header X-Forwarded-For`, `real_ip_recursive on`), so `$remote_addr` (nginx `limit_req` keys and `X-Real-IP` to the API) is the real client (before #171, production showed `169.254.169.126` for every client). The app's counters bucket IPv6 clients by /64 (one client usually owns a whole /64); nginx `limit_req` still keys per address. Clients sharing one egress IP (NAT, office LAN, carrier-grade NAT) or one IPv6 /64 still share the lock, and clients sharing one address share the `limit_req` budget. If Cloud Run's front-end address range changes, realip stops applying and every client shares one key again; `scripts/check-nginx-real-ip.sh` guards the config, and production access logs should be checked after any deploy that changes `deploy/nginx.conf` (including a request with a spoofed `X-Forwarded-For`) and after platform changes.
 - The login-name part of the pair key is `strings.ToLower(loginName)`, while `users.login_name` uses `utf8mb4_0900_ai_ci` (also ignores accents and width). Spelling variants get separate pair counters, but every failure also counts toward the per-IP key, so variants give no extra attempts per IP.
 - There is no per-account cap across IPs: an attacker with many IPs can try one account 5 times per IP per 15 minutes. This was chosen so that nobody can lock someone else's login from another address (#171). Because IPv6 is bucketed by /64 (see the per-IP key item), rotating addresses inside a /64 does not reset the lock.
+
+### Known limitations of account linking
+
+- A linked Google, GitHub or Apple account cannot be unlinked on screen. Someone who steals a session can link their own account and keep logging in after a password change; an operator has to delete the row (`user_google_accounts`, `user_github_accounts`, `user_oauth_accounts`).
+
+### Known limitations of sign-up
+
+Decide on these before opening sign-up; none of them matters while it is off.
+
+- AI use is limited per person, so the total cost grows with the number of accounts. The overall token limit is cumulative and shared: once used up, AI stops for everyone.
+- A project creator can add anyone by login name without their consent, and can test login names (see project membership below). The 409 of sign-up tells the same, 5 tries per network and 15 minutes.
+- Attachments are limited to 100 MiB per project (3 projects per person); the number of items and recurring rules is not limited.
+- Link previews and PR titles have no limit per person. A PR title is not shown once GitHub reports the repository as private; a title seen while it was public can stay for 10 minutes, or an hour while GitHub does not answer.
+- The overall AI usage and the command templates are visible to every user.
+- Recurring rules of a disabled user keep running.
+
+### Known limitations of project membership
+
+- Column names and board settings belong to one project and are visible to its members only. An item that moves to another project keeps its history, so members there can read the column names it had before.
+- `POST /api/projects/{id}/members` answers 404 for an unknown login name, so a project creator can test whether a login name exists. It is limited to 30 tries per person and hour (process-local, like the login counters).
+- An AI answer that is already running when a person is removed is still sent to the end.
+- Rolling back to a version without membership shows every project to every user again and revives the project keys of removed members.
 
 ### Known limitations of CSRF protection
 
@@ -116,8 +148,8 @@ Cloud Scheduler calls six session-exempt routes (`/api/trash/purge`, `/api/sessi
 
 - Docker Compose binds services to `127.0.0.1` by default. Do not expose the stack to the public internet without TLS and reviewing auth settings.
 - Default database passwords in `.env.example` / Compose (`scrum_dev`, `root_dev_only`) and local seed passwords (`local_dev_admin`, etc.) are for **local development only**. Change them before any shared or hosted use.
-- Production deploy uses Secret Manager for `DB_PASSWORD` / `AUTH_PASSWORD` / `ADMIN_INITIAL_PASSWORD`. Keep edge Basic and the admin initial password **separate**, rotate values, and restrict IAM.
-- Optional AI card formatting (`POST /api/cards/refined`) sends draft text to Anthropic when `ANTHROPIC_API_KEY` is set and may incur usage charges. Keep the key in an untracked `.env` (or your secret store), never in git.
+- Production deploy uses Secret Manager for `DB_PASSWORD`, `ADMIN_INITIAL_PASSWORD` and `SCHEDULER_JOB_TOKEN`. Rotate values and restrict IAM.
+- Optional AI card formatting (`POST /api/items/refined`) sends draft text to Anthropic when `ANTHROPIC_API_KEY` is set and may incur usage charges. Keep the key in an untracked `.env` (or your secret store), never in git. Each non-admin user has a daily limit for the AI chats (`AI_CHAT_DAILY_LIMIT`) and one for proofreading and AI card creation (`AI_FORMAT_DAILY_LIMIT`), 20 each by default; `0` turns a limit off.
 
 ## Secret hygiene
 

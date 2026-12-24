@@ -17,7 +17,8 @@ import (
 )
 
 const (
-	attachmentMaxBytes      = 5 << 20 // 5 MiB
+	attachmentMaxBytes      = 5 << 20  // 5 MiB: images and PDFs
+	attachmentVideoMaxBytes = 25 << 20 // 25 MiB: videos (kept whole, never shrunk)
 	attachmentMaxCount      = 20
 	attachmentMaxName       = 200
 	attachmentMaxConcurrent = 4
@@ -43,6 +44,10 @@ var (
 	ErrAttachmentLimit   = errors.New("attachment limit")
 	ErrAttachmentInvalid = errors.New("attachment invalid")
 	ErrAttachmentQuota   = errors.New("attachment project quota")
+
+	// The size errors are ErrAttachmentInvalid too (errors.Is); failAttachment words each by kind.
+	errAttachmentImageTooLarge = fmt.Errorf("%w: image or pdf over %d bytes", ErrAttachmentInvalid, attachmentMaxBytes)
+	errAttachmentVideoTooLarge = fmt.Errorf("%w: video over %d bytes", ErrAttachmentInvalid, attachmentVideoMaxBytes)
 )
 
 // Attachment is the JSON meta for an uploaded attachment (image or PDF).
@@ -65,10 +70,20 @@ var imageAttachmentMIME = map[string]struct{}{
 	"image/webp": {},
 }
 
-// allowedAttachmentMIME is every type the upload API accepts (images + PDF).
+// videoAttachmentMIME is the video types (also shown inline, without Content-Disposition).
+var videoAttachmentMIME = map[string]struct{}{
+	"video/mp4":       {},
+	"video/webm":      {},
+	"video/quicktime": {},
+}
+
+// allowedAttachmentMIME is every type the upload API accepts (images + PDF + videos).
 var allowedAttachmentMIME = func() map[string]struct{} {
-	m := make(map[string]struct{}, len(imageAttachmentMIME)+1)
+	m := make(map[string]struct{}, len(imageAttachmentMIME)+len(videoAttachmentMIME)+1)
 	for k, v := range imageAttachmentMIME {
+		m[k] = v
+	}
+	for k, v := range videoAttachmentMIME {
 		m[k] = v
 	}
 	m["application/pdf"] = struct{}{}
@@ -78,6 +93,20 @@ var allowedAttachmentMIME = func() map[string]struct{} {
 func isImageAttachmentMIME(contentType string) bool {
 	_, ok := imageAttachmentMIME[strings.TrimSpace(strings.ToLower(contentType))]
 	return ok
+}
+
+func isVideoAttachmentMIME(contentType string) bool {
+	_, ok := videoAttachmentMIME[strings.TrimSpace(strings.ToLower(contentType))]
+	return ok
+}
+
+// attachmentMaxBytesFor is the size limit of one attachment of this type: 25 MiB for a video,
+// 5 MiB for everything else.
+func attachmentMaxBytesFor(contentType string) int64 {
+	if isVideoAttachmentMIME(contentType) {
+		return attachmentVideoMaxBytes
+	}
+	return attachmentMaxBytes
 }
 
 // scrubAttachmentDisplayName removes characters that break markdown labels or HTTP headers.
@@ -117,10 +146,12 @@ func pendingObjectKey() string {
 	return "pending/" + hex.EncodeToString(b[:])
 }
 
+// stripAttachmentMarkup removes the markup that points at this attachment: ![alt](path),
+// [label](path) and the same with a title after the path (![alt](path "video"), "sm", …).
 func stripAttachmentMarkup(text string, itemNumber, attachmentID int64) string {
 	path := AttachmentContentPath(itemNumber, attachmentID)
 	// Replace only markups that reference this attachment id (path is unique per id).
-	needle := "](" + path + ")"
+	needle := "](" + path
 	var b strings.Builder
 	rest := text
 	for {
@@ -129,11 +160,18 @@ func stripAttachmentMarkup(text string, itemNumber, attachmentID int64) string {
 			b.WriteString(rest)
 			break
 		}
+		tail := idx + len(needle)
+		end := attachmentMarkupEnd(rest[tail:])
+		if end < 0 {
+			b.WriteString(rest[:tail])
+			rest = rest[tail:]
+			continue
+		}
 		// Walk back to '[' of ![alt](path) or [label](path); skip if a newline sits in the label.
 		bracket := strings.LastIndex(rest[:idx], "[")
 		if bracket < 0 || strings.Contains(rest[bracket:idx], "\n") {
-			b.WriteString(rest[:idx+len(needle)])
-			rest = rest[idx+len(needle):]
+			b.WriteString(rest[:tail+end])
+			rest = rest[tail+end:]
 			continue
 		}
 		start := bracket
@@ -141,9 +179,42 @@ func stripAttachmentMarkup(text string, itemNumber, attachmentID int64) string {
 			start = bracket - 1
 		}
 		b.WriteString(rest[:start])
-		rest = rest[idx+len(needle):]
+		rest = rest[tail+end:]
 	}
 	return b.String()
+}
+
+// attachmentMarkupEnd is the length of what closes a markup after its path, up to and including
+// the first ")". The text before that ")" must be, as in the frontend's
+// splitMarkdownLinkDestination (/^(\S+)(?:\s+"([^"]*)")?\s*$/ on what sits between the parentheses),
+// an optional title after one or more whitespace characters (a tab or a newline too) and then
+// optional whitespace. It is -1 when it is not.
+func attachmentMarkupEnd(after string) int {
+	end := strings.IndexByte(after, ')')
+	if end < 0 {
+		return -1
+	}
+	rest := after[:end]
+	if trimmed := strings.TrimLeftFunc(rest, isJSSpace); len(trimmed) < len(rest) && strings.HasPrefix(trimmed, `"`) {
+		closing := strings.IndexByte(trimmed[1:], '"')
+		if closing < 0 {
+			return -1
+		}
+		rest = trimmed[1+closing+1:]
+	}
+	if strings.TrimFunc(rest, isJSSpace) != "" {
+		return -1
+	}
+	return end + 1
+}
+
+// isJSSpace is the set of characters `\s` matches in a JavaScript regular expression.
+func isJSSpace(r rune) bool {
+	switch r {
+	case '\t', '\n', '\v', '\f', '\r', ' ', '\u00a0', '\u1680', '\u2028', '\u2029', '\u202f', '\u205f', '\u3000', '\ufeff':
+		return true
+	}
+	return r >= '\u2000' && r <= '\u200a'
 }
 
 func detectAttachmentMIME(header []byte) string {
@@ -162,7 +233,41 @@ func detectAttachmentMIME(header []byte) string {
 	if len(header) >= 12 && bytes.Equal(header[:4], []byte("RIFF")) && bytes.Equal(header[8:12], []byte("WEBP")) {
 		return "image/webp"
 	}
+	if len(header) >= 12 && bytes.Equal(header[4:8], []byte("ftyp")) {
+		return detectFtypMIME(header[8:12])
+	}
+	// WebM: the EBML magic, then a DocType of "webm" within the next 64 bytes (Matroska has "matroska").
+	if len(header) >= 4 && bytes.Equal(header[:4], []byte{0x1a, 0x45, 0xdf, 0xa3}) {
+		window := header[4:]
+		if len(window) > 64 {
+			window = window[:64]
+		}
+		if bytes.Contains(window, []byte("webm")) {
+			return "video/webm"
+		}
+	}
 	return ""
+}
+
+// notVideoFtypBrands are ISO-BMFF brands of files that are not videos (images, audio). A deny
+// list on purpose: valid video brands (isom, mp41, mp42, avc1, M4V , dash, …) are too many.
+var notVideoFtypBrands = map[string]struct{}{
+	"heic": {}, "heix": {}, "hevc": {}, "hevx": {}, "heim": {}, "heis": {},
+	"mif1": {}, "mif2": {}, "msf1": {}, "avif": {}, "avis": {}, "avci": {}, "avcs": {},
+	"hevm": {}, "hevs": {}, "jp2 ": {}, "jpx ": {}, "jpm ": {},
+	"M4A ": {}, "M4B ": {}, "M4P ": {}, "f4a ": {}, "crx ": {},
+}
+
+// detectFtypMIME classifies a file whose bytes 4–8 are "ftyp" by its major brand (bytes 8–12):
+// "qt  " is MOV (checked first), a non-video brand is rejected, anything else is MP4.
+func detectFtypMIME(brand []byte) string {
+	if string(brand) == "qt  " {
+		return "video/quicktime"
+	}
+	if _, no := notVideoFtypBrands[string(brand)]; no {
+		return ""
+	}
+	return "video/mp4"
 }
 
 func validateAttachmentMIME(declared string, magic []byte) error {
@@ -186,6 +291,60 @@ func normalizeAttachmentField(field string) (string, error) {
 	}
 }
 
+// readUpToLimit reads at most limit bytes of body; it reads one byte more to tell whether the
+// body is longer than the limit (tooLarge), and never holds more than limit+1 bytes.
+func readUpToLimit(body io.Reader, limit int64) (data []byte, tooLarge bool, err error) {
+	data, err = io.ReadAll(io.LimitReader(body, limit+1))
+	if err != nil {
+		return nil, false, err
+	}
+	return data, int64(len(data)) > limit, nil
+}
+
+// isChatAttachableMIME reports whether an AI chat message may carry this type: images and videos
+// only (a PDF cannot go to the model).
+func isChatAttachableMIME(contentType string) bool {
+	return isImageAttachmentMIME(contentType) || isVideoAttachmentMIME(contentType)
+}
+
+// readAttachmentUpload reads an upload of the declared (normalized) type and checks it: the type
+// must be allowed, the bytes must be of that type, and they must fit the limit of that kind. The
+// client-declared size is ignored. The declared type already tells the kind, so at most that
+// kind's limit + 1 byte (5 MiB, or 25 MiB for a video) is read, never more.
+func readAttachmentUpload(contentType string, body io.Reader) ([]byte, error) {
+	if _, ok := allowedAttachmentMIME[contentType]; !ok {
+		return nil, ErrAttachmentInvalid
+	}
+	data, tooLarge, err := readUpToLimit(body, attachmentMaxBytesFor(contentType))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) == 0 {
+		return nil, ErrAttachmentInvalid
+	}
+	if tooLarge {
+		if isVideoAttachmentMIME(contentType) {
+			return nil, errAttachmentVideoTooLarge
+		}
+		return nil, errAttachmentImageTooLarge
+	}
+	if err := validateAttachmentMIME(contentType, data); err != nil {
+		return nil, err
+	}
+	return data, nil
+}
+
+// attachmentNameFallback is the name used when the upload has none.
+func attachmentNameFallback(contentType string) string {
+	switch {
+	case isImageAttachmentMIME(contentType):
+		return "image"
+	case isVideoAttachmentMIME(contentType):
+		return "video"
+	}
+	return "file"
+}
+
 // CreateAttachment inserts a row, puts the blob, and compensates on Put failure.
 func (r MySQLRepository) CreateAttachment(
 	ctx context.Context,
@@ -206,24 +365,12 @@ func (r MySQLRepository) CreateAttachment(
 		return Attachment{}, err
 	}
 	contentType = strings.TrimSpace(strings.ToLower(contentType))
-
-	// Ignore client-declared size; enforce max by reading at most max+1 bytes.
-	data, err := io.ReadAll(io.LimitReader(body, attachmentMaxBytes+1))
+	data, err := readAttachmentUpload(contentType, body)
 	if err != nil {
 		return Attachment{}, err
 	}
-	if len(data) == 0 || int64(len(data)) > attachmentMaxBytes {
-		return Attachment{}, ErrAttachmentInvalid
-	}
 	size = int64(len(data))
-	if err := validateAttachmentMIME(contentType, data); err != nil {
-		return Attachment{}, err
-	}
-	fallback := "file"
-	if isImageAttachmentMIME(contentType) {
-		fallback = "image"
-	}
-	name = sanitizeAttachmentName(name, fallback)
+	name = sanitizeAttachmentName(name, attachmentNameFallback(contentType))
 
 	tx, err := r.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -236,6 +383,9 @@ func (r MySQLRepository) CreateAttachment(
 	if err = tx.QueryRowContext(ctx, `SELECT id, project_id FROM items
 WHERE id=? AND deleted_at IS NULL AND archived_at IS NULL FOR UPDATE`, itemID).Scan(&lockedItem, &projectID); err != nil {
 		return Attachment{}, dbError(err)
+	}
+	if pid := scopedProjectID(ctx); pid != 0 && pid != projectID {
+		return Attachment{}, ErrNotFound
 	}
 	var projectBytes int64
 	if err = tx.QueryRowContext(ctx, `
@@ -309,15 +459,12 @@ func (r MySQLRepository) getAttachment(ctx context.Context, itemID, id int64) (A
 	var created time.Time
 	err := r.DB.QueryRowContext(ctx, `
 SELECT id, item_id, comment_id, field, content_type, byte_size, original_name, created_at
-  FROM item_attachments WHERE id=? AND item_id=?`, id, itemID).
+  FROM item_attachments WHERE id=? AND item_id=?`+childProjectPredicate, id, itemID, scopedProjectID(ctx), scopedProjectID(ctx)).
 		Scan(&a.ID, &a.ItemID, &commentID, &a.Field, &a.ContentType, &a.ByteSize, &a.OriginalName, &created)
 	if err != nil {
 		return Attachment{}, dbError(err)
 	}
-	if commentID.Valid {
-		v := commentID.Int64
-		a.CommentID = &v
-	}
+	a.CommentID = nullInt64Ptr(commentID)
 	a.CreatedAt = created.UTC()
 	return a, nil
 }
@@ -325,7 +472,7 @@ SELECT id, item_id, comment_id, field, content_type, byte_size, original_name, c
 func (r MySQLRepository) ListAttachments(ctx context.Context, itemID int64) ([]Attachment, error) {
 	rows, err := r.DB.QueryContext(ctx, `
 SELECT id, item_id, comment_id, field, content_type, byte_size, original_name, created_at
-  FROM item_attachments WHERE item_id=? ORDER BY id`, itemID)
+  FROM item_attachments WHERE item_id=?`+childProjectPredicate+` ORDER BY id`, itemID, scopedProjectID(ctx), scopedProjectID(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -338,10 +485,7 @@ SELECT id, item_id, comment_id, field, content_type, byte_size, original_name, c
 		if err = rows.Scan(&a.ID, &a.ItemID, &commentID, &a.Field, &a.ContentType, &a.ByteSize, &a.OriginalName, &created); err != nil {
 			return nil, err
 		}
-		if commentID.Valid {
-			v := commentID.Int64
-			a.CommentID = &v
-		}
+		a.CommentID = nullInt64Ptr(commentID)
 		a.CreatedAt = created.UTC()
 		out = append(out, a)
 	}
@@ -351,7 +495,7 @@ SELECT id, item_id, comment_id, field, content_type, byte_size, original_name, c
 func (r MySQLRepository) attachmentObjectKey(ctx context.Context, itemID, id int64) (string, string, error) {
 	var key, contentType string
 	err := r.DB.QueryRowContext(ctx, `
-SELECT object_key, content_type FROM item_attachments WHERE id=? AND item_id=?`, id, itemID).
+SELECT object_key, content_type FROM item_attachments WHERE id=? AND item_id=?`+childProjectPredicate, id, itemID, scopedProjectID(ctx), scopedProjectID(ctx)).
 		Scan(&key, &contentType)
 	if err != nil {
 		return "", "", dbError(err)

@@ -12,7 +12,10 @@ import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthSession } from './auth-session';
-import { Subscription, finalize } from 'rxjs';
+import { Subscription, distinctUntilChanged, finalize, map } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { parseProjectQueryParam, PROJECT_QUERY_NOT_FOUND, type ProjectQueryParse } from './project-query';
+import { roadmapAppPath } from './item-link';
 import { Api } from './api';
 import { errorMessage } from './api-error';
 import { RoadmapEdit, RoadmapView } from './models';
@@ -38,10 +41,11 @@ export class Roadmap implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly sanitizer = inject(DomSanitizer);
 
-  /** Set when opened via /roadmap?project= without login. */
-  readonly guestProjectId = signal<number | null>(null);
   readonly isGuestViewer = computed(() => this.auth.user() == null);
+  /** URL の project が引けない間は、アクティブなプロジェクトを見せず操作もさせない */
+  readonly projectUnresolved = signal(false);
   readonly activeProject = computed(() => {
+    if (this.projectUnresolved()) return null;
     const id = this.projectId();
     if (id == null) return null;
     return this.projectSession.projects().find((p) => p.id === id) ?? null;
@@ -58,9 +62,7 @@ export class Roadmap implements OnInit {
   readonly settingsSaving = signal(false);
   readonly settingsError = signal('');
 
-  readonly projectSwitching = computed(() =>
-    this.guestProjectId() != null ? false : this.projectSession.switching(),
-  );
+  readonly projectSwitching = computed(() => this.projectSession.switching());
   private loadGeneration = 0;
   private actionGeneration = 0;
   private projectSwitchSub?: Subscription;
@@ -81,23 +83,18 @@ export class Roadmap implements OnInit {
   readonly embedUrlInput = new FormControl('', { nonNullable: true });
 
   ngOnInit() {
-    const raw = this.route.snapshot.queryParamMap.get('project');
-    if (raw != null) {
-      const n = Number(raw);
-      if (Number.isInteger(n) && n > 0) {
-        if (this.auth.user() == null) {
-          this.guestProjectId.set(n);
-        } else {
-          this.projectSession.viewFromDeepLink(n);
-        }
-      }
-    }
-    this.load();
-    if (this.guestProjectId() == null) {
-      bindProjectSwitchReload(this.projectSession, this.destroyRef, () =>
-        this.reloadForProjectSwitch(),
-      );
-    }
+    if (this.isGuestViewer()) return;
+    // query だけの遷移（名前が引けるようになったとき）はコンポーネントが再利用されるので購読する
+    this.route.queryParamMap
+      .pipe(
+        map((query) => parseProjectQueryParam(query.getAll('project'))),
+        distinctUntilChanged((a, b) => JSON.stringify(a) === JSON.stringify(b)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((project) => this.showQueryProject(project));
+    bindProjectSwitchReload(this.projectSession, this.destroyRef, () =>
+      this.reloadForProjectSwitch(),
+    );
     this.destroyRef.onDestroy(() => {
       this.projectSwitchSub?.unsubscribe();
       this.loadGeneration++;
@@ -106,7 +103,23 @@ export class Roadmap implements OnInit {
   }
 
   load() {
+    if (this.projectUnresolved()) return;
     this.fetchEmbed(false);
+  }
+
+  private showQueryProject(project: ProjectQueryParse) {
+    this.projectUnresolved.set(project.kind === 'invalid');
+    if (project.kind === 'invalid') {
+      // アクティブなプロジェクトを代わりに見せない
+      this.loadGeneration++;
+      this.loading.set(false);
+      this.error.set(PROJECT_QUERY_NOT_FOUND);
+      return;
+    }
+    if (project.kind === 'ok') this.projectSession.viewFromDeepLink(project.id);
+    // ID の指定で切り替えの通知が走り読み直している間は、重ねて読まない
+    if (project.kind === 'ok' && this.projectSession.switching()) return;
+    this.load();
   }
 
   exportDrawMyMap() {
@@ -158,14 +171,15 @@ export class Roadmap implements OnInit {
 
   /** @internal project-switch reload with stale-response protection. */
   reloadForProjectSwitch() {
+    this.projectUnresolved.set(false);
     this.fetchEmbed(true);
   }
 
   shareUrl(): string {
     const id = this.projectId();
     if (id == null) return '';
-    if (typeof window === 'undefined') return `/roadmap?project=${id}`;
-    return `${window.location.origin}/roadmap?project=${id}`;
+    const path = roadmapAppPath(id);
+    return typeof window === 'undefined' ? path : `${window.location.origin}${path}`;
   }
 
   patchRoadmapAccess(field: 'roadmapView' | 'roadmapEdit', value: string) {
@@ -274,8 +288,6 @@ export class Roadmap implements OnInit {
   }
 
   private projectId(): number | null {
-    const guest = this.guestProjectId();
-    if (guest != null) return guest;
     const id = this.projectSession.activeId();
     return id != null && id > 0 ? id : null;
   }

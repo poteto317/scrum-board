@@ -12,6 +12,11 @@ type ChatImage struct {
 	Data      []byte
 }
 
+// IsVideo reports a video attached to the turn. It is a marker only. Invariant: a video's Data is
+// always empty (its bytes are never loaded: the list query yields NULL for a video), and it never
+// becomes an image block; the model is told only that a video came.
+func (c ChatImage) IsVideo() bool { return isVideoAttachmentMIME(c.MediaType) }
+
 // ChatTurn is one message sent to ItemChatter / ProjectChatter (role user|assistant).
 // Images are used by project AI chat only; item ai-chat leaves them empty.
 type ChatTurn struct {

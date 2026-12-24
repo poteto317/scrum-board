@@ -146,7 +146,7 @@ func (r MySQLRepository) RunWeeklySprints(ctx context.Context) (int, error) {
 	if !sprintIsTokyoSunday(now) {
 		return 0, nil
 	}
-	today := sprintTokyoTodayYYYYMMDD(now)
+	today := tokyoDay(now)
 	rows, err := r.DB.QueryContext(ctx, `
 SELECT id, project_id, name, goal FROM sprint_weekly_rules WHERE enabled=1`)
 	if err != nil {

@@ -17,3 +17,7 @@ test('rejects missing total', () => {
 test('rejects out of range', () => {
   assert.throws(() => parseGoCoverTotal('total: (statements) 100.1%'), /invalid total percent/);
 });
+
+test('rounds the total to one decimal place', () => {
+  assert.equal(parseGoCoverTotal('total: (statements) 72.46%'), 72.5);
+});

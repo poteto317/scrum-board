@@ -21,20 +21,17 @@ const workspaceListFilterDDL = `CREATE TABLE IF NOT EXISTS workspace_list_filter
 
 // InitializeListFilter creates/migrates the singleton workspace list-filter prefs table and seeds defaults.
 func (r MySQLRepository) InitializeListFilter(ctx context.Context) error {
-	var locked int
-	if err := r.DB.QueryRowContext(ctx, "SELECT GET_LOCK('scrumboard_workspace_list_filter_migrate', 30)").Scan(&locked); err != nil {
-		return err
-	}
-	if locked != 1 {
-		return fmt.Errorf("workspace_list_filter migrate lock busy")
-	}
-	defer r.DB.ExecContext(ctx, "SELECT RELEASE_LOCK('scrumboard_workspace_list_filter_migrate')")
-
-	hasLegacy, err := r.listFilterHasColumn(ctx, "query_text")
+	release, err := r.acquireMigrateLock(ctx, "scrumboard_workspace_list_filter_migrate", migrateLockWaitSeconds, "workspace_list_filter migrate lock busy")
 	if err != nil {
 		return err
 	}
-	hasBoard, err := r.listFilterHasColumn(ctx, "board_query_text")
+	defer release()
+
+	hasLegacy, err := r.columnExists(ctx, "workspace_list_filter", "query_text")
+	if err != nil {
+		return err
+	}
+	hasBoard, err := r.columnExists(ctx, "workspace_list_filter", "board_query_text")
 	if err != nil {
 		return err
 	}
@@ -92,17 +89,6 @@ UPDATE workspace_list_filter SET
 		}
 	}
 	return nil
-}
-
-func (r MySQLRepository) listFilterHasColumn(ctx context.Context, column string) (bool, error) {
-	var n int
-	err := r.DB.QueryRowContext(ctx, `
-SELECT COUNT(*) FROM information_schema.COLUMNS
-WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'workspace_list_filter' AND COLUMN_NAME = ?`, column).Scan(&n)
-	if err != nil {
-		return false, err
-	}
-	return n > 0, nil
 }
 
 func (r MySQLRepository) listFilterHasNonNullColumn(ctx context.Context, column string) (bool, error) {
@@ -208,7 +194,13 @@ VALUES (1, '', CAST(? AS JSON), CAST(? AS JSON), '', CAST(? AS JSON), CAST(? AS 
 }
 
 func (r MySQLRepository) lookupTodoColumnID(ctx context.Context) (int64, error) {
-	_, cols, err := r.columnsWithKnownIDs(ctx)
+	// Not Columns: this runs before InitializeColumnProjects gives the columns a project.
+	tx, err := r.DB.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	cols, err := listOrderedColumns(ctx, tx)
 	if err != nil {
 		return 0, err
 	}

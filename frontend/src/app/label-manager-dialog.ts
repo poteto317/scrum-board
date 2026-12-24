@@ -1,5 +1,15 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectionStrategy, Component, OnInit, inject, output, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnInit,
+  computed,
+  effect,
+  inject,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { Observable, finalize } from 'rxjs';
 import { errorMessage } from './api-error';
@@ -14,6 +24,7 @@ import {
 } from './label';
 import { LabelsSession } from './labels-session';
 import { Modal } from './modal';
+import { ProjectSession } from './project-session';
 
 type LabelManagerForm = FormGroup<{
   name: FormControl<string>;
@@ -40,6 +51,11 @@ function createLabelForm(): LabelManagerForm {
 })
 export class LabelManagerDialog implements OnInit {
   readonly labelsSession = inject(LabelsSession);
+  private readonly projectSession = inject(ProjectSession);
+  /** The project whose labels are shown, which on the item detail may not be the active one. */
+  readonly projectName = computed(
+    () => this.projectSession.projects().find((p) => p.id === this.labelsSession.projectId())?.name,
+  );
   readonly closed = output<void>();
 
   readonly presets = LABEL_COLOR_PRESETS;
@@ -51,6 +67,16 @@ export class LabelManagerDialog implements OnInit {
 
   readonly createForm = createLabelForm();
   readonly editForm = createLabelForm();
+
+  constructor() {
+    let projectId = this.labelsSession.projectId();
+    // A half-typed name must not end up in the project that is shown now.
+    effect(() => {
+      const shown = this.labelsSession.projectId();
+      projectId ??= shown;
+      if (shown !== projectId) untracked(() => this.closed.emit());
+    });
+  }
 
   ngOnInit(): void {
     this.labelsSession.load();

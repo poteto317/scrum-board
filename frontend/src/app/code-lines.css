@@ -1,0 +1,42 @@
+.code-lines-page {
+  padding: 30px 40px 48px;
+  max-width: 1300px;
+  margin: auto;
+  min-height: calc(100vh - 67px);
+}
+
+.code-lines-table-wrap {
+  overflow-x: auto;
+}
+
+.code-lines-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.code-lines-table th,
+.code-lines-table td {
+  padding: 10px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--line, #e8ebe6);
+  vertical-align: top;
+}
+
+.code-lines-table th {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.code-lines-count {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.code-lines-text-cell {
+  max-width: 220px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}

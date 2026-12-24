@@ -1,4 +1,3 @@
-import { columnsForProject } from './column-scope';
 import { formatItemNumber } from './item-number';
 import { ItemHistory } from './item-history';
 import { ItemComments } from './item-comments';
@@ -24,9 +23,12 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ReactiveFormsModule } from '@angular/forms';
 import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList } from '@angular/cdk/drag-drop';
 import {
+  Observable,
   catchError,
   combineLatest,
+  defer,
   EMPTY,
+  filter,
   finalize,
   forkJoin,
   map,
@@ -56,6 +58,7 @@ import { ItemAssignee } from './item-assignee';
 import { ItemAutosave } from './item-autosave';
 import { ItemFavorite } from './item-favorite';
 import { ItemCloseTransition } from './item-close-transition';
+import { ItemColumns } from './item-columns';
 import { ItemDueAt } from './item-due-at';
 import { ItemPrLinks } from './item-pr-links';
 import { ItemRelatedItems } from './item-related-items';
@@ -79,9 +82,10 @@ import { normalizeLabels } from './label';
 import { LabelBadges } from './label-badges';
 import { LabelPicker } from './label-picker';
 import { LabelManagerDialog } from './label-manager-dialog';
-import { LabelsSession } from './labels-session';
+import { LabelsSession, followProjectLabels } from './labels-session';
 import { ItemLabels } from './item-labels';
 import { scopedProjectId } from './api-query';
+import { parseProjectQueryParam, PROJECT_QUERY_NOT_FOUND } from './project-query';
 import { isInsideCommandMenu } from './command-menu';
 import { CommandMenuList } from './command-menu-list';
 
@@ -107,6 +111,7 @@ import { CommandMenuList } from './command-menu-list';
   ],
   providers: [
     ItemAutosave,
+    ItemColumns,
     ItemPrLinks,
     ItemRelatedItems,
     ItemAssignee,
@@ -174,7 +179,6 @@ export class ItemDetail implements OnInit {
   readonly item = this.autosave.item;
   readonly form = this.autosave.form;
   private readonly itemPollEtag = new ItemByNumberEtagStore();
-  private boardMetaEtag = '';
   readonly isArchived = computed(() => this.item()?.archivedAt != null);
   readonly canEdit = computed(() => {
     const card = this.item();
@@ -194,11 +198,10 @@ export class ItemDetail implements OnInit {
   );
   /** L-463: /me 未確定 or 編集不可ならサイド操作も止める。 */
   readonly editLocked = computed(() => !this.authReady() || !this.canEdit());
-  private labelsLoadTriggered = false;
   /** Admin-only: catalog CRUD, defaults, and apply-all. */
   readonly canAdministerCommandTemplates = computed(() => this.authReady() && this.auth.isAdmin());
-  private readonly allColumns = signal<Column[]>([]);
-  readonly columns = computed(() => columnsForProject(this.allColumns(), this.item()?.projectId));
+  private readonly itemColumns = inject(ItemColumns);
+  readonly columns = this.itemColumns.columns;
   readonly loading = signal(true);
   readonly deleting = signal(false);
   readonly archiveRestoreBusy = signal(false);
@@ -209,6 +212,12 @@ export class ItemDetail implements OnInit {
   private projectMoveGeneration = 0;
   readonly confirmDelete = signal(false);
   private readonly routeNumber = signal(0);
+  /** The project the URL names, if it names one. */
+  private routeProjectId: number | null = null;
+  /** The project the item was in when the URL loaded it. */
+  private loadedProjectId = 0;
+  /** The URL is catching up with a moved item: the route change must not reload it. */
+  private replacingUrl = false;
   private readonly copyStatus = new LatestCopyFeedback(this.destroyRef);
   private readonly linkCopy = new CopyLinkFeedback(this.destroyRef, this.copyStatus);
   private readonly commandCopy = new CopyCommandFeedback(this.destroyRef, this.copyStatus);
@@ -222,6 +231,8 @@ export class ItemDetail implements OnInit {
   /** True while a PR/related list item is being dragged (pause live refresh). */
   readonly listDragging = signal(false);
   private deleted = false;
+  /** URL の project が引けず、何も読まない状態 */
+  private projectUnresolved = false;
 
   prLabel(url: string, index: number) {
     return prDisplayLabel(url, this.item()?.prTitles, index);
@@ -297,16 +308,11 @@ export class ItemDetail implements OnInit {
       applyLabelsSave: (updated) => this.autosave.applyLabelsSave(updated),
       cancel$: this.changed$,
     });
-    effect(() => {
-      if (!this.isAuthenticated()) {
-        this.labelsLoadTriggered = false;
-        return;
-      }
-      if (!this.labelsLoadTriggered) {
-        this.labelsLoadTriggered = true;
-        untracked(() => this.labelsSession.load());
-      }
-    });
+    // The item's own project, which may not be the active one.
+    followProjectLabels(() =>
+      this.isAuthenticated() ? scopedProjectId(this.item()?.projectId) : undefined,
+    );
+    effect(() => this.followItemUrl());
     this.closeTransition.bind({
       item: () => this.item(),
       columns: () => this.columns(),
@@ -316,6 +322,7 @@ export class ItemDetail implements OnInit {
       flush: () => this.autosave.flush(),
       applyCloseSave: (updated) => this.autosave.applyCloseSave(updated),
       onError: (message) => this.error.set(message),
+      findMovedItem: () => this.autosave.findMovedItem(),
       cancel$: this.changed$,
     });
     this.acl.bind({
@@ -326,6 +333,7 @@ export class ItemDetail implements OnInit {
     effect(() => {
       const card = this.item();
       const locked = this.editLocked();
+      const moving = this.projectSaving();
       if (!card) return;
       if (locked) {
         this.form.disable({ emitEvent: false });
@@ -335,6 +343,9 @@ export class ItemDetail implements OnInit {
         this.relatedItems.labelDraft.disable({ emitEvent: false });
       } else {
         this.form.enable({ emitEvent: false });
+        // A status change could close the item while it moves.
+        if (moving || !this.itemColumns.ready())
+          this.form.controls.columnId.disable({ emitEvent: false });
         this.assignee.draft.enable({ emitEvent: false });
         this.prLinks.draft.enable({ emitEvent: false });
         this.relatedItems.draft.enable({ emitEvent: false });
@@ -425,16 +436,21 @@ export class ItemDetail implements OnInit {
     this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
       this.routeNumber.set(Number(params.get('number')));
     });
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((query) => {
+      const requested = parseProjectQueryParam(query.getAll('project'));
+      this.routeProjectId = requested.kind === 'ok' ? requested.id : null;
+    });
     combineLatest([
       this.route.paramMap,
       this.route.queryParamMap,
       this.reload$.pipe(startWith(undefined)),
     ])
       .pipe(
+        filter(() => !this.replacingUrl),
         switchMap(([params, query]) => {
           this.changed$.next();
           this.itemPollEtag.clear();
-          this.boardMetaEtag = '';
+          this.itemColumns.reset();
           this.autosave.reset(null);
           this.prLinks.reset();
           this.relatedItems.reset();
@@ -453,8 +469,16 @@ export class ItemDetail implements OnInit {
           this.projectMoveError.set('');
           this.loading.set(true);
           this.error.set('');
+          const requested = parseProjectQueryParam(query.getAll('project'));
+          this.projectUnresolved = requested.kind === 'invalid';
+          if (this.projectUnresolved) {
+            // アクティブなプロジェクトの同じ番号は別のアイテムなので、読まない
+            this.loading.set(false);
+            this.error.set(PROJECT_QUERY_NOT_FOUND);
+            return EMPTY;
+          }
           const num = Number(params.get('number'));
-          const queryProjectId = Number(query.get('project'));
+          const queryProjectId = requested.kind === 'ok' ? requested.id : 0;
           return this.loadCardForRoute(num, queryProjectId).pipe(
             map((data) => ({ ...data, query })),
           );
@@ -462,9 +486,10 @@ export class ItemDetail implements OnInit {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe(({ meta, card, query }) => {
-        this.allColumns.set(meta.columns);
         const normalized = this.normalizeDetailItem(card);
         const projectId = normalized.projectId;
+        this.itemColumns.set(projectId, meta.columns);
+        this.loadedProjectId = projectId;
         this.autosave.reset(normalized);
         this.labelsSession.syncWithObservedItems([normalized]);
         this.acl.syncFrom(normalized);
@@ -476,6 +501,7 @@ export class ItemDetail implements OnInit {
       });
     const stop = startLiveRefresh({
       enabled: () =>
+        !this.projectUnresolved &&
         !this.loading() &&
         this.routeNumber() > 0 &&
         !this.autosave.hasChanges() &&
@@ -485,6 +511,7 @@ export class ItemDetail implements OnInit {
       fetch: () => {
         const number = this.routeNumber();
         const card = this.item();
+        const moveGeneration = this.projectMoveGeneration;
         const projectId =
           card && card.projectId > 0
             ? card.projectId
@@ -492,25 +519,35 @@ export class ItemDetail implements OnInit {
         const scopedId = scopedProjectId(projectId);
         const etag = this.itemPollEtag.get(number, scopedId);
         return forkJoin({
-          meta: resolveBoardMetaConditional(this.api, this.boardMetaEtag || null),
+          meta: this.itemColumns.poll(scopedId),
           card: this.api.itemByNumberConditional(number, scopedId, etag),
         }).pipe(
-          tap(({ meta, card: cardRes }) => {
-            this.itemPollEtag.remember(number, scopedId, cardRes.etag);
-            if (meta.status === 'ok' && meta.etag) this.boardMetaEtag = meta.etag;
-          }),
+          tap(({ card: cardRes }) => this.itemPollEtag.remember(number, scopedId, cardRes.etag)),
           map(({ meta, card: cardRes }) => ({
-            metaColumns: meta.status === 'ok' ? meta.body.columns : null,
+            meta,
             card: cardRes.status === 'ok' ? cardRes.body : null,
+            moveGeneration,
+            askedProjectId: card?.projectId,
           })),
         );
       },
-      apply: ({ metaColumns, card }) => {
+      apply: ({ meta, card, moveGeneration, askedProjectId }) => {
+        if (
+          moveGeneration !== this.projectMoveGeneration ||
+          askedProjectId !== this.item()?.projectId
+        ) {
+          // Read before a move, by this user or by someone else. Its ETag is remembered already
+          // and would answer 304 from now on.
+          this.itemPollEtag.clear();
+          return;
+        }
         if (this.autosave.hasChanges() || this.listDragging() || this.busy()) return;
         this.error.set('');
-        if (metaColumns) this.allColumns.set(metaColumns);
+        if (meta.status === 'ok')
+          this.itemColumns.set(askedProjectId, meta.body.columns, meta.etag);
         if (!card) return;
-        if (card.number !== this.routeNumber()) return;
+        const shown = this.item();
+        if (shown ? card.id !== shown.id : card.number !== this.routeNumber()) return;
         const next = this.normalizeDetailItem(card);
         this.labelsSession.syncWithObservedItems([next]);
         if (this.item() && sameJson(this.item(), next)) return;
@@ -520,6 +557,30 @@ export class ItemDetail implements OnInit {
       ...zoneAwareTimers(this.zone),
     });
     this.destroyRef.onDestroy(stop);
+  }
+
+  /**
+   * An item gets a new number in the project it moves to, and its old one may name another item
+   * there. Keeps the URL on the item shown, without reloading it: drafts stay.
+   */
+  private followItemUrl() {
+    const card = this.item();
+    if (!card || !scopedProjectId(card.projectId)) return;
+    untracked(() => {
+      if (this.replacingUrl) return;
+      const movedAway = (this.routeProjectId ?? this.loadedProjectId) !== card.projectId;
+      if (card.number === this.routeNumber() && !movedAway) return;
+      this.replacingUrl = true;
+      void this.router
+        .navigate(['/items', card.number], {
+          queryParams: { project: card.projectId },
+          replaceUrl: true,
+        })
+        .finally(() => (this.replacingUrl = false));
+      // Commands are saved under the number: a choice not saved yet is dropped, or it would go to
+      // another item. A move of our own waits for it; only a move by someone else gets here.
+      this.itemCommands.load(card.number, scopedProjectId(card.projectId));
+    });
   }
 
   private normalizeDetailItem(card: Item): Item {
@@ -560,7 +621,7 @@ export class ItemDetail implements OnInit {
     const scopedId = scopedProjectId(projectId);
     const load$ = () =>
       forkJoin({
-        meta: fetchBoardMeta(this.api),
+        meta: fetchBoardMeta(this.api, scopedId),
         // Unconditional GET; the next poll fills the ETag store on its first 200.
         card: this.api.itemByNumber(number, scopedId),
       });
@@ -572,12 +633,28 @@ export class ItemDetail implements OnInit {
         }),
         finalize(() => this.loading.set(false)),
       );
-    if (projectId > 0 && projectId !== this.projectSession.activeId()) {
+    return this.projectSession.whenLoaded().pipe(
+      switchMap(() =>
+        this.withProjectShown(
+          projectId,
+          defer(() => settleLoad(load$())),
+        ),
+      ),
+    );
+  }
+
+  /** Switch to the item's project first when another one is shown. */
+  private withProjectShown<T>(projectId: number, load: Observable<T>): Observable<T> {
+    if (
+      projectId > 0 &&
+      projectId !== this.projectSession.activeId() &&
+      !this.projectSession.hasNoProjects() // the switch could only fail
+    ) {
       // Temporary listener so switchTo keeps switching until endSwitch (L-037).
       // Do not leave a permanent onSwitched — that would block header switches.
       const releaseListener = this.projectSession.onSwitched(() => undefined);
       return this.projectSession.switchTo(projectId).pipe(
-        switchMap(() => settleLoad(load$())),
+        switchMap(() => load),
         catchError((error) => {
           this.error.set(errorMessage(error));
           this.loading.set(false);
@@ -591,7 +668,32 @@ export class ItemDetail implements OnInit {
         }),
       );
     }
-    return settleLoad(load$());
+    return load;
+  }
+
+  /**
+   * A move waits for saves whose answer can put back the project or the labels (access replaces the
+   * whole item, labels may adopt a move), and for commands, which are saved under the old number.
+   */
+  readonly moveLocked = computed(
+    () =>
+      this.projectSaving() ||
+      this.itemLabels.saving() ||
+      this.acl.saving() ||
+      this.itemCommands.saving() ||
+      this.itemCommands.isDirty(),
+  );
+
+  /**
+   * A status chosen just before a move is saved first: the new project may not have that column,
+   * and the save would be refused from then on. Not a computed: a form value is not a signal.
+   */
+  statusUnsaved() {
+    const card = this.item();
+    return (
+      !!card &&
+      (this.autosave.savingColumn() || this.form.controls.columnId.value !== card.columnId)
+    );
   }
 
   onProjectChange(event: Event) {
@@ -599,7 +701,7 @@ export class ItemDetail implements OnInit {
     const nextId = Number(select.value);
     const card = this.item();
     if (!card || !Number.isFinite(nextId) || nextId <= 0) return;
-    if (nextId === card.projectId || this.projectSaving()) {
+    if (nextId === card.projectId || this.moveLocked() || this.statusUnsaved()) {
       select.value = String(card.projectId);
       return;
     }
@@ -613,7 +715,7 @@ export class ItemDetail implements OnInit {
    */
   moveToProject(nextId: number, select?: HTMLSelectElement) {
     const card = this.item();
-    if (!card || this.projectSaving()) return;
+    if (!card || this.moveLocked() || this.statusUnsaved()) return;
     const generation = ++this.projectMoveGeneration;
     this.projectSaving.set(true);
     this.projectMoveError.set('');
@@ -624,6 +726,10 @@ export class ItemDetail implements OnInit {
         const projectId = typeof updated.projectId === 'number' ? updated.projectId : nextId;
         this.autosave.applyProjectSave({
           projectId,
+          number: updated.number ?? card.number,
+          labels: updated.labels,
+          columnId: updated.columnId ?? card.columnId,
+          doneAt: updated.doneAt,
           updatedAt: updated.updatedAt || card.updatedAt,
         });
         if (this.projectSession.activeId() === projectId) {
@@ -717,7 +823,8 @@ export class ItemDetail implements OnInit {
     );
   }
   async canLeave(): Promise<boolean> {
-    if (this.deleted) return true;
+    // Replacing the URL after a move stays on this item.
+    if (this.deleted || this.replacingUrl) return true;
     if (
       this.prLinks.saving() ||
       this.relatedItems.saving() ||
@@ -867,10 +974,7 @@ export class ItemDetail implements OnInit {
 
   applyCommandsToAllItems() {
     if (!this.canAdministerCommandTemplates()) return;
-    this.commands.applyToAllItems(undefined, () => {
-      const card = this.item();
-      if (card) this.itemCommands.load(card.number);
-    });
+    this.commands.applyToAllItems(undefined, () => this.itemCommands.reload());
   }
 
   setCommandDefaults() {
@@ -880,10 +984,7 @@ export class ItemDetail implements OnInit {
 
   deleteCatalogCommand(id: number) {
     if (!this.canAdministerCommandTemplates()) return;
-    this.commands.delete(id, () => {
-      const card = this.item();
-      if (card) this.itemCommands.load(card.number);
-    });
+    this.commands.delete(id, () => this.itemCommands.reload());
   }
 
   @HostListener('document:click', ['$event'])

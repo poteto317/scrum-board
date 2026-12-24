@@ -49,20 +49,20 @@ func TestViewableProjectItems(t *testing.T) {
 		}
 		return true
 	}
-	if got := ids(&User{ID: member}); !equal(got, []int64{10, 13, 15}) {
+	if got := ids(&User{ID: member, memberOf: someProjects([]int64{1})}); !equal(got, []int64{10, 13, 15}) {
 		t.Fatalf("member sees %v", got)
 	}
-	if got := ids(&User{ID: stranger}); !equal(got, []int64{10, 15}) {
+	if got := ids(&User{ID: stranger, memberOf: someProjects([]int64{1})}); !equal(got, []int64{10, 15}) {
 		t.Fatalf("stranger sees %v", got)
 	}
-	if got := ids(&User{ID: owner}); !equal(got, []int64{10, 13, 14, 15}) {
+	if got := ids(&User{ID: owner, memberOf: someProjects([]int64{1})}); !equal(got, []int64{10, 13, 14, 15}) {
 		t.Fatalf("owner sees %v", got)
 	}
 	// 許可の一覧が読めていなくても（空）、制限付きは持ち主以外に見せない。
-	if got := viewableProjectItems(items, map[int64]ItemACL{}, 1, &User{ID: member}, false); len(got) != 2 {
+	if got := viewableProjectItems(items, map[int64]ItemACL{}, 1, &User{ID: member, memberOf: someProjects([]int64{1})}, false); len(got) != 2 {
 		t.Fatalf("without entries a restricted item must stay hidden: %d", len(got))
 	}
-	if got := viewableProjectItems(nil, entries, 1, &User{ID: member}, false); got == nil || len(got) != 0 {
+	if got := viewableProjectItems(nil, entries, 1, &User{ID: member, memberOf: someProjects([]int64{1})}, false); got == nil || len(got) != 0 {
 		t.Fatalf("no items: %#v", got)
 	}
 }

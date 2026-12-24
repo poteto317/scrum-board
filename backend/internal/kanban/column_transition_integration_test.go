@@ -22,14 +22,9 @@ type transitionFixture struct {
 func newTransitionFixture(t *testing.T) transitionFixture {
 	t.Helper()
 	db := mysqlTestDB(t, "")
-	f := transitionFixture{db: db, repo: MySQLRepository{DB: db}, columns: map[string]int64{"Todo": 1, "Doing": 2, "Done": 3}}
-	closeColumn, err := f.repo.CreateColumn(context.Background(), "Close")
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.columns["Close"] = closeColumn.ID
+	f := transitionFixture{db: db, repo: MySQLRepository{DB: db}, columns: map[string]int64{"Todo": 1, "Doing": 2, "Done": 3, "Close": 5}}
 	// The seed item sits in Todo and would shift the positions the tests read.
-	if err = f.repo.DeleteItem(context.Background(), 1); err != nil {
+	if err := f.repo.DeleteItem(context.Background(), 1); err != nil {
 		t.Fatal(err)
 	}
 	return f
@@ -308,7 +303,7 @@ func TestMySQLWeeklyReportSuggestionsFinishedColumnsOnly(t *testing.T) {
 			want[item.Number] = true
 		}
 	}
-	got, err := f.repo.ListWeeklyReportSuggestions(context.Background(), User{ID: 1, LoginName: "admin", DisplayName: "admin"}, weekStart)
+	got, err := f.repo.ListWeeklyReportSuggestions(context.Background(), User{ID: 1, LoginName: "admin", DisplayName: "admin", Role: RoleAdmin}, weekStart)
 	if err != nil {
 		t.Fatal(err)
 	}

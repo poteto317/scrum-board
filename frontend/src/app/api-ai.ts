@@ -46,6 +46,7 @@ export type ProjectAIProposalKind =
   | 'status_change'
   | 'description_edit'
   | 'item_create'
+  | 'column_create'
   | 'recurring_create'
   | 'recurring_set_enabled'
   | 'recurring_delete';
@@ -112,6 +113,16 @@ export type AIUsage = {
   configured: boolean;
 };
 
+/** 呼び出したユーザーの、今日の件数（1 種類分） */
+export type AIDailyQuota = { limit: number; used: number; remaining: number };
+
+/** 今日の残り。上限の無い種類は null。resetAt は、使った件数が 0 に戻る時刻 */
+export type AIDaily = {
+  resetAt: string;
+  chat: AIDailyQuota | null;
+  format: AIDailyQuota | null;
+};
+
 export type AICredits = {
   limitTokens: number | null;
   usedTokens: number;
@@ -120,6 +131,8 @@ export type AICredits = {
   approximate: boolean;
   period: string;
   configured: boolean;
+  /** 1 日の上限が掛からない人は null。前の版のサーバーの応答には無い */
+  daily?: AIDaily | null;
 };
 
 export function aiApi(http: HttpClient) {

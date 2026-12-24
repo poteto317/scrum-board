@@ -1,5 +1,4 @@
-// authHeader is Basic; apiKey is sent as X-Api-Key. loadConfig sets at most one of them.
-export type Config = { baseUrl: string; authHeader: string | null; apiKey: string | null };
+export type Config = { baseUrl: string; apiKey: string | null };
 
 // Printable ASCII without space: the key becomes a header value, so anything else would make fetch throw
 // (surfacing as a misleading network_error) or allow header injection.
@@ -28,23 +27,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     throw new Error('invalid_api_key');
   }
 
-  const user = env.SCRUM_BOARD_AUTH_USER;
-  const pass = env.SCRUM_BOARD_AUTH_PASSWORD;
-  const hasAuthCreds =
-    user !== undefined && user !== '' && pass !== undefined && pass !== '';
-
-  // One rule for every credential: never send it over plain http to a non-loopback host.
-  const sendsCredential = apiKey !== null || hasAuthCreds;
-  if (sendsCredential && parsed.protocol === 'http:' && !isLoopbackHostname(parsed.hostname)) {
+  if (apiKey !== null && parsed.protocol === 'http:' && !isLoopbackHostname(parsed.hostname)) {
     throw new Error('insecure_auth_transport');
   }
 
-  // With a key, Basic is not sent: no real password on the wire and no Basic failure counter spent.
-  if (apiKey !== null) {
-    return { baseUrl, authHeader: null, apiKey };
-  }
-  const authHeader = hasAuthCreds
-    ? `Basic ${Buffer.from(`${user}:${pass}`, 'utf8').toString('base64')}`
-    : null;
-  return { baseUrl, authHeader, apiKey: null };
+  return { baseUrl, apiKey };
 }

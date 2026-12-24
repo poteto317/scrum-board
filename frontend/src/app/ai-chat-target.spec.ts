@@ -3,6 +3,7 @@ import {
   aiChatPageQueryParams,
   conversationQueryParams,
   detailChatAction,
+  isAiChatPageRoute,
   isAiChatRoute,
   isSameItem,
   isUnchangedItem,
@@ -75,6 +76,14 @@ describe('ai-chat-target', () => {
     });
   });
 
+  it('recognizes the dedicated AI chat page with a query or a trailing slash (#374)', () => {
+    expect(isAiChatPageRoute('/ai-chat')).toBe(true);
+    expect(isAiChatPageRoute('/ai-chat/?project=1')).toBe(true);
+    expect(isAiChatPageRoute('/ai-chat#x')).toBe(true);
+    expect(isAiChatPageRoute('/')).toBe(false);
+    expect(isAiChatPageRoute('/items/12')).toBe(false);
+  });
+
   it('is true except login, ai-chat, and solution routes', () => {
     expect(isAiChatRoute('/')).toBe(true);
     expect(isAiChatRoute('/?project=1')).toBe(true);
@@ -96,6 +105,7 @@ describe('ai-chat-target', () => {
     expect(isAiChatRoute('/ai-chat/')).toBe(false);
     expect(isAiChatRoute('/login')).toBe(false);
     expect(isAiChatRoute('/login/')).toBe(false);
+    expect(isAiChatRoute('/signup')).toBe(false);
   });
 
   it('isUnchangedItem compares the content too: number itemId title canEdit', () => {

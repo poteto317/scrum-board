@@ -23,10 +23,6 @@ export function readSavedSidebarWidthPx(storage: Storage = localStorage): number
   }
 }
 
-export function readSidebarWidthPx(storage: Storage = localStorage): number {
-  return readSavedSidebarWidthPx(storage) ?? SIDEBAR_WIDTH_DEFAULT_PX;
-}
-
 export function writeSidebarWidthPx(px: number, storage: Storage = localStorage): void {
   try {
     storage.setItem(SIDEBAR_WIDTH_PX_KEY, String(clampSidebarWidthPx(px)));

@@ -108,6 +108,17 @@ func kindOf(t *testing.T, err error) (string, int) {
 	return failure.Kind, failure.Status
 }
 
+func assertReason(t *testing.T, label string, err error, want string) {
+	t.Helper()
+	var failure *Failure
+	if !errors.As(err, &failure) {
+		t.Fatalf("%s: error is not a *Failure: %v", label, err)
+	}
+	if got := failure.FailureReason(); got != want {
+		t.Fatalf("%s: reason=%q, want %q", label, got, want)
+	}
+}
+
 func assertNoLeak(t *testing.T, label string, err error) {
 	t.Helper()
 	for _, text := range []string{err.Error(), fmt.Sprintf("%v", err), fmt.Sprintf("%+v", err), fmt.Sprintf("%#v", err)} {
@@ -197,6 +208,7 @@ func TestFormatRejectsOutputThatIsNotTheExpectedJSON(t *testing.T) {
 		"wrong type":       messageJSON("end_turn", `{"title":1,"description":"b"}`),
 		"trailing data":    messageJSON("end_turn", `{"title":"a","description":"b"} {}`),
 		"no text blocks":   messageJSON("end_turn"),
+		"empty text":       messageJSON("end_turn", ""),
 		"array":            messageJSON("end_turn", `[]`),
 		"garbled response": `<html>` + secretReply,
 	} {
@@ -208,6 +220,14 @@ func TestFormatRejectsOutputThatIsNotTheExpectedJSON(t *testing.T) {
 		if kind, _ := kindOf(t, err); kind != "invalid_output" {
 			t.Fatalf("%s: kind=%s", name, kind)
 		}
+		reason := "parse"
+		switch name {
+		case "no text blocks", "empty text":
+			reason = "no_text"
+		case "garbled response":
+			reason = "response"
+		}
+		assertReason(t, name, err, reason)
 		assertNoLeak(t, name, err)
 	}
 }
@@ -248,6 +268,9 @@ func TestFormatClassifiesStopReasonsAndHTTPStatuses(t *testing.T) {
 		}
 		if f.requests.Load() != 1 {
 			t.Fatalf("%s: %d requests; retries must be off", name, f.requests.Load())
+		}
+		if want := map[string]string{"tool use": "stop_reason", "pause turn": "stop_reason", "broken success": "response"}[name]; want != "" {
+			assertReason(t, name, err, want)
 		}
 		assertNoLeak(t, name, err)
 	}
@@ -351,5 +374,6 @@ func TestFormatTreatsANullResponseBodyAsInvalidOutput(t *testing.T) {
 	if kind, _ := kindOf(t, err); kind != "invalid_output" {
 		t.Fatalf("kind=%s", kind)
 	}
+	assertReason(t, "null body", err, "empty_body")
 	assertNoLeak(t, "null body", err)
 }

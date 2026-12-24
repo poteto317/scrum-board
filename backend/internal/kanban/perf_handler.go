@@ -1,38 +1,22 @@
 package kanban
 
 import (
-	"errors"
 	"net/http"
-	"strconv"
 )
 
 func failPerf(w http.ResponseWriter, err error) {
-	if errors.Is(err, ErrNotFound) {
-		reply(w, 404, map[string]string{"message": "計測記録が見つかりません。"})
-		return
-	}
-	fail(w, err)
+	failNotFound(w, err, "計測記録が見つかりません。")
 }
 
 func perfPathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	n, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || n <= 0 {
-		invalid(w, "計測記録IDが不正です。")
-		return 0, false
-	}
-	return n, true
-}
-
-func (h handler) requirePerfProjectID(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	return h.requireQueryProjectID(w, r)
+	return pathID(w, r, "id", "計測記録IDが不正です。")
 }
 
 func (h handler) listPerfRecords(w http.ResponseWriter, r *http.Request) {
-	if _, ok := CurrentUser(r.Context()); !ok {
-		reply(w, 401, map[string]string{"message": msgLoginRequired})
+	if _, ok := requireUser(w, r); !ok {
 		return
 	}
-	projectID, ok := h.requirePerfProjectID(w, r)
+	projectID, ok := h.requireQueryProjectID(w, r)
 	if !ok {
 		return
 	}
@@ -53,15 +37,14 @@ func (h handler) listPerfRecords(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h handler) getPerfRecord(w http.ResponseWriter, r *http.Request) {
-	if _, ok := CurrentUser(r.Context()); !ok {
-		reply(w, 401, map[string]string{"message": msgLoginRequired})
+	if _, ok := requireUser(w, r); !ok {
 		return
 	}
 	id, ok := perfPathID(w, r)
 	if !ok {
 		return
 	}
-	projectID, ok := h.requirePerfProjectID(w, r)
+	projectID, ok := h.requireQueryProjectID(w, r)
 	if !ok {
 		return
 	}
@@ -77,12 +60,11 @@ func (h handler) getPerfRecord(w http.ResponseWriter, r *http.Request) {
 const perfCreateMaxBodyBytes = 1 << 20
 
 func (h handler) createPerfRecord(w http.ResponseWriter, r *http.Request) {
-	actor, ok := CurrentUser(r.Context())
+	actor, ok := requireUser(w, r)
 	if !ok {
-		reply(w, 401, map[string]string{"message": msgLoginRequired})
 		return
 	}
-	projectID, ok := h.requirePerfProjectID(w, r)
+	projectID, ok := h.requireQueryProjectID(w, r)
 	if !ok {
 		return
 	}
@@ -104,16 +86,14 @@ func (h handler) createPerfRecord(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h handler) deletePerfRecord(w http.ResponseWriter, r *http.Request) {
-	_, ok := CurrentUser(r.Context())
-	if !ok {
-		reply(w, 401, map[string]string{"message": msgLoginRequired})
+	if _, ok := requireUser(w, r); !ok {
 		return
 	}
 	id, ok := perfPathID(w, r)
 	if !ok {
 		return
 	}
-	projectID, ok := h.requirePerfProjectID(w, r)
+	projectID, ok := h.requireQueryProjectID(w, r)
 	if !ok {
 		return
 	}

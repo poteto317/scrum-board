@@ -8,6 +8,7 @@ import { Column, Item } from './models';
 import { ProjectBoardCache } from './project-board-cache';
 import { ProjectSession } from './project-session';
 import { ProjectSwitcher } from './project-switcher';
+import { itemFixture } from './test/item-fixture';
 
 @Component({ standalone: true, template: '' })
 class SpecStubPage {}
@@ -85,26 +86,7 @@ describe('ProjectSwitcher', () => {
   ];
 
   function cacheItem(id: number, projectId: number, columnId: number): Item {
-    return {
-      id,
-      number: id,
-      projectId,
-      columnId,
-      title: `t${id}`,
-      description: '',
-      position: 0,
-      backlogPosition: 0,
-      offsetY: 0,
-      prUrls: [],
-      relatedItems: [],
-      assignee: '',
-      closeReason: '',
-      solution: '',
-      favorite: false,
-      dueAt: null,
-      createdAt: '',
-      updatedAt: '',
-    };
+    return itemFixture({ id, projectId, columnId, title: `t${id}`, position: 0 });
   }
 
   function setup(extra: Record<string, unknown> = {}, routerRoutes: Routes = []) {

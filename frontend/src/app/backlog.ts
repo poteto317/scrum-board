@@ -1,4 +1,3 @@
-import { columnsForProject } from './column-scope';
 import { Modal } from './modal';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
@@ -19,9 +18,18 @@ import {
   ChangeDetectionStrategy,
 } from '@angular/core';
 import { Location } from '@angular/common';
-import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { EMPTY, Observable, Subscription, finalize, forkJoin, map, mergeMap, tap } from 'rxjs';
+import {
+  EMPTY,
+  Observable,
+  Subscription,
+  filter,
+  finalize,
+  forkJoin,
+  map,
+  mergeMap,
+  tap,
+} from 'rxjs';
 import { mergeBacklogBoardPoll } from './backlog-board-poll';
 import {
   ConditionalGetResult,
@@ -35,15 +43,12 @@ import { computeAutoScrollDelta, computeDropSlot, moveItem, targetIndex } from '
 import { mergeReorderedCards } from './backlog-reorder-merge';
 import { applyBoardDataWithActiveSync } from './board-active-sync';
 import { normalizeBoardMeta } from './board-data';
-import { textLimit } from './form-validation';
 import { formatItemNumber } from './item-number';
 import { viewAccessLabel } from './item-acl';
 import { itemAppPath } from './item-link';
 import { AppOrigin } from './app-origin';
-import { CopyCommandFeedback } from './copy-command-feedback';
 import { CopyFeedbackBanner } from './copy-feedback-banner';
-import { CopyLinkFeedback } from './copy-link-feedback';
-import { LatestCopyFeedback } from './latest-copy-feedback';
+import { createItemCopyActions } from './item-copy-actions';
 import { scheduleScrollRestore } from './list-scroll-restore';
 import { isUnmodifiedPrimaryClick } from './primary-click';
 import {
@@ -57,28 +62,20 @@ import { ListFilterBar } from './list-filter-bar';
 import { ListFilterSession } from './list-filter-session';
 import { LabelCatalogChange, applyLabelCatalogChangeToItems } from './label';
 import { LabelBadges } from './label-badges';
-import { LabelPicker } from './label-picker';
-import { LabelsSession } from './labels-session';
+import { LabelsSession, followProjectLabels } from './labels-session';
 import { BoardMeta, Item, Column } from './models';
 import { sameJson, startLiveRefresh, zoneAwareTimers } from './live-refresh';
 import { itemsForActiveProject } from './project-items';
 import { ProjectBoardCache } from './project-board-cache';
 import { ProjectSession } from './project-session';
 import { bindProjectSwitchReload } from './project-switch-reload';
-import { TODO_COLUMN_MISSING, todoColumnId } from './todo-column';
 import { AuthSession } from './auth-session';
-import { ItemTemplateCreatePanel } from './item-template-create-panel';
 import { ItemTemplatesCreateSession } from './item-templates-create-session';
 import { ATTACHMENT_IMAGE_ACCEPT } from './attachment-image';
-import {
-  CreateItemPendingAttachments,
-  resolveCreateAttachProjectId,
-  uploadCreateItemPendingAttachments,
-} from './create-item-pending-attachments';
-import { clipboardFilesToAttach } from './paste-content';
 import { scopedProjectId } from './api-query';
-import { CommandMenu } from './command-menu';
 import { CommandMenuList } from './command-menu-list';
+import { AddItemPanel } from './add-item-panel';
+import { AddItemDraft } from './add-item-draft';
 
 type RowBounds = { top: number; height: number };
 type RowSnapshot = { elements: HTMLElement[]; bounds: RowBounds[]; scrollOffset: number };
@@ -86,15 +83,13 @@ type RowSnapshot = { elements: HTMLElement[]; bounds: RowBounds[]; scrollOffset:
 @Component({
   selector: 'app-backlog',
   imports: [
-    ReactiveFormsModule,
+    AddItemPanel,
     RouterLink,
     Modal,
     ListFilterBar,
     LabelBadges,
-    LabelPicker,
     CopyFeedbackBanner,
     CommandMenuList,
-    ItemTemplateCreatePanel,
   ],
   templateUrl: './backlog.html',
   styleUrl: './backlog.css',
@@ -113,7 +108,7 @@ export class Backlog implements OnInit {
   /** Template-safe busy flag while active project reload is in flight. */
   readonly projectSwitching = computed(() => this.projectSession.switching());
   private backlogLoadGeneration = 0;
-  /** ETag by resource for fetchKey 0 on this page. */
+  /** ETag by resource for the last load or poll. */
   private backlogEtag = '';
   private boardMetaEtag = '';
   private projectSwitchSub?: Subscription;
@@ -122,32 +117,23 @@ export class Backlog implements OnInit {
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
   private readonly zone = inject(NgZone);
-  private readonly appOrigin = inject(AppOrigin);
-  private readonly copyStatus = new LatestCopyFeedback(this.destroyRef);
-  private readonly linkCopy = new CopyLinkFeedback(this.destroyRef, this.copyStatus);
-  private readonly commandCopy = new CopyCommandFeedback(this.destroyRef, this.copyStatus);
-  readonly copyLinkAnnouncement = this.linkCopy.message;
-  readonly copyCommandAnnouncement = this.commandCopy.message;
-  readonly copyFeedback = this.copyStatus.message;
-  readonly copyFeedbackKind = this.copyStatus.kind;
-  readonly commandMenu = new CommandMenu({
+  private readonly copyActions = createItemCopyActions({
     api: this.api,
-    appOrigin: this.appOrigin,
-    commandCopy: this.commandCopy,
+    appOrigin: inject(AppOrigin),
+    destroyRef: this.destroyRef,
     zone: this.zone,
     injector: this.injector,
   });
+  readonly copyLinkAnnouncement = this.copyActions.copyLinkAnnouncement;
+  readonly copyCommandAnnouncement = this.copyActions.copyCommandAnnouncement;
+  readonly copyFeedback = this.copyActions.copyFeedback;
+  readonly copyFeedbackKind = this.copyActions.copyFeedbackKind;
+  readonly commandMenu = this.copyActions.commandMenu;
   /** An alias of commandMenu.openItemId that backlog.spec reads. */
   readonly openCommandItemId = this.commandMenu.openItemId;
   readonly listFilter = inject(ListFilterSession);
   readonly labelsSession = inject(LabelsSession);
   readonly managingLabels = signal(false);
-  readonly newItemLabelIds = signal<number[]>([]);
-  readonly createPending = new CreateItemPendingAttachments();
-  readonly pendingFiles = this.createPending.pendingFiles;
-  readonly pendingHint = this.createPending.pendingHint;
-  readonly pendingBusy = this.createPending.pendingBusy;
-  readonly createAttachError = signal('');
   readonly attachmentAccept = ATTACHMENT_IMAGE_ACCEPT;
   private readonly backlogScroll = viewChild<ElementRef<HTMLElement>>('backlogScroll');
   private readonly listContainer = viewChild<ElementRef<HTMLElement>>('listContainer');
@@ -158,8 +144,7 @@ export class Backlog implements OnInit {
   private dragRows: RowSnapshot | null = null;
 
   readonly items = signal<Item[]>([]);
-  private readonly allColumns = signal<Column[]>([]);
-  readonly columns = computed(() => columnsForProject(this.allColumns(), this.projectSession.activeId()));
+  readonly columns = signal<Column[]>([]);
   readonly loading = signal(true);
   /**
    * True while the backlog of an earlier visit is on screen and the fresh one is still on its way
@@ -176,6 +161,22 @@ export class Backlog implements OnInit {
   readonly dropSlot = signal<number | null>(null);
   readonly modal = signal<'item' | null>(null);
   readonly formError = signal('');
+  private readonly addDraft = new AddItemDraft({
+    api: this.api,
+    projectSession: this.projectSession,
+    itemTemplates: this.itemTemplates,
+    saving: this.saving,
+    formError: this.formError,
+  });
+  readonly itemForm = this.addDraft.form;
+  readonly titleErrorArmed = this.addDraft.titleErrorArmed;
+  readonly newItemLabelIds = this.addDraft.labelIds;
+  readonly newItemLabelNotice = this.addDraft.labelNotice;
+  readonly createPending = this.addDraft.pending;
+  readonly pendingFiles = this.createPending.pendingFiles;
+  readonly pendingHint = this.createPending.pendingHint;
+  readonly pendingBusy = this.createPending.pendingBusy;
+  readonly createAttachError = this.addDraft.attachError;
   readonly appliedFilter = computed(() =>
     appliedListFilter(
       this.listFilter.filter('backlog'),
@@ -214,6 +215,8 @@ export class Backlog implements OnInit {
   );
   readonly canReorder = computed(
     () =>
+      // The server reorders the backlog of the active project only.
+      !this.projectSession.ephemeralActiveView() &&
       !this.loading() &&
       !this.saving() &&
       !this.reordering() &&
@@ -228,18 +231,18 @@ export class Backlog implements OnInit {
     for (const column of this.columns()) map.set(column.id, column.name);
     return map;
   });
-  readonly itemForm = new FormGroup({
-    title: new FormControl('', { nonNullable: true, validators: [textLimit(200, true)] }),
-    description: new FormControl('', { nonNullable: true, validators: [textLimit(10000)] }),
-  });
-  /** The title error is armed only when the add button was pressed with an invalid title, never by blur (#255). */
-  readonly titleErrorArmed = signal(false);
+
+  constructor() {
+    followProjectLabels(
+      () => this.projectSession.shownProjectId(),
+      () => this.addDraft.dropLabels(),
+    );
+  }
 
   ngOnInit() {
     this.aiChat.setBacklog();
     this.load({ useCache: true });
     this.listFilter.load();
-    this.labelsSession.load();
     this.labelsSession.changes$
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((change) => this.applyCatalogLabelChange(change));
@@ -270,10 +273,10 @@ export class Backlog implements OnInit {
         this.error.set('');
         this.labelsSession.syncWithObservedItems(items);
         const itemsChanged = !sameJson(this.items(), items);
-        const columnsChanged = !sameJson(this.allColumns(), columns);
+        const columnsChanged = !sameJson(this.columns(), columns);
         if (itemsChanged || columnsChanged) this.rememberBacklogCache(items, columns);
         if (itemsChanged) this.items.set(items);
-        if (columnsChanged) this.allColumns.set(columns);
+        if (columnsChanged) this.columns.set(columns);
       },
       ...zoneAwareTimers(this.zone),
     });
@@ -338,6 +341,7 @@ export class Backlog implements OnInit {
         next: ({ backlog, board }) => {
           if (generation !== this.backlogLoadGeneration) return;
           if (backlog.status !== 'ok' || board.status !== 'ok') return;
+          if (this.belongsToAnotherProject(board)) return;
           this.rememberEtagsFromOk(backlog, board);
           const normalized = normalizeBoardMeta(board.body);
           applyBoardDataWithActiveSync(this.projectSession, normalized, (meta) => {
@@ -345,7 +349,7 @@ export class Backlog implements OnInit {
             this.rememberBacklogCache(backlog.body.items, meta.columns);
             // Unchanged since the cached view: skip rebuilding every card.
             if (!sameJson(this.items(), backlog.body.items)) this.items.set(backlog.body.items);
-            if (!sameJson(this.allColumns(), meta.columns)) this.allColumns.set(meta.columns);
+            if (!sameJson(this.columns(), meta.columns)) this.columns.set(meta.columns);
             // Schedule after data arrives so the first afterNextRender sees .backlog-scroll
             // (not the loading-only first paint).
             this.scheduleBacklogScrollRestore();
@@ -356,7 +360,7 @@ export class Backlog implements OnInit {
           // The error panel replaces the cached backlog, so nothing stale may stay in items().
           if (this.showingCached()) {
             this.items.set([]);
-            this.allColumns.set([]);
+            this.columns.set([]);
           }
           this.error.set(errorMessage(e));
         },
@@ -372,29 +376,28 @@ export class Backlog implements OnInit {
     if (!useCache) return;
     const activeId = this.projectSession.activeId();
     // Unlike the board, the cache is keyed by project and holds no settings that could name another one.
-    // A deep link views a project other than the saved one, but this fetch is not scoped to it.
-    if (
-      activeId == null ||
-      this.projectSession.switching() ||
-      this.projectSession.ephemeralActiveView()
-    ) {
-      return;
-    }
+    if (activeId == null || this.projectSession.switching()) return;
     const view = this.projectBoardCache.getBacklogView(activeId);
     if (!view) return;
     this.items.set(view.items);
-    this.allColumns.set(view.columns);
+    this.columns.set(view.columns);
     this.showingCached.set(true);
     this.scheduleBacklogScrollRestore();
   }
 
-  /** ETag keys use fetchKey 0 (backlog page does not pass projectId). */
   private pollBacklogBoard(): Observable<{ items: Item[]; columns: Column[] }> {
-    const prev = { items: this.items(), columns: this.allColumns() };
+    const prev = { items: this.items(), columns: this.columns() };
+    const generation = this.backlogLoadGeneration;
     return forkJoin({
       backlog: this.backlogGetConditional(this.backlogEtag || null),
       board: this.boardMetaGetConditional(this.boardMetaEtag || null),
     }).pipe(
+      filter(
+        ({ board }) =>
+          generation === this.backlogLoadGeneration && // else asked before a switch or a reload
+          !this.projectSession.switching() &&
+          !this.belongsToAnotherProject(board),
+      ),
       tap(({ backlog, board }) => this.rememberEtagsFromOk(backlog, board)),
       map(({ backlog, board }) => mergeBacklogBoardPoll(prev, backlog, board)),
       mergeMap((merged) => (merged ? [merged] : EMPTY)),
@@ -405,13 +408,25 @@ export class Backlog implements OnInit {
   private boardMetaGetConditional(
     etag?: string | null,
   ): Observable<ConditionalGetResult<BoardMeta>> {
-    return resolveBoardMetaConditional(this.api, etag);
+    return resolveBoardMetaConditional(this.api, this.projectIdForFetch(), etag);
   }
 
   private backlogGetConditional(
     etag?: string | null,
   ): Observable<ConditionalGetResult<{ items: Item[] }>> {
-    return resolveBacklogConditional(this.api, undefined, etag);
+    return resolveBacklogConditional(this.api, this.projectIdForFetch(), etag);
+  }
+
+  /** The project on screen; the server takes the active one while it is not known yet. */
+  private projectIdForFetch(): number | undefined {
+    return this.projectSession.activeId() ?? undefined;
+  }
+
+  private belongsToAnotherProject(board: ConditionalGetResult<BoardMeta>): boolean {
+    return (
+      board.status === 'ok' &&
+      this.projectSession.followServer(board.body.settings?.activeProjectId)
+    );
   }
 
   private rememberEtagsFromOk(
@@ -436,6 +451,7 @@ export class Backlog implements OnInit {
     if (cached) {
       this.items.set(cached);
     }
+    this.columns.set(this.cachedColumns(activeId));
     this.projectSwitchSub?.unsubscribe();
     this.backlogEtag = '';
     this.boardMetaEtag = '';
@@ -454,6 +470,7 @@ export class Backlog implements OnInit {
         next: ({ backlog, board }) => {
           if (generation !== this.backlogLoadGeneration) return;
           if (backlog.status !== 'ok' || board.status !== 'ok') return;
+          if (this.belongsToAnotherProject(board)) return;
           this.rememberEtagsFromOk(backlog, board);
           this.error.set('');
           const normalized = normalizeBoardMeta(board.body);
@@ -461,7 +478,7 @@ export class Backlog implements OnInit {
             this.labelsSession.syncWithObservedItems(backlog.body.items);
             this.rememberBacklogCache(backlog.body.items, meta.columns);
             this.items.set(backlog.body.items);
-            this.allColumns.set(meta.columns);
+            this.columns.set(meta.columns);
           });
         },
         error: (e) => {
@@ -471,18 +488,25 @@ export class Backlog implements OnInit {
       });
   }
 
+  /** A prefetched backlog has no columns, but a prefetched board does. */
+  private cachedColumns(projectId: number | null): Column[] {
+    if (projectId == null) return [];
+    return (
+      this.projectBoardCache.getBacklogView(projectId)?.columns ??
+      this.projectBoardCache.getBoardSnapshot(projectId)?.columns ??
+      []
+    );
+  }
+
   private rememberBacklogCache(items: Item[], columns: Column[]) {
     const activeId = this.projectSession.activeId();
-    // Not while viewing a deep link: the fetch is not scoped to it, so the key would be wrong.
-    if (activeId != null && activeId > 0 && !this.projectSession.ephemeralActiveView()) {
+    if (activeId != null && activeId > 0) {
       this.projectBoardCache.putBacklog(activeId, items, columns);
     }
   }
 
-  async copyItemLink(number: number, projectId?: number) {
-    const origin = await this.appOrigin.resolve();
-    const scopedId = scopedProjectId(projectId);
-    return this.linkCopy.copyItemNumber(number, origin, scopedId);
+  copyItemLink(number: number, projectId?: number) {
+    return this.copyActions.copyItemLink(number, projectId);
   }
 
   @HostListener('document:click', ['$event'])
@@ -550,13 +574,7 @@ export class Backlog implements OnInit {
     ) {
       return;
     }
-    this.itemForm.reset({ title: '', description: '' });
-    this.titleErrorArmed.set(false);
-    this.formError.set('');
-    this.newItemLabelIds.set([]);
-    this.createPending.clear();
-    this.itemTemplates.resetSelection();
-    this.itemTemplates.load(this.projectSession.activeId());
+    this.addDraft.reset();
     this.modal.set('item');
   }
 
@@ -581,73 +599,32 @@ export class Backlog implements OnInit {
   }
 
   onCreateDescriptionPaste(event: ClipboardEvent) {
-    const files = clipboardFilesToAttach(event.clipboardData);
-    if (!files.length) return;
-    event.preventDefault();
-    void this.createPending.queue(files, this.saving());
+    this.addDraft.paste(event);
   }
 
   onCreateAttachmentSelected(event: Event) {
-    const input = event.target as HTMLInputElement | null;
-    const list = input?.files;
-    if (!list?.length) return;
-    const files = Array.from(list);
-    if (input) input.value = '';
-    void this.createPending.queue(files, this.saving());
+    this.addDraft.selectFiles(event);
   }
 
   removeCreatePendingAt(index: number) {
-    this.createPending.removeAt(index, this.saving());
+    this.addDraft.removeFile(index);
+  }
+
+  chooseNewItemLabels(ids: number[]) {
+    this.addDraft.chooseLabels(ids);
   }
 
   addItem() {
-    if (this.itemForm.controls.title.invalid) this.titleErrorArmed.set(true);
-    if (this.itemForm.invalid || this.saving() || this.projectSession.switching()) return;
-    if (this.createPending.blockSubmitIfBusy()) return;
-    const todoId = todoColumnId(this.columns());
-    if (todoId == null) {
-      this.formError.set(TODO_COLUMN_MISSING);
-      return;
-    }
-    this.saving.set(true);
-    this.formError.set('');
-    const value = this.itemForm.getRawValue();
-    const labelIds = this.newItemLabelIds();
-    this.itemForm.disable({ emitEvent: false });
-    this.api
-      .createItem({
-        ...value,
-        title: value.title.trim(),
-        columnId: todoId,
-        ...(labelIds.length > 0 ? { labelIds } : {}),
-      })
-      .pipe(
-        finalize(() => {
-          this.saving.set(false);
-          this.itemForm.enable({ emitEvent: false });
-        }),
-      )
-      .subscribe({
-        next: (card) => {
-          this.items.update((list) => [...list, card]);
-          this.rememberBacklogCache(this.items(), this.columns());
-          this.newItemLabelIds.set([]);
-          const files = this.createPending.takeSnapshotAndClear();
-          const itemNumber = card.number;
-          const projectId = resolveCreateAttachProjectId(
-            card.projectId,
-            this.projectSession.activeId(),
-          );
-          this.modal.set(null);
-          uploadCreateItemPendingAttachments({
-            files,
-            upload: (file) =>
-              this.api.uploadAttachment(itemNumber, file, 'description', projectId),
-            onFailure: (message) => this.createAttachError.set(message),
-          });
-        },
-        error: (e) => this.formError.set(errorMessage(e)),
-      });
+    this.addDraft.submit({
+      blocked: () => this.projectSession.switching(),
+      columns: () => this.columns(),
+      created: (card) => {
+        this.items.update((list) => [...list, card]);
+        this.rememberBacklogCache(this.items(), this.columns());
+        return card;
+      },
+      closeDialog: () => this.modal.set(null),
+    });
   }
 
   private applyCatalogLabelChange(change: LabelCatalogChange) {

@@ -3,11 +3,17 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"io"
 	"log"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -36,7 +42,9 @@ type smallRepo struct {
 	bumpFail atomic.Bool
 }
 
-func (r *smallRepo) GetColumnByName(ctx context.Context, _ string) (kanban.Column, error) {
+func (r *smallRepo) ActiveProjectID(context.Context) (int64, error) { return 1, nil }
+
+func (r *smallRepo) GetColumnByName(ctx context.Context, _ int64, _ string) (kanban.Column, error) {
 	if d, ok := ctx.Deadline(); ok {
 		r.deadline.Store(d)
 	}
@@ -46,6 +54,18 @@ func (r *smallRepo) GetColumnByName(ctx context.Context, _ string) (kanban.Colum
 func (r *smallRepo) CreateItem(_ context.Context, in kanban.ItemInput) (kanban.Item, error) {
 	r.created.Add(1)
 	return kanban.Item{ID: 1, Number: 1, ColumnID: in.ColumnID, Title: in.Title, Description: in.Description}, nil
+}
+
+func (r *smallRepo) ReserveAIDailyUse(context.Context, int64, kanban.AIDailyKind, string, int) (bool, error) {
+	return true, nil
+}
+
+func (r *smallRepo) ReleaseAIDailyUse(context.Context, int64, kanban.AIDailyKind, string) error {
+	return nil
+}
+
+func (r *smallRepo) AIDailyUses(context.Context, int64, string) (map[kanban.AIDailyKind]int, error) {
+	return nil, nil
 }
 
 // Image-less path stubs: avoid nil-embedded Repository panics on AI chat POST.
@@ -79,6 +99,10 @@ func (r *smallRepo) UserBySessionID(_ context.Context, sessionID string, _ time.
 
 func (r *smallRepo) UserByFirebaseUID(context.Context, string) (kanban.User, error) {
 	return kanban.User{}, kanban.ErrNotFound
+}
+
+func (r *smallRepo) CreateProjectAPIKey(context.Context, int64, int64, string) (kanban.APIKeyCreated, error) {
+	return kanban.APIKeyCreated{}, kanban.ErrNotFound
 }
 
 func (r *smallRepo) CreateAPIKey(context.Context, int64, string) (kanban.APIKeyCreated, error) {
@@ -440,6 +464,7 @@ func TestWithAKeyTheProjectChatUsesToolsThroughTheRealChatter(t *testing.T) {
 	wantTools := []string{
 		"search_items", "get_item",
 		"propose_status_change", "propose_description_edit", "propose_item_create",
+		"propose_column_create",
 		"list_recurring_rules", "propose_recurring_create", "propose_recurring_set_enabled", "propose_recurring_delete",
 	}
 	gotNames := make([]string, 0, len(tools))
@@ -469,7 +494,11 @@ func (r *projectChatRepo) Columns(context.Context) ([]kanban.Column, error) {
 	return []kanban.Column{{ID: 1, Name: "Todo"}}, nil
 }
 
-func (r *projectChatRepo) ListLabels(context.Context) ([]kanban.Label, error) {
+func (r *projectChatRepo) ListLabels(context.Context, int64) ([]kanban.Label, error) {
+	return []kanban.Label{}, nil
+}
+
+func (r *projectChatRepo) ListUsableLabels(context.Context) ([]kanban.Label, error) {
 	return []kanban.Label{}, nil
 }
 
@@ -577,15 +606,15 @@ func TestWithRouteTimeoutsPicksTheLimitByRoute(t *testing.T) {
 		{http.MethodGet, "/api/projects/1/ai-chat", kanban.RequestTimeout},
 		{http.MethodPost, "/api/items/by-number/1/ai-chat", kanban.RequestTimeout},
 		// L-1009: POST multipart stays under TimeoutHandler (copied Request cleanup path).
-		{http.MethodPost, "/api/items/1/attachments", 60 * time.Second},
-		{http.MethodGet, "/api/items/by-number/1/attachments", 60 * time.Second}, // list
-		{http.MethodDelete, "/api/items/1/attachments/2", 60 * time.Second},
-		{http.MethodPost, "/api/projects/1/ai-chat-images", 60 * time.Second},
+		{http.MethodPost, "/api/items/1/attachments", 150 * time.Second},
+		{http.MethodGet, "/api/items/by-number/1/attachments", 150 * time.Second}, // list
+		{http.MethodDelete, "/api/items/1/attachments/2", 150 * time.Second},
+		{http.MethodPost, "/api/projects/1/ai-chat-images", 150 * time.Second},
 		{http.MethodGet, "/api/board", kanban.RequestTimeout},
 		// #340: ここで見るのは期限だけ（ストリームが TimeoutHandler を通らないことは
 		// TestWithRouteTimeoutsDoesNotBufferTheProjectChatStream）。他の経路の stream=1 は何も変えない。
 		{http.MethodPost, "/api/projects/1/ai-chat?stream=1", kanban.ProjectChatRequestTimeout},
-		{http.MethodPost, "/api/projects/1/ai-chat-images?stream=1", 60 * time.Second},
+		{http.MethodPost, "/api/projects/1/ai-chat-images?stream=1", 150 * time.Second},
 		{http.MethodPost, "/api/items/by-number/1/ai-chat?stream=1", kanban.RequestTimeout},
 		{http.MethodGet, "/api/projects/1/ai-chat?stream=1", kanban.RequestTimeout},
 	}
@@ -615,6 +644,56 @@ func TestWithRouteTimeoutsPicksTheLimitByRoute(t *testing.T) {
 		}
 		if hadDeadline {
 			t.Fatalf("content GET %s must not get a TimeoutHandler context deadline", target)
+		}
+	}
+}
+
+// deadlineRecorder is a ResponseWriter that the ResponseController can set deadlines on.
+type deadlineRecorder struct {
+	*httptest.ResponseRecorder
+	read, write time.Time
+}
+
+func (d *deadlineRecorder) SetReadDeadline(t time.Time) error  { d.read = t; return nil }
+func (d *deadlineRecorder) SetWriteDeadline(t time.Time) error { d.write = t; return nil }
+
+// 添付・AI チャット画像のアップロード POST だけ、元の w の読み書き期限を 150 秒に延ばす
+// （http.Server の 60 秒は TimeoutHandler の内側からは延ばせない）。他の経路は触らない。
+func TestWithRouteTimeoutsExtendsTheServerDeadlinesOnlyForUploads(t *testing.T) {
+	h := withRouteTimeouts(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	cases := []struct {
+		method, target string
+		extended       bool
+	}{
+		{http.MethodPost, "/api/items/by-number/1/attachments", true},
+		{http.MethodPost, "/api/items/by-number/1/attachments/from-ai-chat-images", true},
+		{http.MethodPost, "/api/projects/1/ai-chat-images", true},
+		{http.MethodGet, "/api/items/by-number/1/attachments", false},
+		{http.MethodDelete, "/api/items/by-number/1/attachments/2", false},
+		{http.MethodGet, "/api/items/by-number/1/attachments/2/content", false},
+		{http.MethodGet, "/api/projects/1/ai-chat-images/2/content", false},
+		{http.MethodPost, "/api/projects/1/ai-chat", false},
+		{http.MethodGet, "/api/board", false},
+	}
+	for _, tc := range cases {
+		w := &deadlineRecorder{ResponseRecorder: httptest.NewRecorder()}
+		before := time.Now()
+		h.ServeHTTP(w, httptest.NewRequest(tc.method, tc.target, nil))
+		if w.Code != http.StatusNoContent {
+			t.Fatalf("%s %s: status=%d", tc.method, tc.target, w.Code)
+		}
+		if !tc.extended {
+			if !w.read.IsZero() || !w.write.IsZero() {
+				t.Fatalf("%s %s: deadlines must not be touched (read=%v write=%v)", tc.method, tc.target, w.read, w.write)
+			}
+			continue
+		}
+		for name, d := range map[string]time.Time{"read": w.read, "write": w.write} {
+			if got := d.Sub(before); got < 149*time.Second || got > 151*time.Second {
+				t.Fatalf("%s %s: %s deadline in %v, want about 150s", tc.method, tc.target, name, got)
+			}
 		}
 	}
 }
@@ -772,5 +851,116 @@ func TestWithRouteTimeoutsDoesNotBufferTheProjectChatStream(t *testing.T) {
 		if (w.flushes > 0) != tc.direct {
 			t.Errorf("%s: flushes=%d, a stream flushes through to the client and a buffered POST does not", tc.name, w.flushes)
 		}
+	}
+}
+
+func (*smallRepo) GoogleLinked(context.Context, int64) (bool, error) {
+	return false, kanban.ErrNotFound
+}
+func (*smallRepo) LinkGoogle(context.Context, int64, string) error { return kanban.ErrNotFound }
+func (*smallRepo) UserByGoogleSubject(context.Context, string) (kanban.User, error) {
+	return kanban.User{}, kanban.ErrNotFound
+}
+
+// An upload may take longer than the server's default read/write deadlines; the upload routes
+// extend them (extendUploadDeadlines), so the extended budget must be the larger one.
+func TestUploadTimeoutExceedsServerDefaultDeadlines(t *testing.T) {
+	if uploadTimeout <= serverReadTimeout || uploadTimeout <= serverWriteTimeout {
+		t.Fatalf("uploadTimeout %v must exceed ReadTimeout %v and WriteTimeout %v", uploadTimeout, serverReadTimeout, serverWriteTimeout)
+	}
+}
+
+func (*smallRepo) OAuthLinked(context.Context, string, int64) (bool, error) {
+	panic("not used")
+}
+func (*smallRepo) LinkOAuth(context.Context, string, int64, string) error { panic("not used") }
+func (*smallRepo) UserByOAuthSubject(context.Context, string, string) (kanban.User, error) {
+	panic("not used")
+}
+func (*smallRepo) GitHubLinked(context.Context, int64) (bool, error) {
+	return false, kanban.ErrNotFound
+}
+func (*smallRepo) LinkGitHub(context.Context, int64, int64) error { return kanban.ErrNotFound }
+func (*smallRepo) UserByGitHubID(context.Context, int64) (kanban.User, error) {
+	return kanban.User{}, kanban.ErrNotFound
+}
+
+func TestBuildHandlerGitHubLogin(t *testing.T) {
+	env := map[string]string{
+		"GITHUB_OAUTH_CLIENT_ID": "cid", "GITHUB_OAUTH_CLIENT_SECRET": "sec", "PUBLIC_ORIGIN": "https://board.example",
+	}
+	w := httptest.NewRecorder()
+	buildHandler(&smallRepo{}, func(k string) string { return env[k] }).
+		ServeHTTP(w, httptest.NewRequest("GET", "/api/public-config", nil))
+	if !strings.Contains(w.Body.String(), `"githubLogin":true`) {
+		t.Fatal(w.Body)
+	}
+}
+
+func TestBuildHandlerAppleLogin(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := map[string]string{
+		"APPLE_LOGIN_CLIENT_ID": "services.id", "APPLE_LOGIN_TEAM_ID": "TEAM123456", "APPLE_LOGIN_KEY_ID": "KEY1234567",
+		"APPLE_LOGIN_PRIVATE_KEY": string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})),
+	}
+	for origin, on := range map[string]bool{"https://board.example": true, "http://board.example": false} {
+		env["PUBLIC_ORIGIN"] = origin
+		w := httptest.NewRecorder()
+		buildHandler(&smallRepo{}, func(k string) string { return env[k] }).
+			ServeHTTP(w, httptest.NewRequest("GET", "/api/public-config", nil))
+		if strings.Contains(w.Body.String(), `"appleLogin":true`) != on {
+			t.Fatal(origin, w.Body)
+		}
+	}
+}
+
+func TestBuildHandlerSignUp(t *testing.T) {
+	firebase := map[string]string{"FIREBASE_API_KEY": "k", "FIREBASE_AUTH_DOMAIN": "d", "FIREBASE_PROJECT_ID": "p"}
+	for name, tc := range map[string]struct {
+		enabled  string
+		firebase bool
+		open     bool
+	}{
+		"off by default": {},
+		"on":             {enabled: "true", open: true},
+		"with Firebase":  {enabled: "true", firebase: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := map[string]string{"SIGNUP_ENABLED": tc.enabled}
+			if tc.firebase {
+				maps.Copy(env, firebase)
+			}
+			var log bytes.Buffer
+			prev := slog.Default()
+			slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+			t.Cleanup(func() { slog.SetDefault(prev) })
+			h := buildHandler(&smallRepo{}, func(k string) string { return env[k] })
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, httptest.NewRequest("GET", "/api/public-config", nil))
+			if got := strings.Contains(w.Body.String(), `"signup":true`); got != tc.open {
+				t.Errorf("public config: %s", w.Body)
+			}
+			w = httptest.NewRecorder()
+			r := httptest.NewRequest("POST", "/api/auth/signup", strings.NewReader(`{}`))
+			r.Header.Set("Content-Type", "application/json")
+			h.ServeHTTP(w, r)
+			want := http.StatusForbidden
+			if tc.open {
+				want = http.StatusBadRequest
+			}
+			if w.Code != want {
+				t.Errorf("sign-up answers %d, want %d", w.Code, want)
+			}
+			if got := strings.Contains(log.String(), "SIGNUP_ENABLED ignored"); got != tc.firebase {
+				t.Errorf("warned: %v, log %s", got, &log)
+			}
+		})
 	}
 }

@@ -11,7 +11,7 @@ type PageHeaderMenu struct {
 	HiddenIDs []string `json:"hiddenIds"`
 }
 
-// WorkspaceHeaderMenu holds board, backlog, and itemDetail menu prefs.
+// WorkspaceHeaderMenu holds the board, backlog, and itemDetail menu prefs of one user in one project.
 type WorkspaceHeaderMenu struct {
 	Board      PageHeaderMenu `json:"board"`
 	Backlog    PageHeaderMenu `json:"backlog"`
@@ -83,14 +83,6 @@ func normalizePageHeaderMenuPut(in PageHeaderMenu) PageHeaderMenu {
 		out = append(out, id)
 	}
 	return PageHeaderMenu{HiddenIDs: out}
-}
-
-func normalizeGetWorkspaceHeaderMenu(in WorkspaceHeaderMenu) WorkspaceHeaderMenu {
-	return WorkspaceHeaderMenu{
-		Board:      normalizePageHeaderMenuGet(in.Board, boardBacklogHeaderMenuIDs),
-		Backlog:    normalizePageHeaderMenuGet(in.Backlog, boardBacklogHeaderMenuIDs),
-		ItemDetail: normalizePageHeaderMenuGet(in.ItemDetail, itemDetailHeaderMenuIDs),
-	}
 }
 
 func normalizePageHeaderMenuGet(in PageHeaderMenu, catalog map[string]struct{}) PageHeaderMenu {
@@ -166,9 +158,13 @@ func parseOnePageHeaderMenuGet(raw json.RawMessage, catalog map[string]struct{})
 	return normalizePageHeaderMenuGet(PageHeaderMenu{HiddenIDs: ids}, catalog)
 }
 
-func (r MySQLRepository) GetHeaderMenu(ctx context.Context) (WorkspaceHeaderMenu, error) {
+func (r MySQLRepository) GetHeaderMenu(ctx context.Context, projectID int64) (WorkspaceHeaderMenu, error) {
+	user, ok := CurrentUser(ctx)
+	if !ok || projectID == 0 {
+		return emptyWorkspaceHeaderMenu(), nil
+	}
 	var payload []byte
-	err := r.DB.QueryRowContext(ctx, `SELECT payload FROM workspace_header_menu WHERE id = 1`).Scan(&payload)
+	err := r.DB.QueryRowContext(ctx, `SELECT payload FROM user_header_menus WHERE user_id = ? AND project_id = ?`, user.ID, projectID).Scan(&payload)
 	if err == sql.ErrNoRows {
 		return emptyWorkspaceHeaderMenu(), nil
 	}
@@ -178,7 +174,11 @@ func (r MySQLRepository) GetHeaderMenu(ctx context.Context) (WorkspaceHeaderMenu
 	return parseStoredHeaderMenuPayload(payload), nil
 }
 
-func (r MySQLRepository) PutHeaderMenu(ctx context.Context, in WorkspaceHeaderMenu) (WorkspaceHeaderMenu, error) {
+func (r MySQLRepository) PutHeaderMenu(ctx context.Context, projectID int64, in WorkspaceHeaderMenu) (WorkspaceHeaderMenu, error) {
+	user, ok := CurrentUser(ctx)
+	if !ok {
+		return WorkspaceHeaderMenu{}, errViewSettingsUser
+	}
 	out := WorkspaceHeaderMenu{
 		Board:      normalizePageHeaderMenuPut(in.Board),
 		Backlog:    normalizePageHeaderMenuPut(in.Backlog),
@@ -189,9 +189,9 @@ func (r MySQLRepository) PutHeaderMenu(ctx context.Context, in WorkspaceHeaderMe
 		return WorkspaceHeaderMenu{}, err
 	}
 	_, err = r.DB.ExecContext(ctx, `
-INSERT INTO workspace_header_menu (id, payload)
-VALUES (1, CAST(? AS JSON))
-ON DUPLICATE KEY UPDATE payload = VALUES(payload)`, string(raw))
+INSERT INTO user_header_menus (user_id, project_id, payload)
+VALUES (?, ?, CAST(? AS JSON))
+ON DUPLICATE KEY UPDATE payload = VALUES(payload)`, user.ID, projectID, string(raw))
 	if err != nil {
 		return WorkspaceHeaderMenu{}, err
 	}

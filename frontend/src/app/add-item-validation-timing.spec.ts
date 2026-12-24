@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Api } from './api';
 import { Backlog } from './backlog';
 import { Board } from './board';
+import { stubDialog } from './test/dialog-stub';
 
 /** #255: the add-item title error appears only after the submit button is pressed, never on blur. */
 const TITLE_ERROR = 'タイトルを1〜200文字で入力してください。';
@@ -38,21 +39,7 @@ describe.each(screens)('$name add-item validation timing (#255)', ({ component, 
   let restoreDialog: () => void;
 
   beforeEach(() => {
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const { showModal, close } = proto;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
-    restoreDialog = () => {
-      proto.showModal = showModal;
-      proto.close = close;
-    };
+    restoreDialog = stubDialog();
   });
 
   afterEach(() => {

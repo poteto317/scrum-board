@@ -3,28 +3,19 @@ import { describe, expect, it, vi } from 'vitest';
 import { normalizeBoardData, normalizeItem } from './board-data';
 import { LayoutSwitchDeps, switchFreeToPack, switchPackToFree } from './board-layout-switch';
 import { Item } from './models';
+import { itemFixture } from './test/item-fixture';
 
 function card(id: number, columnId: number, position: number, offsetY = 0): Item {
-  return normalizeItem({
-    id,
-    projectId: 1,
-    number: id,
-    columnId,
-    title: `c${id}`,
-    description: '',
-    position,
-    backlogPosition: position,
-    offsetY,
-    prUrls: [],
-    relatedItems: [],
-    assignee: '',
-    closeReason: '',
-    solution: '',
-    favorite: false,
-    dueAt: null,
-    createdAt: '',
-    updatedAt: '',
-  });
+  return normalizeItem(
+    itemFixture({
+      id,
+      columnId,
+      title: `c${id}`,
+      position,
+      backlogPosition: position,
+      offsetY,
+    }),
+  );
 }
 
 function board(layout: 'pack' | 'free', items: Item[]) {

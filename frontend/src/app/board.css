@@ -3,17 +3,6 @@
   max-width: 1920px;
   margin: auto;
 }
-.breadcrumb {
-  color: var(--muted);
-  font-size: 12px;
-}
-.breadcrumb strong {
-  font-weight: 500;
-  color: var(--ink);
-}
-.breadcrumb span {
-  color: #c3c7c2;
-}
 .board-toolbar {
   display: flex;
   align-items: center;

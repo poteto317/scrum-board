@@ -13,14 +13,11 @@ const workspaceHeaderMenuDDL = `CREATE TABLE IF NOT EXISTS workspace_header_menu
 
 // InitializeHeaderMenu creates the singleton workspace header-menu prefs table.
 func (r MySQLRepository) InitializeHeaderMenu(ctx context.Context) error {
-	var locked int
-	if err := r.DB.QueryRowContext(ctx, "SELECT GET_LOCK('scrumboard_workspace_header_menu_migrate', 30)").Scan(&locked); err != nil {
+	release, err := r.acquireMigrateLock(ctx, "scrumboard_workspace_header_menu_migrate", migrateLockWaitSeconds, "workspace_header_menu migrate lock busy")
+	if err != nil {
 		return err
 	}
-	if locked != 1 {
-		return fmt.Errorf("workspace_header_menu migrate lock busy")
-	}
-	defer r.DB.ExecContext(ctx, "SELECT RELEASE_LOCK('scrumboard_workspace_header_menu_migrate')")
+	defer release()
 
 	if _, err := r.DB.ExecContext(ctx, workspaceHeaderMenuDDL); err != nil {
 		return fmt.Errorf("create workspace_header_menu: %w", err)

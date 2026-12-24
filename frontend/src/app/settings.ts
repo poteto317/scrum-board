@@ -1,4 +1,6 @@
-import { ColumnScopeSettings } from './column-scope-settings';
+import { GoogleButton } from './google-button';
+import { OAuthLink } from './oauth-link';
+import { enabledOAuthProviders, type OAuthProvider } from './oauth-provider';
 import { NgTemplateOutlet } from '@angular/common';
 import {
   Component,
@@ -35,7 +37,7 @@ import { createApiKeysSettings } from './api-keys-settings';
 
 @Component({
   selector: 'app-settings',
-  imports: [RouterLink, NgTemplateOutlet, ColumnScopeSettings],
+  imports: [GoogleButton, OAuthLink, RouterLink, NgTemplateOutlet],
   templateUrl: './settings.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './settings.css',
@@ -71,8 +73,11 @@ export class SettingsPage implements OnInit {
   readonly passwordSaving = signal(false);
   readonly passwordError = signal('');
   readonly passwordOk = signal('');
+  readonly logoutSaving = signal(false);
   readonly logoutAllSaving = signal(false);
   readonly logoutAllError = signal('');
+  /** True while either logout action is in flight; both buttons and handlers share it. */
+  readonly logoutBusy = computed(() => this.logoutSaving() || this.logoutAllSaving());
   private passwordGeneration = 0;
   private logoutAllGeneration = 0;
 
@@ -101,7 +106,7 @@ export class SettingsPage implements OnInit {
   readonly securityAuditEvents = signal<SecurityAuditEvent[]>([]);
   private securityAuditGeneration = 0;
 
-  private readonly apiKeysState = createApiKeysSettings(this.api, this.destroyRef);
+  readonly apiKeysState = createApiKeysSettings(this.api, this.destroyRef);
   readonly apiKeysLoading = this.apiKeysState.apiKeysLoading;
   readonly apiKeysError = this.apiKeysState.apiKeysError;
   readonly apiKeys = this.apiKeysState.apiKeys;
@@ -115,7 +120,18 @@ export class SettingsPage implements OnInit {
     return this.auth.isAdmin();
   }
 
+  readonly googleClientId = signal('');
+
+  readonly oauthLinks = signal<OAuthProvider[]>([]);
+
   ngOnInit() {
+    this.api.publicConfig().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: cfg => {
+        this.googleClientId.set(cfg.googleClientId?.trim() ?? '');
+        this.oauthLinks.set(enabledOAuthProviders(cfg));
+      },
+      error: () => this.googleClientId.set(''),
+    });
     this.reload();
     this.reloadAPIKeys();
     if (this.isAdmin) {
@@ -362,8 +378,20 @@ export class SettingsPage implements OnInit {
       });
   }
 
+  /** Logs out this device only. Navigates to /login even on failure (local session is cleared). */
+  logout() {
+    if (this.logoutBusy()) return;
+    this.logoutSaving.set(true);
+    const done = () => {
+      this.logoutSaving.set(false);
+      void this.router.navigateByUrl('/login');
+    };
+    // No takeUntilDestroyed: leaving the page must not abort the request or skip clearSubject().
+    this.auth.logout().subscribe({ next: done, error: done });
+  }
+
   logoutAllDevices() {
-    if (this.logoutAllSaving()) return;
+    if (this.logoutBusy()) return;
     this.logoutAllError.set('');
     const generation = ++this.logoutAllGeneration;
     this.logoutAllSaving.set(true);

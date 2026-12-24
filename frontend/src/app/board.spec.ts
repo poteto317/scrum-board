@@ -26,6 +26,8 @@ import { BoardData, Column } from './models';
 import { pageScrollElement } from './page-scroll';
 import { TODO_COLUMN_MISSING } from './todo-column';
 import { ITEM_TEMPLATE_LIST_LOAD_FAILURE } from './item-template';
+import { stubDialog } from './test/dialog-stub';
+import { itemFixture } from './test/item-fixture';
 
 describe('Board create requests', () => {
   it('freezes card inputs while creating and retains them on failure', () => {
@@ -222,18 +224,7 @@ describe('Board create requests', () => {
     const f = TestBed.createComponent(Board);
     f.detectChanges();
     await f.whenStable();
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShowModal = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
+    const restoreDialog = stubDialog();
     try {
       f.componentInstance.openItem(2);
       f.detectChanges();
@@ -241,8 +232,7 @@ describe('Board create requests', () => {
       f.componentInstance.close();
       f.detectChanges();
     } finally {
-      proto.showModal = origShowModal;
-      proto.close = origClose;
+      restoreDialog();
     }
   });
   it('freezes column input while creating and restores it after failure', () => {
@@ -269,26 +259,7 @@ const singleCardBoard = (assignee = '') =>
     columns: [{ id: 1, name: 'Todo', position: 0 }],
     settings: { cardLayout: 'pack' as const, activeProjectId: 1 },
     items: [
-      {
-        id: 17,
-        projectId: 1,
-        number: 2,
-        columnId: 1,
-        title: 'Task',
-        description: '',
-        position: 0,
-        backlogPosition: 0,
-        offsetY: 0,
-        prUrls: [],
-        relatedItems: [],
-        assignee,
-        closeReason: '',
-        solution: '',
-        favorite: false,
-        dueAt: null,
-        createdAt: '',
-        updatedAt: '',
-      },
+      itemFixture({ id: 17, number: 2, columnId: 1, title: 'Task', position: 0, assignee }),
     ],
   });
 
@@ -831,26 +802,7 @@ function sampleBoard(columns: Column[]) {
   return normalizeBoardData({
     columns: columns.map((c) => ({ ...c })),
     items: [
-      {
-        id: 1,
-        projectId: 1,
-        number: 1,
-        columnId: columns[0].id,
-        title: 'Card 1',
-        description: '',
-        position: 0,
-        backlogPosition: 0,
-        offsetY: 0,
-        prUrls: [],
-        relatedItems: [],
-        assignee: '',
-        closeReason: '',
-        solution: '',
-        favorite: false,
-        dueAt: null,
-        createdAt: '',
-        updatedAt: '',
-      },
+      itemFixture({ id: 1, columnId: columns[0].id, title: 'Card 1', position: 0 }),
     ],
     settings: { cardLayout: 'pack', activeProjectId: 1 },
   });
@@ -1307,18 +1259,7 @@ describe('Board column reordering', () => {
 
     // A column save is in flight when a modal appears -> settling must not steal focus from the modal.
     // (The add-card button is disabled while saving, so the modal state is set directly to build this case.)
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShowModal = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
+    const restoreDialog = stubDialog();
     try {
       const handles = f.nativeElement.querySelectorAll(
         '.column-drag-handle',
@@ -1342,8 +1283,7 @@ describe('Board column reordering', () => {
     } finally {
       f.componentInstance.close();
       f.detectChanges();
-      proto.showModal = origShowModal;
-      proto.close = origClose;
+      restoreDialog();
     }
   });
 });
@@ -1354,66 +1294,9 @@ describe('Board card reordering', () => {
       columns: makeColumns().slice(0, 2),
       settings: { cardLayout: 'pack', activeProjectId: 1 },
       items: [
-        {
-          id: 1,
-          projectId: 1,
-          number: 1,
-          columnId: 1,
-          title: 'A',
-          description: '',
-          position: 0,
-          backlogPosition: 0,
-    offsetY: 0,
-          prUrls: [],
-          relatedItems: [],
-          assignee: '',
-          closeReason: '',
-          solution: '',
-          favorite: false,
-          dueAt: null,
-          createdAt: '',
-          updatedAt: '',
-        },
-        {
-          id: 2,
-          projectId: 1,
-          number: 2,
-          columnId: 1,
-          title: 'B',
-          description: '',
-          position: 1,
-          backlogPosition: 1,
-    offsetY: 0,
-          prUrls: [],
-          relatedItems: [],
-          assignee: '',
-          closeReason: '',
-          solution: '',
-          favorite: false,
-          dueAt: null,
-          createdAt: '',
-          updatedAt: '',
-        },
-        {
-          id: 3,
-          projectId: 1,
-          number: 3,
-          columnId: 2,
-          title: 'C',
-          description: '',
-          position: 0,
-          backlogPosition: 0,
-    offsetY: 0,
-          prUrls: [],
-          relatedItems: [],
-          assignee: '',
-          closeReason: '',
-          solution: '',
-          favorite: false,
-          dueAt: null,
-          createdAt: '',
-          updatedAt: '',
-        },
+        itemFixture({ id: 1, columnId: 1, title: 'A', position: 0 }),
+        itemFixture({ id: 2, columnId: 1, title: 'B', position: 1, backlogPosition: 1 }),
+        itemFixture({ id: 3, columnId: 2, title: 'C', position: 0 }),
       ],
     };
   }
@@ -2139,28 +2022,13 @@ describe('Board card reordering', () => {
 // even cross over: card 1 is ITEM-002, card 2 is ITEM-003 and card 3 is ITEM-001.
 describe('Board card identity', () => {
   const crossed = (): BoardData => {
-    const base = {
-      description: '',
-      projectId: 1,
-      backlogPosition: 0,
-    offsetY: 0,
-      prUrls: [] as string[],
-      relatedItems: [],
-      assignee: '',
-      closeReason: '',
-      solution: '',
-      favorite: false,
-      dueAt: null,
-      createdAt: '',
-      updatedAt: '',
-    };
     return {
       columns: makeColumns().slice(0, 2),
       settings: { cardLayout: 'pack', activeProjectId: 1 },
       items: [
-        { ...base, id: 1, number: 2, columnId: 1, title: 'A', position: 0 },
-        { ...base, id: 2, number: 3, columnId: 1, title: 'B', position: 1 },
-        { ...base, id: 3, number: 1, columnId: 2, title: 'C', position: 0 },
+        itemFixture({ id: 1, number: 2, columnId: 1, title: 'A', position: 0 }),
+        itemFixture({ id: 2, number: 3, columnId: 1, title: 'B', position: 1 }),
+        itemFixture({ id: 3, number: 1, columnId: 2, title: 'C', position: 0 }),
       ],
     };
   };
@@ -2413,27 +2281,6 @@ describe('Board live refresh', () => {
 describe('Board add dialog accidental close', () => {
   afterEach(() => TestBed.resetTestingModule());
 
-  function stubDialog() {
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShowModal = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-      this.setAttribute('open', '');
-    };
-    proto.close = function () {
-      this.open = false;
-      this.removeAttribute('open');
-    };
-    return () => {
-      proto.showModal = origShowModal;
-      proto.close = origClose;
-    };
-  }
-
   async function mountBoard() {
     TestBed.configureTestingModule({
       imports: [Board],
@@ -2466,18 +2313,7 @@ describe('Board add dialog accidental close', () => {
   }
 
   it('keeps the card add dialog open on backdrop click, omits cancel, and closes via ×', async () => {
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShow = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
+    const restoreDialog = stubDialog();
     try {
       const f = await mountBoard();
       f.componentInstance.openItem(1);
@@ -2506,24 +2342,12 @@ describe('Board add dialog accidental close', () => {
       f.detectChanges();
       expect(f.componentInstance.modal()).toBeNull();
     } finally {
-      proto.showModal = origShow;
-      proto.close = origClose;
+      restoreDialog();
     }
   });
 
   it('keeps the column add dialog open on backdrop click and omits cancel', async () => {
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShow = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
+    const restoreDialog = stubDialog();
     try {
       const f = await mountBoard();
       f.componentInstance.openColumn();
@@ -2541,8 +2365,7 @@ describe('Board add dialog accidental close', () => {
       f.detectChanges();
       f.destroy();
     } finally {
-      proto.showModal = origShow;
-      proto.close = origClose;
+      restoreDialog();
     }
   });
 });
@@ -2657,27 +2480,6 @@ describe('Board layout styles', () => {
     TestBed.resetTestingModule();
     vi.restoreAllMocks();
   });
-
-  function stubDialog() {
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShowModal = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-      this.setAttribute('open', '');
-    };
-    proto.close = function () {
-      this.open = false;
-      this.removeAttribute('open');
-    };
-    return () => {
-      proto.showModal = origShowModal;
-      proto.close = origClose;
-    };
-  }
 
   it('keeps copy-card-link static inside card-quick-actions (board.css contract)', async () => {
     TestBed.configureTestingModule({
@@ -2906,25 +2708,6 @@ describe('Board AI chat context', () => {
 });
 
 describe('Board item templates', () => {
-  function stubDialog() {
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShowModal = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
-    return () => {
-      proto.showModal = origShowModal;
-      proto.close = origClose;
-    };
-  }
-
   it('wires the template select and applies a chosen template', async () => {
     const { AuthSession } = await import('./auth-session');
     const { ProjectSession } = await import('./project-session');
@@ -2989,18 +2772,7 @@ describe('Board item templates', () => {
     const f = TestBed.createComponent(Board);
     f.detectChanges();
     await f.whenStable();
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShow = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
+    const restoreDialog = stubDialog();
     try {
       f.componentInstance.openItem(1);
       f.detectChanges();
@@ -3028,8 +2800,7 @@ describe('Board item templates', () => {
       f.detectChanges();
     } finally {
       f.destroy();
-      proto.showModal = origShow;
-      proto.close = origClose;
+      restoreDialog();
     }
   });
 
@@ -3063,18 +2834,7 @@ describe('Board item templates', () => {
     const f = TestBed.createComponent(Board);
     f.detectChanges();
     await f.whenStable();
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShow = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
+    const restoreDialog = stubDialog();
     try {
       f.componentInstance.openItem(1);
       f.detectChanges();
@@ -3086,8 +2846,7 @@ describe('Board item templates', () => {
       f.detectChanges();
     } finally {
       f.destroy();
-      proto.showModal = origShow;
-      proto.close = origClose;
+      restoreDialog();
     }
   });
 
@@ -3266,18 +3025,7 @@ describe('Board labels integration', () => {
     const f = TestBed.createComponent(Board);
     f.detectChanges();
     await f.whenStable();
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShow = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
+    const restoreDialog = stubDialog();
     try {
       f.componentInstance.openItem(1);
       f.componentInstance.newItemLabelIds.set([10, 20]);
@@ -3288,6 +3036,7 @@ describe('Board labels integration', () => {
         title: 'Card',
         description: 'D',
         columnId: 1,
+        projectId: 1,
         labelIds: [10, 20],
       });
       const pickerButtons = Array.from<HTMLButtonElement>(f.nativeElement.querySelectorAll('.picker-option'));
@@ -3329,8 +3078,7 @@ describe('Board labels integration', () => {
       expect(f.componentInstance.data().items).toHaveLength(1);
     } finally {
       f.destroy();
-      proto.showModal = origShow;
-      proto.close = origClose;
+      restoreDialog();
     }
   });
 });

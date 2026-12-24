@@ -1,0 +1,96 @@
+<main class="login-page">
+  <div class="login-panel">
+    <p class="eyebrow">SCRUMBOARD</p>
+    <h1>アカウントを作る<span class="heading-dot">.</span></h1>
+    @switch (state()) {
+      @case ('open') {
+        <form class="login-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+          <label for="signup-name">ログイン名</label>
+          <input
+            id="signup-name"
+            type="text"
+            autocomplete="username"
+            autocapitalize="none"
+            spellcheck="false"
+            formControlName="loginName"
+            aria-describedby="signup-name-hint"
+            [attr.aria-invalid]="problems().loginName ? true : null"
+          />
+          <p
+            id="signup-name-hint"
+            class="login-hint"
+            [class.login-hint-error]="problems().loginName"
+          >
+            {{
+              problems().loginName ?? '半角英数字と . _ - で3〜30文字。大文字は小文字になります。'
+            }}
+          </p>
+          <label for="signup-password">パスワード</label>
+          <input
+            id="signup-password"
+            [type]="showPassword() ? 'text' : 'password'"
+            autocomplete="new-password"
+            formControlName="password"
+            aria-describedby="signup-password-hint"
+            [attr.aria-invalid]="problems().password ? true : null"
+          />
+          <p
+            id="signup-password-hint"
+            class="login-hint"
+            [class.login-hint-error]="problems().password"
+          >
+            {{
+              problems().password ?? '8文字以上。忘れると自分では戻せません。控えておいてください。'
+            }}
+          </p>
+          <label class="login-check">
+            <input
+              type="checkbox"
+              [checked]="showPassword()"
+              (change)="showPassword.set(!showPassword())"
+            />
+            パスワードを表示
+          </label>
+          <label for="signup-display-name">表示名（任意）</label>
+          <input
+            id="signup-display-name"
+            type="text"
+            autocomplete="nickname"
+            formControlName="displayName"
+            aria-describedby="signup-display-name-hint"
+            [attr.aria-invalid]="problems().displayName ? true : null"
+          />
+          <p
+            id="signup-display-name-hint"
+            class="login-hint"
+            [class.login-hint-error]="problems().displayName"
+          >
+            {{
+              problems().displayName ??
+                '同じプロジェクトの人に見える名前です。空ならログイン名を使います。'
+            }}
+          </p>
+          @if (error()) {
+            <p class="form-error" role="alert">{{ error() }}</p>
+          }
+          <button class="primary" type="submit" [disabled]="submitting()">
+            {{ submitting() ? '登録中…' : '登録する' }}
+          </button>
+        </form>
+      }
+      @case ('closed') {
+        <p class="login-lead">会員登録は受け付けていません。</p>
+      }
+      @case ('failed') {
+        <p class="form-error" role="alert">読み込めませんでした。</p>
+        <button type="button" class="secondary" (click)="loadConfig()">再読み込み</button>
+      }
+    }
+    @if (state() !== 'loading') {
+      <p class="login-switch">
+        アカウントがある場合は
+        <a routerLink="/login" [queryParams]="loginParams">ログイン</a>
+      </p>
+    }
+  </div>
+</main>

@@ -17,14 +17,23 @@ func CurrentUser(ctx context.Context) (User, bool) {
 	return u, ok
 }
 
+// withUser makes u the caller of ctx, limited to the projects of u.
 func withUser(ctx context.Context, u User) context.Context {
-	return context.WithValue(ctx, currentUserKey, u)
+	return withProjectAccess(context.WithValue(ctx, currentUserKey, u), u.projects())
 }
 
 func sessionExempt(r *http.Request) bool {
 	path := r.URL.Path
 	switch {
+	case r.Method == http.MethodGet && path == "/api/auth/google/challenge", r.Method == http.MethodPost && path == "/api/auth/google":
+		return true
+	case r.Method == http.MethodGet && (path == "/api/auth/github/start" || path == gitHubCallbackPath):
+		return true
+	case r.Method == http.MethodGet && (path == "/api/auth/apple/start" || path == appleCallbackPath):
+		return true
 	case r.Method == http.MethodPost && path == "/api/auth/login":
+		return true
+	case r.Method == http.MethodPost && path == "/api/auth/signup":
 		return true
 	case r.Method == http.MethodPost && path == "/api/auth/firebase":
 		return true
@@ -51,64 +60,6 @@ func sessionExempt(r *http.Request) bool {
 	}
 }
 
-// sessionOptional: item detail GET may proceed without a cookie; handler enforces public vs 401.
-// Paths are NOT added to sessionExempt (L-462).
-func sessionOptional(r *http.Request) bool {
-	if r.Method != http.MethodGet {
-		return false
-	}
-	path := r.URL.Path
-	if strings.HasPrefix(path, "/api/items/by-number/") {
-		rest := strings.TrimPrefix(path, "/api/items/by-number/")
-		// bare by-number/{n}, or attachment list/content (ACL enforced in handler)
-		if !strings.Contains(rest, "/") {
-			return true
-		}
-		parts := strings.Split(rest, "/")
-		if len(parts) == 2 && parts[1] == "attachments" {
-			return true
-		}
-		if len(parts) == 4 && parts[1] == "attachments" && parts[3] == "content" {
-			return true
-		}
-		return false
-	}
-	if strings.HasPrefix(path, "/api/items/") {
-		rest := strings.TrimPrefix(path, "/api/items/")
-		if rest == "" || strings.Contains(rest, "/") || rest == "order" || rest == "refined" {
-			return false
-		}
-		// numeric id only
-		for _, ch := range rest {
-			if ch < '0' || ch > '9' {
-				return false
-			}
-		}
-		return true
-	}
-	if path == "/api/roadmap-embed" || path == "/api/roadmap-export" {
-		return true
-	}
-	return false
-}
-
-// userFromBasicAuth accepts Authorization Basic when it matches a users row.
-// Browsers (Sec-Fetch-Site) are included: mobile Safari resends nginx Basic on
-// XHR; ignoring it forced a second login form that many clients never POST.
-// Edge Basic that differs from the app password still fails verifyCredentials (L-1001).
-// Failures are rate limited like POST /api/auth/login but on separate counters
-// (h.basicAttempts) so resent edge Basic cannot lock the login form.
-func (h handler) userFromBasicAuth(r *http.Request) (User, bool) {
-	userName, pass, ok := r.BasicAuth()
-	loginName := strings.TrimSpace(userName)
-	if !ok || loginName == "" || pass == "" {
-		return User{}, false
-	}
-	// Locked and rejected both fall back to anonymous (sessionOptional), never 429.
-	user, result := h.verifyCredentials(r, h.basicAttempts, loginName, pass, "basic", h.now().UTC())
-	return user, result == credentialAccepted
-}
-
 // extractAPIKeyPlaintext returns the presented API key if any.
 // X-Api-Key wins; otherwise Bearer with sbk_ prefix. Non-sbk Bearer is ignored.
 func extractAPIKeyPlaintext(r *http.Request) (plaintext string, ok bool) {
@@ -127,13 +78,13 @@ func extractAPIKeyPlaintext(r *http.Request) (plaintext string, ok bool) {
 }
 
 // userFromAPIKey accepts X-Api-Key or Bearer sbk_ keys.
-// Failures are rate limited on h.apiKeyAttempts (separate from login/Basic).
-// On required auth paths the caller turns reject into 401; sessionOptional continues anonymous.
+// Failures are rate limited on h.apiKeyAttempts (separate from login).
+// Rejection results in 401.
 // Does not update last_used_at; callers invoke recordAPIKeyUse after auth success.
-func (h handler) userFromAPIKey(r *http.Request) (User, int64, bool) {
+func (h handler) userFromAPIKey(r *http.Request) (User, APIKey, bool) {
 	plaintext, ok := extractAPIKeyPlaintext(r)
 	if !ok {
-		return User{}, 0, false
+		return User{}, APIKey{}, false
 	}
 	now := h.now().UTC()
 	ip := clientIP(r)
@@ -144,16 +95,16 @@ func (h handler) userFromAPIKey(r *http.Request) (User, int64, bool) {
 	loginKey := strings.ToLower(prefix)
 	if !h.apiKeyAttempts.Allow(loginKey, ip, now) {
 		auditAuthLoginWarn("locked", "api_key", loginKey, ip)
-		return User{}, 0, false
+		return User{}, APIKey{}, false
 	}
 	user, key, err := h.repo.UserByAPIKeyHash(r.Context(), hashAPIKeyPlaintext(plaintext))
-	if err != nil || user.Disabled {
+	if err != nil || user.Disabled || key.ProjectID < 0 || (key.ProjectID != 0) != strings.HasPrefix(plaintext, projectAPIKeyPrefix) {
 		h.apiKeyAttempts.RecordFailure(loginKey, ip, now)
 		auditAuthLoginWarn("failure", "api_key", loginKey, ip)
-		return User{}, 0, false
+		return User{}, APIKey{}, false
 	}
 	h.apiKeyAttempts.RecordSuccess(loginKey, ip)
-	return user, key.ID, true
+	return user, key, true
 }
 
 // recordAPIKeyUse updates last_used_at after successful API-key auth (best-effort).
@@ -161,10 +112,19 @@ func (h handler) recordAPIKeyUse(ctx context.Context, keyID int64, now time.Time
 	_ = h.repo.TouchAPIKeyLastUsed(ctx, keyID, now)
 }
 
-func requireAdmin(w http.ResponseWriter, r *http.Request) (User, bool) {
-	actor, ok := CurrentUser(r.Context())
+// requireUser returns the logged in user. It answers 401 itself.
+func requireUser(w http.ResponseWriter, r *http.Request) (User, bool) {
+	user, ok := CurrentUser(r.Context())
 	if !ok {
 		reply(w, 401, map[string]string{"message": msgLoginRequired})
+		return User{}, false
+	}
+	return user, true
+}
+
+func requireAdmin(w http.ResponseWriter, r *http.Request) (User, bool) {
+	actor, ok := requireUser(w, r)
+	if !ok {
 		return User{}, false
 	}
 	if actor.Role != RoleAdmin {
@@ -175,7 +135,7 @@ func requireAdmin(w http.ResponseWriter, r *http.Request) (User, bool) {
 }
 
 // requireCookieUser re-resolves the actor from sb_session only (COOKIE_ONLY).
-// withSessionAuth also accepts Basic / API key, so handlers that must not accept
+// withSessionAuth also accepts API keys, so handlers that must not accept
 // those fall back here.
 func (h handler) requireCookieUser(w http.ResponseWriter, r *http.Request) (User, bool) {
 	c, err := r.Cookie(SessionCookieName)
@@ -193,29 +153,27 @@ func (h handler) requireCookieUser(w http.ResponseWriter, r *http.Request) (User
 
 func (h handler) withSessionAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if sessionExempt(r) {
+		plain, _ := extractAPIKeyPlaintext(r)
+		limited := strings.HasPrefix(plain, projectAPIKeyPrefix)
+		if sessionExempt(r) && (!limited || r.Method == http.MethodGet) {
 			next.ServeHTTP(w, r)
 			return
 		}
 		c, err := r.Cookie(SessionCookieName)
-		if err == nil && c.Value != "" {
+		if err == nil && c.Value != "" && !limited {
 			user, err := h.repo.UserBySessionID(r.Context(), c.Value, h.now().UTC())
 			if err == nil {
 				next.ServeHTTP(w, r.WithContext(withUser(r.Context(), user)))
 				return
 			}
 		}
-		if user, keyID, ok := h.userFromAPIKey(r); ok {
-			h.recordAPIKeyUse(r.Context(), keyID, h.now().UTC())
-			next.ServeHTTP(w, r.WithContext(withUser(r.Context(), user)))
-			return
-		}
-		if user, ok := h.userFromBasicAuth(r); ok {
-			next.ServeHTTP(w, r.WithContext(withUser(r.Context(), user)))
-			return
-		}
-		if sessionOptional(r) {
-			next.ServeHTTP(w, r)
+		if user, key, ok := h.userFromAPIKey(r); ok {
+			h.recordAPIKeyUse(r.Context(), key.ID, h.now().UTC())
+			ctx := withUser(r.Context(), user)
+			if key.ProjectID != 0 {
+				ctx = context.WithValue(ctx, keyProject, key.ProjectID)
+			}
+			next.ServeHTTP(w, r.WithContext(ctx))
 			return
 		}
 		reply(w, 401, map[string]string{"message": msgLoginRequired})
@@ -232,7 +190,7 @@ const (
 	msgLastAdmin               = "最後の有効な管理者は無効化または降格できません。"
 	msgSelfDisable             = "自分自身を無効化できません。"
 	msgUserInvalid             = "入力内容を確認してください。"
-	msgPasswordEqualsEdgeBasic = "入口の Basic 認証と同じパスワードは使えません。"
+	msgPasswordEqualsEdgeBasic = "以前の共通パスワードは使えません。"
 	msgCurrentPassword         = "現在のパスワードが正しくありません。"
 	msgLoginTaken              = "そのログイン名は既に使われています。"
 	msgACLInvalid              = "アクセス設定の内容を確認してください。"

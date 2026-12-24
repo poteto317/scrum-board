@@ -1,10 +1,16 @@
 import { TestBed } from '@angular/core/testing';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Subject, of } from 'rxjs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Api } from './api';
 import {
   SCRUM_ATTACHMENT_MIME,
   encodeAttachmentDragPayload,
 } from './attachment-dnd';
-import { buildAttachmentMarkup, buildFileAttachmentMarkup } from './description-link';
+import {
+  buildAttachmentMarkup,
+  buildAttachmentMarkupForKind,
+  buildFileAttachmentMarkup,
+} from './description-link';
 import { DescriptionRichText } from './description-rich-text';
 
 describe('DescriptionRichText', () => {
@@ -302,5 +308,124 @@ describe('DescriptionRichText', () => {
     } finally {
       proto.showModal = origShow;
     }
+  });
+});
+
+describe('DescriptionRichText video', () => {
+  afterEach(() => {
+    TestBed.resetTestingModule();
+  });
+
+  function mountVideo(canDelete: boolean, canChangeImageSize: boolean) {
+    TestBed.configureTestingModule({ imports: [DescriptionRichText] });
+    const f = TestBed.createComponent(DescriptionRichText);
+    f.componentRef.setInput('text', buildAttachmentMarkupForKind('video', 7, 3, 'clip.mp4'));
+    f.componentRef.setInput('itemNumber', 7);
+    f.componentRef.setInput('canDelete', canDelete);
+    f.componentRef.setInput('canChangeImageSize', canChangeImageSize);
+    f.detectChanges();
+    return f;
+  }
+
+  it('renders a controls video with metadata preload and no size buttons', () => {
+    const f = mountVideo(true, true);
+    const el = f.nativeElement as HTMLElement;
+    const video = el.querySelector('video') as HTMLVideoElement;
+    expect(video).not.toBeNull();
+    expect(video.controls).toBe(true);
+    expect(video.getAttribute('preload')).toBe('metadata');
+    expect(video.getAttribute('src')).toBe('/api/items/by-number/7/attachments/3/content');
+    expect(el.querySelector('img')).toBeNull();
+    expect(el.querySelectorAll('.rich-image-size-btn')).toHaveLength(0);
+  });
+
+  it('emits delete for the video', () => {
+    const f = mountVideo(true, false);
+    const spy = vi.fn();
+    f.componentInstance.deleteImage.subscribe(spy);
+    (f.nativeElement.querySelector('.rich-attachment-delete') as HTMLButtonElement).click();
+    expect(spy).toHaveBeenCalledWith(3);
+  });
+
+  it('hides the delete button when not deletable', () => {
+    const f = mountVideo(false, false);
+    expect(f.nativeElement.querySelector('.rich-attachment-delete')).toBeNull();
+  });
+
+  describe('item references', () => {
+    const itemTitles = vi.fn();
+
+    function mountRefs(text: string, projectId?: number) {
+      itemTitles.mockReset();
+      itemTitles.mockReturnValue(of({ items: [{ number: 3, title: '題名' }] }));
+      TestBed.configureTestingModule({
+        imports: [DescriptionRichText],
+        providers: [{ provide: Api, useValue: { itemTitles } }],
+      });
+      const f = TestBed.createComponent(DescriptionRichText);
+      f.componentRef.setInput('text', text);
+      f.componentRef.setInput('itemNumber', 1);
+      f.componentRef.setInput('projectId', projectId);
+      f.detectChanges();
+      return f;
+    }
+    const settle = async (f: ReturnType<typeof mountRefs>) => {
+      await vi.advanceTimersByTimeAsync(300);
+      f.detectChanges();
+    };
+
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    it('links a resolved number in a new tab and leaves the others as typed', async () => {
+      const f = mountRefs('#3 と #4', 2);
+      await settle(f);
+      const link = f.nativeElement.querySelector('a.rich-item-ref') as HTMLAnchorElement;
+      expect(link.getAttribute('href')).toBe('/items/3?project=2');
+      expect(link.target).toBe('_blank');
+      expect(link.textContent?.trim()).toBe('ITEM-003 · 題名');
+      expect(f.nativeElement.textContent).toContain('#4');
+    });
+
+    it('asks again only when the numbers or the project change', async () => {
+      const f = mountRefs('#3', 2);
+      await settle(f);
+      f.componentRef.setInput('text', '#3 追記');
+      await settle(f);
+      expect(itemTitles).toHaveBeenCalledTimes(1);
+      f.componentRef.setInput('projectId', 5);
+      f.detectChanges();
+      expect(f.nativeElement.querySelector('a.rich-item-ref')).toBeNull();
+      await settle(f);
+      expect(itemTitles).toHaveBeenLastCalledWith(5, [3]);
+    });
+
+    it('ignores a late answer for the previous project', async () => {
+      const f = mountRefs('#3', 2);
+      const late = new Subject<{ items: { number: number; title: string }[] }>();
+      itemTitles.mockReturnValue(late);
+      await settle(f);
+      f.componentRef.setInput('projectId', 5);
+      f.detectChanges();
+      late.next({ items: [{ number: 3, title: '旧' }] });
+      late.complete();
+      f.detectChanges();
+      expect(f.nativeElement.querySelector('a.rich-item-ref')).toBeNull();
+    });
+
+    it('does not call the API when destroyed before the wait ends', async () => {
+      const f = mountRefs('#3', 2);
+      f.destroy();
+      await vi.advanceTimersByTimeAsync(300);
+      expect(itemTitles).not.toHaveBeenCalled();
+    });
+
+    it('does not call the API without a project or without numbers', async () => {
+      await settle(mountRefs('#3'));
+      expect(itemTitles).not.toHaveBeenCalled();
+      TestBed.resetTestingModule();
+      await settle(mountRefs('本文', 2));
+      expect(itemTitles).not.toHaveBeenCalled();
+    });
   });
 });

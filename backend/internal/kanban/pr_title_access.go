@@ -88,15 +88,13 @@ func (r MySQLRepository) UserCanResolvePRURLs(ctx context.Context, user *User, u
 }
 
 func (r MySQLRepository) prURLLinkedItemIDs(ctx context.Context, urls []string) (map[string][]int64, error) {
-	placeholders := make([]string, len(urls))
 	argsLinks := make([]any, len(urls))
 	argsHist := make([]any, len(urls))
 	for i, u := range urls {
-		placeholders[i] = "?"
 		argsLinks[i] = u
 		argsHist[i] = u
 	}
-	inList := strings.Join(placeholders, ",")
+	inList := placeholders(len(urls))
 	q := `
 SELECT u, item_id FROM (
   SELECT l.pr_url AS u, l.item_id AS item_id

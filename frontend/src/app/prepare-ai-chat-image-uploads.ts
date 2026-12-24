@@ -1,7 +1,8 @@
 import {
   ATTACHMENT_IMAGE_MAX_BYTES,
-  isImageAttachmentType,
+  isAiChatAttachableType,
   planImageUpload,
+  withVideoMimeFromExtension,
   type ImageUploadPlan,
 } from './attachment-image';
 import { isResizableImageType, resizeImageForUpload } from './resize-image-for-upload';
@@ -9,28 +10,34 @@ import { isResizableImageType, resizeImageForUpload } from './resize-image-for-u
 /** 1 送信ターンに載せられる画像の上限（OpenAPI maxItems / BE projectAIChatImageMaxCount と同値）。 */
 export const AI_CHAT_IMAGE_TURN_MAX = 4;
 
-/** ファイル選択の accept（PDF 不可）。 */
-export const AI_CHAT_IMAGE_ACCEPT = 'image/jpeg,image/png,image/gif,image/webp';
+/** ファイル選択の accept（画像と動画。PDF 不可）。 */
+export const AI_CHAT_IMAGE_ACCEPT =
+  'image/jpeg,image/png,image/gif,image/webp,video/mp4,video/webm,video/quicktime';
 
 export const AI_CHAT_IMAGE_HINT =
-  'JPEG / PNG / GIF / WebP。大きい画像はアップロード前に縮小します。縮小後も 5MiB を超えるもの・PDF は送れません。';
+  'JPEG / PNG / GIF / WebP / MP4 / WebM / MOV。大きい画像はアップロード前に縮小します。送れるのは、画像は5MiB以下、動画は25MiB以下です（PDF は送れません）。';
 
-export const AI_CHAT_IMAGE_BATCH_HINT = `一度に追加できる画像は${AI_CHAT_IMAGE_TURN_MAX}枚までです。`;
+/** 空の File.type を拡張子で補ってから、AI チャットに添付できる種類（画像・動画）だけに絞る。 */
+export function filterAiChatAttachable(files: readonly File[]): File[] {
+  return files.map(withVideoMimeFromExtension).filter((f) => isAiChatAttachableType(f.type));
+}
 
-export const AI_CHAT_IMAGE_BUSY_HINT = '画像の処理中です。終わってから追加してください。';
+export const AI_CHAT_IMAGE_BATCH_HINT = `一度に追加できる画像・動画は${AI_CHAT_IMAGE_TURN_MAX}件までです。`;
+
+export const AI_CHAT_IMAGE_BUSY_HINT = '画像・動画の処理中です。終わってから追加してください。';
 
 const defaultResize = (file: File) =>
   resizeImageForUpload(file, { maxBytes: ATTACHMENT_IMAGE_MAX_BYTES });
 
 /**
- * AI チャット用: 画像のみ（PDF 除外）を縮小し、残り枠数で上限を切る。
+ * AI チャット用: 画像と動画のみ（PDF 除外）を対象に、画像だけ縮小し（動画は縮小しない）、残り枠数で上限を切る。
  */
 export async function prepareAiChatImageUploads(
   files: readonly File[],
   remainingSlots: number,
   resize: (file: File) => Promise<File> = defaultResize,
 ): Promise<ImageUploadPlan> {
-  const images = files.filter((f) => isImageAttachmentType(f.type));
+  const images = filterAiChatAttachable(files);
   const nonImageRejected = files.length - images.length;
   const prepared: File[] = [];
   let resizeRejected = 0;

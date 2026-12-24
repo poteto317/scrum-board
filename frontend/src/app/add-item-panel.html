@@ -1,18 +1,23 @@
 <app-item-template-create-panel
-  selectId="item-template"
+  [selectId]="idPrefix() + 'item-template'"
   [busy]="saving()()"
   [saving]="saving()"
   (applied)="templateApplied.emit($event)"
 />
 <form [formGroup]="form()" (ngSubmit)="submitted.emit()">
-  <label for="card-title">タイトル <span class="required">必須</span></label
-  ><input id="card-title" formControlName="title" placeholder="何に取り組みますか？" autofocus />
+  <label [attr.for]="idPrefix() + 'card-title'">タイトル <span class="required">必須</span></label
+  ><input
+    [id]="idPrefix() + 'card-title'"
+    formControlName="title"
+    placeholder="何に取り組みますか？"
+    autofocus
+  />
   @if (titleErrorArmed() && form().controls.title.invalid) {
     <p class="form-error">タイトルを1〜200文字で入力してください。</p>
   }
-  <label for="card-description">説明 <span class="optional">任意</span></label
+  <label [attr.for]="idPrefix() + 'card-description'">説明 <span class="optional">任意</span></label
   ><textarea
-    id="card-description"
+    [id]="idPrefix() + 'card-description'"
     formControlName="description"
     rows="4"
     placeholder="タスクの背景や、完了の条件など"
@@ -63,6 +68,9 @@
     (selectedIdsChange)="labelIdsChange.emit($event)"
     (retryLoad)="labelsSession.load({ force: true })"
   />
+  @if (labelNotice()) {
+    <p class="pending-hint" role="status">{{ labelNotice() }}</p>
+  }
   @if (error()) {
     <p class="form-error" role="alert">{{ error() }}</p>
   }

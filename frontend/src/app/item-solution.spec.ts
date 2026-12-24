@@ -7,27 +7,17 @@ import { DESCRIPTION_MAX_LEN } from './description-blocks';
 import { ItemSolution } from './item-solution';
 import type { Item } from './models';
 import { ProjectSession } from './project-session';
+import { stubDialog } from './test/dialog-stub';
+import { itemFixture } from './test/item-fixture';
 
-const card: Item = {
+const card: Item = itemFixture({
   id: 18,
-  projectId: 1,
   number: 3,
   columnId: 1,
   title: '学習',
   description: '元の説明',
-  solution: '',
   position: 0,
-  backlogPosition: 0,
-  offsetY: 0,
-  prUrls: [],
-  relatedItems: [],
-  assignee: '',
-  closeReason: '',
-  favorite: false,
-  dueAt: null,
-  createdAt: '',
-  updatedAt: '',
-};
+});
 
 describe('ItemSolution', () => {
   let params: BehaviorSubject<ReturnType<typeof convertToParamMap>>;
@@ -46,22 +36,7 @@ describe('ItemSolution', () => {
 
   beforeEach(async () => {
     vi.useFakeTimers();
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShowModal = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
-    restoreDialog = () => {
-      proto.showModal = origShowModal;
-      proto.close = origClose;
-    };
+    restoreDialog = stubDialog();
     params = new BehaviorSubject(convertToParamMap({ number: '3' }));
     query = new BehaviorSubject(convertToParamMap({ project: '1' }));
     api = {
@@ -318,4 +293,13 @@ describe('ItemSolution', () => {
     expect(cmp.descriptionEditor.open()).toBe(true);
     fixture.destroy();
   });
+
+  it('does not load another project item for a project name it cannot resolve', () => {
+    query.next(convertToParamMap({ project: 'old-name' }));
+    const fixture = create();
+    expect(api.itemByNumber).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.textContent).toContain('指定のプロジェクトが見つかりません。');
+    fixture.destroy();
+  });
+
 });

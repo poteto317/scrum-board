@@ -43,6 +43,18 @@ func auditUserCreate(actorID int64, clientIP string, created User) {
 	)
 }
 
+func auditSignUpSuccess(created User, clientIP string) {
+	securityAudit(slog.LevelInfo, "auth.signup", "success",
+		"client_ip", clientIP,
+		"target_user_id", created.ID,
+		"login_name", created.LoginName,
+	)
+}
+
+func auditSignUpRefused(code, clientIP string) {
+	securityAudit(slog.LevelWarn, "auth.signup", "failure", "reason", code, "client_ip", clientIP)
+}
+
 // auditUserUpdateIfNeeded emits user.update when a privilege-related field actually changed.
 func auditUserUpdateIfNeeded(actorID int64, clientIP string, before, after User, roleTouched, disabledTouched, passwordTouched, firebaseUIDTouched bool) {
 	roleChanged := roleTouched && before.Role != after.Role
@@ -90,6 +102,16 @@ func auditAPIKeyRevoke(actorID, keyID int64, clientIP string) {
 		"actor_user_id", actorID,
 		"client_ip", clientIP,
 		"api_key_id", keyID,
+	)
+}
+
+// auditProjectMember records event project.member.add or project.member.remove.
+func auditProjectMember(event string, actorID, projectID, targetUserID int64, clientIP string) {
+	securityAudit(slog.LevelInfo, event, "success",
+		"actor_user_id", actorID,
+		"client_ip", clientIP,
+		"project_id", projectID,
+		"target_user_id", targetUserID,
 	)
 }
 

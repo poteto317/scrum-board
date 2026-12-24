@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { assertSafeBasicTransport } from './scrum-board-upload-auth.mjs';
+import { assertSafeTransport } from './scrum-board-upload-auth.mjs';
 
 function die(msg) {
   throw new Error(String(msg));
@@ -15,18 +15,13 @@ function expectDie(fn) {
   });
 }
 
-describe('assertSafeBasicTransport', () => {
-  it('rejects non-loopback http without basic auth', () => {
-    expectDie(() => assertSafeBasicTransport('http://example.com', false, die));
+describe('assertSafeTransport', () => {
+  it('rejects non-loopback http', () => {
+    expectDie(() => assertSafeTransport('http://example.com', die));
   });
 
-  it('rejects non-loopback http with basic auth', () => {
-    expectDie(() => assertSafeBasicTransport('http://example.com', true, die));
-  });
-
-  it('allows https with or without basic', () => {
-    assertSafeBasicTransport('https://example.com', false, die);
-    assertSafeBasicTransport('https://example.com', true, die);
+  it('allows https', () => {
+    assertSafeTransport('https://example.com', die);
   });
 
   it('allows loopback http hosts including [::1]', () => {
@@ -35,12 +30,11 @@ describe('assertSafeBasicTransport', () => {
       'http://localhost:4200',
       'http://[::1]:4200',
     ]) {
-      assertSafeBasicTransport(url, false, die);
-      assertSafeBasicTransport(url, true, die);
+      assertSafeTransport(url, die);
     }
   });
 
   it('rejects invalid base URL', () => {
-    assert.throws(() => assertSafeBasicTransport('not a url', false, die), /invalid/);
+    assert.throws(() => assertSafeTransport('not a url', die), /invalid/);
   });
 });

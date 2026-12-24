@@ -22,9 +22,12 @@ type ArchiveRepository interface {
 }
 
 func ensureActiveItemForWrite(ctx context.Context, tx *sql.Tx, itemID int64) error {
-	var id int64
-	err := tx.QueryRowContext(ctx, `SELECT id FROM items
-WHERE id=? AND deleted_at IS NULL AND archived_at IS NULL FOR UPDATE`, itemID).Scan(&id)
+	var projectID int64
+	err := tx.QueryRowContext(ctx, `SELECT project_id FROM items
+WHERE id=? AND deleted_at IS NULL AND archived_at IS NULL FOR UPDATE`, itemID).Scan(&projectID)
+	if pid := scopedProjectID(ctx); err == nil && pid != 0 && pid != projectID {
+		return ErrNotFound
+	}
 	if err == sql.ErrNoRows {
 		return ErrNotFound
 	}
@@ -41,11 +44,11 @@ func (r MySQLRepository) ListArchivedItems(ctx context.Context, projectID int64,
 	if limit < 1 {
 		limit = defaultArchiveListLimit
 	}
-	var exists int
-	if err := r.DB.QueryRowContext(ctx, "SELECT COUNT(*) FROM projects WHERE id=?", projectID).Scan(&exists); err != nil {
+	exists, err := r.ProjectExists(ctx, projectID)
+	if err != nil {
 		return nil, 0, err
 	}
-	if exists == 0 {
+	if !exists {
 		return nil, 0, ErrProject
 	}
 	args := []any{projectID}
@@ -264,7 +267,7 @@ func (r MySQLRepository) RestoreArchivedItem(ctx context.Context, id, projectID 
 	if err != nil {
 		return Item{}, dbError(err)
 	}
-	restoreColumn, err := findRestoreColumn(cols, before.ColumnID, projectID)
+	restoreColumn, err := findRestoreColumn(columnsOf(cols, projectID), before.ColumnID)
 	if err != nil {
 		return Item{}, err
 	}
@@ -272,16 +275,9 @@ func (r MySQLRepository) RestoreArchivedItem(ctx context.Context, id, projectID 
 	if err != nil {
 		return Item{}, err
 	}
-	layout, err := loadBoardSettings(ctx, tx)
+	offsetY, _, err := placedOffsetY(ctx, tx, restoreColumn.ID, projectID)
 	if err != nil {
 		return Item{}, err
-	}
-	offsetY := 0
-	if layout.CardLayout == CardLayoutFree {
-		offsetY, err = nextFreeOffsetY(ctx, tx, restoreColumn.ID, projectID)
-		if err != nil {
-			return Item{}, err
-		}
 	}
 	now := time.Now().UTC()
 	result, err := tx.ExecContext(ctx, `UPDATE items
@@ -317,13 +313,10 @@ WHERE id=? AND project_id=? AND deleted_at IS NULL AND archived_at IS NOT NULL`,
 }
 
 // findRestoreColumn is the column an archived item goes back to: the one it was archived in (Done or
-// Close). If it is no longer finished, Done must be available to the same project.
-func findRestoreColumn(locked []Column, itemColumnID, projectID int64) (Column, error) {
-	cols := visibleColumns(locked, projectID)
-	for _, column := range cols {
-		if column.ID == itemColumnID && column.role().Finished() {
-			return column, nil
-		}
+// Close). If it is no longer finished, the project must have Done.
+func findRestoreColumn(cols projectColumns, itemColumnID int64) (Column, error) {
+	if column, err := cols.byID(itemColumnID); err == nil && column.role().Finished() {
+		return column, nil
 	}
 	for _, column := range cols {
 		if column.role() == ColumnRoleDone {

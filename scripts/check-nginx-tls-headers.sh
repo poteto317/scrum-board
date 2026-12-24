@@ -8,7 +8,10 @@ grep -q 'map \$http_x_forwarded_proto \$forwarded_proto' "$CONF"
 grep -q 'proxy_set_header X-Forwarded-Proto \$forwarded_proto' "$CONF"
 grep -q 'add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;' "$CONF"
 grep -q 'server_tokens off;' "$CONF"
-grep -q "frame-ancestors 'none'" "$CONF"
+for config in "$CONF" "$ROOT/frontend/nginx.conf"; do
+  grep -Fq "frame-ancestors 'none'" "$config"
+  grep -Fq 'add_header Referrer-Policy strict-origin-when-cross-origin always;' "$config"
+done
 grep -q 'add_header Content-Security-Policy' "$CONF"
 # #273: frame-src must be host-fixed (not https: wildcard). Keep in sync with FE/BE defaults.
 for csp_file in \
@@ -16,6 +19,10 @@ for csp_file in \
   "$ROOT/frontend/nginx.conf" \
   "$ROOT/frontend/src/index.html"
 do
+  grep -Fq "script-src 'self' https://accounts.google.com/gsi/client;" "$csp_file"
+  grep -Fq "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style;" "$csp_file"
+  grep -Fq "connect-src 'self' https://accounts.google.com/gsi/ https://identitytoolkit.googleapis.com;" "$csp_file"
+  grep -Fq 'frame-src https://draw-my-map.example https://accounts.google.com/gsi/' "$csp_file"
   grep -q 'frame-src https://draw-my-map.example' "$csp_file" || {
     echo "error: $csp_file must set frame-src https://draw-my-map.example" >&2
     exit 1
@@ -25,14 +32,15 @@ do
     exit 1
   fi
 done
-# Edge Basic on UI only; /api must not require it (mobile Safari drops Authorization on XHR).
+# Keep rate limits on the form login, sign-up and other API requests.
 grep -q 'location /api/' "$CONF"
 awk '
-  /location = \/api\/auth\/login/,/^    \}/ { if ($0 ~ /auth_basic off/) login_off=1 }
-  /location \/api\//,/^    \}/ { if ($0 ~ /auth_basic off/) api_off=1 }
-  END { exit (login_off && api_off) ? 0 : 1 }
+  /location = \/api\/auth\/login/,/^    \}/ { if ($0 ~ /limit_req zone=api_login /) login_limit=1 }
+  /location = \/api\/auth\/signup/,/^    \}/ { if ($0 ~ /limit_req zone=api_signup /) signup_limit=1 }
+  /location \/api\//,/^    \}/ { if ($0 ~ /limit_req zone=api_general /) api_limit=1 }
+  END { exit (login_limit && signup_limit && api_limit) ? 0 : 1 }
 ' "$CONF" || {
-  echo "error: auth_basic off required in /api/auth/login and /api/ locations" >&2
+  echo "error: rate limits required in /api/auth/login, /api/auth/signup and /api/ locations" >&2
   exit 1
 }
 if grep -q 'proxy_set_header X-Forwarded-Proto \$scheme' "$CONF"; then

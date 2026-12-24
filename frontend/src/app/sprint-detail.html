@@ -53,6 +53,9 @@
     @if (saveError()) {
       <div class="state-panel" role="alert">{{ saveError() }}</div>
     }
+    @if (reloadError()) {
+      <div class="state-panel" role="alert">{{ reloadError() }}</div>
+    }
 
     <section class="detail-section" aria-labelledby="sprint-meta-heading">
       <h2 id="sprint-meta-heading">基本情報</h2>

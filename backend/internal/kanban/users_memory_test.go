@@ -81,6 +81,39 @@ func (m *memoryRepo) CreateUser(_ context.Context, in UserCreateInput) (User, er
 	return u, nil
 }
 
+type memorySignUp struct {
+	ipBucket string
+	at       time.Time
+}
+
+func (m *memoryRepo) SignUpUser(ctx context.Context, in UserCreateInput, ipBucket string, quota SignUpQuota, now time.Time) (User, error) {
+	total, fromNetwork := 0, 0
+	for _, s := range m.signups {
+		if s.at.After(signUpWindowStart(now)) {
+			total++
+			if s.ipBucket == ipBucket {
+				fromNetwork++
+			}
+		}
+	}
+	if err := quota.check(fromNetwork, total); err != nil {
+		return User{}, err
+	}
+	var names []string
+	for _, u := range m.users {
+		names = append(names, u.LoginName)
+	}
+	if loginNameUnavailable(in.LoginName, names) {
+		return User{}, ErrLoginNameTaken
+	}
+	in.Role = RoleMember
+	u, err := m.CreateUser(ctx, in)
+	if err == nil {
+		m.signups = append(m.signups, memorySignUp{ipBucket, now})
+	}
+	return u, err
+}
+
 func (m *memoryRepo) ChangeOwnPassword(ctx context.Context, userID int64, currentPassword, newPassword string, now time.Time) (User, error) {
 	if currentPassword == "" || newPassword == "" {
 		return User{}, ErrInvalidUserInput
@@ -202,6 +235,9 @@ func (m *memoryRepo) putSession(s Session) {
 }
 
 func (m *memoryRepo) CreateSession(_ context.Context, userID int64, now time.Time) (Session, error) {
+	if m.createSessionFail != nil {
+		return Session{}, m.createSessionFail
+	}
 	id, err := newSessionID()
 	if err != nil {
 		return Session{}, err
@@ -260,13 +296,25 @@ func (m *memoryRepo) UserBySessionID(_ context.Context, sessionID string, now ti
 			if u.Disabled {
 				return User{}, ErrUnauthorized
 			}
-			return u, nil
+			return m.withMemberProjects(u), nil
 		}
 	}
 	return User{}, ErrUnauthorized
 }
 
 func (m *memoryRepo) CreateAPIKey(_ context.Context, userID int64, name string) (APIKeyCreated, error) {
+	return m.createAPIKey(userID, 0, name)
+}
+func (m *memoryRepo) CreateProjectAPIKey(ctx context.Context, userID, projectID int64, name string) (APIKeyCreated, error) {
+	if projectID <= 0 {
+		return APIKeyCreated{}, ErrInvalidUserInput
+	}
+	if !m.usableProject(ctx, projectID) {
+		return APIKeyCreated{}, ErrNotFound
+	}
+	return m.createAPIKey(userID, projectID, name)
+}
+func (m *memoryRepo) createAPIKey(userID, projectID int64, name string) (APIKeyCreated, error) {
 	name = strings.TrimSpace(name)
 	if err := validateAPIKeyName(name); err != nil {
 		return APIKeyCreated{}, err
@@ -281,7 +329,7 @@ func (m *memoryRepo) CreateAPIKey(_ context.Context, userID int64, name string) 
 	if !found {
 		return APIKeyCreated{}, ErrNotFound
 	}
-	plaintext, prefix, err := generateAPIKeyPlaintext()
+	plaintext, prefix, err := generateAPIKeyPlaintext(projectID)
 	if err != nil {
 		return APIKeyCreated{}, err
 	}
@@ -295,10 +343,10 @@ func (m *memoryRepo) CreateAPIKey(_ context.Context, userID int64, name string) 
 	m.nextAPIKeyID++
 	now := time.Now().UTC()
 	m.apiKeys[id] = APIKey{
-		ID: id, UserID: userID, Name: name, KeyPrefix: prefix,
+		ID: id, UserID: userID, ProjectID: projectID, Name: name, KeyPrefix: prefix,
 		KeyHash: hashAPIKeyPlaintext(plaintext), CreatedAt: now,
 	}
-	return APIKeyCreated{ID: id, Name: name, KeyPrefix: prefix, APIKey: plaintext, CreatedAt: now}, nil
+	return APIKeyCreated{ID: id, ProjectID: projectID, Name: name, KeyPrefix: prefix, APIKey: plaintext, CreatedAt: now}, nil
 }
 
 func (m *memoryRepo) ListAPIKeys(_ context.Context, userID int64) ([]APIKey, error) {
@@ -333,11 +381,15 @@ func (m *memoryRepo) RevokeAPIKey(_ context.Context, userID, keyID int64) error 
 
 func (m *memoryRepo) UserByAPIKeyHash(_ context.Context, keyHash string) (User, APIKey, error) {
 	for _, k := range m.apiKeys {
-		if k.KeyHash != keyHash || k.RevokedAt != nil {
+		if k.KeyHash != keyHash || k.RevokedAt != nil || (k.ProjectID != 0 && !m.validProject(k.ProjectID)) {
 			continue
 		}
 		for _, u := range m.users {
 			if u.ID == k.UserID {
+				u = m.withMemberProjects(u)
+				if k.ProjectID != 0 && !u.canAccessProject(k.ProjectID) {
+					return User{}, APIKey{}, ErrUnauthorized
+				}
 				return u, k, nil
 			}
 		}
@@ -367,9 +419,6 @@ func (m *memoryRepo) ListRelatedPeersForView(_ context.Context, keys []RelatedPe
 		want[k] = struct{}{}
 	}
 	for _, card := range m.cards {
-		if !m.living(card) {
-			continue
-		}
 		key := RelatedPeerKey{ProjectID: m.cardProjectID(card), Number: card.Number}
 		if _, ok := want[key]; !ok {
 			continue
@@ -377,6 +426,7 @@ func (m *memoryRepo) ListRelatedPeersForView(_ context.Context, keys []RelatedPe
 		out[key] = Item{
 			ID: card.ID, Number: card.Number, ProjectID: key.ProjectID,
 			ViewAccess: card.ViewAccess, EditAccess: card.EditAccess, CreatedByUserID: card.CreatedByUserID,
+			Title: card.Title, DeletedAt: card.DeletedAt,
 		}
 	}
 	return out, nil
@@ -496,4 +546,126 @@ func (m *memoryRepo) enrichSecurityAuditLoginNames(ev *SecurityAuditEvent) {
 			ev.TargetLoginName = u.LoginName
 		}
 	}
+}
+
+func (m *memoryRepo) GoogleLinked(ctx context.Context, id int64) (bool, error) {
+	m.accountLinkMu.Lock()
+	defer m.accountLinkMu.Unlock()
+	if u, err := m.GetUser(ctx, id); err != nil || u.Disabled {
+		return false, ErrNotFound
+	}
+	_, linked := m.googleSubjects[id]
+	return linked, nil
+}
+func (m *memoryRepo) LinkGoogle(ctx context.Context, id int64, subject string) error {
+	m.accountLinkMu.Lock()
+	defer m.accountLinkMu.Unlock()
+	if u, err := m.GetUser(ctx, id); err != nil || u.Disabled || !validGoogleSubject(subject) {
+		return ErrNotFound
+	}
+	for owner, sub := range m.googleSubjects {
+		if owner == id || sub == subject {
+			return ErrGoogleLinkConflict
+		}
+	}
+	if m.googleSubjects == nil {
+		m.googleSubjects = make(map[int64]string)
+	}
+	m.googleSubjects[id] = subject
+	return nil
+}
+func (m *memoryRepo) UserByGoogleSubject(ctx context.Context, subject string) (User, error) {
+	m.accountLinkMu.Lock()
+	defer m.accountLinkMu.Unlock()
+	for id, sub := range m.googleSubjects {
+		if sub == subject {
+			if u, err := m.GetUser(ctx, id); err == nil && !u.Disabled {
+				return u, nil
+			}
+		}
+	}
+	return User{}, ErrNotFound
+}
+
+func (m *memoryRepo) GitHubLinked(ctx context.Context, id int64) (bool, error) {
+	m.accountLinkMu.Lock()
+	defer m.accountLinkMu.Unlock()
+	if u, err := m.GetUser(ctx, id); err != nil || u.Disabled {
+		return false, ErrNotFound
+	}
+	_, linked := m.githubIDs[id]
+	return linked, nil
+}
+func (m *memoryRepo) LinkGitHub(ctx context.Context, id, githubID int64) error {
+	m.accountLinkMu.Lock()
+	defer m.accountLinkMu.Unlock()
+	if u, err := m.GetUser(ctx, id); err != nil || u.Disabled || githubID <= 0 {
+		return ErrNotFound
+	}
+	for owner, linked := range m.githubIDs {
+		if owner == id || linked == githubID {
+			return errOAuthLinkConflict
+		}
+	}
+	if m.githubIDs == nil {
+		m.githubIDs = make(map[int64]int64)
+	}
+	m.githubIDs[id] = githubID
+	return nil
+}
+func (m *memoryRepo) UserByGitHubID(ctx context.Context, githubID int64) (User, error) {
+	m.accountLinkMu.Lock()
+	defer m.accountLinkMu.Unlock()
+	for id, linked := range m.githubIDs {
+		if linked == githubID {
+			if u, err := m.GetUser(ctx, id); err == nil && !u.Disabled {
+				return u, nil
+			}
+		}
+	}
+	return User{}, ErrNotFound
+}
+
+type oauthAccountKey struct {
+	provider string
+	userID   int64
+}
+
+func (m *memoryRepo) OAuthLinked(ctx context.Context, provider string, id int64) (bool, error) {
+	m.accountLinkMu.Lock()
+	defer m.accountLinkMu.Unlock()
+	if u, err := m.GetUser(ctx, id); err != nil || u.Disabled {
+		return false, ErrNotFound
+	}
+	_, linked := m.oauthSubjects[oauthAccountKey{provider, id}]
+	return linked, nil
+}
+func (m *memoryRepo) LinkOAuth(ctx context.Context, provider string, id int64, subject string) error {
+	m.accountLinkMu.Lock()
+	defer m.accountLinkMu.Unlock()
+	if u, err := m.GetUser(ctx, id); err != nil || u.Disabled || !validOAuthSubject(subject) {
+		return ErrNotFound
+	}
+	for owner, linked := range m.oauthSubjects {
+		if owner.provider == provider && (owner.userID == id || linked == subject) {
+			return errOAuthLinkConflict
+		}
+	}
+	if m.oauthSubjects == nil {
+		m.oauthSubjects = make(map[oauthAccountKey]string)
+	}
+	m.oauthSubjects[oauthAccountKey{provider, id}] = subject
+	return nil
+}
+func (m *memoryRepo) UserByOAuthSubject(ctx context.Context, provider, subject string) (User, error) {
+	m.accountLinkMu.Lock()
+	defer m.accountLinkMu.Unlock()
+	for owner, linked := range m.oauthSubjects {
+		if owner.provider == provider && linked == subject {
+			if u, err := m.GetUser(ctx, owner.userID); err == nil && !u.Disabled {
+				return u, nil
+			}
+		}
+	}
+	return User{}, ErrNotFound
 }

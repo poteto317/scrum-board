@@ -106,6 +106,20 @@ func TestRevisionShortcutWithoutAMatchingETagStillReturnsTheBody(t *testing.T) {
 	}
 }
 
+// Membership is read before the revision, so a removal in between must not be answered from the memo.
+func TestRevisionShortcutDependsOnTheProjectsOfTheViewer(t *testing.T) {
+	f := newRevisionFixture(t)
+	path := "/api/items/" + strconv.FormatInt(f.item.ID, 10)
+	etag := f.get(path, "", f.memberSess).Header().Get("ETag")
+	if again := f.get(path, etag, f.memberSess); etag == "" || again.Code != 304 {
+		t.Fatalf("before: etag=%q, %d, want 304", etag, again.Code)
+	}
+	f.repo.members = map[int64][]int64{} // without moving the revision
+	if after := f.get(path, etag, f.memberSess); after.Code != 404 {
+		t.Errorf("after losing the project at the same revision: %d, want 404", after.Code)
+	}
+}
+
 // Every kind of write moves the revision, so the next poll reads the body again.
 func TestRevisionShortcutIsDroppedAfterAnyWrite(t *testing.T) {
 	id := func(f revisionFixture) string { return strconv.FormatInt(f.item.ID, 10) }
@@ -226,6 +240,9 @@ func TestRevisionShortcutDoesNotOutliveALossOfAccess(t *testing.T) {
 		"user disabled": {func(f revisionFixture) *httptest.ResponseRecorder {
 			return request(f.h, "PATCH", "/api/users/2", `{"disabled":true}`)
 		}, http.StatusUnauthorized},
+		"left the project": {func(f revisionFixture) *httptest.ResponseRecorder {
+			return request(f.h, "DELETE", "/api/projects/1/members/2", "")
+		}, http.StatusNotFound},
 	}
 	// Every way to ask for the item goes through its own memo check, in its own place.
 	itemPaths := map[string]func(f revisionFixture) string{
@@ -253,8 +270,12 @@ func TestRevisionShortcutDoesNotOutliveALossOfAccess(t *testing.T) {
 					t.Fatalf("revoke: %d %s", w.Code, w.Body)
 				}
 				after := f.get(path, etag, f.memberSess)
-				if after.Code != tc.want {
-					t.Fatalf("after losing access: %d, want %d (never 304)", after.Code, tc.want)
+				want := tc.want
+				if name == "left the project" && strings.Contains(path, "projectId") {
+					want = http.StatusBadRequest // the answer for an unknown project
+				}
+				if after.Code != want {
+					t.Fatalf("after losing access: %d, want %d (never 304)", after.Code, want)
 				}
 			})
 		}

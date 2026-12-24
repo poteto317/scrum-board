@@ -6,6 +6,7 @@ import { Api } from './api';
 import { ProjectSession } from './project-session';
 import { Sprint, SprintSummary } from './models';
 import { Sprints, sortSprintSummaries } from './sprints';
+import { stubDialog } from './test/dialog-stub';
 
 function summary(partial: Partial<SprintSummary> & Pick<SprintSummary, 'id' | 'name'>): SprintSummary {
   return {
@@ -46,22 +47,7 @@ describe('Sprints page', () => {
   let restoreDialog: () => void;
 
   beforeEach(() => {
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShowModal = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
-    restoreDialog = () => {
-      proto.showModal = origShowModal;
-      proto.close = origClose;
-    };
+    restoreDialog = stubDialog();
   });
 
   afterEach(() => {

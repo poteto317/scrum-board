@@ -15,13 +15,13 @@ func TestMySQLListLivingItemsAfter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	label, err := r.CreateLabel(ctx, LabelInput{Name: fmt.Sprintf("living-%d", time.Now().UnixNano()), Color: "#336699"})
+	label, err := r.CreateLabel(ctx, project.ID, LabelInput{Name: fmt.Sprintf("living-%d", time.Now().UnixNano()), Color: "#336699"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	var created []Item
 	for i := range 7 {
-		in := ItemInput{ColumnID: 1, ProjectID: &project.ID, Title: fmt.Sprintf("living after %d", i)}
+		in := ItemInput{ColumnID: columnIn(t, r, project.ID, "Todo"), ProjectID: &project.ID, Title: fmt.Sprintf("living after %d", i)}
 		if i == 2 {
 			in.LabelIDs = []int64{label.ID}
 		}

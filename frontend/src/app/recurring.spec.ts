@@ -7,6 +7,7 @@ import { resolvePageKind } from './header-menu';
 import { ProjectSession } from './project-session';
 import { RecurringPage } from './recurring';
 import { RecurringSession } from './recurring-session';
+import { stubDialog } from './test/dialog-stub';
 
 function rule(partial: Partial<RecurringRule> & Pick<RecurringRule, 'id' | 'name'>): RecurringRule {
   return {
@@ -83,22 +84,7 @@ describe('Recurring page', () => {
   let restoreDialog: () => void;
 
   beforeEach(() => {
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShowModal = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
-    restoreDialog = () => {
-      proto.showModal = origShowModal;
-      proto.close = origClose;
-    };
+    restoreDialog = stubDialog();
   });
 
   afterEach(() => {
@@ -154,20 +140,6 @@ describe('Recurring page', () => {
     };
   }
 
-  it('does not default a recurring rule to a hidden status', () => {
-    const boardMeta = vi.fn(() => of({
-      columns: [
-        { id: 12, name: '受付', position: 0, projectIds: [8] },
-        { id: 1, name: 'Todo', position: 1 },
-      ],
-    }));
-    const { f } = setup({ boardMeta });
-    f.componentInstance.openCreate();
-    expect(f.componentInstance.columns().map((c) => c.id)).toEqual([1]);
-    expect(f.componentInstance.form.controls.columnId.value).toBe(1);
-    f.destroy();
-  });
-
   it('loads columns from boardMeta and never requests the full board (#118)', () => {
     const board = vi.fn(() => {
       throw new Error('GET /api/board must not be used by the recurring page');
@@ -184,6 +156,23 @@ describe('Recurring page', () => {
     const { f } = setup({ board, boardMeta });
     expect(boardMeta).toHaveBeenCalled();
     expect(board).not.toHaveBeenCalled();
+    f.destroy();
+  });
+
+  it('asks for the columns of the project on screen, and offers none of the project before', () => {
+    const held = new Subject<{ columns: { id: number; name: string; position: number }[] }>();
+    const boardMeta = vi.fn((projectId?: number) =>
+      projectId === 1 ? of({ columns: [{ id: 1, name: 'Todo', position: 0 }] }) : held,
+    );
+    const { f, projectSession } = setup({ boardMeta });
+    expect(boardMeta.mock.calls).toEqual([[1]]);
+    expect(f.componentInstance.columns().map((c) => c.id)).toEqual([1]);
+    projectSession.activeId.set(2);
+    f.componentInstance.reloadForProjectSwitch();
+    expect(boardMeta).toHaveBeenLastCalledWith(2);
+    expect(f.componentInstance.columns()).toEqual([]);
+    held.next({ columns: [{ id: 21, name: 'Todo', position: 0 }] });
+    expect(f.componentInstance.columns().map((c) => c.id)).toEqual([21]);
     f.destroy();
   });
 

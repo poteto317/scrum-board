@@ -13,12 +13,18 @@ import (
 
 type listLabelsFailRepo struct {
 	*memoryRepo
-	err error
+	err             error
+	onlyUsableFails bool
 }
 
-func (r *listLabelsFailRepo) ListLabels(context.Context) ([]Label, error) {
+func (r *listLabelsFailRepo) ListLabels(ctx context.Context, projectID int64) ([]Label, error) {
+	if r.onlyUsableFails {
+		return r.memoryRepo.ListLabels(ctx, projectID)
+	}
 	return nil, r.err
 }
+
+func (r *listLabelsFailRepo) ListUsableLabels(context.Context) ([]Label, error) { return nil, r.err }
 
 func TestParseSearchItemsInputLabelsValidationAndPriority(t *testing.T) {
 	labels := []Label{
@@ -46,19 +52,19 @@ func TestParseSearchItemsInputLabelsValidationAndPriority(t *testing.T) {
 
 	// Normalization (NFKC + case-fold + whitespace) and dedup, keeping first-seen order.
 	plan, problem := parseSearchItemsInput(json.RawMessage(`{"labels":["api\u3000V2","ｂｕｇ","Bug"]}`), toolTestColumns, labels)
-	if problem != "" || plan.UnknownLabel || !slices.Equal(plan.Search.LabelIDs, []int64{20, 10}) {
+	if problem != "" || plan.UnknownLabel || !slices.Equal(plan.Search.LabelKeys, []string{"api v2", "bug"}) {
 		t.Fatalf("unexpected plan=%+v problem=%q", plan, problem)
 	}
 
 	// Empty array means no label filter.
 	plan, problem = parseSearchItemsInput(json.RawMessage(`{"labels":[]}`), toolTestColumns, labels)
-	if problem != "" || plan.UnknownLabel || len(plan.Search.LabelIDs) != 0 {
+	if problem != "" || plan.UnknownLabel || len(plan.Search.LabelKeys) != 0 {
 		t.Fatalf("empty labels array: plan=%+v problem=%q", plan, problem)
 	}
 
 	// UnknownStatus + UnknownLabel both set -> executor prefers UnknownStatus.
 	repo := fresh()
-	e := newProjectToolExecutor(repo, 1, &User{ID: 1, Role: RoleAdmin}, toolTestColumns, labels, false, nil)
+	e := newProjectToolExecutor(repo, 1, &User{ID: 1, Role: RoleAdmin}, toolTestColumns, toolTestColumns, labels, false, nil)
 	res := runTool(t, e, toolSearchItems, `{"status":"NoSuchStatus","labels":["NoSuchLabel"]}`)
 	if !strings.Contains(res, `"availableStatuses"`) || strings.Contains(res, `"availableLabels"`) {
 		t.Fatalf("expected availableStatuses precedence, got %s", res)
@@ -66,10 +72,10 @@ func TestParseSearchItemsInputLabelsValidationAndPriority(t *testing.T) {
 }
 
 func TestSearchItemsUnknownLabelAndBudgetTrimming(t *testing.T) {
-	// Zero labels in workspace -> availableLabels must be [] (not omitted).
+	// Zero labels in the project -> availableLabels must be [] (not omitted).
 	emptyOut := unknownLabelResult(nil)
 	if text, ok := fitSearchItems(emptyOut, 1000); !ok || !strings.Contains(text, `"availableLabels":[]`) {
-		t.Fatalf("empty workspace unknown label: ok=%v text=%s", ok, text)
+		t.Fatalf("empty project unknown label: ok=%v text=%s", ok, text)
 	}
 
 	// Budget tight enough to require trimming availableLabels from the tail rather than erroring.
@@ -88,7 +94,7 @@ func TestSearchItemsUnknownLabelAndBudgetTrimming(t *testing.T) {
 	}
 
 	// Executor unknown label returns availableLabels.
-	e := newProjectToolExecutor(fresh(), 1, &User{ID: 1, Role: RoleAdmin}, toolTestColumns, []Label{{ID: 1, Name: "Bug"}}, false, nil)
+	e := newProjectToolExecutor(fresh(), 1, &User{ID: 1, Role: RoleAdmin}, toolTestColumns, toolTestColumns, []Label{{ID: 1, Name: "Bug"}}, false, nil)
 	got := runTool(t, e, toolSearchItems, `{"labels":["Missing"]}`)
 	if !strings.Contains(got, `"availableLabels":["Bug"]`) {
 		t.Fatalf("executor unknown label: %s", got)
@@ -102,13 +108,19 @@ func TestSearchItemsAndGetItemLabelsSingleCrossProjectAndACL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	lBug, _ := f.repo.CreateLabel(ctx, LabelInput{Name: "Bug", Color: "#ef4444"})
-	lAPI, _ := f.repo.CreateLabel(ctx, LabelInput{Name: "API", Color: "#3b82f6"})
+	f.member = f.repo.withMemberProjects(f.member) // p2 was created after the fixture
+	labels := func(projectID int64, names ...string) (ids []int64) {
+		for _, name := range names {
+			ids = append(ids, must(f.repo.CreateLabel(ctx, projectID, LabelInput{Name: name, Color: "#ef4444"}))(t).ID)
+		}
+		return ids
+	}
+	p1Labels, p2Labels := labels(1, "Bug", "API"), labels(p2.ID, "bug", "api", "only-p2")
 
-	bothP1, _ := f.repo.CreateItem(ctx, ItemInput{ColumnID: 1, Title: "p1 both", LabelIDs: []int64{lBug.ID, lAPI.ID}})
-	_, _ = f.repo.CreateItem(ctx, ItemInput{ColumnID: 1, Title: "p1 bug only", LabelIDs: []int64{lBug.ID}})
-	bothP2, _ := f.repo.CreateItem(ctx, ItemInput{ColumnID: 1, ProjectID: &p2.ID, Title: "p2 both", LabelIDs: []int64{lBug.ID, lAPI.ID}})
-	hiddenP2, _ := f.repo.CreateItem(ctx, ItemInput{ColumnID: 1, ProjectID: &p2.ID, Title: "p2 hidden", LabelIDs: []int64{lBug.ID, lAPI.ID}})
+	bothP1 := f.item(t, ItemInput{Title: "p1 both", LabelIDs: p1Labels})
+	f.item(t, ItemInput{Title: "p1 bug only", LabelIDs: p1Labels[:1]})
+	bothP2 := f.item(t, ItemInput{ProjectID: &p2.ID, Title: "p2 both", LabelIDs: p2Labels})
+	hiddenP2 := f.item(t, ItemInput{ProjectID: &p2.ID, Title: "p2 hidden", LabelIDs: p2Labels})
 	if _, err := f.repo.ReplaceItemACL(ctx, hiddenP2.ID, ViewAccessRestricted, EditAccessRestricted, []int64{f.admin.ID}, []int64{f.admin.ID}); err != nil {
 		t.Fatal(err)
 	}
@@ -129,6 +141,17 @@ func TestSearchItemsAndGetItemLabelsSingleCrossProjectAndACL(t *testing.T) {
 	out, numbers = searchNumbers(t, f.execCross(f.admin, 1, true), `{"labels":["Bug","API"]}`)
 	if len(numbers) != 3 {
 		t.Fatalf("cross admin AND count=%d out=%+v", len(numbers), out)
+	}
+
+	// A name only another project has is unknown in a single project, and found across projects.
+	if out, _ = searchNumbers(t, f.execCross(f.member, 1, false), `{"labels":["only-p2"]}`); out.AvailableLabels == nil || !slices.Equal(*out.AvailableLabels, []string{"Bug", "API"}) {
+		t.Fatalf("single project, name of another: %+v", out)
+	}
+	if _, numbers = searchNumbers(t, f.execCross(f.member, 1, true), `{"labels":["only-p2"]}`); !slices.Equal(numbers, []int64{bothP2.Number}) {
+		t.Fatalf("cross project, name of another: %v", numbers)
+	}
+	if out, _ = searchNumbers(t, f.execCross(f.member, 1, true), `{"labels":["none"]}`); out.AvailableLabels == nil || !slices.Equal(*out.AvailableLabels, []string{"Bug", "API", "only-p2"}) {
+		t.Fatalf("cross project candidates: %+v", out)
 	}
 
 	// get_item returns labels, and clip == 0 clears labels to [].
@@ -156,7 +179,7 @@ func TestProjectChatLabelsPromptFenceAndListLabelsError500(t *testing.T) {
 	focus := &projectChatFocus{
 		Item: Item{Number: 5, Title: "T", Description: "D", Labels: labels},
 	}
-	sys := buildProjectChatSystem("P", now, []Column{{ID: 1, Name: "Todo"}}, labels, focus, false)
+	sys := buildProjectChatSystem("P", now, []Column{{ID: 1, Name: "Todo"}}, nil, labels, focus, false)
 	if !strings.Contains(sys, "ラベル（labels に使える名前）:") || !strings.Contains(sys, "ラベル:") {
 		t.Fatalf("system prompt missing label sections:\n%s", sys)
 	}
@@ -181,5 +204,44 @@ func TestProjectChatLabelsPromptFenceAndListLabelsError500(t *testing.T) {
 	w := request(h, "POST", "/api/projects/1/ai-chat", `{"message":"hi"}`)
 	if w.Code != 500 {
 		t.Fatalf("expected 500 on ListLabels failure, got %d %s", w.Code, w.Body.String())
+	}
+	failRepo.onlyUsableFails = true
+	if w := request(h, "POST", "/api/projects/1/ai-chat", `{"message":"hi","crossProjectSearch":true}`); w.Code != 500 {
+		t.Fatalf("expected 500 on ListUsableLabels failure, got %d %s", w.Code, w.Body.String())
+	}
+}
+
+// The prompt names only the labels of the conversation's project. The tools know those of every
+// project the user may use when the search crosses projects, and never those of another project.
+func TestProjectChatKnowsTheLabelsOfUsableProjects(t *testing.T) {
+	m := fresh()
+	session := memberSession(t, m)
+	ctx := t.Context()
+	p2, p3 := must(m.CreateProject(ctx, "二"))(t), must(m.CreateProject(ctx, "三"))(t)
+	m.members = map[int64][]int64{2: {1, p2.ID}}
+	for id, name := range map[int64]string{1: "一のラベル", p2.ID: "二のラベル", p3.ID: "三のラベル"} {
+		must(m.CreateLabel(ctx, id, LabelInput{Name: name, Color: "#ef4444"}))(t)
+	}
+	for _, cross := range []bool{false, true} {
+		var prompt, found string
+		chatter := &fakeProjectChatter{fn: func(ctx context.Context, system string, _ []ChatTurn, run ToolRunner) (string, int64, int64, error) {
+			prompt = system
+			var err error
+			found, err = run(ctx, ToolCall{Name: toolSearchItems, Input: json.RawMessage(`{"labels":["無い"]}`)})
+			return "ok", 1, 1, err
+		}}
+		w := requestWithCookie(NewHandler(m, WithAIChat(chatter)), "POST", "/api/projects/1/ai-chat", fmt.Sprintf(`{"message":"hi","crossProjectSearch":%v}`, cross), session)
+		if w.Code >= 300 {
+			t.Fatalf("cross=%v: %d %s", cross, w.Code, w.Body)
+		}
+		if !strings.Contains(prompt, "一のラベル") || strings.Contains(prompt, "二のラベル") || strings.Contains(prompt, "三のラベル") {
+			t.Errorf("cross=%v: labels in the prompt:\n%s", cross, prompt)
+		}
+		if strings.Contains(prompt, "ほかのプロジェクトのラベルの名前も使える") != cross {
+			t.Errorf("cross=%v: heading of the labels:\n%s", cross, prompt)
+		}
+		if !strings.Contains(found, "一のラベル") || strings.Contains(found, "二のラベル") != cross || strings.Contains(found, "三のラベル") {
+			t.Errorf("cross=%v: candidates %s", cross, found)
+		}
 	}
 }

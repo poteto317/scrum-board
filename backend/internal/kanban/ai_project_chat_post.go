@@ -83,7 +83,7 @@ func (h handler) postProjectAIChat(w http.ResponseWriter, r *http.Request) {
 		aiChatFailed(w)
 		return
 	}
-	admission.keepRateReservation() // model call starts; reservation counts even if the chat fails
+	admission.use.count() // model call starts; counts even if the chat fails
 	stream := (*projectChatSSE)(nil)
 	if ProjectChatWantsStream(r) {
 		stream = newProjectChatSSE(w)
@@ -251,21 +251,18 @@ func (h handler) prepareProjectChatReplace(w http.ResponseWriter, r *http.Reques
 // ---- 3. the limits ----
 
 // projectChatAdmission is what an admitted project chat holds until it ends: the user's
-// single running chat, a rate limit reservation and one of the shared AI slots.
+// single running chat, the reserved AI use and one of the shared AI slots.
 type projectChatAdmission struct {
-	h            handler
-	userID       int64
-	rateUser     int64
-	rateAt       time.Time
-	rateReserved bool
-	keepRate     bool
-	releaseSlot  func()
+	h           handler
+	userID      int64
+	use         *aiUse
+	releaseSlot func()
 	// usage is the AI usage read when the chat was admitted; it sets the model call budget.
 	usage AIUsage
 }
 
 // admitProjectChat checks, in this order: chat configured (503), credit limit, one running
-// chat per user (429), rate limit, a free slot (429). It answers a rejection itself and then
+// chat per user (429), rate limit, daily limit, a free slot (429). It answers a rejection itself and then
 // holds nothing. The caller must release an admission it got.
 func (h handler) admitProjectChat(w http.ResponseWriter, r *http.Request, userID int64) (*projectChatAdmission, bool) {
 	if h.projectChatter == nil {
@@ -282,15 +279,13 @@ func (h handler) admitProjectChat(w http.ResponseWriter, r *http.Request, userID
 		aiChatBusy(w)
 		return nil, false
 	}
-	a := &projectChatAdmission{h: h, userID: userID, usage: usage}
-	var rateLimited bool
-	a.rateUser, a.rateAt, a.rateReserved, rateLimited = h.reserveAIRateLimit(r)
-	if rateLimited {
+	use, ok := h.reserveAIUse(w, r, AIDailyChat, aiChatError)
+	if !ok {
 		// Nothing was reserved: only the running chat is given back.
-		defer h.projectChats.end(userID)
-		writeAIRateLimited(w, aiChatError)
+		h.projectChats.end(userID)
 		return nil, false
 	}
+	a := &projectChatAdmission{h: h, userID: userID, use: use, usage: usage}
 	releaseSlot, acquired := h.acquireSlot()
 	if !acquired {
 		defer a.release()
@@ -301,17 +296,12 @@ func (h handler) admitProjectChat(w http.ResponseWriter, r *http.Request, userID
 	return a, true
 }
 
-// keepRateReservation makes the rate limit reservation count: from here on the model is called.
-func (a *projectChatAdmission) keepRateReservation() { a.keepRate = true }
-
-// release gives back the slot, the rate limit reservation (unless it counts) and the user's running chat.
+// release gives back the slot, the AI use (unless it counts) and the user's running chat.
 func (a *projectChatAdmission) release() {
 	if a.releaseSlot != nil {
 		a.releaseSlot()
 	}
-	if !a.keepRate {
-		a.h.releaseAIRateLimit(a.rateUser, a.rateAt, a.rateReserved)
-	}
+	a.use.release()
 	a.h.projectChats.end(a.userID)
 }
 
@@ -321,8 +311,9 @@ func (a *projectChatAdmission) release() {
 type projectChatInput struct {
 	system       string
 	turns        []ChatTurn         // the history for the model, ending with the new message
-	columns      []Column           // read once: used by the prompt and by the tools' status filter
-	labels       []Label            // read once: used by the prompt and by search_items labels filter
+	columns      projectColumns     // of the conversation's project: what a proposal may use
+	searched     []Column           // of every project the search covers: the statuses to filter by and to show in results
+	searchLabels []Label            // the labels search_items knows: of every usable project when crossProject is set
 	history      []ProjectAIMessage // the conversation's stored messages as they were before this message
 	crossProject bool
 	projectNames map[int64]string
@@ -332,11 +323,17 @@ type projectChatInput struct {
 // history is the one of the conversation the message continues; a new conversation has none.
 // When replaceListed is true, replaceHistory (possibly empty) is used as-is; otherwise List.
 func (h handler) loadProjectChatInput(ctx context.Context, project Project, user *User, conversation *ProjectAIConversation, req projectAIChatRequest, replaceHistory []ProjectAIMessage, replaceListed bool) (projectChatInput, error) {
-	columns, err := h.repo.Columns(ctx)
+	usable, err := h.repo.Columns(ctx)
 	if err != nil {
 		return projectChatInput{}, err
 	}
-	labels, err := h.repo.ListLabels(ctx)
+	columns := columnsOf(usable, project.ID)
+	searched := []Column(columns)
+	cross := req.crossProjectSearchEnabled()
+	if cross {
+		searched = usable
+	}
+	labels, err := h.repo.ListLabels(ctx, project.ID)
 	if err != nil {
 		return projectChatInput{}, err
 	}
@@ -355,10 +352,6 @@ func (h handler) loadProjectChatInput(ctx context.Context, project Project, user
 			return projectChatInput{}, err
 		}
 	}
-	cross := req.crossProjectSearchEnabled()
-	if !cross {
-		columns = visibleColumns(columns, project.ID)
-	}
 	names, err := h.projectChatNameMap(ctx, project, cross)
 	if err != nil {
 		return projectChatInput{}, err
@@ -374,7 +367,14 @@ func (h handler) loadProjectChatInput(ctx context.Context, project Project, user
 	if err != nil {
 		return projectChatInput{}, err
 	}
-	return newProjectChatInput(project.Name, h.now(), columns, labels, focus, history, req.Message, currentImages, pastImages, h.historyTurns, cross, names), nil
+	in := newProjectChatInput(project.Name, h.now(), columns, searched, labels, focus, history, req.Message, currentImages, pastImages, h.historyTurns, cross, names)
+	if cross {
+		// The prompt lists the labels of this project only; the search takes those of every project it covers.
+		if in.searchLabels, err = h.repo.ListUsableLabels(ctx); err != nil {
+			return projectChatInput{}, err
+		}
+	}
+	return in, nil
 }
 
 // projectChatNameMap returns project id→name for tool results. Cross-project loads all
@@ -396,17 +396,18 @@ func (h handler) projectChatNameMap(ctx context.Context, project Project, cross 
 
 // newProjectChatInput builds the prompt and the turns from what was read. No I/O: now is
 // only used for today's date in the prompt.
-func newProjectChatInput(projectName string, now time.Time, columns []Column, labels []Label, focus *projectChatFocus, history []ProjectAIMessage, message string, currentImages []ChatImage, pastImages map[int64][]ChatImage, historyTurns int, crossProject bool, projectNames map[int64]string) projectChatInput {
+func newProjectChatInput(projectName string, now time.Time, columns projectColumns, searched []Column, labels []Label, focus *projectChatFocus, history []ProjectAIMessage, message string, currentImages []ChatImage, pastImages map[int64][]ChatImage, historyTurns int, crossProject bool, projectNames map[int64]string) projectChatInput {
 	turns := selectProjectChatHistoryForModel(history, historyTurns, pastImages)
 	turns = append(turns, ChatTurn{Role: AIRoleUser, Body: message, Images: currentImages})
 	if projectNames == nil {
 		projectNames = map[int64]string{}
 	}
 	return projectChatInput{
-		system:       buildProjectChatSystem(projectName, now, columns, labels, focus, crossProject),
+		system:       buildProjectChatSystem(projectName, now, columns, searched, labels, focus, crossProject),
 		turns:        turns,
 		columns:      columns,
-		labels:       labels,
+		searched:     searched,
+		searchLabels: labels,
 		history:      history,
 		crossProject: crossProject,
 		projectNames: projectNames,
@@ -475,7 +476,7 @@ type projectChatAnswer struct {
 // askProjectChat runs the model with the tools and records the usage. On a failure it
 // answers the request itself (ok is false) and nothing may be stored.
 func (h handler) askProjectChat(chatCtx context.Context, w http.ResponseWriter, stream *projectChatSSE, r *http.Request, projectID int64, user *User, in projectChatInput, maxModelCalls int) (projectChatAnswer, bool) {
-	tools := newProjectToolExecutor(h.repo, projectID, user, in.columns, in.labels, in.crossProject, in.projectNames)
+	tools := newProjectToolExecutor(h.repo, projectID, user, in.columns, in.searched, in.searchLabels, in.crossProject, in.projectNames)
 	chatTools := projectChatTools(in.crossProject)
 	var text string
 	var inTok, outTok int64

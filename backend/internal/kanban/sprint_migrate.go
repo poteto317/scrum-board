@@ -49,14 +49,11 @@ const sprintWeeklyRulesDDL = `CREATE TABLE IF NOT EXISTS sprint_weekly_rules (
 
 // InitializeSprints creates sprints / sprint_items if missing (additive; L-456 / L-791).
 func (r MySQLRepository) InitializeSprints(ctx context.Context) error {
-	var locked int
-	if err := r.DB.QueryRowContext(ctx, "SELECT GET_LOCK('scrumboard_sprints_migrate', 30)").Scan(&locked); err != nil {
+	release, err := r.acquireMigrateLock(ctx, "scrumboard_sprints_migrate", migrateLockWaitSeconds, "sprints migrate lock busy")
+	if err != nil {
 		return err
 	}
-	if locked != 1 {
-		return fmt.Errorf("sprints migrate lock busy")
-	}
-	defer r.DB.ExecContext(ctx, "SELECT RELEASE_LOCK('scrumboard_sprints_migrate')")
+	defer release()
 	if _, err := r.DB.ExecContext(ctx, sprintWeeklyRulesDDL); err != nil {
 		return fmt.Errorf("create sprint_weekly_rules: %w", err)
 	}
@@ -100,15 +97,9 @@ WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sprints' AND COLUMN_NAME = 'en
 }
 
 func (r MySQLRepository) migrateSprintsWeeklyRuleID(ctx context.Context) error {
-	ok, err := r.columnExists(ctx, "sprints", "weekly_rule_id")
-	if err != nil {
-		return fmt.Errorf("check sprints.weekly_rule_id: %w", err)
-	}
-	if ok {
-		return nil
-	}
-	if _, err = r.DB.ExecContext(ctx, `ALTER TABLE sprints ADD COLUMN weekly_rule_id BIGINT NULL`); err != nil {
-		return fmt.Errorf("add sprints.weekly_rule_id: %w", err)
+	added, err := r.addColumnIfMissing(ctx, "sprints", "weekly_rule_id", `ALTER TABLE sprints ADD COLUMN weekly_rule_id BIGINT NULL`)
+	if err != nil || !added {
+		return err
 	}
 	// FK added on greenfield DDL; existing DB may add column before sprint_weekly_rules exists (ordering above).
 	if _, err = r.DB.ExecContext(ctx, `

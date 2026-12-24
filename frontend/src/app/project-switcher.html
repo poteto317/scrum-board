@@ -69,7 +69,7 @@
         aria-haspopup="listbox"
         aria-expanded="false"
       >
-        …
+        {{ projectSession.hasNoProjects() ? 'プロジェクトなし' : '…' }}
       </button>
     }
   </div>

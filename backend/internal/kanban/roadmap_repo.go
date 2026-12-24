@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 )
 
@@ -29,10 +28,7 @@ func scanRoadmapNodeRecord(scanner interface {
 		t := verified.Time
 		n.VerifiedAt = &t
 	}
-	if parent.Valid {
-		pid := parent.Int64
-		n.ParentID = &pid
-	}
+	n.ParentID = nullInt64Ptr(parent)
 	return n, nil
 }
 
@@ -399,14 +395,8 @@ func clearRoadmapVerifiedForItemIDsTx(ctx context.Context, tx *sql.Tx, itemIDs [
 	if len(itemIDs) == 0 {
 		return nil
 	}
-	placeholders := make([]string, len(itemIDs))
-	args := make([]any, len(itemIDs))
-	for i, id := range itemIDs {
-		placeholders[i] = "?"
-		args[i] = id
-	}
-	query := fmt.Sprintf(`SELECT DISTINCT node_id FROM roadmap_node_items WHERE item_id IN (%s)`, joinPlaceholders(placeholders))
-	rows, err := tx.QueryContext(ctx, query, args...)
+	query := fmt.Sprintf(`SELECT DISTINCT node_id FROM roadmap_node_items WHERE item_id IN (%s)`, placeholders(len(itemIDs)))
+	rows, err := tx.QueryContext(ctx, query, int64Args(itemIDs)...)
 	if err != nil {
 		return err
 	}
@@ -434,26 +424,9 @@ func deleteRoadmapLinksForItemIDsTx(ctx context.Context, tx *sql.Tx, itemIDs []i
 	if err := clearRoadmapVerifiedForItemIDsTx(ctx, tx, itemIDs); err != nil {
 		return err
 	}
-	placeholders := make([]string, len(itemIDs))
-	args := make([]any, len(itemIDs))
-	for i, id := range itemIDs {
-		placeholders[i] = "?"
-		args[i] = id
-	}
-	query := fmt.Sprintf("DELETE FROM roadmap_node_items WHERE item_id IN (%s)", joinPlaceholders(placeholders))
-	_, err := tx.ExecContext(ctx, query, args...)
+	query := fmt.Sprintf("DELETE FROM roadmap_node_items WHERE item_id IN (%s)", placeholders(len(itemIDs)))
+	_, err := tx.ExecContext(ctx, query, int64Args(itemIDs)...)
 	return err
-}
-
-func joinPlaceholders(parts []string) string {
-	out := ""
-	for i, p := range parts {
-		if i > 0 {
-			out += ","
-		}
-		out += p
-	}
-	return out
 }
 
 // ClearRoadmapVerifiedIfNeededForItems re-evaluates verified_at for nodes touching these items.
@@ -623,12 +596,6 @@ func (r MySQLRepository) ListRoadmapItemLinksForNodes(ctx context.Context, nodeI
 
 // readRoadmapItemLinkChunk reads one chunk to the end and closes its rows before the caller starts the next one.
 func (r MySQLRepository) readRoadmapItemLinkChunk(ctx context.Context, nodeIDs []int64, out map[int64][]RoadmapItemLink) error {
-	placeholders := make([]string, len(nodeIDs))
-	args := make([]any, len(nodeIDs))
-	for i, id := range nodeIDs {
-		placeholders[i] = "?"
-		args[i] = id
-	}
 	rows, err := r.DB.QueryContext(ctx, `
 SELECT rni.node_id, i.id, n.item_number, i.title, col.name, i.project_id,
        i.deleted_at IS NOT NULL, i.archived_at IS NOT NULL
@@ -636,8 +603,8 @@ FROM roadmap_node_items rni
 JOIN items i ON i.id = rni.item_id
 JOIN item_numbers n ON n.item_id = i.id AND n.project_id = i.project_id
 JOIN board_columns col ON col.id = i.column_id
-WHERE rni.node_id IN (`+strings.Join(placeholders, ",")+`)
-ORDER BY n.item_number ASC`, args...)
+WHERE rni.node_id IN (`+placeholders(len(nodeIDs))+`)
+ORDER BY n.item_number ASC`, int64Args(nodeIDs)...)
 	if err != nil {
 		return err
 	}

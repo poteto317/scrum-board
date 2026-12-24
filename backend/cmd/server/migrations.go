@@ -28,12 +28,14 @@ func migrationSteps(repo kanban.MySQLRepository, getenv func(string) string) []m
 		{"InitializeRecurringRules", repo.InitializeRecurringRules},
 		{"InitializeColumnScopes", repo.InitializeColumnScopes},
 		{"InitializeCoverageRecords", repo.InitializeCoverageRecords},
+		{"InitializeCodeLineRecords", repo.InitializeCodeLineRecords},
 		{"InitializePerfRecords", repo.InitializePerfRecords},
 		{"InitializeBoardSettings", repo.InitializeBoardSettings},
 		{"InitializeBacklogPositions", repo.InitializeBacklogPositions},
 		{"InitializePRLinks", repo.InitializePRLinks},
 		{"InitializeRelatedItems", repo.InitializeRelatedItems},
 		{"InitializeLabels", repo.InitializeLabels},
+		{"InitializeLabelProjects", repo.InitializeLabelProjects},
 		{"InitializeNumbers", repo.InitializeNumbers},
 		// Assignee column must exist before history baseline scans cardFields.
 		{"InitializeAssignee", repo.InitializeAssignee},
@@ -56,8 +58,17 @@ func migrationSteps(repo kanban.MySQLRepository, getenv func(string) string) []m
 		{"InitializeComments", repo.InitializeComments},
 		{"InitializeAIChat", repo.InitializeAIChat},
 		{"InitializeUsers", repo.InitializeUsers},
+		// References both projects and users.
+		{"InitializeProjectMembers", repo.InitializeProjectMembers},
+		{"InitializeUserActiveProjects", repo.InitializeUserActiveProjects},
+		{"InitializeUserAIDailyUsage", repo.InitializeUserAIDailyUsage},
+		{"InitializeUserSignups", repo.InitializeUserSignups},
+		// Hands out the shared list filter and header menu to the members.
+		{"InitializeUserViewSettings", repo.InitializeUserViewSettings},
 		// project_ai_messages references users: it cannot be part of InitializeAIChat, which runs before InitializeUsers.
 		{"InitializeProjectAIChat", repo.InitializeProjectAIChat},
+		// Gives the shared columns to the projects: the list filters and the AI proposals follow them.
+		{"InitializeColumnProjects", repo.InitializeColumnProjects},
 		{"InitializeSessions", repo.InitializeSessions},
 		{"InitializeUserAPIKeys", repo.InitializeUserAPIKeys},
 		{"InitializeSecurityAuditEvents", repo.InitializeSecurityAuditEvents},

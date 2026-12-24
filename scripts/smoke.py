@@ -21,10 +21,10 @@ def call(method, path, body=None, expected=200):
     return json.loads(raw) if raw else None
 
 board = call('GET', '/api/board')
-assert [c['name'] for c in board['columns'][:3]] == ['Todo', 'Doing', 'Done']
+assert [c['name'] for c in board['columns'][:5]] == ['Todo', 'Doing', 'Review', 'Done', 'Close']
 assert sum(c['title'] == 'ドラッグ＆ドロップでカードの移動・並べ替えを実装する'
            for c in board['items']) == 1
-name = 'Review'
+name = 'Smoke'
 column = next((c for c in board['columns'] if c['name'] == name), None)
 if column is None:
     column = call('POST', '/api/columns', {'name': name}, 201)

@@ -47,7 +47,7 @@ func (f roadmapBatchFixture) clearRoadmap(t *testing.T) {
 func (f roadmapBatchFixture) newItem(t *testing.T, title string) Item {
 	t.Helper()
 	pid := f.projectID
-	it, err := f.r.CreateItem(context.Background(), ItemInput{ColumnID: 1, Title: title, ProjectID: &pid})
+	it, err := f.r.CreateItem(context.Background(), ItemInput{ColumnID: columnIn(t, f.r, pid, "Todo"), Title: title, ProjectID: &pid})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,6 +237,7 @@ func TestMySQLRoadmapExportAllowlistsAcrossTheChunkBoundary(t *testing.T) {
 		t.Fatal(err)
 	}
 	sessionOf := func(u User) string {
+		joinProjects(t, f.r, u, f.projectID)
 		s, err := f.r.CreateSession(ctx, u.ID, time.Now().UTC())
 		if err != nil {
 			t.Fatal(err)

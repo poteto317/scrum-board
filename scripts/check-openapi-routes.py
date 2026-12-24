@@ -11,8 +11,15 @@ KANBAN_DIR = ROOT / "backend" / "internal" / "kanban"
 OPENAPI = ROOT / "docs" / "openapi.yaml"
 
 # Keep in sync with backend/internal/kanban/auth_middleware.go
-# (sessionExempt / sessionOptional). That file is the source of truth.
+# (sessionExempt). That file is the source of truth.
 EXEMPT = {
+    ("GET", "/api/auth/google/challenge"),
+    ("POST", "/api/auth/google"),
+    ("GET", "/api/auth/github/start"),
+    ("GET", "/api/auth/github/callback"),
+    ("GET", "/api/auth/apple/start"),
+    ("GET", "/api/auth/apple/callback"),
+    ("POST", "/api/auth/signup"),
     ("POST", "/api/auth/login"),
     ("POST", "/api/auth/firebase"),
     ("POST", "/api/auth/logout"),
@@ -33,20 +40,19 @@ SCHEDULER_EXEMPT = {
     ("POST", "/api/sprints/run-weekly"),
     ("POST", "/api/archive/auto-archive"),
 }
-OPTIONAL = {
-    ("GET", "/api/items/{id}"),
-    ("GET", "/api/items/by-number/{number}"),
-    ("GET", "/api/items/by-number/{number}/attachments"),
-    ("GET", "/api/items/by-number/{number}/attachments/{id}/content"),
-    ("GET", "/api/roadmap-embed"),
-    ("GET", "/api/roadmap-export"),
-}
-# Cookie session required; HTTP Basic / API key alone is rejected by the handler.
+# Cookie session required; API key alone is rejected by the handler.
 COOKIE_ONLY = {
+    ("GET", "/api/users/me/google"),
+    ("POST", "/api/users/me/google"),
+    ("GET", "/api/users/me/github"),
+    ("POST", "/api/users/me/github/start"),
+    ("GET", "/api/users/me/apple"),
+    ("POST", "/api/users/me/apple/start"),
     ("POST", "/api/auth/change-password"),
     ("POST", "/api/auth/logout-all"),
     ("GET", "/api/users/me/api-keys"),
     ("POST", "/api/users/me/api-keys"),
+    ("POST", "/api/users/me/api-keys/projects/{projectId}"),
     ("DELETE", "/api/users/me/api-keys/{id}"),
 }
 
@@ -100,23 +106,17 @@ def main() -> int:
             required = [{"schedulerJobToken": []}, {"cookieAuth": []}]
             if sec != required:
                 security_bad.append(f"{method} {path}: expected schedulerJobToken OR cookieAuth, got {sec!r}")
-        elif key in EXEMPT or key in OPTIONAL:
+        elif key in EXEMPT:
             if sec != []:
                 security_bad.append(f"{method} {path}: expected security [], got {sec!r}")
-            if key in OPTIONAL:
-                desc = op.get("description") or ""
-                if "viewAccess=public" not in desc and "roadmapView=public" not in desc:
-                    security_bad.append(
-                        f"{method} {path}: optional description missing viewAccess=public or roadmapView=public"
-                    )
         elif key in COOKIE_ONLY:
             required = [{"cookieAuth": []}]
             if sec != required:
                 security_bad.append(f"{method} {path}: expected cookieAuth only, got {sec!r}")
         else:
-            required = [{"cookieAuth": []}, {"basicAuth": []}, {"apiKeyAuth": []}]
+            required = [{"cookieAuth": []}, {"apiKeyAuth": []}]
             if sec != required:
-                security_bad.append(f"{method} {path}: expected cookieAuth OR basicAuth OR apiKeyAuth, got {sec!r}")
+                security_bad.append(f"{method} {path}: expected cookieAuth OR apiKeyAuth, got {sec!r}")
 
     # openapi paths/methods not registered
     registered_set = {(m, p) for m, p in registered_routes()}

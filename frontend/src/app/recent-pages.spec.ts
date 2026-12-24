@@ -1,9 +1,11 @@
+import { isGuestPage } from './guest-page';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { routes } from './app.routes';
 import { AuthSession } from './auth-session';
 import { RecentPages } from './recent-pages';
+import { urlProjects } from './project-url-names';
 
 function setup() {
   const user = signal<{ id: number } | null>({ id: 7 });
@@ -13,6 +15,7 @@ function setup() {
 
 describe('RecentPages', () => {
   afterEach(() => {
+    urlProjects.set([]);
     vi.restoreAllMocks();
     localStorage.removeItem('scrumboard:recent-pages:7');
     TestBed.resetTestingModule();
@@ -21,11 +24,18 @@ describe('RecentPages', () => {
   it('recognizes all authenticated page routes without saving query strings or fragments', () => {
     const { pages } = setup();
     for (const route of routes) {
-      if (route.redirectTo != null || route.path === 'login') continue;
+      if (route.redirectTo != null || isGuestPage('/' + route.path)) continue;
       const path = '/' + route.path!.replace(/:\w+/, '54');
       pages.record(path + '?project=1&conversation=9#part', 1);
       expect(pages.forProject(1)[0]).toMatchObject({ path, projectId: 1 });
     }
+  });
+
+  it('records a URL that carries the project name', () => {
+    const { pages } = setup();
+    urlProjects.set([{ id: 1, name: 'scrum-board' }]);
+    pages.record('/backlog?project=scrum-board', 1);
+    expect(pages.forProject(1)[0]).toMatchObject({ path: '/backlog' });
   });
 
   it('keeps five distinct paths per project in most recent order, even while hidden', () => {
@@ -42,7 +52,7 @@ describe('RecentPages', () => {
 
   it('rejects other projects, invalid identifiers and unsupported pages', () => {
     const { pages } = setup();
-    for (const path of ['/login', '//evil.test', '/unknown', '/items/-1', '/sprints/0',
+    for (const path of ['/login', '/signup', '//evil.test', '/unknown', '/items/-1', '/sprints/0',
       '/items/99999999999999999999', '/?project=2', '/?project=1&project=1']) {
       pages.record(path, 1);
     }

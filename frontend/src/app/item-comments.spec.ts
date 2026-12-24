@@ -1,3 +1,5 @@
+import { DescriptionRichText } from './description-rich-text';
+import { By } from '@angular/platform-browser';
 import { TestBed } from '@angular/core/testing';
 import { of, Subject, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -103,6 +105,16 @@ function setup(
   f.detectChanges();
   return f;
 }
+
+describe('ItemComments item references', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('passes the project of the item to each comment body', () => {
+    const f = setup({ listComments: vi.fn(() => of({ comments: [c1], nextBefore: 0 })) }, 3, 7);
+    const body = f.debugElement.query(By.directive(DescriptionRichText));
+    expect(body.componentInstance.projectId()).toBe(7);
+  });
+});
 
 describe('ItemComments pure helpers', () => {
   it('appends, replaces, removes, and displays anonymous author', () => {

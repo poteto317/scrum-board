@@ -9,6 +9,16 @@ import (
 	"scrumboard/internal/mysqlconfig"
 )
 
+// columnIn is the id of the column called name in the project.
+func columnIn(t *testing.T, r MySQLRepository, projectID int64, name string) int64 {
+	t.Helper()
+	c, err := r.GetColumnByName(t.Context(), projectID, name)
+	if err != nil {
+		t.Fatalf("column %s of project %d: %v", name, projectID, err)
+	}
+	return c.ID
+}
+
 // Only explicitly named disposable databases may be reset by this suite.
 func mysqlTestDB(t *testing.T, suffix string) *sql.DB {
 	t.Helper()
@@ -49,7 +59,8 @@ func mysqlTestDB(t *testing.T, suffix string) *sql.DB {
 		"roadmap_node_items",
 		"roadmap_nodes",
 		"item_templates",
-		"workspace_list_filter",
+		"workspace_list_filter", "workspace_header_menu",
+		"user_list_filters", "user_header_menus",
 		"item_attachments",
 		"item_ai_messages",
 		"project_ai_chat_images",
@@ -65,6 +76,7 @@ func mysqlTestDB(t *testing.T, suffix string) *sql.DB {
 		"sprint_weekly_rules",
 		"recurring_rules",
 		"coverage_records",
+		"code_line_records",
 		"perf_records",
 		"item_labels", "labels",
 		"item_numbers", "card_numbers",
@@ -72,11 +84,12 @@ func mysqlTestDB(t *testing.T, suffix string) *sql.DB {
 		"items", "cards",
 		"weekly_reports",
 		"security_audit_events",
-		"user_api_keys",
-		"users",
-		"projects",
-		"board_settings",
+		"user_github_accounts", "user_oauth_accounts", "user_google_accounts", "user_api_keys",
+		"project_members", "user_active_projects", "user_ai_daily_usage", "user_signups",
+		"board_settings", "project_board_settings",
 		"board_columns",
+		"projects",
+		"users",
 		"board_revision",
 	} {
 		if _, err = db.Exec("DROP TABLE IF EXISTS " + table); err != nil {
@@ -108,6 +121,9 @@ func mysqlTestDB(t *testing.T, suffix string) *sql.DB {
 	if err = (MySQLRepository{DB: db}).InitializeCoverageRecords(t.Context()); err != nil {
 		t.Fatal(err)
 	}
+	if err = (MySQLRepository{DB: db}).InitializeCodeLineRecords(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 	if err = (MySQLRepository{DB: db}).InitializePerfRecords(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -124,6 +140,9 @@ func mysqlTestDB(t *testing.T, suffix string) *sql.DB {
 		t.Fatal(err)
 	}
 	if err = (MySQLRepository{DB: db}).InitializeLabels(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err = (MySQLRepository{DB: db}).InitializeLabelProjects(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if err = (MySQLRepository{DB: db}).InitializeDueAt(t.Context()); err != nil {
@@ -175,6 +194,8 @@ func mysqlTestDB(t *testing.T, suffix string) *sql.DB {
 	if err = repo.InitializeUsers(t.Context()); err != nil {
 		t.Fatal(err)
 	}
+	// InitializeProjectMembers, InitializeUserActiveProjects, InitializeUserAIDailyUsage, InitializeUserSignups and InitializeUserViewSettings are left out on purpose: they would add
+	// whatever 001_schema.sql forgot, and their tests compare the two.
 	// project_ai_messages references users, so it comes after InitializeUsers (same order as cmd/server).
 	if err = repo.InitializeProjectAIChat(t.Context()); err != nil {
 		t.Fatal(err)

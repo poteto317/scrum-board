@@ -22,8 +22,8 @@ func (h handler) changeStatusByNumber(w http.ResponseWriter, r *http.Request) {
 		invalid(w, "ステータス名は1〜60文字で入力してください。")
 		return
 	}
-	h.mutateItemByNumber(w, r, number, func() (ItemPatch, error) {
-		column, err := h.repo.GetColumnByName(r.Context(), input.Status)
+	h.mutateItemByNumber(w, r, number, func(card Item) (ItemPatch, error) {
+		column, err := h.repo.GetColumnByName(r.Context(), card.ProjectID, input.Status)
 		if err != nil {
 			return ItemPatch{}, err
 		}

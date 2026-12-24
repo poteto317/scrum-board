@@ -2,30 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { UserPublic } from './auth';
 import { canEditItem, canManageItem, canViewItem } from './item-acl';
 import { Item } from './models';
+import { itemFixture } from './test/item-fixture';
 
-const base = {
-  number: 1,
+const base = itemFixture({
   id: 1,
-  projectId: 1,
   columnId: 1,
   title: 't',
-  description: '',
-  solution: '',
   position: 0,
-  backlogPosition: 0,
-  offsetY: 0,
-  prUrls: [],
-  relatedItems: [],
-  assignee: '',
-  closeReason: '',
-  favorite: false,
-  dueAt: null,
-  createdAt: '',
-  updatedAt: '',
-  viewAccess: 'open' as const,
-  editAccess: 'open' as const,
+  viewAccess: 'open',
+  editAccess: 'open',
   createdByUserId: 10,
-};
+});
 
 const admin: UserPublic = {
   id: 1,
@@ -43,9 +30,9 @@ const member: UserPublic = {
 };
 
 describe('item-acl helpers', () => {
-  it('allows anonymous only for public view', () => {
+  it('requires login even for public view', () => {
     const pub = { ...base, viewAccess: 'public' as const } satisfies Item;
-    expect(canViewItem(pub, null)).toBe(true);
+    expect(canViewItem(pub, null)).toBe(false);
     expect(canEditItem(pub, null)).toBe(false);
     expect(canViewItem({ ...base }, null)).toBe(false);
   });

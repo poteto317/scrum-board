@@ -27,7 +27,7 @@ func (h handler) login(w http.ResponseWriter, r *http.Request) {
 	now := h.now().UTC()
 	// verifyCredentials clears login-key failures once credentials are accepted (before session I/O),
 	// so a transient CreateSession failure does not push a valid user toward 429.
-	user, result := h.verifyCredentials(r, h.loginAttempts, loginName, in.Password, "login", now)
+	user, result := h.verifyCredentials(r, h.loginAttempts, loginName, in.Password, now)
 	switch result {
 	case credentialLocked:
 		reply(w, 429, map[string]string{"message": msgLoginRateLimited})
@@ -36,7 +36,7 @@ func (h handler) login(w http.ResponseWriter, r *http.Request) {
 		reply(w, 401, map[string]string{"message": msgLoginFailed})
 		return
 	}
-	h.issueSessionAndReply(w, r, user, "login", now)
+	h.issueSessionAndReply(w, r, user, "login", now, http.StatusOK)
 }
 
 // firebaseLogin exchanges a Firebase ID token for sb_session (sessionExempt + Origin guard).
@@ -56,7 +56,7 @@ func (h handler) firebaseLogin(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	h.issueSessionAndReply(w, r, user, "firebase", now)
+	h.issueSessionAndReply(w, r, user, "firebase", now, http.StatusOK)
 }
 
 // verifyFirebaseExchange rate-limits and resolves a linked, non-disabled user from an ID token.
@@ -102,17 +102,13 @@ func (h handler) verifyFirebaseExchange(w http.ResponseWriter, r *http.Request, 
 }
 
 // issueSessionAndReply creates a session cookie and returns UserPublic JSON.
-// Shared by password login and Firebase exchange after credentials are accepted.
-func (h handler) issueSessionAndReply(w http.ResponseWriter, r *http.Request, user User, authMethod string, now time.Time) {
-	ip := clientIP(r)
-	sess, err := h.repo.CreateSession(r.Context(), user.ID, now)
+// Shared by the logins, after credentials are accepted, and by sign-up.
+func (h handler) issueSessionAndReply(w http.ResponseWriter, r *http.Request, user User, authMethod string, now time.Time, status int) {
+	sess, err := h.startSession(r, user, authMethod, now)
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	auditAuthLoginSuccess(authMethod, user.LoginName, ip, user.ID)
-	// Opportunistic expired-session cleanup; failure is best-effort and must not block login.
-	h.purgeExpiredSessionsBestEffort(r.Context(), now)
 	pub, err := h.userPublic(r.Context(), user)
 	if err != nil {
 		_ = h.repo.DeleteSession(r.Context(), sess.ID)
@@ -120,7 +116,19 @@ func (h handler) issueSessionAndReply(w http.ResponseWriter, r *http.Request, us
 		return
 	}
 	setSessionCookie(w, r, sess.ID, sess.ExpiresAt)
-	reply(w, 200, pub)
+	reply(w, status, pub)
+}
+
+// startSession creates the session of an accepted login. The caller sets the cookie.
+func (h handler) startSession(r *http.Request, user User, authMethod string, now time.Time) (Session, error) {
+	sess, err := h.repo.CreateSession(r.Context(), user.ID, now)
+	if err != nil {
+		return Session{}, err
+	}
+	auditAuthLoginSuccess(authMethod, user.LoginName, clientIP(r), user.ID)
+	// Opportunistic expired-session cleanup; failure is best-effort and must not block login.
+	h.purgeExpiredSessionsBestEffort(r.Context(), now)
+	return sess, nil
 }
 
 // credentialResult is the outcome of verifyCredentials.
@@ -132,19 +140,16 @@ const (
 	credentialLocked                    // limiter refused: no lookup, no compare, nothing recorded
 )
 
-// verifyCredentials is the rate-limited password check shared by POST /api/auth/login and
-// Authorization: Basic. loginName must already be trimmed and non-empty; callers decide how
+// verifyCredentials is the rate-limited password check for POST /api/auth/login. loginName must already be trimmed and non-empty; callers decide how
 // to reply. Order: Allow → lookup → success-cache hit (skip compare) or one compare
 // (dummy hash when missing/disabled/lookup error — do not short-circuit reject paths, L-085)
 // → RecordFailure or RecordSuccess on the given limiter. A successful cache hit skips bcrypt;
-// reject paths and first-time success still compare once. authMethod is "login" or "basic"
-// for security audit attrs. Success is not audited here (form login audits after CreateSession;
-// Basic success is not audited per request).
-func (h handler) verifyCredentials(r *http.Request, limiter LoginAttemptLimiter, loginName, password, authMethod string, now time.Time) (User, credentialResult) {
+// reject paths and first-time success still compare once. The caller audits success after session creation.
+func (h handler) verifyCredentials(r *http.Request, limiter LoginAttemptLimiter, loginName, password string, now time.Time) (User, credentialResult) {
 	loginKey := strings.ToLower(loginName)
 	ip := clientIP(r)
 	if !limiter.Allow(loginKey, ip, now) {
-		auditAuthLoginWarn("locked", authMethod, loginKey, ip)
+		auditAuthLoginWarn("locked", "login", loginKey, ip)
 		return User{}, credentialLocked
 	}
 	user, err := h.repo.GetUserByLoginName(r.Context(), loginName)
@@ -157,7 +162,7 @@ func (h handler) verifyCredentials(r *http.Request, limiter LoginAttemptLimiter,
 	match := h.checkPassword(hash, password)
 	if !okUser || !match {
 		limiter.RecordFailure(loginKey, ip, now)
-		auditAuthLoginWarn("failure", authMethod, loginKey, ip)
+		auditAuthLoginWarn("failure", "login", loginKey, ip)
 		return User{}, credentialRejected
 	}
 	h.credSuccessCache.put(loginKey, password, hash, now)
@@ -192,7 +197,7 @@ func (h handler) logout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(204)
 }
 
-// logoutAll requires a valid session Cookie (Basic / API key alone is not enough).
+// logoutAll requires a valid session Cookie (API key alone is not enough).
 func (h handler) logoutAll(w http.ResponseWriter, r *http.Request) {
 	actor, ok := h.requireCookieUser(w, r)
 	if !ok {
@@ -208,9 +213,8 @@ func (h handler) logoutAll(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h handler) me(w http.ResponseWriter, r *http.Request) {
-	user, ok := CurrentUser(r.Context())
+	user, ok := requireUser(w, r)
 	if !ok {
-		reply(w, 401, map[string]string{"message": msgLoginRequired})
 		return
 	}
 	pub, err := h.userPublic(r.Context(), user)
@@ -221,7 +225,7 @@ func (h handler) me(w http.ResponseWriter, r *http.Request) {
 	reply(w, 200, pub)
 }
 
-// changePassword requires a valid session Cookie (Basic / API key alone is not enough).
+// changePassword requires a valid session Cookie (API key alone is not enough).
 func (h handler) changePassword(w http.ResponseWriter, r *http.Request) {
 	actor, ok := h.requireCookieUser(w, r)
 	if !ok {
@@ -287,8 +291,9 @@ func (h handler) changeOwnPasswordAndReissue(w http.ResponseWriter, r *http.Requ
 	return user, true
 }
 
-// registerAuthRoutes registers the sign-in, sign-out, password change and current-user routes.
+// registerAuthRoutes registers the sign-up, sign-in, sign-out, password change and current-user routes.
 func registerAuthRoutes(mux routeRegistrar, h handler) {
+	mux.HandleFunc("POST /api/auth/signup", h.signUp)
 	mux.HandleFunc("POST /api/auth/login", h.login)
 	mux.HandleFunc("POST /api/auth/firebase", h.firebaseLogin)
 	mux.HandleFunc("POST /api/auth/logout", h.logout)

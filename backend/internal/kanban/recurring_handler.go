@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strconv"
 	"strings"
 )
 
@@ -27,12 +26,7 @@ func failRecurring(w http.ResponseWriter, err error) {
 }
 
 func recurringPathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	n, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || n <= 0 {
-		invalid(w, "繰り返しルールIDが不正です。")
-		return 0, false
-	}
-	return n, true
+	return pathID(w, r, "id", "繰り返しルールIDが不正です。")
 }
 
 func (h handler) listRecurringRules(w http.ResponseWriter, r *http.Request) {
@@ -348,10 +342,11 @@ func (h handler) deleteRecurringRule(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h handler) runRecurring(w http.ResponseWriter, r *http.Request) {
-	if !h.requireJobRunnerAuth(w, r) {
+	ctx, ok := h.requireJobRunnerAuth(w, r)
+	if !ok {
 		return
 	}
-	created, skipped, failed, err := h.repo.RunRecurring(r.Context())
+	created, skipped, failed, err := h.repo.RunRecurring(ctx)
 	if err != nil {
 		fail(w, err)
 		return

@@ -16,20 +16,15 @@ func attachRelatedItems(ctx context.Context, q queryable, cards []Item) error {
 	}
 	ids := make([]any, len(cards))
 	index := make(map[int64]int, len(cards))
-	placeholders := make([]byte, 0, len(cards)*2)
 	for i, c := range cards {
 		ids[i] = c.ID
 		index[c.ID] = i
-		if i > 0 {
-			placeholders = append(placeholders, ',')
-		}
-		placeholders = append(placeholders, '?')
 	}
 	query := `SELECT r.item_id, r.kind, r.related_item_id, COALESCE(r.url, ''), r.label, COALESCE(n.item_number, 0), COALESCE(n.project_id, 0), COALESCE(c.title, '')
  FROM item_related_items r
  LEFT JOIN items c ON c.id = r.related_item_id
  LEFT JOIN item_numbers n ON n.item_id = r.related_item_id
- WHERE r.item_id IN (` + string(placeholders) + `) ORDER BY r.item_id, r.position`
+ WHERE r.item_id IN (` + placeholders(len(cards)) + `) ORDER BY r.item_id, r.position`
 	rows, err := q.QueryContext(ctx, query, ids...)
 	if err != nil {
 		return err

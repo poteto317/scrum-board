@@ -1,4 +1,3 @@
-import { columnsForProject } from './column-scope';
 import { Modal } from './modal';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
@@ -70,10 +69,8 @@ import { formatItemNumber } from './item-number';
 import { viewAccessLabel } from './item-acl';
 import { BoardData, BoardSettings, CardLayout, Item, Column } from './models';
 import { AppOrigin } from './app-origin';
-import { CopyCommandFeedback } from './copy-command-feedback';
 import { CopyFeedbackBanner } from './copy-feedback-banner';
-import { CopyLinkFeedback } from './copy-link-feedback';
-import { LatestCopyFeedback } from './latest-copy-feedback';
+import { createItemCopyActions } from './item-copy-actions';
 import { ConditionalGetResult, etagFetchKey, resolveBoardConditional } from './conditional-get';
 import { sameJson, startLiveRefresh, zoneAwareTimers } from './live-refresh';
 import { scheduleScrollRestore } from './list-scroll-restore';
@@ -88,29 +85,22 @@ import { appliedListFilter, itemMatchesFilter, listFilterActive } from './list-f
 import { ListFilterBar } from './list-filter-bar';
 import { ListFilterSession } from './list-filter-session';
 import { LabelBadges } from './label-badges';
-import { LabelsSession } from './labels-session';
+import { LabelsSession, followProjectLabels } from './labels-session';
 import { autoScrollPageVertically, pageScrollElement } from './page-scroll';
 import { applyBoardDataWithActiveSync } from './board-active-sync';
 import { ProjectBoardCache } from './project-board-cache';
 import { itemsForActiveProject } from './project-items';
 import { ProjectSession } from './project-session';
 import { bindProjectSwitchReload } from './project-switch-reload';
-import { TODO_COLUMN_MISSING, todoColumnId } from './todo-column';
 import { AuthSession } from './auth-session';
 import { isDoneColumnName } from './column-role';
 import { ItemTemplatesCreateSession } from './item-templates-create-session';
 import { ATTACHMENT_IMAGE_ACCEPT } from './attachment-image';
-import {
-  CreateItemPendingAttachments,
-  resolveCreateAttachProjectId,
-  uploadCreateItemPendingAttachments,
-} from './create-item-pending-attachments';
-import { clipboardFilesToAttach } from './paste-content';
 import { scopedProjectId } from './api-query';
 import { ColumnDragDirective } from './column-drag.directive';
 import { AddColumnPanel } from './add-column-panel';
 import { AddItemPanel } from './add-item-panel';
-import { CommandMenu } from './command-menu';
+import { AddItemDraft } from './add-item-draft';
 import { CommandMenuList } from './command-menu-list';
 
 @Component({
@@ -159,7 +149,6 @@ export class Board implements OnInit {
   /** ETag by fetchKey (projectId query or 0). */
   private boardEtags = new Map<number, string>();
   private projectSwitchSub?: Subscription;
-  private readonly appOrigin = inject(AppOrigin);
   private readonly router = inject(Router);
   private readonly location = inject(Location);
   private readonly injector = inject(Injector);
@@ -168,12 +157,6 @@ export class Board implements OnInit {
   readonly listFilter = inject(ListFilterSession);
   readonly labelsSession = inject(LabelsSession);
   readonly managingLabels = signal(false);
-  readonly newItemLabelIds = signal<number[]>([]);
-  readonly createPending = new CreateItemPendingAttachments();
-  readonly pendingFiles = this.createPending.pendingFiles;
-  readonly pendingHint = this.createPending.pendingHint;
-  readonly pendingBusy = this.createPending.pendingBusy;
-  readonly createAttachError = signal('');
   readonly attachmentAccept = ATTACHMENT_IMAGE_ACCEPT;
   private readonly boardScroll = viewChild<ElementRef<HTMLElement>>('boardScroll');
   private readonly columnsContainer = viewChild<ElementRef<HTMLElement>>('columnsContainer');
@@ -195,9 +178,6 @@ export class Board implements OnInit {
   readonly reorderError = signal('');
   readonly reorderConflict = signal(false);
   readonly reorderAnnouncement = signal('');
-  private readonly copyStatus = new LatestCopyFeedback(this.destroyRef);
-  private readonly linkCopy = new CopyLinkFeedback(this.destroyRef, this.copyStatus);
-  private readonly commandCopy = new CopyCommandFeedback(this.destroyRef, this.copyStatus);
   private autoScrollTimer: ReturnType<typeof setInterval> | null = null;
   private dragPointer: { x: number; y: number } | null = null;
   private dragMovedSub: Subscription | null = null;
@@ -210,17 +190,18 @@ export class Board implements OnInit {
     this.stopAutoScrollTimer();
     this.stopDragMoved();
   });
-  readonly copyLinkAnnouncement = this.linkCopy.message;
-  readonly copyCommandAnnouncement = this.commandCopy.message;
-  readonly copyFeedback = this.copyStatus.message;
-  readonly copyFeedbackKind = this.copyStatus.kind;
-  readonly commandMenu = new CommandMenu({
+  private readonly copyActions = createItemCopyActions({
     api: this.api,
-    appOrigin: this.appOrigin,
-    commandCopy: this.commandCopy,
+    appOrigin: inject(AppOrigin),
+    destroyRef: this.destroyRef,
     zone: this.zone,
     injector: this.injector,
   });
+  readonly copyLinkAnnouncement = this.copyActions.copyLinkAnnouncement;
+  readonly copyCommandAnnouncement = this.copyActions.copyCommandAnnouncement;
+  readonly copyFeedback = this.copyActions.copyFeedback;
+  readonly copyFeedbackKind = this.copyActions.copyFeedbackKind;
+  readonly commandMenu = this.copyActions.commandMenu;
   readonly draggingColumnId = signal<number | null>(null);
   /**
    * The card CDK is dragging: from (cdkDragStarted) until (cdkDragEnded), which CDK emits only after the preview has
@@ -231,6 +212,22 @@ export class Board implements OnInit {
   readonly dropSlot = signal<number | null>(null);
   readonly modal = signal<'column' | 'item' | null>(null);
   readonly formError = signal('');
+  private readonly addDraft = new AddItemDraft({
+    api: this.api,
+    projectSession: this.projectSession,
+    itemTemplates: this.itemTemplates,
+    saving: this.saving,
+    formError: this.formError,
+  });
+  readonly itemForm = this.addDraft.form;
+  readonly titleErrorArmed = this.addDraft.titleErrorArmed;
+  readonly newItemLabelIds = this.addDraft.labelIds;
+  readonly newItemLabelNotice = this.addDraft.labelNotice;
+  readonly createPending = this.addDraft.pending;
+  readonly pendingFiles = this.createPending.pendingFiles;
+  readonly pendingHint = this.createPending.pendingHint;
+  readonly pendingBusy = this.createPending.pendingBusy;
+  readonly createAttachError = this.addDraft.attachError;
   readonly isBoardMobile = signal(false);
   readonly canReorder = computed(
     () =>
@@ -296,12 +293,6 @@ export class Board implements OnInit {
   readonly columnForm = new FormGroup({
     name: new FormControl('', { nonNullable: true, validators: [textLimit(60, true)] }),
   });
-  readonly itemForm = new FormGroup({
-    title: new FormControl('', { nonNullable: true, validators: [textLimit(200, true)] }),
-    description: new FormControl('', { nonNullable: true, validators: [textLimit(10000)] }),
-  });
-  /** The title error is armed only when the add button was pressed with an invalid title, never by blur (#255). */
-  readonly titleErrorArmed = signal(false);
   readonly appliedFilter = computed(() =>
     appliedListFilter(
       this.listFilter.filter('board'),
@@ -347,12 +338,18 @@ export class Board implements OnInit {
     return this.grouped().get(id ?? -1)?.length ?? 0;
   });
 
+  constructor() {
+    followProjectLabels(
+      () => this.projectSession.shownProjectId(),
+      () => this.addDraft.dropLabels(),
+    );
+  }
+
   ngOnInit() {
     this.aiChat.setBoard();
     this.bindBoardMobileMedia();
     this.load({ useCache: true });
     this.listFilter.load();
-    this.labelsSession.load();
     this.labelsSession.changes$
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((change) => this.applyCatalogLabelChange(change));
@@ -386,7 +383,6 @@ export class Board implements OnInit {
         // Always refresh cache: local mutations may match poll JSON while cache is stale.
         this.rememberBoardCache(d);
         if (sameJson(this.data(), d)) return;
-        // Do not sync activeProjectId from poll — only initial load / post-switch reload.
         this.data.set(d);
         this.scheduleCardHeightMeasure();
       },
@@ -447,17 +443,22 @@ export class Board implements OnInit {
    */
   private pollBoard() {
     const requestedFor = this.data();
-    const projectId = this.boardProjectIdForFetch();
+    const projectId = this.deepLinkProjectId();
     const key = etagFetchKey(projectId);
     const etag = this.boardEtags.get(key);
     return this.boardGetConditional(projectId, etag).pipe(
       filter(
         (r): r is Extract<ConditionalGetResult<BoardData>, { status: 'ok' }> => r.status === 'ok',
       ),
+      filter(
+        (r) =>
+          !this.projectSession.switching() &&
+          !this.projectSession.followServer(r.body.settings?.activeProjectId),
+      ),
       tap((r) => {
         if (r.etag) this.boardEtags.set(key, r.etag);
       }),
-      map((r) => this.scopeBoard(applyBoardMobileSettings(r.body))),
+      map((r) => applyBoardMobileSettings(r.body)),
       filter(() => this.data() === requestedFor),
     );
   }
@@ -469,10 +470,8 @@ export class Board implements OnInit {
     return resolveBoardConditional(this.api, projectId, etag);
   }
 
-  async copyItemLink(number: number, projectId?: number) {
-    const origin = await this.appOrigin.resolve();
-    const scopedId = scopedProjectId(projectId);
-    return this.linkCopy.copyItemNumber(number, origin, scopedId);
+  copyItemLink(number: number, projectId?: number) {
+    return this.copyActions.copyItemLink(number, projectId);
   }
 
   @HostListener('document:click', ['$event'])
@@ -500,7 +499,8 @@ export class Board implements OnInit {
     this.reorderError.set('');
     this.reorderConflict.set(false);
     this.boardEtags.clear();
-    this.boardGetConditional()
+    const projectId = this.deepLinkProjectId();
+    this.boardGetConditional(projectId)
       .pipe(
         finalize(() => {
           if (generation !== this.boardLoadGeneration) return;
@@ -512,12 +512,11 @@ export class Board implements OnInit {
         next: (r) => {
           if (generation !== this.boardLoadGeneration) return;
           if (r.status !== 'ok') return;
-          if (r.etag) this.boardEtags.set(etagFetchKey(), r.etag);
+          if (r.etag) this.boardEtags.set(etagFetchKey(projectId), r.etag);
           applyBoardDataWithActiveSync(
             this.projectSession,
             applyBoardMobileSettings(r.body),
-            (raw) => {
-              const board = this.scopeBoard(raw);
+            (board) => {
               this.labelsSession.syncWithObservedItems(board.items);
               this.rememberBoardCache(board);
               // Unchanged since the cached view: skip rebuilding every card.
@@ -551,7 +550,7 @@ export class Board implements OnInit {
     const snap = this.projectBoardCache.getBoardSnapshot(activeId);
     if (!snap?.settings || snap.settings.activeProjectId !== activeId) return;
     this.data.set(
-      this.scopeBoard(
+      withResolvedMobileColumnId(
         normalizeBoardData({ columns: snap.columns, items: snap.items, settings: snap.settings }),
       ),
     );
@@ -570,14 +569,19 @@ export class Board implements OnInit {
     this.showingCached.set(false);
     const activeId = this.projectSession.activeId();
     const cached = activeId != null ? this.projectBoardCache.getBoardSnapshot(activeId) : undefined;
-    if (cached) {
-      // The cached project's columns and items belong together, but its active setting may be stale.
-      this.data.update((d) => this.scopeBoard({ ...d, items: cached.items, columns: cached.columns }));
-    } else {
-      this.data.update((d) => this.scopeBoard(d));
-    }
+    // Columns and settings belong to the project: without a cached board, start from the defaults.
+    this.data.update((d) =>
+      withResolvedMobileColumnId({
+        items: cached?.items ?? d.items, // the project filter hides the cards of the other project
+        columns: cached?.columns ?? [],
+        settings: {
+          ...(cached?.settings ?? { cardLayout: 'pack' }),
+          activeProjectId: d.settings.activeProjectId, // the cached one may be stale
+        },
+      }),
+    );
     this.projectSwitchSub?.unsubscribe();
-    const projectId = this.boardProjectIdForFetch();
+    const projectId = this.deepLinkProjectId();
     const key = etagFetchKey(projectId);
     this.boardEtags.delete(key);
     this.projectSwitchSub = this.boardGetConditional(projectId)
@@ -592,13 +596,13 @@ export class Board implements OnInit {
         next: (r) => {
           if (generation !== this.boardLoadGeneration) return;
           if (r.status !== 'ok') return;
+          if (this.projectSession.followServer(r.body.settings?.activeProjectId)) return;
           if (r.etag) this.boardEtags.set(key, r.etag);
           this.error.set('');
           applyBoardDataWithActiveSync(
             this.projectSession,
             applyBoardMobileSettings(r.body),
-            (raw) => {
-              const board = this.scopeBoard(raw);
+            (board) => {
               this.labelsSession.syncWithObservedItems(board.items);
               this.rememberBoardCache(board);
               this.data.set(board);
@@ -613,13 +617,6 @@ export class Board implements OnInit {
       });
   }
 
-  private scopeBoard(board: NormalizedBoardData): NormalizedBoardData {
-    return withResolvedMobileColumnId({
-      ...board,
-      columns: columnsForProject(board.columns, this.projectSession.activeId()),
-    });
-  }
-
   private rememberBoardCache(board: {
     items: Item[];
     columns: Column[];
@@ -631,8 +628,8 @@ export class Board implements OnInit {
     }
   }
 
-  /** When viewing via deep link, poll/reload must target the viewed project. */
-  private boardProjectIdForFetch(): number | undefined {
+  /** The project of a deep link; undefined otherwise, and the server then answers for the active one. */
+  private deepLinkProjectId(): number | undefined {
     if (!this.projectSession.ephemeralActiveView()) return undefined;
     const id = this.projectSession.activeId();
     return scopedProjectId(id ?? undefined);
@@ -647,6 +644,7 @@ export class Board implements OnInit {
 
   onMobileColumnChange(rawId: string): Promise<void> | void {
     const columnId = Number(rawId);
+    const projectId = this.projectSession.activeId() ?? undefined;
     return saveMobileBoardColumn(
       {
         isCurrent: this.currentBoardGuard(),
@@ -660,7 +658,7 @@ export class Board implements OnInit {
         },
         setReorderError: (message) => this.reorderError.set(message),
         setReorderConflict: (conflict) => this.reorderConflict.set(conflict),
-        patchBoardSettings: (body) => this.api.patchBoardSettings(body),
+        patchBoardSettings: (body) => this.api.patchBoardSettings(body, projectId),
       },
       columnId,
     );
@@ -684,13 +682,7 @@ export class Board implements OnInit {
 
   openItem(_columnId?: number) {
     if (this.loading() || this.reordering() || this.projectSession.switching()) return;
-    this.itemForm.reset({ title: '', description: '' });
-    this.titleErrorArmed.set(false);
-    this.formError.set('');
-    this.newItemLabelIds.set([]);
-    this.createPending.clear();
-    this.itemTemplates.resetSelection();
-    this.itemTemplates.load(this.projectSession.activeId());
+    this.addDraft.reset();
     this.modal.set('item');
   }
 
@@ -715,23 +707,19 @@ export class Board implements OnInit {
   }
 
   onCreateDescriptionPaste(event: ClipboardEvent) {
-    const files = clipboardFilesToAttach(event.clipboardData);
-    if (!files.length) return;
-    event.preventDefault();
-    void this.createPending.queue(files, this.saving());
+    this.addDraft.paste(event);
   }
 
   onCreateAttachmentSelected(event: Event) {
-    const input = event.target as HTMLInputElement | null;
-    const list = input?.files;
-    if (!list?.length) return;
-    const files = Array.from(list);
-    if (input) input.value = '';
-    void this.createPending.queue(files, this.saving());
+    this.addDraft.selectFiles(event);
   }
 
   removeCreatePendingAt(index: number) {
-    this.createPending.removeAt(index, this.saving());
+    this.addDraft.removeFile(index);
+  }
+
+  chooseNewItemLabels(ids: number[]) {
+    this.addDraft.chooseLabels(ids);
   }
 
   addColumn() {
@@ -742,9 +730,10 @@ export class Board implements OnInit {
     this.saving.set(true);
     this.formError.set('');
     const name = this.columnForm.controls.name.value.trim();
+    const projectId = this.projectSession.activeId();
     this.columnForm.disable({ emitEvent: false });
     this.api
-      .createColumn(name)
+      .createColumn(name, projectId ?? undefined)
       .pipe(
         finalize(() => {
           this.saving.set(false);
@@ -753,71 +742,29 @@ export class Board implements OnInit {
       )
       .subscribe({
         next: (column) => {
+          this.modal.set(null);
+          if (this.projectSession.switching() || this.projectSession.activeId() !== projectId) return;
+          if (this.data().columns.some((c) => c.id === column.id)) return; // a reload was faster
           this.data.update((d) => ({ ...d, columns: [...d.columns, column] }));
           this.rememberBoardCache(this.data());
-          this.modal.set(null);
         },
         error: (e) => this.formError.set(errorMessage(e)),
       });
   }
 
   addItem() {
-    if (this.itemForm.controls.title.invalid) this.titleErrorArmed.set(true);
-    if (
-      this.itemForm.invalid ||
-      this.saving() ||
-      this.reordering() ||
-      this.projectSession.switching()
-    ) {
-      return;
-    }
-    if (this.createPending.blockSubmitIfBusy()) return;
-    const todoId = todoColumnId(this.data().columns);
-    if (todoId == null) {
-      this.formError.set(TODO_COLUMN_MISSING);
-      return;
-    }
-    this.saving.set(true);
-    this.formError.set('');
-    const value = this.itemForm.getRawValue();
-    const labelIds = this.newItemLabelIds();
-    this.itemForm.disable({ emitEvent: false });
-    this.api
-      .createItem({
-        ...value,
-        title: value.title.trim(),
-        columnId: todoId,
-        ...(labelIds.length > 0 ? { labelIds } : {}),
-      })
-      .pipe(
-        finalize(() => {
-          this.saving.set(false);
-          this.itemForm.enable({ emitEvent: false });
-        }),
-      )
-      .subscribe({
-        next: (card) => {
-          const normalized = normalizeItem(card);
-          this.data.update((d) => ({ ...d, items: [...d.items, normalized] }));
-          this.rememberBoardCache(this.data());
-          this.newItemLabelIds.set([]);
-          const files = this.createPending.takeSnapshotAndClear();
-          const itemNumber = normalized.number;
-          const projectId = resolveCreateAttachProjectId(
-            normalized.projectId,
-            this.projectSession.activeId(),
-          );
-          this.modal.set(null);
-          this.scheduleCardHeightMeasure();
-          uploadCreateItemPendingAttachments({
-            files,
-            upload: (file) =>
-              this.api.uploadAttachment(itemNumber, file, 'description', projectId),
-            onFailure: (message) => this.createAttachError.set(message),
-          });
-        },
-        error: (e) => this.formError.set(errorMessage(e)),
-      });
+    this.addDraft.submit({
+      blocked: () => this.reordering() || this.projectSession.switching(),
+      columns: () => this.data().columns,
+      created: (card) => {
+        const normalized = normalizeItem(card);
+        this.data.update((d) => ({ ...d, items: [...d.items, normalized] }));
+        this.rememberBoardCache(this.data());
+        return normalized;
+      },
+      closeDialog: () => this.modal.set(null),
+      afterClose: () => this.scheduleCardHeightMeasure(),
+    });
   }
 
   private applyCatalogLabelChange(change: LabelCatalogChange) {
@@ -1073,6 +1020,7 @@ export class Board implements OnInit {
   }
 
   private layoutSwitchDeps() {
+    const projectId = this.projectSession.activeId() ?? undefined;
     return {
       isCurrent: this.currentBoardGuard(),
       isBusy: () => this.layoutSwitching() || this.settingsSaving(),
@@ -1094,7 +1042,7 @@ export class Board implements OnInit {
       scheduleCardHeightMeasure: () => this.scheduleCardHeightMeasure(),
       reorderItems: (columns: ItemOrderColumn[]) => this.api.reorderItems(columns),
       patchBoardSettings: (body: { cardLayout?: CardLayout; mobileBoardColumnId?: number }) =>
-        this.api.patchBoardSettings(body),
+        this.api.patchBoardSettings(body, projectId),
     };
   }
 

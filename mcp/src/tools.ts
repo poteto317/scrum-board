@@ -37,8 +37,8 @@ export function createToolHandlers(client: HttpClient) {
       return okText(res.data);
     },
 
-    async get_board(): Promise<ToolResult> {
-      const res = await client.request('GET', '/api/board');
+    async get_board(args: { projectId?: number } = {}): Promise<ToolResult> {
+      const res = await client.request('GET', withProjectQuery('/api/board', args.projectId));
       if (!res.ok) return errText(res.reason);
       return okText(res.data);
     },
@@ -93,7 +93,10 @@ export function createToolHandlers(client: HttpClient) {
       projectId?: number;
       assignee?: string;
     }): Promise<ToolResult> {
-      const meta = await client.request<unknown>('GET', '/api/board/meta');
+      const meta = await client.request<unknown>(
+        'GET',
+        withProjectQuery('/api/board/meta', args.projectId),
+      );
       if (!meta.ok) return errText(meta.reason);
 
       const columnId = resolveColumnIdFromBoardMeta(meta.data, args.column);
@@ -168,15 +171,16 @@ export function registerTools(server: McpServer, client: HttpClient): void {
     'get_board',
     {
       description:
-        'Get board columns, items, and settings for the active project. Item descriptions are truncated to the first 500 characters and solutions are omitted; use get_item for the full text',
+        'Get board columns, items, and settings for projectId, or for the active project without it. Item descriptions are truncated to the first 500 characters and solutions are omitted; use get_item for the full text',
+      inputSchema: { projectId: positiveInt.optional() },
     },
-    async () => safeTool(() => handlers.get_board()),
+    async (args) => safeTool(() => handlers.get_board(args)),
   );
 
   server.registerTool(
     'set_active_project',
     {
-      description: 'Set the active project',
+      description: 'Set the active project of the API key owner (other users are not affected)',
       inputSchema: { activeProjectId: positiveInt },
     },
     async (args) => safeTool(() => handlers.set_active_project(args)),

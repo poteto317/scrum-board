@@ -41,6 +41,13 @@ export class Api {
   readonly publicConfig = this.authArea.publicConfig;
   readonly me = this.authArea.me;
   readonly login = this.authArea.login;
+  readonly signUp = this.authArea.signUp;
+  readonly googleChallenge = this.authArea.googleChallenge;
+  readonly googleLogin = this.authArea.googleLogin;
+  readonly googleStatus = this.authArea.googleStatus;
+  readonly linkGoogle = this.authArea.linkGoogle;
+  readonly oauthStatus = this.authArea.oauthStatus;
+  readonly oauthLinkStart = this.authArea.oauthLinkStart;
   readonly firebaseLogin = this.authArea.firebaseLogin;
   readonly listAPIKeys = this.authArea.listAPIKeys;
   readonly createAPIKey = this.authArea.createAPIKey;
@@ -63,7 +70,9 @@ export class Api {
   readonly patchProject = this.boardArea.patchProject;
   readonly deleteProject = this.boardArea.deleteProject;
   readonly reorderProjects = this.boardArea.reorderProjects;
-  readonly setColumnProjects = this.boardArea.setColumnProjects;
+  readonly listProjectMembers = this.boardArea.listProjectMembers;
+  readonly addProjectMember = this.boardArea.addProjectMember;
+  readonly removeProjectMember = this.boardArea.removeProjectMember;
   readonly createColumn = this.boardArea.createColumn;
   readonly reorderColumns = this.boardArea.reorderColumns;
   readonly reorderItems = this.boardArea.reorderItems;
@@ -71,6 +80,7 @@ export class Api {
   readonly backlogConditional = this.boardArea.backlogConditional;
   readonly reorderBacklog = this.boardArea.reorderBacklog;
 
+  readonly item = this.itemArea.item;
   readonly itemByNumber = this.itemArea.itemByNumber;
   readonly itemByNumberConditional = this.itemArea.itemByNumberConditional;
   readonly history = this.itemArea.history;
@@ -82,6 +92,7 @@ export class Api {
   readonly attachmentsFromAIChatImages = this.itemArea.attachmentsFromAIChatImages;
   readonly uploadAttachment = this.itemArea.uploadAttachment;
   readonly deleteAttachment = this.itemArea.deleteAttachment;
+  readonly itemTitles = this.itemArea.itemTitles;
   readonly prTitles = this.itemArea.prTitles;
   readonly linkPreviews = this.itemArea.linkPreviews;
   readonly proofreadItem = this.itemArea.proofreadItem;
@@ -124,6 +135,8 @@ export class Api {
   readonly getCoverageRecord = this.recordArea.getCoverageRecord;
   readonly listCoverageRecords = this.recordArea.listCoverageRecords;
   readonly deleteCoverageRecord = this.recordArea.deleteCoverageRecord;
+  readonly listCodeLineRecords = this.recordArea.listCodeLineRecords;
+  readonly deleteCodeLineRecord = this.recordArea.deleteCodeLineRecord;
   readonly listPerfRecords = this.recordArea.listPerfRecords;
   readonly getPerfRecord = this.recordArea.getPerfRecord;
   readonly deletePerfRecord = this.recordArea.deletePerfRecord;

@@ -6,12 +6,11 @@
  *   node scripts/upload-perf-record.mjs --file record.json --project-id 1
  *
  * Env: SCRUM_BOARD_BASE_URL, SCRUM_BOARD_LOGIN_NAME, SCRUM_BOARD_LOGIN_PASSWORD,
- * PERF_PROJECT_ID or COVERAGE_PROJECT_ID, optional SCRUM_BOARD_AUTH_USER / SCRUM_BOARD_AUTH_PASSWORD.
+ * PERF_PROJECT_ID or COVERAGE_PROJECT_ID.
  */
 import { readFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
-import { assertSafeBasicTransport } from './scrum-board-upload-auth.mjs';
-import { die, openSession, parseUploadCli, postRecord, resolveLoginConfig } from './scrum-board-upload-cli.mjs';
+import { assertSafeTransport } from './scrum-board-upload-auth.mjs';
+import { die, isDirectRun, openSession, parseUploadCli, postRecord, resolveLoginConfig } from './scrum-board-upload-cli.mjs';
 
 function printHelp() {
   console.log(`Upload a performance record to scrum-board.
@@ -23,7 +22,6 @@ Required:
   --base-url                 (or SCRUM_BOARD_BASE_URL)
 
 Optional:
-  --basic-user / --basic-password  (gateway Basic; https or loopback http only)
 `);
 }
 
@@ -65,7 +63,7 @@ async function main() {
     die(`invalid --file: ${err.message || err}`);
   }
 
-  assertSafeBasicTransport(config.baseUrl, Boolean(config.basicUser), die);
+  assertSafeTransport(config.baseUrl, die);
   const headers = await openSession(config, die);
   const created = await postRecord({
     url: buildPerfPostUrl(config.baseUrl, config.projectId),
@@ -77,6 +75,6 @@ async function main() {
   console.log(JSON.stringify({ ok: true, id: created.id, label: created.label }));
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isDirectRun(import.meta.url)) {
   main().catch((err) => die(err?.stack || String(err)));
 }

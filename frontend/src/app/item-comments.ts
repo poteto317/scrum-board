@@ -69,7 +69,7 @@ export function displayCommentAuthor(author: string): string {
 /** Mirrors backend canModifyComment for UI affordances (authoritative check is server-side). */
 export function canModifyCommentForUser(
   c: ItemComment,
-  user: { id: number; role: string } | null,
+  user: { id: number; role?: string } | null,
   readOnly: boolean,
 ): boolean {
   if (readOnly || !user) return false;
@@ -651,7 +651,7 @@ export class ItemComments implements OnChanges {
     });
   }
 
-  private commentProjectId() {
+  commentProjectId() {
     return scopedProjectId(this.projectId);
   }
 

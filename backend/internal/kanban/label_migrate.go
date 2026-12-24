@@ -9,12 +9,14 @@ import (
 // name_key holds LabelNameKey(name); 720 = 40 scalars * 18 (largest NFKC expansion).
 const labelsDDL = `CREATE TABLE IF NOT EXISTS labels (
  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ project_id BIGINT NOT NULL,
  name VARCHAR(40) NOT NULL,
  name_key VARCHAR(720) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
  color CHAR(7) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
- UNIQUE KEY uq_labels_name_key (name_key)
+ UNIQUE KEY uq_labels_project_name_key (project_id, name_key),
+ CONSTRAINT fk_labels_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`
 
 // Keep in sync with database/init/001_schema.sql (item_labels). Must come after labels and items.

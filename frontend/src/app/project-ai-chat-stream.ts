@@ -1,5 +1,4 @@
 import type { ProjectAIChatPostResponse } from './api-ai';
-import { errorMessage } from './api-error';
 
 /** Negative ids for in-flight turn placeholders (match server unstored ids). */
 export const STREAMING_USER_MESSAGE_ID = -2;

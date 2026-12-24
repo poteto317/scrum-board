@@ -257,7 +257,7 @@ func TestMySQLPerProjectNumbers(t *testing.T) {
 	if err != nil || mainCard.Number != 2 {
 		t.Fatalf("main create: %+v %v", mainCard, err)
 	}
-	otherCard, err := r.CreateItem(ctx, ItemInput{ColumnID: 1, Title: "other one", ProjectID: &other.ID})
+	otherCard, err := r.CreateItem(ctx, ItemInput{ColumnID: columnIn(t, r, other.ID, "Todo"), Title: "other one", ProjectID: &other.ID})
 	if err != nil || otherCard.Number != 1 {
 		t.Fatalf("other create: %+v %v", otherCard, err)
 	}

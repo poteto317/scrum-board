@@ -21,7 +21,6 @@ import {
   EMPTY,
   filter,
   forkJoin,
-  map,
   mergeMap,
   type Observable,
   of,
@@ -43,6 +42,7 @@ import { ProjectSession } from './project-session';
 import { ItemFavorite } from './item-favorite';
 import { favoriteMenuLabel, ItemMenuActions } from './item-menu-actions';
 import { scopedProjectId } from './api-query';
+import { parseProjectQueryParam, PROJECT_QUERY_NOT_FOUND } from './project-query';
 
 const SOLUTION_LENGTH_ERROR = `ソリューションは${DESCRIPTION_MAX_LEN}文字以内で入力してください。`;
 
@@ -87,6 +87,8 @@ export class ItemSolution implements OnInit {
   private baseline = '';
   private dirty = false;
   private composing = false;
+  /** URL の project が引けず、何も読まない状態 */
+  private projectUnresolved = false;
 
   constructor() {
     this.favorite.bind({
@@ -135,8 +137,16 @@ export class ItemSolution implements OnInit {
           this.item.set(null);
           this.control.setValue('', { emitEvent: false });
           this.control.enable({ emitEvent: false });
+          const requested = parseProjectQueryParam(query.getAll('project'));
+          this.projectUnresolved = requested.kind === 'invalid';
+          if (this.projectUnresolved) {
+            // アクティブなプロジェクトの同じ番号は別のアイテムなので、読まない
+            this.loading.set(false);
+            this.error.set(PROJECT_QUERY_NOT_FOUND);
+            return EMPTY;
+          }
           const num = Number(params.get('number'));
-          const queryProjectId = Number(query.get('project'));
+          const queryProjectId = requested.kind === 'ok' ? requested.id : 0;
           const projectId =
             queryProjectId > 0 ? queryProjectId : (this.projectSession.activeId() ?? undefined);
           return forkJoin({
@@ -182,6 +192,7 @@ export class ItemSolution implements OnInit {
 
     const stop = startLiveRefresh({
       enabled: () =>
+        !this.projectUnresolved &&
         !this.loading() &&
         this.routeNumber() > 0 &&
         !this.dirty &&

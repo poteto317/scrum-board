@@ -1,4 +1,5 @@
 import { PerfRecord } from './api';
+import { buildRecordChart } from './record-chart';
 
 export type PerfChartPoint = {
   id: number;
@@ -15,11 +16,6 @@ export type PerfChartModel = {
   ariaLabel: string;
 };
 
-const WIDTH = 640;
-const HEIGHT = 160;
-const PAD_X = 12;
-const PAD_Y = 12;
-
 /** Average of sample medianMs for one run, rounded to integer ms. Prefers list summary when samples empty. */
 export function averageMedianMs(record: PerfRecord): number {
   const samples = record.samples ?? [];
@@ -34,29 +30,20 @@ export function averageMedianMs(record: PerfRecord): number {
   return Math.round(sum / samples.length);
 }
 
-/** Pure chart geometry from perf records (API order may be newest-first). */
+/** Perf chart: the Y axis goes up to the largest average. */
 export function buildPerfChartModel(records: PerfRecord[]): PerfChartModel | null {
-  if (!records.length) return null;
-  const asc = [...records].sort((a, b) => {
-    const ta = Date.parse(a.createdAt) || 0;
-    const tb = Date.parse(b.createdAt) || 0;
-    if (ta !== tb) return ta - tb;
-    return a.id - b.id;
-  });
-  const values = asc.map(averageMedianMs);
-  const maxY = Math.max(0, ...values);
+  const maxY = Math.max(0, ...records.map(averageMedianMs));
   const scaleMax = maxY === 0 ? 1 : maxY;
-  const n = asc.length;
-  const innerW = WIDTH - PAD_X * 2;
-  const innerH = HEIGHT - PAD_Y * 2;
-  const points: PerfChartPoint[] = asc.map((row, i) => {
-    const x = n === 1 ? WIDTH / 2 : PAD_X + (innerW * i) / (n - 1);
-    const v = values[i];
-    const y = PAD_Y + innerH * (1 - v / scaleMax);
-    return { id: row.id, medianMsAvg: v, x, y };
-  });
-  const polyline = points.map((p) => `${p.x},${p.y}`).join(' ');
+  const chart = buildRecordChart(records, (row) => averageMedianMs(row) / scaleMax);
+  if (!chart) return null;
+  const points: PerfChartPoint[] = chart.rows.map(({ record, x, y }) => ({
+    id: record.id,
+    medianMsAvg: averageMedianMs(record),
+    x,
+    y,
+  }));
   const latest = points[points.length - 1];
-  const ariaLabel = `計測推移、${n}件、最新平均 ${latest.medianMsAvg} ms`;
-  return { width: WIDTH, height: HEIGHT, points, polyline, ariaLabel };
+  const ariaLabel = `計測推移、${records.length}件、最新平均 ${latest.medianMsAvg} ms`;
+  const { width, height, polyline } = chart;
+  return { width, height, points, polyline, ariaLabel };
 }

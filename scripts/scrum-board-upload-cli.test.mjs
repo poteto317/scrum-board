@@ -25,15 +25,12 @@ describe('resolveLoginConfig', () => {
       projectId: '2',
       loginName: 'e',
       password: 'ep',
-      basicUser: 'au',
-      basicPass: 'ap',
     });
     const flags = resolve([
       '--file', 'f', '--base-url', 'https://flag.test', '--project-id', '9',
       '--login-name', 'u', '--password', 'p', '--login-password', 'lp',
-      '--basic-user', 'fu', '--basic-password', 'fp',
     ]);
-    assert.deepEqual([flags.loginName, flags.basicUser, flags.basicPass], ['u', 'fu', 'fp']);
+    assert.equal(flags.loginName, 'u');
     assert.equal(resolve(['--file', 'f', '--password', 'p']).password, 'p');
     assert.equal(flags.baseUrl, 'https://flag.test');
     assert.equal(flags.projectId, '9');
@@ -51,14 +48,6 @@ describe('resolveLoginConfig', () => {
     const two = ['--base-url', 'https://x.test', '--project-id', '1'];
     assert.throws(() => resolve(two, none), /^Error: missing --file$/);
     assert.throws(() => resolve([...two, '--file', 'f'], none), /^Error: missing login credentials$/);
-    assert.throws(
-      () => resolve(['--file', 'f', '--basic-user', 'a'], { env: { ...env, SCRUM_BOARD_AUTH_PASSWORD: '' }, basicPairMessage: 'pair' }),
-      /^Error: pair$/,
-    );
-    assert.throws(
-      () => resolve(['--file', 'f', '--basic-password', 'b'], { env: { ...env, SCRUM_BOARD_AUTH_USER: '' } }),
-      /^Error: basic auth needs both user and password$/,
-    );
   });
 });
 
@@ -83,24 +72,19 @@ describe('postRecord', () => {
 });
 
 describe('openSession', () => {
-  const config = { baseUrl: 'https://x.test', loginName: 'u', password: 'p', basicUser: '', basicPass: '' };
+  const config = { baseUrl: 'https://x.test', loginName: 'u', password: 'p' };
   const json = { 'Content-Type': 'application/json', Accept: 'application/json' };
 
-  for (const [name, basic, authorization] of [
-    ['without Basic', {}, {}],
-    ['with Basic', { basicUser: 'a', basicPass: 'b' }, { Authorization: 'Basic YTpi' }],
-  ]) {
-    it(`logs in ${name} and adds the session cookie to the headers`, async (t) => {
-      const sent = [];
-      t.mock.method(globalThis, 'fetch', async (url, init) => {
-        sent.push([url, init.headers, init.body]);
-        return { ok: true, headers: new Headers({ 'set-cookie': 'sb_session=s; Path=/' }) };
-      });
-      const headers = await openSession({ ...config, ...basic }, die);
-      assert.deepEqual(sent, [
-        ['https://x.test/api/auth/login', { ...json, ...authorization }, '{"loginName":"u","password":"p"}'],
-      ]);
-      assert.deepEqual(headers, { ...json, ...authorization, Cookie: 'sb_session=s' });
+  it('ignores legacy credentials and sends only the session cookie', async (t) => {
+    const sent = [];
+    t.mock.method(globalThis, 'fetch', async (url, init) => {
+      sent.push([url, init.headers, init.body]);
+      return { ok: true, headers: new Headers({ 'set-cookie': 'sb_session=s; Path=/' }) };
     });
-  }
+    const headers = await openSession({ ...config, basicUser: 'a', basicPass: 'b' }, die);
+    assert.deepEqual(sent, [
+      ['https://x.test/api/auth/login', json, '{"loginName":"u","password":"p"}'],
+    ]);
+    assert.deepEqual(headers, { ...json, Cookie: 'sb_session=s' });
+  });
 });

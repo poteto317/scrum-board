@@ -1,37 +1,28 @@
 import { provideRouter } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
-import { of, Subject } from 'rxjs';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { of, Subject, throwError } from 'rxjs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Api } from './api';
 import { Board } from './board';
 import { normalizeBoardData } from './board-data';
 import { BoardData, Item } from './models';
 import { ProjectBoardCache } from './project-board-cache';
 import { ProjectSession } from './project-session';
+import { ANSWER_MS, fakeProjectServer } from './test/fake-project-server';
+import { stubDialog } from './test/dialog-stub';
+import { itemFixture } from './test/item-fixture';
 
 const POLL_MS = 5000;
 
 function card(id: number, title: string, projectId: number): Item {
-  return {
+  return itemFixture({
     id,
-    number: id,
     projectId,
     columnId: 1,
     title,
-    description: '',
     position: id - 1,
     backlogPosition: id - 1,
-    offsetY: 0,
-    prUrls: [],
-    relatedItems: [],
-    assignee: '',
-    closeReason: '',
-    solution: '',
-    favorite: false,
-    dueAt: null,
-    createdAt: '',
-    updatedAt: '',
-  };
+  });
 }
 
 function boardFor(projectId: number, title: string): BoardData {
@@ -370,5 +361,224 @@ describe('Board project switch', () => {
       'B2',
     ]);
     f.destroy();
+  });
+
+  it.each([
+    [2, [2, 'B']],
+    [0, [null, 'A']],
+  ])('follows a poll that names project %d', async (polled, expected) => {
+    vi.useFakeTimers();
+    let answer = boardFor(1, 'A');
+    const board = vi.fn(() => of(answer));
+    TestBed.configureTestingModule({
+      imports: [Board],
+      providers: [
+        provideRouter([]),
+        {
+          provide: Api,
+          useValue: {
+            board,
+            listProjects: () => of({ projects: [{ id: 2, name: '次', position: 1 }] }),
+            listCommandTemplates: () => of({ templates: [] }),
+            listItemCommandTemplatesByNumber: () => of({ templates: [] }),
+            listLabels: () => of({ labels: [] }),
+            listFilter: () => of({ board: { query: '', statusIds: [] }, backlog: { query: '', statusIds: [] } }),
+          },
+        },
+      ],
+    });
+    const session = TestBed.inject(ProjectSession);
+    session.projects.set([{ id: 1, name: 'メイン', position: 0 }]);
+    session.bootstrapped.set(true);
+    const f = TestBed.createComponent(Board);
+    f.detectChanges();
+    await f.whenStable();
+    const cache = TestBed.inject(ProjectBoardCache);
+
+    answer = { ...boardFor(2, 'B'), settings: { cardLayout: 'pack', activeProjectId: polled } };
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect([session.activeId(), f.componentInstance.data().items[0].title]).toEqual(expected);
+    expect(session.switching()).toBe(false);
+    expect(cache.getBoard(1)).toBeUndefined();
+  });
+
+  describe('with answers that take time', () => {
+    async function open() {
+      vi.useFakeTimers();
+      const { server, api } = fakeProjectServer();
+      TestBed.configureTestingModule({
+        imports: [Board],
+        providers: [provideRouter([]), { provide: Api, useValue: api }],
+      });
+      const session = TestBed.inject(ProjectSession);
+      session.projects.set([1, 2, 3].map((id) => ({ id, name: `P${id}`, position: id })));
+      session.activeId.set(1);
+      session.bootstrapped.set(true);
+      const f = TestBed.createComponent(Board);
+      f.detectChanges();
+      await vi.advanceTimersByTimeAsync(ANSWER_MS);
+      const shown = () => [session.activeId(), f.componentInstance.data().items[0]?.title];
+      expect(shown()).toEqual([1, 'P1']);
+      api.boardConditional.mockClear();
+      const board = f.componentInstance;
+      const columns = () => board.columns().map((c) => c.name);
+      const settle = () => vi.advanceTimersByTimeAsync(4 * ANSWER_MS);
+      return { server, api, session, shown, board, columns, settle };
+    }
+
+    it.each([
+      ['its cached columns and settings', true, ['Todo', 'Cached'], 'free', 50],
+      ['no columns and the default settings without a cache', false, [], 'pack', 0],
+    ])('starts a switch with %s', async (_, cached, names, layout, mobileColumn) => {
+      const { session, board, columns, settle } = await open();
+      board.data.update((d) => ({
+        ...d,
+        settings: { ...d.settings, cardLayout: cached ? 'pack' : 'free', mobileBoardColumnId: 11 },
+      }));
+      expect(columns()).toEqual(['Todo', 'Only P1']);
+      const cols = [
+        { id: 1, name: 'Todo', position: 0 },
+        { id: 50, name: 'Cached', position: 1 },
+      ];
+      if (cached)
+        TestBed.inject(ProjectBoardCache).putBoard(2, [], cols, {
+          cardLayout: 'free',
+          mobileBoardColumnId: 50,
+          activeProjectId: 3, // stale
+        });
+      session.switchTo(2).subscribe();
+      await vi.advanceTimersByTimeAsync(ANSWER_MS); // saved; the reload is on its way
+      expect(columns()).toEqual(names);
+      expect(board.data().settings).toEqual({
+        cardLayout: layout,
+        activeProjectId: 1,
+        mobileBoardColumnId: mobileColumn,
+      });
+      await settle();
+      expect(columns()).toEqual(['Todo', 'Only P2']);
+      expect(board.cardLayout()).toBe('pack');
+    });
+
+    it('gets the columns with a later poll when the reload after a switch failed', async () => {
+      const { api, session, columns, settle } = await open();
+      api.boardConditional.mockReturnValueOnce(throwError(() => new Error('offline')) as never);
+      session.switchTo(2).subscribe();
+      await settle();
+      expect(columns()).toEqual([]);
+      await vi.advanceTimersByTimeAsync(POLL_MS + ANSWER_MS);
+      expect(columns()).toEqual(['Todo', 'Only P2']);
+    });
+
+    it('loads the project of a deep link when the screen is opened again', async () => {
+      const { api, session, settle, board } = await open();
+      session.viewFromDeepLink(2);
+      await settle();
+      api.boardConditional.mockClear();
+      board.load({ useCache: true });
+      await settle();
+      expect(api.boardConditional.mock.calls[0][0]).toBe(2);
+      expect(TestBed.inject(ProjectBoardCache).getBoard(2)?.map((i) => i.title)).toEqual(['P2']);
+      await vi.advanceTimersByTimeAsync(POLL_MS);
+      expect(api.boardConditional).toHaveBeenLastCalledWith(2, '"1-1"'); // the ETag of that answer
+    });
+
+    describe('while a column is being added', () => {
+      const added = { id: 60, name: 'Added', position: 9 };
+      let restoreDialog: () => void;
+      beforeEach(() => (restoreDialog = stubDialog()));
+      afterEach(() => {
+        TestBed.resetTestingModule(); // closes the dialog, so before it is restored
+        restoreDialog();
+      });
+
+      async function add() {
+        const opened = await open();
+        const answer = new Subject<typeof added>();
+        const createColumn = vi.fn(() => answer);
+        Object.assign(opened.api, { createColumn });
+        opened.board.openColumn();
+        opened.board.columnForm.setValue({ name: 'Added' });
+        opened.board.addColumn();
+        expect(createColumn).toHaveBeenCalledExactlyOnceWith('Added', 1);
+        const reply = () => (answer.next(added), answer.complete());
+        const cached = (id: number) =>
+          TestBed.inject(ProjectBoardCache)
+            .getBoardSnapshot(id)
+            ?.columns.map((c) => c.name);
+        return { ...opened, reply, cached };
+      }
+
+      it('shows it in the project it was added to', async () => {
+        const { reply, columns, cached, board } = await add();
+        reply();
+        expect(columns()).toEqual(['Todo', 'Only P1', 'Added']);
+        expect(cached(1)).toEqual(['Todo', 'Only P1', 'Added']);
+        expect(board.modal()).toBeNull();
+      });
+
+      it('does not show it in the project switched to', async () => {
+        const { reply, columns, cached, board, session, settle } = await add();
+        session.switchTo(2).subscribe();
+        await settle();
+        reply();
+        expect(columns()).toEqual(['Todo', 'Only P2']);
+        expect(cached(2)).toEqual(['Todo', 'Only P2']);
+        expect(board.modal()).toBeNull();
+      });
+
+      it('leaves it to the reload while switching back', async () => {
+        const { reply, cached, session, settle } = await add();
+        const before = cached(1);
+        session.switchTo(2).subscribe();
+        await settle();
+        session.switchTo(1).subscribe(); // the board of project 2 is still on screen
+        reply();
+        expect(cached(1)).toEqual(before);
+      });
+
+      it('does not show it twice when a reload was faster', async () => {
+        const { reply, columns, board } = await add();
+        board.data.update((d) => ({ ...d, columns: [...d.columns, added] }));
+        reply();
+        expect(columns()).toEqual(['Todo', 'Only P1', 'Added']);
+      });
+    });
+
+    it('moves with a later poll when the list could not be loaded', async () => {
+      const { server, api, shown } = await open();
+      server.active = 2;
+      server.listFails = true;
+      await vi.advanceTimersByTimeAsync(POLL_MS);
+      expect(api.listProjects).toHaveBeenCalledTimes(1);
+      expect(shown()).toEqual([1, 'P1']);
+
+      server.listFails = false;
+      await vi.advanceTimersByTimeAsync(POLL_MS + 3 * ANSWER_MS);
+      expect(shown()).toEqual([2, 'P2']);
+    });
+
+    it('drops a reload that already belongs to another project', async () => {
+      const { server, session, shown } = await open();
+      session.switchTo(2).subscribe();
+      await vi.advanceTimersByTimeAsync(ANSWER_MS); // saved; the reload is on its way
+      server.active = 3; // switched in another tab
+      await vi.advanceTimersByTimeAsync(ANSWER_MS);
+      expect(shown()).toEqual([2, 'P1']);
+      expect(TestBed.inject(ProjectBoardCache).getBoard(2)).toBeUndefined();
+
+      await vi.advanceTimersByTimeAsync(5 * ANSWER_MS);
+      expect(shown()).toEqual([3, 'P3']);
+      expect(session.switching()).toBe(false);
+    });
+
+    it('ignores a poll answered while the user is switching', async () => {
+      const { server, api, session, shown } = await open();
+      server.revision++; // someone changed an item, so the poll gets a body and not a 304
+      while (!api.boardConditional.mock.calls.length) await vi.advanceTimersByTimeAsync(ANSWER_MS);
+      session.switchTo(2).subscribe(); // the poll, still for project 1, is answered first
+      await vi.advanceTimersByTimeAsync(3 * ANSWER_MS);
+      expect(api.listProjects).not.toHaveBeenCalled();
+      expect(shown()).toEqual([2, 'P2']);
+    });
   });
 });

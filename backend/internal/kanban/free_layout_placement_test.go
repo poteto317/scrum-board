@@ -46,7 +46,7 @@ func TestCreateAndMoveFreeOffsetY(t *testing.T) {
 		t.Fatalf("move to empty free column: %+v", moved)
 	}
 
-	repo.cards[3] = Item{ID: 3, Number: 3, ColumnID: 2, Title: "anchor", Position: 0, OffsetY: 40}
+	repo.cards[3] = Item{ID: 3, ProjectID: 1, Number: 3, ColumnID: 2, Title: "anchor", Position: 0, OffsetY: 40}
 	repo.next = 4
 	w = request(h, "PATCH", "/api/items/2", `{"columnId":2}`)
 	if w.Code != 200 {
@@ -64,8 +64,8 @@ func TestCreateAndMoveFreeOffsetY(t *testing.T) {
 func TestCreateFreeOffsetYCapsAtMax(t *testing.T) {
 	repo := fresh()
 	repo.settings.CardLayout = CardLayoutFree
-	repo.cards[1] = Item{ID: 1, Number: 1, ColumnID: 1, Title: "near-max", Position: 0, OffsetY: MaxOffsetY - 10}
-	repo.cards[2] = Item{ID: 2, Number: 2, ColumnID: 2, Title: "at-max", Position: 0, OffsetY: MaxOffsetY}
+	repo.cards[1] = Item{ID: 1, ProjectID: 1, Number: 1, ColumnID: 1, Title: "near-max", Position: 0, OffsetY: MaxOffsetY - 10}
+	repo.cards[2] = Item{ID: 2, ProjectID: 1, Number: 2, ColumnID: 2, Title: "at-max", Position: 0, OffsetY: MaxOffsetY}
 	repo.next = 3
 	h := NewHandler(repo)
 
@@ -97,7 +97,7 @@ func TestCreateFreeOffsetYCapsAtMax(t *testing.T) {
 func TestCreateAndMovePackLeavesOffsetY(t *testing.T) {
 	repo := fresh()
 	repo.settings.CardLayout = CardLayoutPack
-	repo.cards[1] = Item{ID: 1, Number: 1, ColumnID: 1, Title: "a", Position: 0, OffsetY: 99}
+	repo.cards[1] = Item{ID: 1, ProjectID: 1, Number: 1, ColumnID: 1, Title: "a", Position: 0, OffsetY: 99}
 	repo.next = 2
 	h := NewHandler(repo)
 

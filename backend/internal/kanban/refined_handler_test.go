@@ -30,7 +30,7 @@ type errRepo struct {
 	createDeadline        time.Time
 }
 
-func (r *errRepo) GetColumnByName(ctx context.Context, name string) (Column, error) {
+func (r *errRepo) GetColumnByName(ctx context.Context, projectID int64, name string) (Column, error) {
 	r.mu.Lock()
 	r.colCalls++
 	err := r.colErr
@@ -38,7 +38,7 @@ func (r *errRepo) GetColumnByName(ctx context.Context, name string) (Column, err
 	if err != nil {
 		return Column{}, err
 	}
-	return r.memoryRepo.GetColumnByName(ctx, name)
+	return r.memoryRepo.GetColumnByName(ctx, projectID, name)
 }
 
 func (r *errRepo) CreateItem(ctx context.Context, in ItemInput) (Item, error) {
@@ -313,8 +313,6 @@ func TestRefinedItemRejectsUnusableAIOutputWithoutCreatingACard(t *testing.T) {
 		"invalid UTF-8 title":        {`{"title":"x"}`, RefinedItem{Title: "\xff題名"}},
 		"description too long":       {`{"title":"x","description":"y"}`, RefinedItem{Title: "題名", Description: long(10001)}},
 		"invalid UTF-8 description":  {`{"title":"x","description":"y"}`, RefinedItem{Title: "題名", Description: "\xff"}},
-		"description lost":           {`{"title":"x","description":"y"}`, RefinedItem{Title: "題名", Description: ""}},
-		"description became blank":   {`{"title":"x","description":"y"}`, RefinedItem{Title: "題名", Description: " \n"}},
 		"derived title still absent": {`{"description":"y"}`, RefinedItem{Title: ""}},
 	} {
 		repo := &errRepo{memoryRepo: fresh()}
@@ -620,13 +618,67 @@ func TestProofreadWithoutCreatingItem(t *testing.T) {
 	}
 }
 
-func TestProofreadRejectsLostDescription(t *testing.T) {
-	repo := &errRepo{memoryRepo: fresh()}
-	w := request(newRefined(repo, &fakeFormatter{fn: ok("題", "")}), "POST", "/api/items/proofread", `{"description":"本文"}`)
-	if w.Code != 502 || decodeError(t, w).Code != "ai_failed" {
-		t.Fatalf("%d %s", w.Code, w.Body.String())
+func TestProofreadKeepsTheDraftDescriptionWhenTheAIReturnsNone(t *testing.T) {
+	for name, description := range map[string]string{"one line": "本文", "chat limit": strings.Repeat("あ", 4000)} {
+		logs := captureLogs(t)
+		repo := &errRepo{memoryRepo: fresh()}
+		w := request(newRefined(repo, &fakeFormatter{fn: ok("題", " \n")}), "POST", "/api/items/proofread", `{"description":"`+description+`"}`)
+		var got RefinedItem
+		_ = json.Unmarshal(w.Body.Bytes(), &got)
+		if w.Code != 200 || got.Title != "題" || got.Description != description {
+			t.Fatalf("%s: %d %s", name, w.Code, w.Body.String())
+		}
+		if !strings.Contains(logs.String(), "ai card formatting kept draft description") {
+			t.Fatalf("%s: log = %s", name, logs)
+		}
 	}
-	if _, writes := repo.counts(); writes != 0 {
-		t.Fatal("unexpected create")
+}
+
+func TestRefinedItemFilesTheDraftDescriptionWhenTheAIReturnsNone(t *testing.T) {
+	repo := &errRepo{memoryRepo: fresh()}
+	w := postJSON(newRefined(repo, &fakeFormatter{fn: ok("題名", "")}), `{"title":"x","description":"y"}`)
+	var card Item
+	_ = json.Unmarshal(w.Body.Bytes(), &card)
+	if w.Code != 201 || card.Title != "題名" || card.Description != "y" {
+		t.Fatalf("status=%d card=%+v", w.Code, card)
+	}
+}
+
+type reasonFailure struct{ statusFailure }
+
+func (reasonFailure) FailureReason() string { return "parse" }
+
+func TestProofreadLogsWhyTheOutputWasRejected(t *testing.T) {
+	for reason, formatter := range map[string]*fakeFormatter{
+		"title": {fn: ok("", "")},
+		"parse": {fn: func(context.Context, Draft) (RefinedItem, int64, int64, error) {
+			return RefinedItem{}, 0, 0, reasonFailure{statusFailure{kind: "invalid_output"}}
+		}},
+	} {
+		logs := captureLogs(t)
+		w := request(newRefined(fresh(), formatter), "POST", "/api/items/proofread", `{"description":"秘密の下書き"}`)
+		got := logs.String()
+		if w.Code != 502 || !strings.Contains(got, "reason="+reason) {
+			t.Fatalf("%s: %d log=%s", reason, w.Code, got)
+		}
+		if strings.Contains(got, "秘密の下書き") || strings.Contains(got, "kept draft description") {
+			t.Fatalf("%s: log=%s", reason, got)
+		}
+	}
+}
+
+// Someone may switch projects while the AI is working: the item goes where its column is.
+func TestRefinedItemStaysInTheProjectItWasAskedIn(t *testing.T) {
+	m := scopedColumnsRepo()
+	m.columns = []Column{{ID: 1, Name: "Todo", ProjectID: 1}, {ID: 2, Name: "Todo", ProjectID: 2}}
+	h := NewHandler(m, WithItemFormatter(&fakeFormatter{fn: func(ctx context.Context, d Draft) (RefinedItem, int64, int64, error) {
+		m.userActive[1] = 2
+		return ok("題名", "説明")(ctx, d)
+	}}))
+	if w := request(h, "POST", "/api/items/refined", `{"title":"t","description":"d"}`); w.Code != 201 {
+		t.Fatalf("= %d %s", w.Code, w.Body)
+	}
+	if it := m.cards[1]; it.ProjectID != 1 || it.ColumnID != 1 {
+		t.Errorf("created in project %d, column %d, want 1 and 1", it.ProjectID, it.ColumnID)
 	}
 }

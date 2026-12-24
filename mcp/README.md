@@ -22,15 +22,13 @@ npm run build
 | 変数 | 必須 | 説明 |
 |------|------|------|
 | `SCRUM_BOARD_BASE_URL` | 任意 | ボード API のベース URL。未設定時は `http://127.0.0.1:4200`。末尾スラッシュは除去される |
-| `SCRUM_BOARD_API_KEY` | 任意（本番は推奨） | ユーザーの API キー。設定すると全リクエストに `X-Api-Key` を付け、**Basic は送らない**（`SCRUM_BOARD_AUTH_*` が揃っていても無視する）。空・空白だけなら未設定。表示できる ASCII（空白なし）以外は起動時に `invalid_api_key`。詳細は下の節 |
-| `SCRUM_BOARD_AUTH_USER` | 任意 | Basic Auth ユーザー。`SCRUM_BOARD_AUTH_PASSWORD` と両方あり、`SCRUM_BOARD_API_KEY` が無いときだけ `Authorization` を送る（その場合も `https:` かループバックの `http:` 必須） |
-| `SCRUM_BOARD_AUTH_PASSWORD` | 任意 | Basic Auth パスワード。片方だけだと認証ヘッダは送らない |
+| `SCRUM_BOARD_API_KEY` | ボード操作に必須 | 設定画面で発行したユーザー API キーを `X-Api-Key` で送信します。空白だけなら未設定です。空白なしの表示可能な ASCII 以外は `invalid_api_key` で起動を停止します。 |
 
-**認証の選び方。** ローカル（`http://127.0.0.1:4200`）は認証なしで足ります。本番の `/api/` は、アプリの Cookie・API キー・アプリの Basic のどれかだけが有効で、**nginx のエッジの Basic（デプロイの `AUTH_USER` / `AUTH_PASSWORD`）は `/api/` を通りません**（SECURITY.md）。本番では `SCRUM_BOARD_API_KEY` を使ってください。`SCRUM_BOARD_AUTH_*` は、アプリの Basic（ユーザーの実パスワードを設定に置くことになるので非推奨）か、nginx が `/api` も守るローカルの構成向けです。エッジの資格情報を設定すると、本番の `/api/` で 401 になり、アプリの Basic の失敗カウンター（5 回で IP ごとに 15 分ロック）を消費します。
+**認証の移行。** ローカルでも本番でも API キーを指定してください。従来の `SCRUM_BOARD_AUTH_USER` と `SCRUM_BOARD_AUTH_PASSWORD` は無視されるため、設定から削除してください。
 
 **API キーの作り方。** ブラウザの設定画面で発行します（平文は発行時に 1 度だけ表示されます）。MCP からは発行も失効もできません。パスワードの変更・ユーザーの無効化・全端末ログアウトでキーは失効します。
 
-**平文 HTTP の制約。** API キー、またはユーザーとパスワードの資格情報を送るとき、`SCRUM_BOARD_BASE_URL` は **`https:`** か、**ループバックの `http:`**（`localhost` / `127.0.0.1` / `::1`）に限ります。それ以外の `http:` では起動時に `insecure_auth_transport` で止まり、資格情報を送りません。
+**平文 HTTP の制約。** API キーを送るとき、`SCRUM_BOARD_BASE_URL` は **`https:`** か、**ループバックの `http:`**（`localhost` / `127.0.0.1` / `::1`）に限ります。それ以外の `http:` では起動時に `insecure_auth_transport` で止まり、資格情報を送りません。
 
 **リダイレクトは追いません。** `fetch` は `redirect: 'manual'` で呼ぶので、`SCRUM_BOARD_BASE_URL` の先が 3xx を返すと `HTTP 3xx` の失敗になります（別のホストへ `X-Api-Key` が送られるのを防ぐため）。`SCRUM_BOARD_BASE_URL` には最終の URL を書いてください。
 
@@ -47,14 +45,15 @@ npm run build
       "command": "node",
       "args": ["<repo>/mcp/dist/index.js"],
       "env": {
-        "SCRUM_BOARD_BASE_URL": "http://127.0.0.1:4200"
+        "SCRUM_BOARD_BASE_URL": "http://127.0.0.1:4200",
+        "SCRUM_BOARD_API_KEY": "sbk_xxxxxxxxxxxxxxxx"
       }
     }
   }
 }
 ```
 
-本番のボードに繋ぐときは、`SCRUM_BOARD_BASE_URL` を `https:` の URL にし、`env` に `SCRUM_BOARD_API_KEY`（下の値はダミー）を足します。キーを書いた設定ファイルはコミットしないでください。
+本番のボードに繋ぐときは、`SCRUM_BOARD_BASE_URL` を `https:` の URL にし、`env` に `SCRUM_BOARD_API_KEY`（下の値はダミー）を設定します。キーを書いた設定ファイルはコミットしないでください。
 
 ```json
 "env": {
@@ -63,24 +62,25 @@ npm run build
 }
 ```
 
-アプリの Basic を使う場合は、代わりに `SCRUM_BOARD_AUTH_USER` / `SCRUM_BOARD_AUTH_PASSWORD` を足します（非推奨）。
 
 ## ツール一覧
 
-アイテム操作の入力は公開 `number` / 列名のみ（内部 item `id` は取らない）。`projectId` 省略時はサーバの active project に委ねます。
+アイテム操作の入力は公開 `number` / 列名のみ（内部 item `id` は取らない）。`projectId` 省略時は、API キーの持ち主がサーバで選んでいる active project を使います（プロジェクト限定のキーでは、キーの対象）。
 
 | ツール | 用途 | 主な引数 |
 |--------|------|----------|
-| `list_projects` | プロジェクト一覧 | なし |
-| `get_board` | 列・アイテム・settings（アイテムの説明は先頭 500 文字まで、`solution` は空文字。全文は `get_item`） | なし |
-| `set_active_project` | アクティブプロジェクト切替 | **必須** `activeProjectId` |
+| `list_projects` | API キーの持ち主が参加しているプロジェクトの一覧（管理者は全件） | なし |
+| `get_board` | 列・アイテム・settings（アイテムの説明は先頭 500 文字まで、`solution` は空文字。全文は `get_item`） | 任意 `projectId`（省くと使用中のプロジェクト） |
+| `set_active_project` | アクティブプロジェクト切替（API キーの持ち主だけに効く。その人の画面も切り替わる。参加しているプロジェクトだけを指定できる） | **必須** `activeProjectId` |
 | `get_item` | 番号で取得 | **必須** `number`；任意 `projectId` |
-| `create_item` | 作成（列名を GET /api/board/meta から id 解決） | **必須** `title`, `description`, `column`；任意 `projectId`, `assignee` |
+| `create_item` | 作成（列名を `GET /api/board/meta` から id 解決。`projectId` を指定すると、そのプロジェクトの列から選ぶ） | **必須** `title`, `description`, `column`；任意 `projectId`, `assignee` |
 | `update_status` | 列名で移動 | **必須** `number`, `status`；任意 `projectId` |
 | `update_assignee` | 担当者変更（空文字でクリア） | **必須** `number`, `assignee`；任意 `projectId` |
 | `update_item` | フィールド部分更新 | **必須** `number`；任意 `projectId`（**解決用のみ**）とパッチ（`title` / `description` / `dueAt` / `closeReason` / `prUrls`）のうち 1 つ以上 |
 
 `update_item` は get→`number`（と指定時 `projectId`）照合→正の内部 `id` で PATCH→応答の `id`/`number` 再照合します。`projectId` 引数は検索スコープのみ（所属変更は MCP MVP 外）。列移動は `update_status`、担当は `update_assignee` を使います。
+
+`create_item` は、列名を `projectId` のプロジェクトの列から選びます。ビルド済みの `dist` を使っている場合、更新を取り込んだ後に `mcp/` で `npm run build` をやり直してください。列はプロジェクトごとに分かれているため、古い `dist` で繋ぐと、`projectId` を指定しても使用中のプロジェクトの列から選んでしまいます。
 
 失敗時は `isError: true` とし、`HTTP <status>` や `network_error` / `invalid_json` / `identity_mismatch` / `column_not_found` / `no_patch_fields` などの短い固定文のみ返します（秘密・生ボディは出しません）。
 

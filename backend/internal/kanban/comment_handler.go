@@ -56,9 +56,8 @@ func (h handler) createComment(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	user, ok := CurrentUser(r.Context())
+	user, ok := requireUser(w, r)
 	if !ok {
-		reply(w, 401, map[string]string{"message": msgLoginRequired})
 		return
 	}
 	author, ok := commentAuthorFromUser(user)
@@ -165,9 +164,8 @@ func (h handler) commentParentItem(w http.ResponseWriter, r *http.Request, needE
 
 // requireCommentModifyACL checks login and comment ownership after the parent item passed edit ACL.
 func (h handler) requireCommentModifyACL(w http.ResponseWriter, r *http.Request, card Item, commentID int64) (User, bool) {
-	user, ok := CurrentUser(r.Context())
+	user, ok := requireUser(w, r)
 	if !ok {
-		reply(w, 401, map[string]string{"message": msgLoginRequired})
 		return User{}, false
 	}
 	cur, err := h.repo.GetComment(r.Context(), card.ID, commentID)
@@ -183,12 +181,7 @@ func (h handler) requireCommentModifyACL(w http.ResponseWriter, r *http.Request,
 }
 
 func commentPathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	commentID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || commentID <= 0 {
-		invalid(w, "コメントIDが不正です。")
-		return 0, false
-	}
-	return commentID, true
+	return pathID(w, r, "id", "コメントIDが不正です。")
 }
 
 func commentCreateUnknownFields(raw map[string]json.RawMessage) string {

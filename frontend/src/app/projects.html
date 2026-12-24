@@ -5,8 +5,10 @@
   <div class="page-heading">
     <div>
       <p class="eyebrow">PROJECTS</p>
-      <h1>プロジェクト<span class="heading-dot">.</span></h1>
-      <p>追加・名称変更・削除・並び替えができます。切替はヘッダーのセレクトのままです。</p>
+      <h1 #heading tabindex="-1">プロジェクト<span class="heading-dot">.</span></h1>
+      <p>
+        追加・名称変更・並び替え・参加者の確認ができます。削除と参加者の追加・削除は、作成者と管理者だけができます。切替はヘッダーのセレクトのままです。
+      </p>
     </div>
     <button
       type="button"
@@ -18,6 +20,7 @@
     </button>
   </div>
 
+  <p role="status">{{ notice() }}</p>
   @if (projectSession.error()) {
     <div class="state-panel" role="alert">{{ projectSession.error() }}</div>
   }
@@ -75,9 +78,6 @@
                 </button>
               </div>
             </div>
-            @if (repoErrors()[project.id]; as err) {
-              <p class="project-repo-error" role="alert">{{ err }}</p>
-            }
           </div>
           <div class="project-actions">
             <button
@@ -111,13 +111,30 @@
             <button
               type="button"
               class="secondary"
-              [disabled]="!canDelete() || saving()"
-              (click)="delete(project)"
-              (keydown)="onDestructiveKeydown($event)"
+              [attr.aria-expanded]="membersOf() === project.id"
+              [attr.aria-label]="project.name + ' の参加者'"
+              (click)="toggleMembers(project)"
             >
-              削除
+              参加者
             </button>
+            @if (project.canManage) {
+              <button
+                type="button"
+                class="secondary"
+                [disabled]="!canDelete() || saving()"
+                (click)="delete(project)"
+                (keydown)="onDestructiveKeydown($event)"
+              >
+                削除
+              </button>
+            }
           </div>
+          @if (membersOf() === project.id) {
+            <app-project-members [project]="project" (left)="onLeft(project); heading.focus()" />
+          }
+          @if (repoErrors()[project.id]; as err) {
+            <p class="project-repo-error" role="alert">{{ err }}</p>
+          }
         </li>
       }
     </ul>

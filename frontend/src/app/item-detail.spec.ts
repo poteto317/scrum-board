@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { BehaviorSubject, map, of, Subject, throwError } from 'rxjs';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ItemDetail } from './item-detail';
@@ -25,6 +25,8 @@ import {
   saveBoardScroll,
   saveReturnTo,
 } from './list-scroll-session';
+import { stubDialog } from './test/dialog-stub';
+import { itemFixture } from './test/item-fixture';
 
 const testUser = {
   id: 1,
@@ -45,7 +47,7 @@ const authStub = {
   logout: () => of(undefined),
 };
 
-const card: Item = {
+const card: Item = itemFixture({
   id: 18,
   projectId: 0,
   number: 3,
@@ -53,20 +55,9 @@ const card: Item = {
   title: '学習',
   description: '元の説明',
   position: 0,
-  backlogPosition: 0,
-  offsetY: 0,
-  prUrls: [],
-  relatedItems: [],
-  assignee: '',
-  closeReason: '',
-  solution: '',
-  favorite: false,
-  dueAt: null,
-  createdAt: '',
-  updatedAt: '',
   canEdit: true,
   canManage: true,
-};
+});
 describe('ItemDetail autosave', () => {
   let params: BehaviorSubject<Map<string, string>>;
   let api: {
@@ -91,22 +82,7 @@ describe('ItemDetail autosave', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     sessionStorage.clear();
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShowModal = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
-    restoreDialog = () => {
-      proto.showModal = origShowModal;
-      proto.close = origClose;
-    };
+    restoreDialog = stubDialog();
     params = new BehaviorSubject(new Map([['number', '3']]));
     router = {
       navigate: vi.fn(),
@@ -146,7 +122,7 @@ describe('ItemDetail autosave', () => {
         { provide: AuthSession, useValue: authStub },
         {
           provide: ActivatedRoute,
-          useValue: { paramMap: params.asObservable(), queryParamMap: of(new Map()) },
+          useValue: { paramMap: params.asObservable(), queryParamMap: of(convertToParamMap({})) },
         },
         { provide: Router, useValue: router },
       ],
@@ -168,21 +144,6 @@ describe('ItemDetail autosave', () => {
     Array.from(
       f.nativeElement.querySelectorAll('.assignee-chip') as NodeListOf<HTMLButtonElement>,
     ).find((b) => b.textContent?.trim() === name)!;
-  it.each([1, 8])('uses the item project %i for the status menu', async (projectId) => {
-    api.board.mockReturnValue(of({
-      columns: [
-        { id: 1, name: 'Todo', position: 0 },
-        { id: 12, name: '受付', position: 1, projectIds: [8] },
-      ],
-      items: [],
-    }));
-    api.itemByNumber.mockReturnValue(of({ ...card, projectId }));
-    const f = create();
-    await f.whenStable();
-    f.detectChanges();
-    expect(f.nativeElement.querySelector('#detail-status').textContent.includes('受付')).toBe(projectId === 8);
-  });
-
   it('does not render always-on inline AI chat (moved to fab)', async () => {
     const f = create();
     await Promise.resolve();
@@ -1111,7 +1072,7 @@ describe('ItemDetail copy card link', () => {
         { provide: AuthSession, useValue: authStub },
         {
           provide: ActivatedRoute,
-          useValue: { paramMap: params.asObservable(), queryParamMap: of(new Map()) },
+          useValue: { paramMap: params.asObservable(), queryParamMap: of(convertToParamMap({})) },
         },
         { provide: Router, useValue: { navigate: vi.fn() } },
       ],
@@ -1204,22 +1165,7 @@ describe('ItemDetail copy command menu and management', () => {
 
   beforeEach(() => {
     vi.useRealTimers();
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShowModal = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
-    restoreDialog = () => {
-      proto.showModal = origShowModal;
-      proto.close = origClose;
-    };
+    restoreDialog = stubDialog();
   });
 
   afterEach(() => {
@@ -1281,7 +1227,7 @@ describe('ItemDetail copy command menu and management', () => {
         { provide: AuthSession, useValue: auth },
         {
           provide: ActivatedRoute,
-          useValue: { paramMap: params.asObservable(), queryParamMap: of(new Map()) },
+          useValue: { paramMap: params.asObservable(), queryParamMap: of(convertToParamMap({})) },
         },
         { provide: Router, useValue: router },
       ],
@@ -1703,7 +1649,7 @@ describe('ItemDetail IME response handling', () => {
             provide: ActivatedRoute,
             useValue: {
               paramMap: of(new Map([['number', '3']])),
-              queryParamMap: of(new Map()),
+              queryParamMap: of(convertToParamMap({})),
             },
           },
           { provide: Router, useValue: { navigate: vi.fn() } },
@@ -1789,7 +1735,7 @@ describe('ItemDetail live refresh', () => {
         { provide: AuthSession, useValue: authStub },
         {
           provide: ActivatedRoute,
-          useValue: { paramMap: params.asObservable(), queryParamMap: of(new Map()) },
+          useValue: { paramMap: params.asObservable(), queryParamMap: of(convertToParamMap({})) },
         },
         { provide: Router, useValue: router },
       ],
@@ -1955,7 +1901,7 @@ describe('ItemDetail board meta wiring (#118)', () => {
           provide: ActivatedRoute,
           useValue: {
             paramMap: new BehaviorSubject(new Map([['number', '3']])).asObservable(),
-            queryParamMap: of(new Map()),
+            queryParamMap: of(convertToParamMap({})),
           },
         },
         { provide: Router, useValue: { navigate: vi.fn() } },
@@ -1983,7 +1929,7 @@ describe('ItemDetail board meta wiring (#118)', () => {
     expect(api['boardMeta']).toHaveBeenCalledTimes(1);
     // First poll stores ETag from the default mock ("m1").
     await vi.advanceTimersByTimeAsync(5000);
-    expect(api['boardMetaConditional'].mock.calls.at(-1)?.[0]).toBeNull();
+    expect(api['boardMetaConditional'].mock.calls.at(-1)?.[1]).toBeNull();
     api['boardMetaConditional'].mockReturnValue(
       of({
         status: 'ok' as const,
@@ -1995,7 +1941,7 @@ describe('ItemDetail board meta wiring (#118)', () => {
       }),
     );
     await vi.advanceTimersByTimeAsync(5000);
-    expect(api['boardMetaConditional'].mock.calls.at(-1)?.[0]).toBe('"m1"');
+    expect(api['boardMetaConditional'].mock.calls.at(-1)?.[1]).toBe('"m1"');
     expect(api['board']).not.toHaveBeenCalled();
     expect(f.componentInstance.columns().map((c) => c.id)).toEqual([1, 2, 3, 4]);
     f.destroy();
@@ -2037,22 +1983,7 @@ describe('ItemDetail Close reason', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     sessionStorage.clear();
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShowModal = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
-    restoreDialog = () => {
-      proto.showModal = origShowModal;
-      proto.close = origClose;
-    };
+    restoreDialog = stubDialog();
     params = new BehaviorSubject(new Map([['number', '3']]));
     api = {
       listUsers: vi.fn(() => of([])),
@@ -2088,7 +2019,7 @@ describe('ItemDetail Close reason', () => {
         { provide: AuthSession, useValue: authStub },
         {
           provide: ActivatedRoute,
-          useValue: { paramMap: params.asObservable(), queryParamMap: of(new Map()) },
+          useValue: { paramMap: params.asObservable(), queryParamMap: of(convertToParamMap({})) },
         },
         { provide: Router, useValue: { navigate: vi.fn(), navigateByUrl: vi.fn().mockResolvedValue(true) } },
       ],
@@ -2249,22 +2180,7 @@ describe('ItemDetail description text links', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     sessionStorage.clear();
-    const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
-      showModal?: () => void;
-      close?: () => void;
-    };
-    const origShowModal = proto.showModal;
-    const origClose = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
-    restoreDialog = () => {
-      proto.showModal = origShowModal;
-      proto.close = origClose;
-    };
+    restoreDialog = stubDialog();
     params = new BehaviorSubject(new Map([['number', '3']]));
     api = {
       listUsers: vi.fn(() => of([])),
@@ -2314,7 +2230,7 @@ describe('ItemDetail description text links', () => {
         { provide: AuthSession, useValue: authStub },
         {
           provide: ActivatedRoute,
-          useValue: { paramMap: params.asObservable(), queryParamMap: of(new Map()) },
+          useValue: { paramMap: params.asObservable(), queryParamMap: of(convertToParamMap({})) },
         },
         {
           provide: Router,
@@ -2560,7 +2476,7 @@ describe('ItemDetail dueAt picker', () => {
         { provide: AuthSession, useValue: authStub },
         {
           provide: ActivatedRoute,
-          useValue: { paramMap: params.asObservable(), queryParamMap: of(new Map()) },
+          useValue: { paramMap: params.asObservable(), queryParamMap: of(convertToParamMap({})) },
         },
         {
           provide: Router,
@@ -2946,7 +2862,7 @@ describe('ItemDetail labels integration', () => {
         { provide: AuthSession, useValue: authStub },
         {
           provide: ActivatedRoute,
-          useValue: { paramMap: params.asObservable(), queryParamMap: of(new Map()) },
+          useValue: { paramMap: params.asObservable(), queryParamMap: of(convertToParamMap({})) },
         },
         { provide: Router, useValue: { navigate: vi.fn() } },
         {
@@ -3072,7 +2988,7 @@ describe('ItemDetail labels integration', () => {
           provide: ActivatedRoute,
           useValue: {
             paramMap: new BehaviorSubject(new Map([['number', '7']])).asObservable(),
-            queryParamMap: of(new Map()),
+            queryParamMap: of(convertToParamMap({})),
           },
         },
         { provide: Router, useValue: { navigate: vi.fn() } },

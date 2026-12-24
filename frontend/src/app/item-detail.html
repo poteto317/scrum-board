@@ -167,15 +167,27 @@
           <label for="detail-project">プロジェクト</label>
           <select
             id="detail-project"
-            [value]="'' + item()!.projectId"
-            [disabled]="projectSaving() || editLocked()"
+            [disabled]="moveLocked() || statusUnsaved() || editLocked()"
             (change)="onProjectChange($event)"
           >
             @for (project of projectSession.projects(); track project.id) {
-              <option [value]="'' + project.id">{{ project.name }}</option>
+              <option [value]="'' + project.id" [selected]="project.id === item()!.projectId">
+                {{ project.name }}
+              </option>
             }
           </select>
           <p class="field-note">別のプロジェクトへ移すと、そのプロジェクトを表示中にします。</p>
+          <p class="field-note">
+            ラベルは、移動先の同じ名前のラベルに替わります（色は移動先のものになります）。無ければ、移動先に同じ名前と色で作ります。ステータスは、移動先の同じ名前のものに替わります。無ければ Todo になります。
+          </p>
+          @if (itemCommands.isDirty()) {
+            <p class="field-note">
+              「このアイテムで出すコマンド」の変更を保存すると、移せるようになります。
+            </p>
+          }
+          @if (statusUnsaved() && autosave.error()) {
+            <p class="field-note">ステータスを保存できると、移せるようになります。</p>
+          }
           @if (projectMoveError()) {
             <p class="form-error" id="detail-project-error" role="alert">
               {{ projectMoveError() }}
@@ -202,6 +214,11 @@
               <option [ngValue]="column.id">{{ column.name }}</option>
             }
           </select>
+          @if (autosave.columnRefused()) {
+            <p class="form-error" id="detail-status-refused" role="alert">
+              ステータスを保存できなかったため、元に戻しました。選び直してください。
+            </p>
+          }
           <p class="field-note">ステータスを選ぶと自動保存され、<br />ボード上の列が変わります。</p>
           @if (closeTransition.showingReasonField()) {
             <label for="detail-close-reason">Close理由</label>
@@ -282,7 +299,7 @@
                 [catalogLoaded]="labelsSession.loaded() && !labelsSession.loadError()"
                 [loading]="labelsSession.loading()"
                 [loadError]="labelsSession.loadError()"
-                [disabled]="itemLabels.saving() || editLocked()"
+                [disabled]="itemLabels.saving() || projectSaving() || editLocked()"
                 [canManageCatalog]="!editLocked()"
                 (selectedIdsChange)="itemLabels.updateLabels($event)"
                 (retryLoad)="labelsSession.load({ force: true })"
@@ -665,7 +682,10 @@
             }
           </ul>
           @if (canManage()) {
-            <fieldset class="acl-fieldset" [disabled]="!authReady() || acl.saving()">
+            <fieldset
+              class="acl-fieldset"
+              [disabled]="!authReady() || acl.saving() || projectSaving()"
+            >
               <legend>アクセス</legend>
               <label>
                 閲覧
@@ -673,7 +693,7 @@
                   [value]="acl.viewAccess()"
                   (change)="acl.viewAccess.set($any($event.target).value)"
                 >
-                  <option value="public">全公開（ログイン不要で詳細可）</option>
+                  <option value="public">公開（ログイン必須）</option>
                   <option value="open">ログイン全員</option>
                   <option value="restricted">指定ユーザー</option>
                 </select>

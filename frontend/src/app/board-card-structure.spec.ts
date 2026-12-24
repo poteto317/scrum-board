@@ -7,29 +7,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Api } from './api';
 import { Board } from './board';
 import { BoardData, Item } from './models';
+import { itemFixture } from './test/item-fixture';
 
 // The card is `<article cdkDrag>` holding the drag handle, `.card-quick-actions` (command + copy), and the body link as siblings.
 function card(id: number, position: number): Item {
-  return {
-    id,
-    projectId: 1,
-    number: id,
-    columnId: 1,
-    title: `card ${id}`,
-    description: '',
-    position,
-    backlogPosition: position,
-    offsetY: 0,
-    prUrls: [],
-    relatedItems: [],
-    assignee: '',
-    closeReason: '',
-    solution: '',
-    favorite: false,
-    dueAt: null,
-    createdAt: '',
-    updatedAt: '',
-  };
+  return itemFixture({ id, columnId: 1, title: `card ${id}`, position, backlogPosition: position });
 }
 
 const board = (): BoardData => ({

@@ -33,11 +33,16 @@ func (h handler) history(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	if _, _, ok := h.requireView(w, r, card); !ok {
+	_, viewer, ok := h.requireView(w, r, card)
+	if !ok {
 		return
 	}
 	page, err := h.repo.History(r.Context(), number, pid, before)
 	if err != nil {
+		fail(w, err)
+		return
+	}
+	if page.Events, err = h.historyForViewer(r.Context(), page.Events, viewer); err != nil {
 		fail(w, err)
 		return
 	}

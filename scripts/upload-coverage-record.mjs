@@ -7,16 +7,15 @@
  *   node scripts/upload-coverage-record.mjs --from-go-cover backend/coverage.out --branch main
  *
  * Env defaults: SCRUM_BOARD_BASE_URL, SCRUM_BOARD_LOGIN_NAME, SCRUM_BOARD_LOGIN_PASSWORD,
- * COVERAGE_PROJECT_ID, optional SCRUM_BOARD_AUTH_USER / SCRUM_BOARD_AUTH_PASSWORD (gateway Basic).
+ * COVERAGE_PROJECT_ID.
  */
 import { spawnSync } from 'node:child_process';
-import { realpathSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
+import { isPercent, roundPercent } from './coverage-percent.mjs';
 import { parseGoCoverTotal } from './parse-go-cover-total.mjs';
 import { parseGoCoverBreakdown } from './parse-go-cover-packages.mjs';
 import { breakdownReport } from './coverage-breakdown-report.mjs';
-import { assertSafeBasicTransport } from './scrum-board-upload-auth.mjs';
-import { die, openSession, parseUploadCli, postRecord, resolveLoginConfig } from './scrum-board-upload-cli.mjs';
+import { assertSafeTransport } from './scrum-board-upload-auth.mjs';
+import { die, isDirectRun, openSession, parseUploadCli, postRecord, resolveLoginConfig } from './scrum-board-upload-cli.mjs';
 
 const OWN_OPTIONS = {
   percent: { type: 'string' },
@@ -38,7 +37,6 @@ Required:
 
 Optional:
   --commit <sha>  --note <text>
-  --basic-user / --basic-password  (gateway Basic; https or loopback http only)
 `);
 }
 
@@ -59,10 +57,10 @@ function resolvePercentAndPackages(values) {
   }
   if (values.percent != null) {
     const percent = Number(values.percent);
-    if (!Number.isFinite(percent) || percent < 0 || percent > 100) {
+    if (!isPercent(percent)) {
       die(`invalid --percent: ${values.percent}`);
     }
-    return { percent: Math.round(percent * 10) / 10, packages: [], excluded: 0, truncated: 0 };
+    return { percent: roundPercent(percent), packages: [], excluded: 0, truncated: 0 };
   }
   const profile = values['from-go-cover'];
   if (!profile) die('need --percent or --from-go-cover');
@@ -84,7 +82,7 @@ async function main() {
     required: 'branch',
     die,
   });
-  assertSafeBasicTransport(config.baseUrl, Boolean(config.basicUser), die);
+  assertSafeTransport(config.baseUrl, die);
 
   const breakdown = resolvePercentAndPackages(values);
   const { percent, packages } = breakdown;
@@ -115,19 +113,6 @@ async function main() {
   );
 }
 
-// Importing must not upload. realpath: import.meta.url has symlinks resolved but argv[1] does not,
-// and a mismatch would exit 0 without uploading.
-function isDirectRun(entry) {
-  if (!entry) return false;
-  try {
-    return import.meta.url === pathToFileURL(realpathSync(entry)).href;
-  } catch (error) {
-    // With node -e the first argument can be arbitrary data instead of a script path.
-    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return false;
-    throw error;
-  }
-}
-
-if (isDirectRun(process.argv[1])) {
+if (isDirectRun(import.meta.url)) {
   main().catch((err) => die(err?.stack || String(err)));
 }

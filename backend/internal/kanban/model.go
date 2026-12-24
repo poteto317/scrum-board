@@ -21,6 +21,7 @@ var (
 	ErrBoardSettings        = errors.New("invalid board settings")
 	ErrProject              = errors.New("invalid project")
 	ErrProjectConflict      = errors.New("project conflict")
+	ErrProjectLimit         = errors.New("project limit")
 	ErrProjectOrder         = errors.New("invalid project order")
 	ErrProjectMismatch      = errors.New("project set mismatch")
 	ErrItemTemplateOrder    = errors.New("invalid item template order")
@@ -46,20 +47,27 @@ const (
 )
 
 type Column struct {
-	ProjectIDs []int64 `json:"projectIds,omitempty"`
+	ProjectID int64 `json:"-"`
+	// ProjectIDs is always [ProjectID]. It is for screens that were opened before a column belonged
+	// to one project: they show a column without it everywhere.
+	ProjectIDs []int64 `json:"projectIds"`
 	ID         int64   `json:"id"`
 	Name       string  `json:"name"`
 	Position   int     `json:"position"`
 }
 type Project struct {
-	ID             int64     `json:"id"`
-	Name           string    `json:"name"`
-	Position       int       `json:"position"`
-	RoadmapView    string    `json:"roadmapView"`
-	RoadmapEdit    string    `json:"roadmapEdit"`
-	RepositoryURL  *string   `json:"repositoryUrl"` // nil → JSON null（omitempty 禁止）
-	CreatedAt      time.Time `json:"createdAt"`
-	UpdatedAt      time.Time `json:"updatedAt"`
+	ID            int64     `json:"id"`
+	Name          string    `json:"name"`
+	Position      int       `json:"position"`
+	RoadmapView   string    `json:"roadmapView"`
+	RoadmapEdit   string    `json:"roadmapEdit"`
+	RepositoryURL *string   `json:"repositoryUrl"` // nil → JSON null（omitempty 禁止）
+	CreatedAt     time.Time `json:"createdAt"`
+	UpdatedAt     time.Time `json:"updatedAt"`
+	// CanManage is filled for the caller by projectFor: who may change the members and delete it.
+	CanManage bool `json:"canManage"`
+	// CreatedByUserID is nil for a project from before creators were recorded.
+	CreatedByUserID *int64 `json:"-"`
 }
 type Item struct {
 	Number          int64         `json:"number"`
@@ -206,9 +214,10 @@ type SprintItem struct {
 	Number   int64  `json:"number"`
 	Title    string `json:"title"`
 	ColumnID int64  `json:"columnId"`
-	// What deciding who may see the member takes. Read together with the member (sprintMemberColumns)
-	// and never serialised; build a SprintItem anywhere else and these are empty, which reads as
-	// "no restriction" — so do not.
+	// What deciding who may see the member takes, never serialised. Use only a SprintItem read with
+	// sprintMemberColumns: without ProjectID nobody may see it, and without the others it reads as
+	// "no restriction".
+	ProjectID       int64  `json:"-"`
 	ViewAccess      string `json:"-"`
 	EditAccess      string `json:"-"`
 	CreatedByUserID *int64 `json:"-"`
@@ -249,15 +258,17 @@ type Repository interface {
 	Board(context.Context) (Board, error)
 	// BoardMeta returns the same columns and resolved settings as Board, without reading items.
 	BoardMeta(context.Context) (BoardMeta, error)
+	// BoardMetaForProject is BoardMeta with the columns of one project; the active project stays the stored one.
+	BoardMetaForProject(context.Context, int64) (BoardMeta, error)
 	// ActiveProjectID returns the resolved active project id (same rule as Board's
-	// settings.activeProjectId) reading only settings and projects, not columns or items.
+	// settings.activeProjectId) reading only settings, the user's own choice and projects, not columns or items.
 	ActiveProjectID(context.Context) (int64, error)
 	// CountVisibleStatuses counts accessible Todo, Doing and Review items across all projects.
 	CountVisibleStatuses(context.Context, ItemSearchViewer) (StatusCounts, error)
-	// Columns returns the ordered columns (same as Board's columns) without reading settings, projects or items.
+	// Columns returns the ordered columns of every project the caller may use, without reading settings or items.
 	Columns(context.Context) ([]Column, error)
-	// BoardForProject returns the same columns/settings as Board (active unchanged in settings),
-	// but items belong to projectID. projectID must exist; otherwise ErrProject.
+	// BoardForProject is Board for projectID instead of the active project, which stays as it is in
+	// the settings. projectID must exist; otherwise ErrProject.
 	BoardForProject(context.Context, int64) (Board, error)
 	ListProjects(context.Context) ([]Project, error)
 	// ProjectExists is a one-row check (no full project list). Used by attachment content.
@@ -269,9 +280,22 @@ type Repository interface {
 	PatchProject(context.Context, int64, ProjectPatch) (Project, error)
 	UpdateProject(context.Context, int64, string) (Project, error)
 	DeleteProject(context.Context, int64) error
+	// ListProjectMembers lists the members by id. The caller must have checked access to the project.
+	ListProjectMembers(ctx context.Context, projectID int64) ([]User, error)
+	// AddProjectMember: ErrNotFound when the project or the user is gone. added is false when the
+	// user already was a member.
+	// The caller must have checked that the actor may manage the project.
+	AddProjectMember(ctx context.Context, projectID, userID int64) (added bool, err error)
+	// RemoveProjectMember: ErrNotFound when userID is not a member. The caller must have checked that
+	// the actor may manage the project or is the member leaving it.
+	RemoveProjectMember(ctx context.Context, projectID, userID int64) error
+	// ListCoMembers lists the users who share a project with userID, without userID, by id.
+	ListCoMembers(ctx context.Context, userID int64) ([]User, error)
 	ReorderProjects(context.Context, []int64) ([]Project, error)
 	UpdateBoardSettings(context.Context, BoardSettings) (BoardSettings, []Item, error)
-	PatchBoardSettings(context.Context, BoardSettingsPatch) (BoardSettings, []Item, error)
+	// PatchBoardSettings changes the layout and the mobile column of projectID, or of the project that is
+	// active after the patch when it is 0.
+	PatchBoardSettings(ctx context.Context, patch BoardSettingsPatch, projectID int64) (BoardSettings, []Item, error)
 	History(context.Context, int64, int64, int64) (HistoryPage, error)
 	GetItem(context.Context, int64) (Item, error)
 	GetItemByNumber(context.Context, int64, int64) (Item, error)
@@ -282,7 +306,7 @@ type Repository interface {
 	// UserCanResolvePRURLs batches the same check for many URLs (keys are valid URLs only).
 	UserCanResolvePRURLs(ctx context.Context, user *User, urls []string) (map[string]bool, error)
 	GetDeletedItem(context.Context, int64, int64) (Item, error)
-	GetColumnByName(context.Context, string) (Column, error)
+	GetColumnByName(ctx context.Context, projectID int64, name string) (Column, error)
 	CreateItem(context.Context, ItemInput) (Item, error)
 	UpdateItem(context.Context, int64, ItemPatch) (Item, error)
 	DeleteItem(context.Context, int64) error
@@ -291,10 +315,8 @@ type Repository interface {
 	ListTrash(context.Context, int64) ([]TrashEntry, error)
 	RestoreItem(context.Context, int64, int64) (Item, error)
 	PurgeExpiredTrash(context.Context) (int64, error)
-	CreateColumn(context.Context, string) (Column, error)
-	SetColumnProjects(context.Context, int64, []int64) (Column, error)
-	ReorderProjectColumns(context.Context, int64, []int64) ([]Column, error)
-	ReorderColumns(context.Context, []int64) ([]Column, error)
+	CreateColumn(ctx context.Context, projectID int64, name string) (Column, error)
+	ReorderColumns(ctx context.Context, projectID int64, columnIDs []int64) ([]Column, error)
 	ReorderItems(context.Context, []ItemColumnOrder) ([]Item, error)
 	Backlog(context.Context) ([]Item, error)
 	// BacklogForProject lists living backlog items for projectID without changing active.
@@ -336,19 +358,26 @@ type Repository interface {
 	ClearRoadmapVerifiedIfNeededForItems(context.Context, []int64) error
 	ListRoadmapEdges(context.Context, int64) ([]RoadmapNodeEdge, error)
 	ReplaceRoadmapEdges(context.Context, int64, []RoadmapEdgeInput) ([]RoadmapNodeEdge, error)
-	ListLabels(context.Context) ([]Label, error)
-	CreateLabel(context.Context, LabelInput) (Label, error)
-	UpdateLabel(context.Context, int64, LabelPatch) (Label, error)
-	DeleteLabel(context.Context, int64) error
+	// ListLabels returns the labels of one project, none when the caller may not use it.
+	ListLabels(ctx context.Context, projectID int64) ([]Label, error)
+	// ListUsableLabels returns the labels of every project the caller may use.
+	ListUsableLabels(ctx context.Context) ([]Label, error)
+	// CreateLabel fails with ErrProject when the caller may not use the project.
+	CreateLabel(ctx context.Context, projectID int64, in LabelInput) (Label, error)
+	// UpdateLabel and DeleteLabel fail with ErrNotFound for a label of a project the caller may not use.
+	UpdateLabel(ctx context.Context, id int64, p LabelPatch) (Label, error)
+	DeleteLabel(ctx context.Context, id int64) error
 	ListItemCommandTemplates(context.Context, int64) ([]CommandTemplate, error)
 	ReplaceItemCommandTemplates(context.Context, int64, []int64) ([]CommandTemplate, error)
 	ListCommandTemplateDefaults(context.Context) ([]int64, error)
 	ReplaceCommandTemplateDefaults(context.Context, []int64) ([]int64, error)
 	ApplyCommandTemplatesToAllItems(context.Context, []int64) error
-	GetListFilter(context.Context) (WorkspaceListFilters, error)
-	PutListFilter(context.Context, WorkspaceListFilters) (WorkspaceListFilters, error)
-	GetHeaderMenu(context.Context) (WorkspaceHeaderMenu, error)
-	PutHeaderMenu(context.Context, WorkspaceHeaderMenu) (WorkspaceHeaderMenu, error)
+	// The list filter and the header menu the user of ctx keeps for one project. Without a user the
+	// reads give the defaults, and for project 0 (none usable) empty ones.
+	GetListFilter(ctx context.Context, projectID int64) (WorkspaceListFilters, error)
+	PutListFilter(ctx context.Context, projectID int64, in WorkspaceListFilters) (WorkspaceListFilters, error)
+	GetHeaderMenu(ctx context.Context, projectID int64) (WorkspaceHeaderMenu, error)
+	PutHeaderMenu(ctx context.Context, projectID int64, in WorkspaceHeaderMenu) (WorkspaceHeaderMenu, error)
 	ListComments(context.Context, int64) ([]Comment, error)
 	ListCommentsPage(context.Context, int64, int64) (CommentPage, error)
 	GetComment(context.Context, int64, int64) (Comment, error)
@@ -413,6 +442,13 @@ type Repository interface {
 	AddAIUsage(ctx context.Context, requests, inTok, outTok int64) error
 	GetAIUsage(context.Context) (AIUsage, error)
 	SetAICreditLimit(ctx context.Context, limit *int64) error
+	// ReserveAIDailyUse counts one AI use of the user on day (a date in Asia/Tokyo, 2006-01-02) and
+	// reports whether it is within limit. ReleaseAIDailyUse gives a reserved use back.
+	ReserveAIDailyUse(ctx context.Context, userID int64, kind AIDailyKind, day string, limit int) (bool, error)
+	ReleaseAIDailyUse(ctx context.Context, userID int64, kind AIDailyKind, day string) error
+	// AIDailyUses is how many uses of each kind the user has on day, or on a later day that
+	// was already counted (an instance whose clock is behind sees the newer day). A kind without a use may be missing.
+	AIDailyUses(ctx context.Context, userID int64, day string) (map[AIDailyKind]int, error)
 	ListAttachments(context.Context, int64) ([]Attachment, error)
 	CreateAttachment(ctx context.Context, blobs BlobStorage, itemID int64, field string, commentID *int64, name, contentType string, size int64, body io.Reader, userID *int64) (Attachment, error)
 	GetAttachment(ctx context.Context, itemID, id int64) (Attachment, error)
@@ -426,8 +462,21 @@ type Repository interface {
 	ListUsers(context.Context) ([]User, error)
 	GetUser(context.Context, int64) (User, error)
 	GetUserByLoginName(context.Context, string) (User, error)
+	GoogleLinked(context.Context, int64) (bool, error)
+	LinkGoogle(context.Context, int64, string) error
+	UserByGoogleSubject(context.Context, string) (User, error)
+	GitHubLinked(context.Context, int64) (bool, error)
+	LinkGitHub(context.Context, int64, int64) error
+	UserByGitHubID(context.Context, int64) (User, error)
+	OAuthLinked(ctx context.Context, provider string, userID int64) (bool, error)
+	LinkOAuth(ctx context.Context, provider string, userID int64, subject string) error
+	UserByOAuthSubject(ctx context.Context, provider, subject string) (User, error)
 	UserByFirebaseUID(context.Context, string) (User, error)
 	CreateUser(context.Context, UserCreateInput) (User, error)
+	// SignUpUser creates a member account for someone who signed up from the network ipBucket. in comes
+	// from normalizeSignUp. It returns ErrSignUpNetworkLimit, ErrSignUpDailyLimit or ErrSignUpBusy, or
+	// ErrLoginNameTaken for a name that is not available (see loginNameUnavailable).
+	SignUpUser(ctx context.Context, in UserCreateInput, ipBucket string, quota SignUpQuota, now time.Time) (User, error)
 	UpdateUser(context.Context, int64, UserPatch, int64) (User, error)
 	InsertSecurityAuditEvent(context.Context, SecurityAuditEvent) error
 	ListSecurityAuditEvents(context.Context, int) ([]SecurityAuditEvent, error)
@@ -444,6 +493,7 @@ type Repository interface {
 	RevokeSessionsAndAPIKeysForUser(ctx context.Context, userID int64) error
 	PurgeExpiredSessions(context.Context, time.Time) (int64, error)
 	UserBySessionID(context.Context, string, time.Time) (User, error)
+	CreateProjectAPIKey(ctx context.Context, userID, projectID int64, name string) (APIKeyCreated, error)
 	CreateAPIKey(ctx context.Context, userID int64, name string) (APIKeyCreated, error)
 	ListAPIKeys(ctx context.Context, userID int64) ([]APIKey, error)
 	RevokeAPIKey(ctx context.Context, userID, keyID int64) error
@@ -453,8 +503,9 @@ type Repository interface {
 	// ListItemACLByIDs returns the CanView columns of living items keyed by id. Trashed and unknown ids are absent;
 	// archived items are returned. Chunked at relatedPeerBatchSize.
 	ListItemACLByIDs(context.Context, []int64) (map[int64]Item, error)
-	// ListRelatedPeersForView loads the columns needed for CanView, keyed by (project, number).
-	// Missing and deleted peers are absent. Chunked; does not load description or nested relations.
+	// ListRelatedPeersForView loads the columns needed for CanView, plus the title (GET /api/item-titles), keyed by
+	// (project, number).
+	// Missing peers are absent, trashed ones have DeletedAt. Chunked; does not load description or nested relations.
 	ListRelatedPeersForView(context.Context, []RelatedPeerKey) (map[RelatedPeerKey]Item, error)
 	ReplaceItemACL(context.Context, int64, string, string, []int64, []int64) (Item, error)
 	ListSprints(context.Context, int64) ([]Sprint, error)
@@ -479,6 +530,7 @@ type Repository interface {
 	PutWeeklyReport(context.Context, int64, time.Time, WeeklyReportFields) (WeeklyReport, error)
 	ListWeeklyReportSuggestions(context.Context, User, time.Time) ([]WeeklyReportSuggestion, error)
 	CoverageRepository
+	CodeLineRepository
 	ListPerfRecords(context.Context, int64) ([]PerfRecord, error)
 	GetPerfRecord(context.Context, int64, int64) (PerfRecord, error)
 	CreatePerfRecord(context.Context, int64, int64, PreparedPerfInput) (PerfRecord, error)

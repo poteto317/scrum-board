@@ -5,8 +5,8 @@ import (
 	"time"
 )
 
-func (m *memoryRepo) ListArchivedItems(_ context.Context, projectID int64, limit int, before int64) ([]Item, int64, error) {
-	if projectID <= 0 || !m.projectExists(projectID) {
+func (m *memoryRepo) ListArchivedItems(ctx context.Context, projectID int64, limit int, before int64) ([]Item, int64, error) {
+	if projectID <= 0 || !m.usableProject(ctx, projectID) {
 		return nil, 0, ErrProject
 	}
 	if limit < 1 {

@@ -10,20 +10,38 @@ const ATTACHMENT_IMAGE_TYPES: ReadonlySet<string> = new Set([
   'image/webp',
 ]);
 
-/** アップロード許可（画像 + PDF）。画像集合から導出する。 */
+/** 動画として添付できる種類（サーバーの動画許可集合と同じ。縮小はしない）。 */
+const ATTACHMENT_VIDEO_TYPES: ReadonlySet<string> = new Set([
+  'video/mp4',
+  'video/webm',
+  'video/quicktime',
+]);
+
+/** `File.type` が空のときに拡張子から補う動画の MIME（動画だけ。他の種類は補わない）。 */
+const VIDEO_MIME_BY_EXTENSION: Readonly<Record<string, string>> = {
+  mp4: 'video/mp4',
+  webm: 'video/webm',
+  mov: 'video/quicktime',
+};
+
+/** アップロード許可（画像 + PDF + 動画）。種類ごとの集合から導出する。 */
 const ATTACHMENT_FILE_TYPES: ReadonlySet<string> = new Set([
   ...ATTACHMENT_IMAGE_TYPES,
   'application/pdf',
+  ...ATTACHMENT_VIDEO_TYPES,
 ]);
 
 /** ファイル選択の `accept` に渡す並び。 */
 export const ATTACHMENT_IMAGE_ACCEPT = [...ATTACHMENT_FILE_TYPES].join(',');
+/** 画像・PDF の 1 件あたりの上限（サーバーと同値）。 */
 export const ATTACHMENT_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
+/** 動画の 1 件あたりの上限（サーバーと同値）。 */
+export const ATTACHMENT_VIDEO_MAX_BYTES = 25 * 1024 * 1024;
 /** 1 回の貼り付け・ドロップ・選択で追加できる添付の数（累積 pending の上限にも使う）。 */
 export const ATTACHMENT_IMAGE_BATCH_MAX = 10;
 
 export const ATTACHMENT_IMAGE_HINT =
-  'JPEG / PNG / GIF / WebP / PDF。大きい画像はアップロード前に縮小します。縮小後も 5MiB を超えるものは送れません。';
+  'JPEG / PNG / GIF / WebP / PDF / MP4 / WebM / MOV。大きい画像はアップロード前に縮小します。送れるのは、画像・PDFは5MiB以下、動画は25MiB以下です。';
 export const ATTACHMENT_IMAGE_BATCH_HINT = `一度に追加できる添付は${ATTACHMENT_IMAGE_BATCH_MAX}件までです。`;
 /** アップロード・削除のどちらかが進んでいる間に、次の添付が来たとき。 */
 export const ATTACHMENT_IMAGE_BUSY_HINT = '添付の処理中です。終わってから追加してください。';
@@ -32,17 +50,41 @@ export function isImageAttachmentType(contentType: string): boolean {
   return ATTACHMENT_IMAGE_TYPES.has(contentType.trim().toLowerCase());
 }
 
+export function isVideoAttachmentType(contentType: string): boolean {
+  return ATTACHMENT_VIDEO_TYPES.has(contentType.trim().toLowerCase());
+}
+
+/** AI チャットに添付できる種類か（画像と動画。PDF は不可）。 */
+export function isAiChatAttachableType(contentType: string): boolean {
+  return isImageAttachmentType(contentType) || isVideoAttachmentType(contentType);
+}
+
+/** 種類ごとの 1 件あたりの上限バイト数。動画は 25MiB、画像・PDF は 5MiB。 */
+export function maxBytesFor(contentType: string): number {
+  return isVideoAttachmentType(contentType) ? ATTACHMENT_VIDEO_MAX_BYTES : ATTACHMENT_IMAGE_MAX_BYTES;
+}
+
 /** アップロード結果の Content-Type から本文記法の種別を決める。 */
-export function attachmentMarkupKind(contentType: string): 'image' | 'file' {
+export function attachmentMarkupKind(contentType: string): 'image' | 'video' | 'file' {
+  if (isVideoAttachmentType(contentType)) return 'video';
   return isImageAttachmentType(contentType) ? 'image' : 'file';
 }
 
-/** 添付として許可するファイルか（関数名は互換のため image のまま）。 */
+/**
+ * `File.type` が空の `.mp4` / `.webm` / `.mov` に、拡張子から動画の MIME を補った `File` を返す。
+ * 動画だけが対象で、種類が入っているファイルや他の拡張子はそのまま返す。
+ */
+export function withVideoMimeFromExtension(file: File): File {
+  if (file.type !== '') return file;
+  const ext = file.name.match(/\.([^.]+)$/)?.[1]?.toLowerCase();
+  const type = ext ? VIDEO_MIME_BY_EXTENSION[ext] : undefined;
+  return type ? new File([file], file.name, { type, lastModified: file.lastModified }) : file;
+}
+
+/** 添付として許可するファイルか（関数名は互換のため image のまま）。上限は種類別。 */
 export function isAllowedImageFile(file: File): boolean {
   return (
-    ATTACHMENT_FILE_TYPES.has(file.type) &&
-    file.size > 0 &&
-    file.size <= ATTACHMENT_IMAGE_MAX_BYTES
+    ATTACHMENT_FILE_TYPES.has(file.type) && file.size > 0 && file.size <= maxBytesFor(file.type)
   );
 }
 

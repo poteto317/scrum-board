@@ -381,6 +381,18 @@ func TestSuggestedVelocityPure(t *testing.T) {
 	}
 }
 
+// The sprint may be of a project that is not in use: its own Done counts.
+func TestSuggestedVelocityOfAnotherProject(t *testing.T) {
+	m := fresh()
+	m.projects = append(m.projects, Project{ID: 2, Name: "two"})
+	m.columns = []Column{{ID: 3, Name: "Done", ProjectID: 1}, {ID: 9, Name: "Done", ProjectID: 2}}
+	h := handler{repo: m}
+	s, err := h.enrichSprintForResponse(t.Context(), Sprint{ID: 1, ProjectID: 2, Items: []SprintItem{{ID: 1, ProjectID: 2, ColumnID: 9}, {ID: 2, ProjectID: 2, ColumnID: 9}, {ID: 3, ProjectID: 2, ColumnID: 3}}}, &m.users[0])
+	if err != nil || s.SuggestedVelocity != 2 {
+		t.Errorf("velocity = %d, %v, want 2", s.SuggestedVelocity, err)
+	}
+}
+
 func TestBuildFinalSprintItemIDs(t *testing.T) {
 	prev := []int64{10, 20, 30, 40}
 	visible := []int64{40, 20}

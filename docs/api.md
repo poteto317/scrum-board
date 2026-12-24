@@ -11,13 +11,62 @@
 
 画面の `ITEM-007` や `/items/7` は公開タスク番号 `7` です。内部 ID とは別です。生成 AI から列を動かすときは内部 ID の `PATCH /api/items/{id}` を推測で使わず、公開番号の status API を使います。
 
+## プロジェクトの参加者
+
+プロジェクトを使えるのは、参加者と管理者だけです。参加していないプロジェクトは、存在しないプロジェクトと同じ応答になります。アイテムの閲覧を「公開」にしても、参加者以外には見えません。
+
+- `GET /api/projects` は使えるプロジェクトだけを返します。`canManage` が `true` なら、参加者の管理とプロジェクトの削除ができます（作成者と管理者）。
+- `GET /api/projects/{id}/members` で参加者の一覧、`POST` に `{"loginName": "..."}` で追加、`DELETE /api/projects/{id}/members/{userId}` で削除します。自分の id を指定すると、そのプロジェクトから抜けます。作成者は外せません。
+- 管理者以外が作れるプロジェクトは 3 件までです。超えると 409（`code` は `project_limit`）です。参加しているだけのプロジェクトは数えません。
+- 使用中のプロジェクト（`activeProjectId`）は利用者ごとです。使えるプロジェクトが 1 つも無いときは `0` になり、`projectId` を省いた一覧の取得は空、アイテムなどの作成は 400（プロジェクトの作成はできます）、番号や id を指定する操作は 404 です。
+- `GET /api/users` は、管理者以外には自分と同じプロジェクトの参加者だけを返します。
+
+## 会員登録
+
+`POST /api/auth/signup` は、`SIGNUP_ENABLED=true` のときだけ、ログイン無しで使えます。`{"loginName": "...", "password": "...", "displayName": "..."}` を送ると、一般の利用者（`member`）を作り、201 とセッションの Cookie を返します。`displayName` は省略できます。
+
+- `GET /api/public-config` の `signup` が `true` なら有効です。無効なら 403（`signup_disabled`）です。
+- 使えないログイン名は 409（`login_name_taken`）です。ほかの人と似た名前（`taro` と `tar0` など）と、予約した名前（`admin` など）も含みます。
+- 登録できるのは、24 時間で、同じ接続元から 5 人、全体で 100 人（`SIGNUP_DAILY_LIMIT`）までです。超えると 429（`signup_network_limit`、`signup_daily_limit`）です。使えない名前が続くと 429（`signup_attempts`）になり、15 分待つと戻ります。
+
+## ラベル
+
+ラベルは 1 つのプロジェクトに属します。`GET /api/labels?projectId={projectId}` で一覧、`POST /api/labels?projectId={projectId}` で作成します（省くと使用中のプロジェクト）。上限はプロジェクトごとに 200 件です。
+
+- アイテムの `labelIds` に指定できるのは、アイテムのプロジェクトのラベルだけです。それ以外は、存在しない id と同じ 400 になります。
+- アイテムの `projectId` を変えると、付いているラベルは移動先の同じ名前のラベルに替わります。無ければ、移動先に同じ名前と色で作ります。作ると 200 件を超えるときは、409 で移動しません。`labelIds` も送ると、引き継がずに、指定した移動先のラベルに置き換えます。
+- アイテムの `projectId` を変えると、列は移動先の同じ名前の列（大文字と小文字は区別しません）に替わります。無ければ Todo に入ります。`columnId` も送るときは、移動先のプロジェクトの列の id にします。
+- 名前や色の変更と削除ができるのは、そのプロジェクトの参加者と管理者です。それ以外には 404 を返します。
+- プロジェクトを削除すると、そのプロジェクトのラベルも消えます。
+
+## 絞り込みとヘッダーメニュー
+
+`/api/list-filter`（ボードとバックログの絞り込み）と `/api/header-menu`（ヘッダーメニューで隠す項目）は、ログインした利用者の、プロジェクトごとの設定です。ほかの利用者の設定は読めません。
+
+- `?projectId={projectId}` でプロジェクトを指定します。省くと使用中のプロジェクトです。使えないプロジェクトは、存在しない id と同じ 400 になります。
+- 使えるプロジェクトが無い利用者には、`GET` は初期値を返し、`PUT` は 400 になります。
+- 絞り込みの `statusIds` と `labelIds` のうち、そのプロジェクトで使えない列とラベルの id は、保存するときも読むときも除きます。
+
+## 列と表示の設定
+
+`GET /api/board/meta`（列と設定）、`PATCH /api/board/settings`、`POST /api/columns` は `?projectId={projectId}` でプロジェクトを指定できます。使えないプロジェクトは、存在しない id と同じ 400 で、何も変えません。
+
+- 列、列の並び順、`cardLayout`、`mobileBoardColumnId` はプロジェクトごとです。`projectId` を省くと、使用中のプロジェクトの列と設定を読み書きします。変えられるのは、そのプロジェクトの参加者と管理者です。
+- 同じ名前の列でも、id はプロジェクトごとに違います。別のプロジェクトの列の id を送ると、存在しない id と同じ 400 です。`GET /api/board/meta` に `projectId` を付けて、対象のプロジェクトの列から id を探してください。番号と列名で動かす `PATCH /api/items/by-number/{number}/status` は、アイテムのプロジェクトの列から探します。
+- 新しいプロジェクトには Todo、Doing、Review、Done、Close の 5 列ができます。
+- 列の `projectIds` は、古い画面のために残した値で、いつもその列のプロジェクト 1 つです。表示対象を変える `PUT /api/columns/{id}/projects` は無くなりました。
+- `PUT /api/columns/order` は、本文の `projectId`（省くと使用中のプロジェクト）の列を並べ替えます。`columnIds` には、そのプロジェクトの列を過不足なく入れます。合わなければ 409 です。
+- `settings.activeProjectId` は、指定したプロジェクトではなく、使用中のプロジェクトです。プロジェクト用の API キーでは、キーのプロジェクトになります。
+- `PATCH /api/board/settings` の本文の `activeProjectId` と `passwordMaxAgeDays` は、`projectId` に関わらない設定です。`cardLayout` か `mobileBoardColumnId` を変えるときだけ、使えるプロジェクトが要ります。
+- `cardLayout` を `free` から `pack` に変えると、そのプロジェクトのカードだけを詰め直し、応答の `items` に入れます。
+
 ## アーカイブ
 
 `GET /api/archive?projectId={projectId}&limit={1..200}&before={itemId}` で閲覧可能なプロジェクト別アーカイブをページ単位で取得します（`limit` 省略時 50、`before` 省略で先頭。応答は `{items, nextBefore}`）。Done・Close から10日経過したアイテムは毎日 03:30（Asia/Tokyo）に自動アーカイブされ、`POST /api/items/{id}/unarchive?projectId={projectId}` で編集権限のあるユーザーが元の列（Done または Close）に戻せます。自動処理は Cloud Scheduler から `POST /api/archive/auto-archive` を呼び出し、`X-Scheduler-Token` を送信します。
 
 ## プロジェクトの AI チャット
 
-`POST /api/projects/{id}/ai-chat` に `{"message": "...", "focusItemNumber": 12}`（`focusItemNumber` は任意）を送ると、AI がそのプロジェクトのアイテムを検索して答えます。AI が読めるのは、呼び出したユーザーが閲覧できるアイテムだけです（ゴミ箱は対象外）。サーバ上ではアイテムを直接書き換えません（書き換えは「提案」として返します。下記。フロントは `item_create` のみ応答直後に適用し、他 kind は利用者が画面で適用するまで反映しません）。回答までに数十秒かかることがあります（このリクエストだけ、制限時間は 50 秒）。`ANTHROPIC_API_KEY` が未設定なら `POST` は 503 です。
+`POST /api/projects/{id}/ai-chat` に `{"message": "...", "focusItemNumber": 12}`（`focusItemNumber` は任意）を送ると、AI がそのプロジェクトのアイテムを検索して答えます。AI が読めるのは、呼び出したユーザーが閲覧できるアイテムだけです（ゴミ箱は対象外）。サーバ上ではアイテムを直接書き換えません（書き換えは「提案」として返します。下記。フロントは `item_create` と `status_change`（横断検索オンの回答を除く）を応答直後に適用し、他 kind は利用者が画面で適用するまで反映しません）。回答までに数十秒かかることがあります（このリクエストだけ、制限時間は 50 秒）。`ANTHROPIC_API_KEY` が未設定なら `POST` は 503 です。1 人 1 日の上限（既定 20 件。アイテムのチャットと合計。管理者は対象外）に達すると 429（`code: ai_daily_limit`）です。残りは `GET /api/ai/credits` の `daily` で分かります。詳しくは [ai-ops-limits.md](ai-ops-limits.md)。
 
 履歴は「プロジェクト × ユーザー」ごとの **会話** に分かれています（自分の会話だけが見えます）。
 
@@ -31,15 +80,27 @@
 
 ### 提案（#150 / #229 / #272 / #291）
 
-AI は、頼まれたときに、アイテムの操作を **提案** します。ツール実行時点ではアイテムを変えません。
+AI は、頼まれたときに、アイテムの操作や列の追加を **提案** します。ツール実行時点ではアイテムや列を変えません。
 
-- 種類は 3 つ: `status_change`（アイテム番号と移動先の列）、`description_edit`（アイテム番号と、置き換え後の説明の全文。提案のときの説明 `baseDescription` も持つ）、`item_create`（タイトルと説明。列は常に Todo）。
+- アイテムと列の提案の種類は 4 つ（繰り返しルールの提案は別に 3 つ）: `status_change`（アイテム番号と移動先の列）、`description_edit`（アイテム番号と、置き換え後の説明の全文。提案のときの説明 `baseDescription` も持つ）、`item_create`（タイトルと説明。列は常に Todo）、`column_create`（追加する列の名前。`Done`・`Close` と、ある列と同じ名前は提案しない）。
 - 提案は回答のメッセージの `proposals` に入り、会話と一緒に保存されます（`GET` で読み直しても残ります）。1 回の質問で 5 件まで。
-- 提案を作れるのは、呼び出したユーザーが閲覧・編集できる、アーカイブされていない、そのプロジェクトのアイテムだけです。
+- アイテムを対象にする提案を作れるのは、呼び出したユーザーが閲覧・編集できる、アーカイブされていない、そのプロジェクトのアイテムだけです。
 - 状態は `pending`（未処理）・`applied`（適用済み）・`dismissed`（破棄）。`PATCH /api/projects/{id}/ai-proposals/{pid}` に `{"state": ...}` を送って変えます（遷移は OpenAPI を参照。二重の確保は 409）。
-- 画面（#272 / #291）: 応答完了後、`item_create` の新規 `pending` だけ自動適用します（Undo 可）。`status_change` / `description_edit` / 繰り返し提案は自動適用せず、利用者が「適用」を押したときだけ確保（`applied`）してから既存 API を利用者の権限で呼び、失敗したら `pending` に戻します。説明の編集は、適用の直前に今の説明が `baseDescription` と違えば適用しません。破棄は「破棄」ボタンで行います。履歴 GET だけの `pending` は自動適用しません。
+- 画面（#272 / #291）: 応答完了後、その回答の `item_create` と `status_change` の `pending` だけ自動適用します（以前の回答に残る `pending` は適用しません。横断検索をオンにして送った回答の `status_change` は手動のままです）。「元に戻す」は、その回答で適用した分を逆の順にすべて戻します（後から別の列へ移したアイテムは飛ばします）。`description_edit` / `column_create` / 繰り返し提案と、手動の `status_change` は自動適用せず、利用者が「適用」を押したときだけ確保（`applied`）してから既存 API を利用者の権限で呼び、失敗したら `pending` に戻します。説明の編集は、適用の直前に今の説明が `baseDescription` と違えば適用しません。列はそのプロジェクトに追加され、削除できません。破棄は「破棄」ボタンで行います。履歴 GET だけの `pending` は自動適用しません。
 
 アイテム単位の `/api/items/by-number/{number}/ai-chat` は非推奨です（動きは変えていません）。
+
+## 添付の種類と上限
+
+添付（`POST /api/items/by-number/{number}/attachments`）とプロジェクトの AI チャット画像（`POST /api/projects/{id}/ai-chat-images`）は、画像（jpeg・png・gif・webp）、PDF（添付のみ）、動画（`video/mp4`・`video/webm`・`video/quicktime`）を受け付けます。1 ファイルの上限は画像・PDF が 5MiB、動画が 25MiB です（動画は縮小しません）。形式は宣言された Content-Type と先頭バイトの両方で確かめ、一致しなければ 400 です。本文への記法は、動画だけ画像記法のタイトルに `video` を付けます（`![名前](/api/items/by-number/<番号>/attachments/<id>/content "video")`）。動画の配信（`GET …/content`）は `Range` に対応します。動画は本体をメモリに保持して返すため、保持できるのは同時に 8 本まで（添付とチャット動画の合計）で、上限に達したときの `GET …/content` は 503 です。`POST /api/items/by-number/{number}/attachments/from-ai-chat-images` は動画（.mp4/.webm/.mov）も対象です。詳しくは `docs/openapi.yaml` を参照してください。
+
+## アイテム番号のタイトル
+
+`GET /api/item-titles?projectId=1&numbers=1,2,3` は、閲覧できる削除されていないアイテムの `{"items":[{"number","title"}]}` を返します（アーカイブ済みを含む）。閲覧できない番号は、存在しない番号と同じく含みません。番号は 100 件までです。画面は本文の `#123` / `ITEM-123` をリンクにするために使います。
+
+## 画面の URL の project
+
+画面の URL の `project` はプロジェクト名です（例: `/items/12?project=scrum-board`）。同名のプロジェクトがある場合と数字だけの名前は ID のままです。ID を指定した URL も開け、名前の形へ置き換わります。ボード、アイテム詳細、解決策、ロードマップは、引けない名前のときに「指定のプロジェクトが見つかりません。」を表示します。名前を変えると、変える前の名前を含む URL は開けなくなります。その名前を別のプロジェクトが使うと、そのプロジェクトを指します。API の `projectId` は ID のままで、変わりません。名前入りの URL を API に使うときは `GET /api/projects` の完全一致で ID にしてください。
 
 ## ETag と 304
 
@@ -48,7 +109,7 @@ AI は、頼まれたときに、アイテムの操作を **提案** します�
 - **ボードの版。** DB の 1 行のカウンター `board_revision` が、変更のしるしになる。GET と HEAD と OPTIONS 以外のリクエストは、応答を返す直前と、ハンドラーが戻った直後の 2 回、版を進める。次は進めない（一覧は `revision_bump.go`。表の正は `TestRevisionBumpByStatus`）。
   - 何も書き込む前に決まる応答: 401 / 403 / 429 / 415（全ルート）と、400 / 404 / 409 / 422（書き込みの後にこれらを返さない決まり。書き込みの後の失敗は 5xx にして、5xx は進める。ジョブのルートを除く。次の項目）。
   - ジョブのルート（ゴミ箱の掃除、定期アイテムの実行、週次スプリントの作成、完了アイテムの自動アーカイブ、重複文字の修復）は、複数件を 1 件ずつ書き、途中の失敗で前の分が残るので、400 / 404 / 409 / 422 でも進める。
-  - ボード・バックログ・アイテムの応答に出ないルート: AI チャット、リンクのプレビュー、PR タイトルの解決、ログイン系、セッション掃除、ヘッダーメニュー・リストの絞り込み・週報の保存、性能・カバレッジの記録、API キーの発行と失効。
+  - ボード・バックログ・アイテムの応答に出ないルート: AI チャット、リンクのプレビュー、PR タイトルの解決、ログイン系、セッション掃除、ヘッダーメニュー・リストの絞り込み・週報の保存、性能・カバレッジ・コード行数の記録、API キーの発行と失効。
 - **メモ。** 各インスタンスは、閲覧者 ID・パス・クエリごとに、直近に返した ETag とそのときの版を最長 60 秒覚える（最大 1024 件）。`If-None-Match` が覚えている ETag と一致し、版も同じなら、ボディを読まずに 304 を返す。そのとき DB が受ける問い合わせは、認証と版の読み出しだけ。
 - **版はボディより先に読む。** 古い版の名前で新しい本文を覚えることはあっても、逆はない。
 - **匿名のリクエストはメモを使わない。** 版の読み出しに失敗したときも、従来どおりボディを読んで ETag を比べる。
@@ -57,9 +118,19 @@ AI は、頼まれたときに、アイテムの操作を **提案** します�
 
 ## 非規範の curl 例
 
-ローカル（`http://127.0.0.1:4200`）。本番では nginx の Basic が前段に掛かることがあります（アプリの Cookie セッションとは別）。CLI では **`-u login:password`（アプリの users）** またはログイン後の `sb_session` Cookie（`-b`）でも認証できます。ブラウザは Cookie のみ。
+ブラウザはアプリにログインします。CLI はユーザー API キー（`X-Api-Key` または Bearer）かログイン後の `sb_session` Cookie を使ってください。Basic 認証は廃止しました。
 
-`-u` の Basic も、ログインと同じく 5 回失敗で 15 分ロックされます（接続元 IP ごと（IPv6 は /64 ごと）、およびログイン名と接続元の組ごと。フォームのログインとは別のカウンタ）。ロック中は、ログインが必要な API では正しいパスワードでも 401 です（公開アイテムの詳細は匿名として返ります）。同じ出口 IP（NAT など）や同じ IPv6 /64 を共有する利用者どうしはロックを共有します（[SECURITY.md](../SECURITY.md) の既知の制限）。同じ接続元のブラウザがエッジ Basic を `/api/` に送り続けてロックされた場合は、`POST /api/auth/login` で得た `sb_session` Cookie を `-b` で送ってください。
+公開設定でもチケットの詳細、添付、ロードマップは認証が必要です。未認証のリクエストには 401 を返します。
+
+### API キーの発行と対象範囲
+
+ログイン後の Cookie を使い、本文に `{"name":"連携用"}` を指定します。平文の `apiKey` は発行応答でのみ取得できます。
+
+- 全プロジェクト用は `POST /api/users/me/api-keys` で発行します。既存キーもこの扱いです。
+- プロジェクト限定は `POST /api/users/me/api-keys/projects/{projectId}` で発行します。発行応答と一覧に対象の `projectId` が付きます。
+- 一覧は `GET /api/users/me/api-keys`、失効は `DELETE /api/users/me/api-keys/{id}` です。
+
+限定キーは Cookie より優先します。発行者の権限内でボード・バックログの取得、チケットの作成・取得・編集・削除、番号指定のステータス・担当者変更、コメント・添付の操作が可能です。対象の指定は省略でき、アクティブなプロジェクトに関係なくキーの対象が使われます。異なるプロジェクトの指定、対象外との関連付け変更、管理や全体設定など許可対象外の操作には 403 を返します。対象を削除したキーは使えません。
 
 パスワード変更（Cookie 必須。他端末のセッションは無効になり、応答の `Set-Cookie` で新しい `sb_session` が付く）:
 
@@ -121,3 +192,22 @@ curl --fail-with-body -b 'sb_session=SESSION_ID' \
 ```
 
 詳細は OpenAPI の各 operation を参照してください。
+
+### GitHub アカウント連携
+
+`GET /api/public-config` の `githubLogin` が `true` のときに使えます。
+
+- `GET /api/auth/github/start?returnUrl=…` は state の Cookie を付けて GitHub の認可画面へ 302 します。
+- 本人連携は、ログイン中のセッション Cookie で `GET /api/users/me/github`（`{"linked":…}`）を確認し、`POST /api/users/me/github/start` が返す `url` へ移動します。
+- `GET /api/auth/github/callback` は常に 302 です。ログイン成功は `/login`（`returnUrl` があれば付ける）、失敗は `/login?github=failed` か `limited`（`returnUrl` があれば付ける）、連携の結果は `/settings?github=linked`・`conflict`・`failed`・`limited` へ移動します。
+
+### Apple アカウント連携
+
+`GET /api/public-config` の `appleLogin` が `true` のときに使えます。経路と動きは GitHub と同じで、パスとクエリの `github` を `apple` に置き換えます。連携の開始が返す `url` に、アカウントを選ばせる指定はありません。
+
+### Google アカウント連携
+
+`GET /api/public-config` の `googleClientId` がある場合に Google Identity Services を使用します。各 GET の直後に、応答の `nonce` を指定して取得した Google ID トークンを同じブラウザから `{"idToken":"…"}` として POST します。チャレンジは5分間有効です。失敗時は再取得してください。
+
+- 本人連携にはログイン中のセッション Cookie が必要です。`GET /api/users/me/google` で連携状態を取得し、未連携時だけ `POST /api/users/me/google` を使います。既存の紐付けと競合すると409になります。
+- ログイン時は `GET /api/auth/google/challenge` の後に `POST /api/auth/google` を呼びます。連携済みの有効なユーザーにだけセッション Cookie を発行します。未登録の場合は401を返します。

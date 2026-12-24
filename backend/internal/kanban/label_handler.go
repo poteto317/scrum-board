@@ -2,9 +2,7 @@ package kanban
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http"
-	"strconv"
 )
 
 const (
@@ -15,24 +13,20 @@ const (
 )
 
 func failLabel(w http.ResponseWriter, err error) {
-	if errors.Is(err, ErrNotFound) {
-		reply(w, 404, map[string]string{"message": msgLabelNotFound})
-		return
-	}
-	fail(w, err)
+	failNotFound(w, err, msgLabelNotFound)
 }
 
 func labelPathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	n, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || n <= 0 {
-		invalid(w, "ラベルIDが不正です。")
-		return 0, false
-	}
-	return n, true
+	return pathID(w, r, "id", "ラベルIDが不正です。")
 }
 
 func (h handler) listLabels(w http.ResponseWriter, r *http.Request) {
-	labels, err := h.repo.ListLabels(r.Context())
+	projectID, err := h.resolveQueryProjectID(r)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	labels, err := h.repo.ListLabels(r.Context(), projectID)
 	if err != nil {
 		fail(w, err)
 		return
@@ -44,6 +38,11 @@ func (h handler) listLabels(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h handler) createLabel(w http.ResponseWriter, r *http.Request) {
+	projectID, err := h.resolveQueryProjectID(r)
+	if err != nil {
+		fail(w, err)
+		return
+	}
 	var in LabelInput
 	if !decode(w, r, &in) {
 		return
@@ -58,7 +57,7 @@ func (h handler) createLabel(w http.ResponseWriter, r *http.Request) {
 		invalid(w, msgLabelColor)
 		return
 	}
-	created, err := h.repo.CreateLabel(r.Context(), LabelInput{Name: name, Color: color})
+	created, err := h.repo.CreateLabel(r.Context(), projectID, LabelInput{Name: name, Color: color})
 	if err != nil {
 		failLabel(w, err)
 		return

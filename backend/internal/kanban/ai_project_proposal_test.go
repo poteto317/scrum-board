@@ -290,7 +290,7 @@ func TestProjectAIChatStoresProposalsWithTheAnswer(t *testing.T) {
 	if len(out.Assistant.Proposals) != maxProposalsPerQuestion || out.Assistant.Proposals[0].ID == 0 || out.Messages[1].Proposals == nil {
 		t.Fatalf("assistant=%+v", out.Assistant)
 	}
-	if len(chatter.tools) != 9 {
+	if len(chatter.tools) != 10 {
 		t.Fatalf("tools=%d", len(chatter.tools))
 	}
 	for _, path := range []string{projectChatPath(1), fmt.Sprintf("/api/projects/1/ai-conversations/%d", out.Conversation.ID)} {
@@ -331,7 +331,7 @@ func TestUnstoredProjectChatTurnCarriesNoProposals(t *testing.T) {
 func TestProjectChatPromptLeavesProposalsOut(t *testing.T) {
 	history := []ProjectAIMessage{{Role: AIRoleUser, Body: "q"}, {Role: AIRoleAssistant, Body: "a", Proposals: []ProjectAIProposal{{
 		Kind: ProposalKindItemCreate, Title: ptrTo("PROPOSAL-TITLE"), Description: ptrTo("PROPOSAL-BODY")}}}}
-	in := newProjectChatInput("p", time.Now(), []Column{{ID: 1, Name: "Todo"}}, nil, nil, history, "次", nil, nil, 10, false, nil)
+	in := newProjectChatInput("p", time.Now(), []Column{{ID: 1, Name: "Todo"}}, []Column{{ID: 1, Name: "Todo"}}, nil, nil, history, "次", nil, nil, 10, false, nil)
 	all := in.system
 	for _, turn := range in.turns {
 		all += turn.Body

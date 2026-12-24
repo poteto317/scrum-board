@@ -1,3 +1,5 @@
+import { DescriptionRichText } from './description-rich-text';
+import { By } from '@angular/platform-browser';
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Observable, of, Subject, throwError } from 'rxjs';
@@ -77,6 +79,16 @@ describe('DescriptionBlocksEditor', () => {
 
   const gaps = (f: ReturnType<typeof mount>['f']) =>
     f.nativeElement.querySelectorAll('.block-gap') as NodeListOf<HTMLElement>;
+
+  it('previews item references and passes the project to the preview', () => {
+    const f = TestBed.createComponent(DescriptionBlocksEditor);
+    f.componentRef.setInput('value', '#3 を参照');
+    f.componentRef.setInput('itemNumber', 1);
+    f.componentRef.setInput('projectId', 2);
+    f.detectChanges();
+    const preview = f.debugElement.query(By.directive(DescriptionRichText));
+    expect(preview.componentInstance.projectId()).toBe(2);
+  });
 
   it('does not set placeholder on empty description blocks', () => {
     const { f } = mount('');
@@ -1165,6 +1177,85 @@ describe('DescriptionBlocksEditor', () => {
       expect(apiStub.uploadAttachment).toHaveBeenCalledTimes(2);
       expect(editor.blocks()[0]).toContain('/attachments/1/content');
       expect(editor.blocks()[0]).toContain('/attachments/2/content');
+    });
+
+    it('uploads a pasted video (over 5 MiB) and inserts the video markup', async () => {
+      apiStub.uploadAttachment.mockReturnValueOnce(
+        of(attachment(9, 'clip.mp4', 'video/mp4')),
+      );
+      const { editor, area } = mountWithImages('hello');
+      const video = new File([new Uint8Array(20 * 1024 * 1024)], 'clip.mp4', { type: 'video/mp4' });
+      const ev = paste(area, clipboard({ files: [video] }));
+      expect(ev.defaultPrevented).toBe(true);
+      await settleUploads(editor);
+      expect(apiStub.uploadAttachment).toHaveBeenCalledTimes(1);
+      expect(editor.blocks()[0]).toContain(
+        '![clip.mp4](/api/items/by-number/3/attachments/9/content "video")',
+      );
+    });
+
+    it('uploads a dropped empty-type .mov with a MIME filled from its extension', async () => {
+      apiStub.uploadAttachment.mockReturnValueOnce(
+        of(attachment(5, 'clip.mov', 'video/quicktime')),
+      );
+      const { editor } = mountWithImages('');
+      const ev = new Event('drop', { cancelable: true }) as DragEvent;
+      Object.defineProperty(ev, 'dataTransfer', {
+        value: clipboard({ files: [png('clip.mov', '')] }),
+      });
+      editor.onDrop(ev);
+      await settleUploads(editor);
+      const sent = (apiStub.uploadAttachment.mock.calls[0] as unknown as [number, File])[1];
+      expect(sent.type).toBe('video/quicktime');
+      expect(editor.blocks()[0]).toBe(
+        '![clip.mov](/api/items/by-number/3/attachments/5/content "video")',
+      );
+    });
+
+    it('rejects a video over 25 MiB without uploading', async () => {
+      const { editor } = mountWithImages('hello');
+      const big = new File([new Uint8Array(25 * 1024 * 1024 + 1)], 'big.mp4', { type: 'video/mp4' });
+      await editor.uploadImages([big]);
+      expect(apiStub.uploadAttachment).not.toHaveBeenCalled();
+      expect(editor.imageError()).toContain('動画は25MiB以下');
+    });
+
+    it('shows the rich preview for a body that is only a video, and offers video in accept', () => {
+      const { f, editor } = mountWithImages(
+        '![clip.mp4](/api/items/by-number/3/attachments/9/content "video")',
+      );
+      expect(editor.showRichPreview()).toBe(true);
+      expect(f.nativeElement.querySelector('.blocks-preview video')).not.toBeNull();
+      expect(editor.imageAccept).toContain('video/mp4');
+      expect(editor.imageAccept).toContain('video/webm');
+      expect(editor.imageAccept).toContain('video/quicktime');
+    });
+
+    it('lists an unreferenced chat video in the attachment list as a video element', () => {
+      const { f } = mountWithImages('本文');
+      apiStub.listAttachments.mockReturnValueOnce(
+        of([
+          {
+            id: 21, itemId: 1, originalName: 'chat.mp4', contentType: 'video/mp4',
+            field: 'description', byteSize: 10, createdAt: '',
+          },
+        ]),
+      );
+      f.componentRef.setInput('projectId', 7);
+      f.detectChanges();
+      const video = f.nativeElement.querySelector('.attachment-list video') as HTMLVideoElement;
+      expect(video).not.toBeNull();
+      expect(video.controls).toBe(true);
+      expect(video.getAttribute('aria-label')).toBe('chat.mp4');
+      expect(video.getAttribute('src')).toBe(
+        '/api/items/by-number/3/attachments/21/content?projectId=7',
+      );
+      f.componentRef.setInput(
+        'value',
+        '![chat.mp4](/api/items/by-number/3/attachments/21/content "video")',
+      );
+      f.detectChanges();
+      expect(f.nativeElement.querySelector('.attachment-list video')).toBeNull();
     });
   });
 });

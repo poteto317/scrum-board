@@ -3,7 +3,7 @@ import { FormControl, FormGroup, Validators } from '@angular/forms';
 import { Subscription } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Api } from './api';
-import { Item, ItemInput, ItemPatch } from './models';
+import { Item, ItemPatch } from './models';
 import { textLimit, trimmedTextLimit } from './form-validation';
 import { errorMessage } from './api-error';
 import { alignPrTitles } from './pr-display';
@@ -16,6 +16,13 @@ type Field = (typeof fields)[number];
 const sideFields = ['prUrls', 'relatedItems', 'labels', 'assignee', 'dueAt'] as const;
 type SideField = (typeof sideFields)[number];
 
+type MovedFields = Pick<Item, 'projectId' | 'number' | 'labels' | 'columnId' | 'doneAt'>;
+/** What an item gets anew in the project it moves to. */
+function movedFields(item: MovedFields): MovedFields {
+  const { projectId, number, columnId, doneAt } = item;
+  return { projectId, number, columnId, doneAt, labels: normalizeLabels(item.labels) };
+}
+
 // Provided by ItemDetail: drafts and timers never survive a detail screen.
 @Injectable()
 export class ItemAutosave {
@@ -23,6 +30,8 @@ export class ItemAutosave {
   private readonly destroyRef = inject(DestroyRef);
   readonly item = signal<Item | null>(null);
   readonly saving = signal(false);
+  /** The save under way carries a status, which may not be the one chosen now. */
+  readonly savingColumn = signal(false);
   readonly error = signal('');
   readonly changed = signal(false);
   readonly form = new FormGroup({
@@ -31,6 +40,8 @@ export class ItemAutosave {
     columnId: new FormControl(0, { nonNullable: true, validators: [Validators.min(1)] }),
     closeReason: new FormControl('', { nonNullable: true, validators: [trimmedTextLimit(2000)] }),
   });
+  /** The chosen status was refused and taken back; true until another one is chosen. */
+  readonly columnRefused = signal(false);
   private timer?: ReturnType<typeof setTimeout>;
   private maxTimer?: ReturnType<typeof setTimeout>;
   private request?: Subscription;
@@ -39,7 +50,7 @@ export class ItemAutosave {
   private retryFields = new Set<Field>();
   private edits: Record<Field, number> = { title: 0, description: 0, columnId: 0, closeReason: 0 };
   private sideDirty = new Set<SideField>();
-  /** Shield projectId from an in-flight title/description flush after a move. */
+  /** Shield projectId, number, labels and column from a title/description flush sent before a move. */
   private projectDirty = false;
   /** Shield favorite from an in-flight title/description flush after a toggle. */
   private favoriteDirty = false;
@@ -52,6 +63,9 @@ export class ItemAutosave {
       const control = this.form.controls[field] as FormControl<string | number>;
       control.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => this.edits[field]++);
     }
+    this.form.controls.columnId.valueChanges
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.columnRefused.set(false));
     this.form.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
       this.changed.set(true);
       this.schedule();
@@ -70,7 +84,9 @@ export class ItemAutosave {
     this.clearTimers();
     this.request?.unsubscribe();
     this.request = undefined;
+    this.projectDirty = false;
     this.saving.set(false);
+    this.savingColumn.set(false);
     for (const resolve of this.waiters.splice(0)) resolve(false);
   }
   /** Apply AI「説明に反映」: sync description form+item without a conflicting autosave flush. */
@@ -110,6 +126,7 @@ export class ItemAutosave {
     this.retryFields.clear();
     this.sideDirty.clear();
     this.error.set('');
+    this.columnRefused.set(false);
     this.changed.set(false);
     if (item)
       this.form.reset(
@@ -182,15 +199,52 @@ export class ItemAutosave {
   markDueSideDirty() {
     this.sideDirty.add('dueAt');
   }
-  /** Merge a project move without going through the autosave form. */
-  applyProjectSave(updated: Pick<Item, 'projectId' | 'updatedAt'>) {
+  /** Merge a project move, with what the item has there. */
+  applyProjectSave(updated: MovedFields & Pick<Item, 'updatedAt'>) {
     const card = this.item();
     if (!card) return;
-    this.projectDirty = true;
+    // Only a flush sent before the move can bring the old project back.
+    this.projectDirty = this.saving();
     this.item.set({
       ...card,
-      projectId: updated.projectId,
+      ...movedFields(updated),
       updatedAt: updated.updatedAt || card.updatedAt,
+    });
+    this.adoptColumn(updated.columnId);
+  }
+  /** A column of the project before cannot be saved any more, chosen or waiting to be sent again. */
+  private adoptColumn(columnId: number) {
+    this.retryFields.delete('columnId');
+    this.form.controls.columnId.setValue(columnId, { emitEvent: false });
+  }
+  /**
+   * The server refused a save with this column. Someone else may have moved the item to another
+   * project, and then the column is wrong for good: go back to the saved one, look where the item
+   * is, and send the other fields again without it.
+   */
+  private giveUpColumn(sent: number) {
+    if (this.form.controls.columnId.value !== sent) return; // another one was chosen since
+    this.adoptColumn(this.item()!.columnId);
+    this.error.set(''); // nothing to retry about the column; another field reports its own error
+    this.columnRefused.set(true);
+    this.findMovedItem();
+    if (this.hasChanges()) this.schedule();
+  }
+  /** Follow a move by someone else. Polling cannot: it asks for the old number in the old project. */
+  findMovedItem() {
+    const { id, projectId } = this.item()!;
+    const generation = this.generation;
+    this.api.item(id).subscribe({
+      next: (found) => {
+        // Another item is shown, or a later answer or a move of our own told the project already.
+        if (generation !== this.generation || this.item()?.projectId !== projectId) return;
+        if (found.projectId === projectId) return;
+        // A status chosen while this was asked is one of the old project too.
+        if (this.form.controls.columnId.value !== this.item()!.columnId)
+          this.columnRefused.set(true);
+        this.applyProjectSave(found);
+      },
+      error: () => undefined, // the notice about the status stays, and the next choice tries again
     });
   }
   /** Merge dueAt side save without string `?? ''` (L-002: keep null). */
@@ -205,8 +259,12 @@ export class ItemAutosave {
       updatedAt: updated.updatedAt || card.updatedAt,
     });
   }
-  applyLabelsSave(updated: Pick<Item, 'labels' | 'updatedAt'>) {
-    this.applySideSave(updated);
+  applyLabelsSave(updated: Item) {
+    // Another project can only mean that someone else moved the item: a move of our own and a label
+    // save never overlap. The labels then belong to that project, so they come together.
+    if (updated.projectId !== undefined && updated.projectId !== this.item()?.projectId)
+      this.applyProjectSave(updated);
+    else this.applySideSave(updated);
   }
   applyCatalogLabelUpdate(updated: Label) {
     const card = this.item();
@@ -282,11 +340,17 @@ export class ItemAutosave {
     const confirmed = this.item()!;
     const generation = this.generation;
     this.saving.set(true);
+    this.savingColumn.set('columnId' in patch);
     this.error.set('');
     this.request = this.api.updateItem(this.item()!.id, patch).subscribe({
       next: (card) => {
         if (generation !== this.generation) return;
+        const local = this.item();
+        const otherProject = card.projectId !== undefined && card.projectId !== local?.projectId;
+        const beforeOwnMove = this.projectDirty && otherProject;
+        if (otherProject && !beforeOwnMove) this.adoptColumn(card.columnId); // moved by someone else
         for (const field of fields) {
+          if (field === 'columnId' && otherProject) continue;
           if (field in patch) this.retryFields.delete(field);
           if (
             !this.composing.has(field) &&
@@ -303,7 +367,6 @@ export class ItemAutosave {
         }
         // Prefer local side fields touched during this request (including set→clear).
         // Untouched fields adopt the server value so agent updates are kept (L-781).
-        const local = this.item();
         const merged: Item = {
           ...card,
           prUrls: [...(card.prUrls ?? [])],
@@ -332,26 +395,32 @@ export class ItemAutosave {
             merged.favorite = local.favorite === true;
             this.favoriteDirty = false;
           }
-          if (this.projectDirty) {
-            merged.projectId = local.projectId;
-            this.projectDirty = false;
-          }
+          if (beforeOwnMove) Object.assign(merged, movedFields(local));
+          this.projectDirty = false;
         }
         this.item.set(merged);
       },
       error: (error) => {
         if (generation !== this.generation) return;
         // A lost response can mean the write committed; resend these fields even if reverted locally.
-        for (const field of fields) if (field in patch) this.retryFields.add(field);
+        for (const field of fields) {
+          // Not a column sent before a move: it is one of the project before.
+          if (field in patch && !(field === 'columnId' && this.projectDirty))
+            this.retryFields.add(field);
+        }
         this.sideDirty.clear();
+        this.projectDirty = false;
         this.saving.set(false);
+        this.savingColumn.set(false);
         this.clearTimers();
         this.error.set(errorMessage(error));
         this.resolveWaiters();
+        if (error?.status === 400 && 'columnId' in patch) this.giveUpColumn(patch.columnId!);
       },
       complete: () => {
         if (generation !== this.generation) return;
         this.saving.set(false);
+        this.savingColumn.set(false);
         if (Object.keys(this.patch()).length) this.flush();
         else this.resolveWaiters();
       },
@@ -379,6 +448,7 @@ export class ItemAutosave {
     this.projectDirty = false;
     this.favoriteDirty = false;
     this.saving.set(false);
+    this.savingColumn.set(false);
     for (const resolve of this.waiters.splice(0)) resolve(false);
   }
 }

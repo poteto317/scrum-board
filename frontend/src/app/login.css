@@ -29,3 +29,29 @@
 .login-form button {
   margin-top: 0.75rem;
 }
+
+.oauth-login {
+  margin-top: 1rem;
+  width: 100%;
+}
+.login-form .login-check {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.login-form .login-check input {
+  width: auto;
+  margin: 0;
+}
+.login-hint {
+  margin: 0 0 0.5rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.login-hint-error {
+  color: #ac5549;
+}
+.login-switch {
+  margin-top: 1.25rem;
+  font-size: 0.9rem;
+}

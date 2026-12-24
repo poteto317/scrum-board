@@ -102,11 +102,13 @@ func (r MySQLRepository) ListCommentsPage(ctx context.Context, itemID int64, bef
 	page := CommentPage{Comments: []Comment{}}
 	query := `SELECT id, item_id, author, body, created_by_user_id, created_at, updated_at
  FROM item_comments WHERE item_id=?`
-	args := []any{itemID}
+	pid := scopedProjectID(ctx)
+	query += childProjectPredicate
+	args := []any{itemID, pid, pid}
 	if before > 0 {
 		var at time.Time
 		var id int64
-		err := r.DB.QueryRowContext(ctx, `SELECT created_at, id FROM item_comments WHERE id=? AND item_id=?`, before, itemID).Scan(&at, &id)
+		err := r.DB.QueryRowContext(ctx, `SELECT created_at, id FROM item_comments WHERE id=? AND item_id=?`+childProjectPredicate, before, itemID, pid, pid).Scan(&at, &id)
 		if err == sql.ErrNoRows {
 			return page, errCommentListBefore
 		}
@@ -226,7 +228,7 @@ func (r MySQLRepository) DeleteComment(ctx context.Context, itemID, commentID in
 	if err = ensureActiveItemForWrite(ctx, tx, itemID); err != nil {
 		return err
 	}
-	res, err := tx.ExecContext(ctx, `DELETE FROM item_comments WHERE id=? AND item_id=?`, commentID, itemID)
+	res, err := tx.ExecContext(ctx, `DELETE FROM item_comments WHERE id=? AND item_id=?`+childProjectPredicate, commentID, itemID, scopedProjectID(ctx), scopedProjectID(ctx))
 	if err != nil {
 		return fmt.Errorf("delete comment: %w", err)
 	}
@@ -248,7 +250,7 @@ func getCommentFrom(ctx context.Context, q interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }, itemID, commentID int64) (Comment, error) {
 	row := q.QueryRowContext(ctx, `SELECT id, item_id, author, body, created_by_user_id, created_at, updated_at
- FROM item_comments WHERE id=? AND item_id=?`, commentID, itemID)
+ FROM item_comments WHERE id=? AND item_id=?`+childProjectPredicate, commentID, itemID, scopedProjectID(ctx), scopedProjectID(ctx))
 	c, err := scanComment(row)
 	if err == sql.ErrNoRows {
 		return Comment{}, ErrNotFound
@@ -270,9 +272,6 @@ func scanComment(s commentScanner) (Comment, error) {
 	if err != nil {
 		return c, err
 	}
-	if createdBy.Valid {
-		v := createdBy.Int64
-		c.CreatedByUserID = &v
-	}
+	c.CreatedByUserID = nullInt64Ptr(createdBy)
 	return c, nil
 }

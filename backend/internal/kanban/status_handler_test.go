@@ -13,8 +13,8 @@ import (
 func statusRepo() *memoryRepo {
 	r := fresh()
 	r.columns = append(r.columns, Column{ID: 4, Name: "レビュー待ち"}, Column{ID: 5, Name: strings.Repeat("あ", 60)})
-	r.cards[22] = Item{ID: 22, Number: 7, ColumnID: 1, Title: "keep title", Description: "keep description", PRURLs: []string{}, CreatedAt: time.Date(2026, 11, 12, 0, 0, 0, 0, time.UTC)}
-	r.cards[7] = Item{ID: 7, Number: 22, ColumnID: 1, Title: "other card", PRURLs: []string{}}
+	r.cards[22] = Item{ID: 22, ProjectID: 1, Number: 7, ColumnID: 1, Title: "keep title", Description: "keep description", PRURLs: []string{}, CreatedAt: time.Date(2026, 11, 12, 0, 0, 0, 0, time.UTC)}
+	r.cards[7] = Item{ID: 7, ProjectID: 1, Number: 22, ColumnID: 1, Title: "other card", PRURLs: []string{}}
 	return r
 }
 func TestStatusChangeByNumber(t *testing.T) {
@@ -43,6 +43,23 @@ func TestStatusChangeByNumber(t *testing.T) {
 		}
 	}
 }
+
+// The name is looked up in the project of the item, and one that only another project has is unknown.
+func TestStatusOfAnItemInAnotherProject(t *testing.T) {
+	r := scopedColumnsRepo()
+	r.columns = append(r.columns, Column{ID: 6, Name: "Both", ProjectID: 1}, Column{ID: 7, Name: "Both", ProjectID: 2})
+	r.cards[1] = Item{ID: 1, ProjectID: 2, Number: 1, ColumnID: 1, PRURLs: []string{}}
+	h := NewHandler(r)
+	const path = "/api/items/by-number/1/status?projectId=2"
+	if w := request(h, "PATCH", path, `{"status":"both"}`); w.Code != 200 || r.cards[1].ColumnID != 7 {
+		t.Errorf("= %d %s, column %d, want 7", w.Code, w.Body, r.cards[1].ColumnID)
+	}
+	elsewhere, unknown := request(h, "PATCH", path, `{"status":"OnlyOne"}`), request(h, "PATCH", path, `{"status":"Unknown"}`)
+	if elsewhere.Code != 400 || elsewhere.Body.String() != unknown.Body.String() {
+		t.Errorf("a status of another project = %d %s, want %d %s", elsewhere.Code, elsewhere.Body, unknown.Code, unknown.Body)
+	}
+}
+
 func TestStatusInvalidInputDoesNotUpdate(t *testing.T) {
 	for _, tc := range []struct {
 		name, path, body string
@@ -81,11 +98,11 @@ func (r statusFailureRepo) GetItemByNumber(ctx context.Context, n, projectID int
 	}
 	return r.memoryRepo.GetItemByNumber(ctx, n, projectID)
 }
-func (r statusFailureRepo) GetColumnByName(ctx context.Context, n string) (Column, error) {
+func (r statusFailureRepo) GetColumnByName(ctx context.Context, projectID int64, n string) (Column, error) {
 	if r.columnError != nil {
 		return Column{}, r.columnError
 	}
-	return r.memoryRepo.GetColumnByName(ctx, n)
+	return r.memoryRepo.GetColumnByName(ctx, projectID, n)
 }
 func (r statusFailureRepo) UpdateItem(ctx context.Context, id int64, p ItemPatch) (Item, error) {
 	if r.updateError != nil {

@@ -2,9 +2,9 @@ openapi: 3.1.0
 info:
   title: Scrum Board API
   version: 0.1.0
-  description: 'スクラムかんばん HTTP API の契約正本。アプリ認証は Cookie `sb_session`、ユーザー API キー（`X-Api-Key` または `Authorization: Bearer sbk_…`）、または HTTP Basic（users テーブルの login_name / password。過渡的に受理）のいずれか（先勝ち）。ブラウザ本線は Firebase ID
+  description: 'スクラムかんばん HTTP API の契約正本。アプリ認証は Cookie `sb_session` またはユーザー API キー（`X-Api-Key`、`Authorization: Bearer sbk_…`）。ブラウザは Google ID トークン交換（`POST /api/auth/google`）、Firebase ID
     トークン交換（`POST /api/auth/firebase`）または従来の `POST /api/auth/login`。本番
-    nginx の HTTP Basic はゲートウェイ層であり、operation の security には含めない。受け付けない入力は黙って別解釈へ落とさず 4xx 等で拒否する。v0.1.0:
+    nginx は Basic 認証を要求しない。受け付けない入力は黙って別解釈へ落とさず 4xx 等で拒否する。v0.1.0:
     全 HTTP ルートの paths・認証（exempt/optional/必須）・主要 operation の request/response を載せる。未具体化の応答は JsonValue。当該 API
     を変更するときは update-api-doc スキルに従い JsonValue を具体 schema に置き換える。共通の拒否（#172）: GET・HEAD・OPTIONS
     以外は、`Origin` が `PUBLIC_ORIGIN`（未設定ならリクエストの origin）と一致しないと 403（`リクエスト元が不正です。`）。`Origin`
@@ -15,7 +15,7 @@ info:
     必須。'
 servers:
 - url: http://127.0.0.1:4200
-  description: ローカル（compose / フロント nginx 経由）。本番 Basic はゲートウェイ層。
+  description: ローカル（compose / フロント nginx 経由）。
 paths:
   /api/admin/repair-doubled-text:
     post:
@@ -31,7 +31,6 @@ paths:
         警告件数は warnings 配列の要素数。
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         required: true
@@ -118,6 +117,268 @@ paths:
                 password:
                   type: string
               additionalProperties: false
+  /api/auth/signup:
+    post:
+      summary: 会員登録（誰でもアカウントを作り、そのままログインする）
+      operationId: post_api_auth_signup
+      responses:
+        '201':
+          description: '登録成功。ログインと同じ形の利用者を返す（Set-Cookie: sb_session）。ロールは常に member'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JsonValue'
+        '400':
+          description: 入力の誤り（決まりに合わない値は `code` が `invalid`。JSON の誤りと未知の項目には `code` が無い）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 登録が無効（`code` は `signup_disabled`）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: 使えないログイン名（`login_name_taken`。使用中、似た名前、予約済みのどれかは区別しない）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: 上限（`code` は `signup_attempts`、`signup_network_limit`、`signup_daily_limit` のどれか）。ゲートウェイの 429 は本文形式が異なる場合がある
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: 混雑（`signup_busy`）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security: []
+      description: >-
+        セッション Cookie 不要（sessionExempt）。`SIGNUP_ENABLED=true` のときだけ使える。
+        `Content-Type: application/json` 必須。Origin の検証は冒頭の共通の拒否（#172）に従う。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - loginName
+              - password
+              properties:
+                loginName:
+                  type: string
+                  description: 前後の空白を除き小文字にする。半角英数字と . _ - の 3〜30 文字で、先頭と末尾は英数字
+                password:
+                  type: string
+                  description: 8 文字以上、72 バイト以下。ログイン名と同じ値は不可
+                displayName:
+                  type: string
+                  description: 80 文字以下。空ならログイン名
+              additionalProperties: false
+  /api/auth/google/challenge:
+    get:
+      operationId: get_api_auth_google_challenge
+      summary: Googleログイン用のnonceを発行する
+      security: []
+      responses:
+        '200':
+          description: 5分間有効。同じブラウザのCookieが必要。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [nonce]
+                properties:
+                  nonce: {type: string}
+        '503': {description: Google未設定}
+  /api/auth/google:
+    post:
+      operationId: post_api_auth_google
+      summary: 連携済みGoogleアカウントでログインする
+      security: []
+      requestBody:
+        $ref: '#/components/requestBodies/GoogleCredential'
+      responses:
+        '200':
+          description: アプリのセッションCookieを発行
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, loginName, displayName, role, disabled, passwordExpired]
+                properties:
+                  id: {type: integer, format: int64}
+                  loginName: {type: string}
+                  displayName: {type: string}
+                  role: {type: string}
+                  disabled: {type: boolean}
+                  passwordExpired: {type: boolean}
+        '400': {description: 入力不正}
+        '401': {description: トークン無効、未連携または無効ユーザー}
+        '429': {description: 連続失敗}
+        '503': {description: Google未設定}
+  /api/users/me/google:
+    get:
+      operationId: get_api_users_me_google
+      summary: 本人の連携状態と未連携時のnonceを取得する
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: 連携状態。未連携なら同一セッションで5分間有効なnonceも返す。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [linked]
+                properties:
+                  linked: {type: boolean}
+                  nonce: {type: string}
+        '401': {description: ログインが必要}
+        '503': {description: Google未設定}
+    post:
+      operationId: post_api_users_me_google
+      summary: ログイン済み本人にGoogleアカウントを連携する
+      security:
+      - cookieAuth: []
+      requestBody:
+        $ref: '#/components/requestBodies/GoogleCredential'
+      responses:
+        '200':
+          description: 連携成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [linked]
+                properties:
+                  linked: {type: boolean, const: true}
+        '400': {description: 入力またはGoogle認証情報が無効}
+        '401': {description: ログインが必要}
+        '409': {description: 連携済み}
+        '429': {description: 連続失敗}
+        '503': {description: Google未設定}
+  /api/auth/github/start:
+    get:
+      operationId: get_api_auth_github_start
+      summary: GitHubログインを開始する
+      security: []
+      parameters:
+      - {name: returnUrl, in: query, required: false, schema: {type: string, maxLength: 512}}
+      responses:
+        '302': {description: stateのCookieを付けてGitHubの認可画面へ}
+        '503': {description: GitHub未設定}
+  /api/auth/github/callback:
+    get:
+      operationId: get_api_auth_github_callback
+      summary: GitHubの認可結果を受けてログインまたは連携を完了する
+      security: []
+      parameters:
+      - {name: code, in: query, required: false, schema: {type: string}}
+      - {name: state, in: query, required: false, schema: {type: string}}
+      - {name: error, in: query, required: false, schema: {type: string}}
+      responses:
+        '302': {description: 常に画面へリダイレクトする。結果はクエリのgithubで伝える}
+  /api/users/me/github:
+    get:
+      operationId: get_api_users_me_github
+      summary: 本人のGitHub連携状態を取得する
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: 連携状態
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [linked]
+                properties:
+                  linked: {type: boolean}
+        '401': {description: ログインが必要}
+        '503': {description: GitHub未設定}
+  /api/users/me/github/start:
+    post:
+      operationId: post_api_users_me_github_start
+      summary: 本人のGitHub連携を開始する
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: stateのCookieを付けて認可画面のURLを返す
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url]
+                properties:
+                  url: {type: string}
+        '401': {description: ログインが必要}
+        '503': {description: GitHub未設定}
+  /api/auth/apple/start:
+    get:
+      operationId: get_api_auth_apple_start
+      summary: Appleログインを開始する
+      security: []
+      parameters:
+      - {name: returnUrl, in: query, required: false, schema: {type: string, maxLength: 512}}
+      responses:
+        '302': {description: stateのCookieを付けてAppleの認可画面へ}
+        '503': {description: Apple未設定}
+  /api/auth/apple/callback:
+    get:
+      operationId: get_api_auth_apple_callback
+      summary: Appleの認可結果を受けてログインまたは連携を完了する
+      security: []
+      parameters:
+      - {name: code, in: query, required: false, schema: {type: string}}
+      - {name: state, in: query, required: false, schema: {type: string}}
+      - {name: error, in: query, required: false, schema: {type: string}}
+      responses:
+        '302': {description: 常に画面へリダイレクトする。結果はクエリのappleで伝える}
+  /api/users/me/apple:
+    get:
+      operationId: get_api_users_me_apple
+      summary: 本人のApple連携状態を取得する
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: 連携状態
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [linked]
+                properties:
+                  linked: {type: boolean}
+        '401': {description: ログインが必要}
+        '503': {description: Apple未設定}
+  /api/users/me/apple/start:
+    post:
+      operationId: post_api_users_me_apple_start
+      summary: 本人のApple連携を開始する
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: stateのCookieを付けて認可画面のURLを返す
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url]
+                properties:
+                  url: {type: string}
+        '401': {description: ログインが必要}
+        '503': {description: Apple未設定}
   /api/auth/firebase:
     post:
       summary: Firebase ID トークン交換（セッション Cookie 発行）
@@ -195,7 +456,7 @@ paths:
                 type: string
                 example: '"cache"'
         '401':
-          description: Cookie 無し／無効（API キー・Basic のみ不可）
+          description: Cookie 無し／無効（API キー のみ不可）
           content:
             application/json:
               schema:
@@ -203,7 +464,7 @@ paths:
       security:
       - cookieAuth: []
       description: >-
-        セッション Cookie 必須（COOKIE_ONLY）。API キー・Basic のみでは不可。
+        セッション Cookie 必須（COOKIE_ONLY）。API キー のみでは不可。
         呼び出し端末を含む当該ユーザーの全セッションを削除し、
         Cookie をクリアする。新しいセッションは発行しない（再ログイン必須）。
         同じトランザクションで、当該ユーザーの有効な API キーもすべて失効する（取り消せない。キーは作り直す）。
@@ -225,7 +486,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '401':
-          description: Cookie 無し／無効（API キー・Basic のみ不可）、または現パスワード誤り
+          description: Cookie 無し／無効（API キー のみ不可）、または現パスワード誤り
           content:
             application/json:
               schema:
@@ -239,7 +500,7 @@ paths:
       security:
       - cookieAuth: []
       description: >-
-        セッション Cookie 必須（COOKIE_ONLY）。API キー・Basic のみでは不可。
+        セッション Cookie 必須（COOKIE_ONLY）。API キー のみでは不可。
         `Content-Type: application/json` 必須。
         成功時は当該ユーザーの全セッションを削除し、新しい Cookie を発行する。
         同じトランザクションで、当該ユーザーの有効な API キーもすべて失効する（取り消せない。キーは作り直す）。
@@ -272,13 +533,11 @@ paths:
                 $ref: '#/components/schemas/JsonValue'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/backlog:
     get:
       summary: バックログ
       description: |
-        projectId 指定時は対象プロジェクトで利用可能な列だけを返す。未指定時と /api/board/meta は全列を返す。列の projectIds が省略または空の場合は全プロジェクトで使用可能。
         カード一覧の description は LEFT と同方式で最大 160 文字。solution キーは返さない（全文はアイテム詳細）。
         空の closeReason / prTitles / prUrls / relatedItems は省略されうる。
         ETag / 304 対応（ボディ形変更後は ETag 値が変わりうる）。
@@ -291,7 +550,7 @@ paths:
         schema:
           type: integer
           format: int64
-        description: プロジェクトで絞り込む（省略時はワークスペース全体）
+        description: プロジェクトで絞り込む（省略時は使用中のプロジェクト）
       - name: If-None-Match
         in: header
         required: false
@@ -318,7 +577,6 @@ paths:
                 type: string
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/backlog/order:
     put:
@@ -349,7 +607,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         content:
@@ -386,7 +643,6 @@ paths:
           description: 件数の取得に失敗
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/board:
     get:
@@ -404,7 +660,7 @@ paths:
         schema:
           type: integer
           format: int64
-        description: プロジェクトで絞り込む（省略時はワークスペース全体）
+        description: プロジェクトで絞り込む（省略時は使用中のプロジェクト）
       - name: If-None-Match
         in: header
         required: false
@@ -431,12 +687,19 @@ paths:
                 type: string
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/board/meta:
     get:
       summary: ボード列・設定のメタ取得
       operationId: get_api_board_meta
+      parameters:
+      - name: projectId
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+        description: このプロジェクトの列と設定を返す（省略時は使用中のプロジェクト）。settings の activeProjectId は指定に関わらず使用中のプロジェクト
       description: |
         アイテム本体を除いた列一覧とボード設定のみを返す（ETag 対応）。
         ETag は応答ボディの SHA-256。サーバーは変更のたびに進む「ボードの版」を覚えておき、前回の応答から版が変わっていなければ、ボディを読み直さずに 304 を返す（閲覧者・パス・クエリごと、最長 60 秒）。アクセス権の変更を含む通常の書き込み（版を進めないルートを除く）で版が進むので、権限を失ったあとに 304 を返すことは通常ない。版の更新に失敗したときや DB を直接書き換えたときは、最長 60 秒ずれうる。詳細は docs/api.md「ETag と 304」。
@@ -454,6 +717,12 @@ paths:
                 $ref: '#/components/schemas/JsonValue'
         '304':
           description: 未変更（本文なし）
+        '400':
+          description: projectId が不正、または使えないプロジェクト
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '401':
           description: 未認証
           content:
@@ -462,12 +731,19 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/board/settings:
     patch:
       summary: ボード設定の部分更新
       operationId: patch_api_board_settings
+      parameters:
+      - name: projectId
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+        description: cardLayout と mobileBoardColumnId を変えるプロジェクト（省略時は使用中のプロジェクト）。activeProjectId と passwordMaxAgeDays はプロジェクトに関わらない
       responses:
         '200':
           description: 成功。応答に items がある場合（free→pack など）は、呼び出し元が閲覧可能なアイテムのみを含む
@@ -489,7 +765,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         required: true
@@ -506,9 +781,11 @@ paths:
                 mobileBoardColumnId:
                   type: integer
                   nullable: true
+                  description: 携帯の画面で最初に開く列。対象のプロジェクトの列の id だけを指定できる
                 activeProjectId:
                   type: integer
                   format: int64
+                  description: 使用中のプロジェクト。呼び出した利用者にだけ効く（API キーでは持ち主）。一度も選んでいない利用者は、利用者ごとに分ける前の共有の値を使う
                 passwordMaxAgeDays:
                   type: integer
                   minimum: 0
@@ -518,6 +795,14 @@ paths:
     post:
       summary: 列作成
       operationId: post_api_columns
+      parameters:
+      - name: projectId
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+        description: 列を足すプロジェクト（省略時は使用中のプロジェクト）
       responses:
         '201':
           description: 作成成功
@@ -538,14 +823,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '409':
-          description: 列名重複
+          description: そのプロジェクトに同じ名前の列がある
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         content:
@@ -580,7 +864,6 @@ paths:
           description: 列構成の変更
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         required: true
@@ -596,56 +879,7 @@ paths:
                 projectId:
                   type: integer
                   format: int64
-                  description: 指定時は対象プロジェクトの全表示列だけを並べ替え、非表示列の位置を維持する。
-  /api/columns/{id}/projects:
-    put:
-      summary: ステータスの表示対象プロジェクトを置き換える（管理者）
-      operationId: put_api_columns_id_projects
-      parameters:
-      - in: path
-        name: id
-        required: true
-        schema: {type: integer, format: int64, minimum: 1}
-      security:
-      - cookieAuth: []
-      - basicAuth: []
-      - apiKeyAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [projectIds]
-              properties:
-                projectIds:
-                  type: array
-                  uniqueItems: true
-                  description: 空配列は全プロジェクト共通。Todo は共通に限る。
-                  items: {type: integer, format: int64, minimum: 1}
-      responses:
-        '200':
-          description: 保存後の列。共通の場合は projectIds を省略する。
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [id, name, position]
-                properties:
-                  id: {type: integer, format: int64}
-                  name: {type: string}
-                  position: {type: integer}
-                  projectIds:
-                    type: array
-                    items: {type: integer, format: int64}
-        '400':
-          description: 列またはプロジェクトの指定が不正
-        '401':
-          description: 未認証
-        '403':
-          description: 管理者権限が必要
-        '409':
-          description: 対象外のプロジェクトで既存アイテムまたは定期ルールが使用中
+                  description: 列を並べ替えるプロジェクト（省略時は使用中のプロジェクト）。columnIds はそのプロジェクトの列を過不足なく並べたもの。
   /api/command-template-defaults:
     get:
       summary: 新規アイテム初期テンプレート
@@ -659,7 +893,6 @@ paths:
                 $ref: '#/components/schemas/JsonValue'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
     put:
       summary: 新規アイテム初期テンプレート置換
@@ -691,7 +924,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         content:
@@ -712,7 +944,6 @@ paths:
                 $ref: '#/components/schemas/JsonValue'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
     post:
       summary: コマンドテンプレート作成
@@ -744,7 +975,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         content:
@@ -823,7 +1053,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/item-templates:
     get:
@@ -875,7 +1104,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
     post:
       summary: アイテムテンプレート作成
@@ -935,7 +1163,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/roadmap-embed:
     get:
@@ -944,8 +1171,7 @@ paths:
       description: |
         プロジェクトに設定した draw-my-map 共有閲覧 URL を返す。未設定、または
         許可ホスト外・不正（非 https / path に /share/ 無し 等）で sanitize 不合格のときは embedUrl=null。
-        roadmapView=public のプロジェクトでは未ログインでも 200。
-        roadmapView=members（既定）では未ログイン 401。
+        公開設定でも未認証の場合は401。
         一覧 API の Project JSON には embed URL を載せない。
 
       parameters:
@@ -985,7 +1211,9 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-      security: []
+      security:
+      - cookieAuth: []
+      - apiKeyAuth: []
   /api/roadmap-export:
     get:
       summary: ロードマップを draw-my-map MapDocumentV3 JSON で書き出し
@@ -993,7 +1221,7 @@ paths:
       description: |
         応答本体は MapDocumentV3 相当（`version: 3`, `layoutMode: manual`）の JSON。
         ノードの note は一覧 API と同じ ACL で enrich した PBI のみ含む。
-        roadmapView=public のプロジェクトでは未ログインでも 200。members では未ログイン 401。
+        公開設定でも未認証の場合は401。
       parameters:
       - name: projectId
         in: query
@@ -1080,7 +1308,9 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-      security: []
+      security:
+      - cookieAuth: []
+      - apiKeyAuth: []
   /api/item-templates/{id}:
     patch:
       summary: アイテムテンプレート更新
@@ -1145,7 +1375,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
     delete:
       summary: アイテムテンプレート削除
@@ -1186,7 +1415,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/command-templates/apply-to-all-items:
     post:
@@ -1215,7 +1443,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         content:
@@ -1260,7 +1487,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         content:
@@ -1300,26 +1526,20 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/header-menu:
     get:
       summary: ヘッダーメニュー取得
       operationId: get_api_header_menu
-      responses:
-        '200':
-          description: 成功
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/JsonValue'
-      security:
-      - cookieAuth: []
-      - basicAuth: []
-      - apiKeyAuth: []
-    put:
-      summary: ヘッダーメニュー保存
-      operationId: put_api_header_menu
+      description: ログインした利用者が、そのプロジェクトで隠した項目を返す。保存していなければ、どの項目も隠さない。使えるプロジェクトが無い利用者も同じ。
+      parameters:
+      - name: projectId
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+        description: 設定のプロジェクト。省略すると使用中のプロジェクト。
       responses:
         '200':
           description: 成功
@@ -1328,7 +1548,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/JsonValue'
         '400':
-          description: 不正な入力
+          description: projectId が不正、または使えないプロジェクト
           content:
             application/json:
               schema:
@@ -1341,14 +1561,46 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
+      - apiKeyAuth: []
+    put:
+      summary: ヘッダーメニュー保存
+      operationId: put_api_header_menu
+      description: ログインした利用者の、そのプロジェクトの設定を置き換える。requestBody は暫定 JsonValue。変更時に具体化する。
+      parameters:
+      - name: projectId
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+        description: 設定のプロジェクト。省略すると使用中のプロジェクト。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JsonValue'
+        '400':
+          description: 不正な入力、projectId が不正、使えないプロジェクト、または使えるプロジェクトが無い
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未認証
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
       - apiKeyAuth: []
       requestBody:
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/JsonValue'
-      description: ' requestBody は暫定 JsonValue。変更時に具体化する。'
   /api/weekly-reports:
     get:
       summary: 週報取得
@@ -1382,7 +1634,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
     put:
       summary: 週報保存
@@ -1428,7 +1679,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/weekly-reports/suggestions:
     get:
@@ -1473,7 +1723,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/health:
     get:
@@ -1501,7 +1750,6 @@ paths:
         アーカイブを含む閲覧可能な未削除チケットを更新日時、内部IDの降順で返す。空白のみ、または空文字なら0件。
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         required: true
@@ -1583,7 +1831,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         required: true
@@ -1626,7 +1873,7 @@ paths:
                   items:
                     type: integer
                     minimum: 1
-                  description: 付与するラベル ID の配列（生配列は最大 64 件、重複除去後最大 20 件）
+                  description: 付与するラベル ID の配列。アイテムのプロジェクトのラベルだけを指定できる（生配列は最大 64 件、重複除去後最大 20 件）
               additionalProperties: false
   /api/items/by-number/{number}:
     get:
@@ -1651,7 +1898,7 @@ paths:
               schema:
                 type: string
         '401':
-          description: 未ログインかつ非 public
+          description: 未ログイン
           content:
             application/json:
               schema:
@@ -1687,11 +1934,10 @@ paths:
         schema:
           type: string
         description: 前回応答の ETag。一致すれば 304（number+projectId スコープ別）
-      security: []
-      description: セッション Cookie は任意（sessionOptional）。有効な users Basic なら
-        `CurrentUser` を付与。無効な Basic、またはロック中（連続 5 回失敗。`basicAuth` の説明を参照）の場合は匿名続行（middleware は 401 にしない）。
-        Cookie が無く非 public のアイテムは 401。`viewAccess=public` なら未ログインでも閲覧可。Cookie がある場合は
-        ACL に従い 403 もありうる。ハンドラが強制する。
+      security:
+      - cookieAuth: []
+      - apiKeyAuth: []
+      description: 公開設定でも認証が必要。未認証は401、認証後は閲覧権限を確認する。
   /api/items/by-number/{number}/assignee:
     patch:
       summary: 対応者変更
@@ -1723,7 +1969,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         required: true
@@ -1749,7 +1994,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/JsonValue'
         '401':
-          description: 未ログインかつ非 public
+          description: 未ログイン
           content:
             application/json:
               schema:
@@ -1772,11 +2017,10 @@ paths:
         required: true
         schema:
           type: integer
-      security: []
-      description: セッション Cookie は任意（sessionOptional）。有効な users Basic なら
-        `CurrentUser` を付与。無効な Basic、またはロック中（連続 5 回失敗。`basicAuth` の説明を参照）の場合は匿名続行（middleware は 401 にしない）。
-        Cookie が無く非 public のアイテムは 401。`viewAccess=public` なら未ログインでも閲覧可。Cookie がある場合は
-        ACL に従い 403 もありうる。ハンドラが強制する。
+      security:
+      - cookieAuth: []
+      - apiKeyAuth: []
+      description: 公開設定でも認証が必要。未認証は401、認証後は閲覧権限を確認する。
     post:
       summary: 添付アップロード
       operationId: post_api_items_by_number_number_attachments
@@ -1790,7 +2034,7 @@ paths:
         '400':
           description: |
             不正な multipart／許可外 MIME／マジック不一致／サイズ超過など。
-            例: 許可外 Content-Type、宣言とマジックの不一致、5MiB 超。
+            例: 許可外 Content-Type、宣言とマジックの不一致、画像・PDF は 5MiB 超、動画は 25MiB 超。
           content:
             application/json:
               schema:
@@ -1814,11 +2058,15 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       description: |
-        許可 MIME: image/jpeg, image/png, image/gif, image/webp, application/pdf。
-        1 ファイル最大 5 MiB・アイテム 20・プロジェクト合計 100 MiB。同時アップロード／配信はサーバ側で 4 並列まで（共有枠）。
+        許可 MIME: image/jpeg, image/png, image/gif, image/webp, application/pdf, video/mp4, video/webm, video/quicktime（MOV）。
+        形式は宣言（Content-Type）と先頭バイトの両方で確かめる（一致しなければ 400）。
+        1 ファイル最大: 画像・PDF は 5 MiB、動画は 25 MiB（動画は縮小しない）。アイテム 20・プロジェクト合計 100 MiB は共通。同時アップロード／配信はサーバ側で 4 並列まで（共有枠）。
         アップロードは枠が無いと即 503。本文取得（GET content）は最大数秒枠を待ち、待ち切れ／キャンセルも 503。
         クライアントは成功時のみ本文へ挿入する。画像は `![label](/api/items/by-number/{n}/attachments/{id}/content)`、
+        動画は画像記法のタイトルに `video` を付けた `![label](/api/items/by-number/{n}/attachments/{id}/content "video")`、
         非画像（PDF）は `[label](/api/items/by-number/{n}/attachments/{id}/content)`。
+        本文・解決策・コメントから添付を削除すると、タイトル付きの記法（`"video"`・`"sm"` など）も本文から取り除く。
+        アップロードの読み書き期限は 150 秒（動画 25 MiB を遅い回線で送れるように）。
       parameters:
       - name: number
         in: path
@@ -1827,7 +2075,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         required: true
@@ -1852,11 +2099,11 @@ paths:
                   type: integer
   /api/items/by-number/{number}/attachments/from-ai-chat-images:
     post:
-      summary: AIチャット画像をアイテム添付へサーバコピー
+      summary: AIチャット画像・動画（.mp4/.webm/.mov）をアイテム添付へサーバコピー
       operationId: post_api_items_by_number_attachments_from_ai_chat_images
       description: >
-        認証ユーザーの project AI チャット画像を、アイテムの description 添付としてサーバ側でコピーする。
-        クライアントは画像バイトを往復させない。
+        認証ユーザーの project AI チャット画像（動画 .mp4/.webm/.mov も対象）を、アイテムの description 添付としてサーバ側でコピーする。
+        クライアントは画像・動画のバイトを往復させない。
       parameters:
         - $ref: '#/components/parameters/ItemNumber'
         - $ref: '#/components/parameters/ProjectIdQuery'
@@ -1918,7 +2165,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
         - cookieAuth: []
-        - basicAuth: []
         - apiKeyAuth: []
 
   /api/items/by-number/{number}/attachments/{id}:
@@ -1947,7 +2193,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/items/by-number/{number}/attachments/{id}/content:
     get:
@@ -1955,13 +2200,16 @@ paths:
       operationId: get_api_items_by_number_number_attachments_id_content
       description: |
         アップロードと共有の同時実行枠（4）を使う。枠が無いときは最大数秒待ち、待ち切れ／キャンセルは 503。
+        動画は本体をメモリに保持して返すため、同時 8 本まで（添付とチャット動画の合計）の保持上限にも達したときも 503。
         ETag 一致の 304 は枠不要。
       responses:
         '200':
           description: |
-            バイナリ。画像 MIME は Content-Disposition 無し（インライン）。
+            バイナリ。画像・動画 MIME は Content-Disposition 無し（インライン）。
             画像以外（application/pdf）は `Content-Disposition: attachment`（filename / filename*）。
-            Content-Length は保存済みバイト数（Range 未対応）。本文はストリーム配信。
+            画像・PDF は Content-Length が保存済みバイト数で、本文はストリーム配信（Range 未対応）。
+            動画は本体をメモリに読んでから `Range`（206・`Content-Range`）と `If-Range` に対応して返す（シーク用）。
+            範囲外は 416。読み込みは同時実行枠の中で行い、枠を返してから書き出す。
           headers:
             Content-Length:
               schema:
@@ -1984,6 +2232,18 @@ paths:
                 type: string
               description: 非画像のみ attachment; filename=…; filename*=UTF-8''…
           content:
+            video/mp4:
+              schema:
+                type: string
+                format: binary
+            video/webm:
+              schema:
+                type: string
+                format: binary
+            video/quicktime:
+              schema:
+                type: string
+                format: binary
             image/jpeg:
               schema:
                 type: string
@@ -2020,7 +2280,7 @@ paths:
                 type: string
               description: Cookie, Authorization
         '401':
-          description: 未ログインかつ非 public
+          description: 未ログイン
           content:
             application/json:
               schema:
@@ -2062,11 +2322,10 @@ paths:
         schema:
           type: string
         description: 前回応答の ETag。一致すれば 304
-      security: []
-      description: セッション Cookie は任意（sessionOptional）。有効な users Basic なら
-        `CurrentUser` を付与。無効な Basic、またはロック中（連続 5 回失敗。`basicAuth` の説明を参照）の場合は匿名続行（middleware は 401 にしない）。
-        Cookie が無く非 public のアイテムは 401。`viewAccess=public` なら未ログインでも閲覧可。Cookie がある場合は
-        ACL に従い 403 もありうる。ハンドラが強制する。
+      security:
+      - cookieAuth: []
+      - apiKeyAuth: []
+      description: 公開設定でも認証が必要。未認証は401、認証後は閲覧権限を確認する。
   /api/items/by-number/{number}/command-templates:
     get:
       summary: アイテムの表示セット
@@ -2086,7 +2345,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
     put:
       summary: アイテムの表示セット置換
@@ -2118,7 +2376,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         content:
@@ -2174,7 +2431,6 @@ paths:
           minimum: 1
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
     post:
       summary: コメント作成
@@ -2207,7 +2463,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         required: true
@@ -2279,7 +2534,6 @@ paths:
         description: プロジェクト ID（省略時はアクティブ）
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
     post:
       summary: アイテム AI チャット送信（非推奨）
@@ -2290,6 +2544,7 @@ paths:
         セッション＋編集可。キー未設定は 503。同時実行は refined と共有（超過 429 `ai_busy`）。
         アプリ内トークン上限到達時も 429（`ai_credit_limit`）。
         利用者別レート制限が有効なとき超過は 429（`ai_rate_limit`）。既定ではレート制限オフ。
+        1 人ごとの 1 日の上限（既定 20 件。プロジェクトのチャットと合計。admin は対象外）に達すると 429（`ai_daily_limit`）。
         本文・コメントは変更しない。空／過長／未知フィールドは 400。
       responses:
         '200':
@@ -2342,7 +2597,8 @@ paths:
         '429':
           description: |
             同時実行上限（code=ai_busy）、アプリ内トークン上限到達（code=ai_credit_limit）、
-            または利用者別レート制限超過（code=ai_rate_limit。メッセージ「AIの利用頻度が高すぎます。少し待って再試行してください。」）。
+            利用者別レート制限超過（code=ai_rate_limit。メッセージ「AIの利用頻度が高すぎます。少し待って再試行してください。」）、
+            または 1 人ごとの 1 日の上限（code=ai_daily_limit。プロジェクトのチャットと合計で数える。メッセージに、いつからまた使えるかを書く）。
             レート制限は `AI_RATE_LIMIT_PER_MINUTE` が正のときのみ有効（既定オフ）。
           content:
             application/json:
@@ -2373,7 +2629,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         required: true
@@ -2424,7 +2679,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/ai/usage:
     get:
@@ -2461,13 +2715,12 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/ai/credits:
     get:
       summary: AI 利用上限と残量（アプリ内トークン予算）
       operationId: get_api_ai_credits
-      description: ログイン済みなら可。usedTokens は input+output の累計。unlimited のとき limitTokens／remainingTokens は null。configured は ANTHROPIC_API_KEY の有無（usage と同じ）。approximate は常に true。
+      description: ログイン済みなら可。usedTokens は input+output の累計。unlimited のとき limitTokens／remainingTokens は null。configured は ANTHROPIC_API_KEY の有無（usage と同じ）。approximate は常に true。daily は呼び出した人の今日の残り件数。
       responses:
         '200':
           description: 残量ビュー
@@ -2483,7 +2736,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
     put:
       summary: AI 利用上限の設定／解除（admin）
@@ -2538,7 +2790,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/security-audit:
     get:
@@ -2589,7 +2840,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/items/by-number/{number}/comments/{id}:
     patch:
@@ -2634,7 +2884,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         required: true
@@ -2682,7 +2931,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/items/by-number/{number}/history:
     get:
@@ -2703,7 +2951,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/items/by-number/{number}/status:
     patch:
@@ -2748,7 +2995,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         required: true
@@ -2789,7 +3035,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         required: true
@@ -2819,6 +3064,47 @@ paths:
                         items:
                           type: integer
               additionalProperties: false
+  /api/items/proofread:
+    post:
+      summary: 保存せずにタイトルと説明をAI校正する
+      operationId: post_api_items_proofread
+      security:
+      - cookieAuth: []
+      - apiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: {type: string, maxLength: 200}
+                description: {type: string, maxLength: 4000}
+              additionalProperties: false
+      responses:
+        '200':
+          description: 校正結果
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [title, description]
+                properties:
+                  title: {type: string}
+                  description: {type: string}
+        '400': {description: 入力エラー}
+        '401': {description: 未認証}
+        '415': {description: Content-Type 不正}
+        '429':
+          description: |
+            利用制限（code=ai_busy／ai_credit_limit／ai_rate_limit／ai_daily_limit）。
+            ai_daily_limit は 1 人ごとの 1 日の上限で、`/api/items/refined` と合計で数える（既定 20 件。admin は対象外）。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AIError'
+        '502': {description: AI 校正失敗}
+        '503': {description: AI 未設定}
   /api/items/refined:
     post:
       summary: AI 整形して Todo 起票
@@ -2851,7 +3137,8 @@ paths:
         '429':
           description: |
             同時実行上限（code=ai_busy）、アプリ内トークン上限到達（code=ai_credit_limit）、
-            または利用者別レート制限超過（code=ai_rate_limit。メッセージ「AIの利用頻度が高すぎます。少し待って再試行してください。」）。
+            利用者別レート制限超過（code=ai_rate_limit。メッセージ「AIの利用頻度が高すぎます。少し待って再試行してください。」）、
+            または 1 人ごとの 1 日の上限（code=ai_daily_limit。`/api/items/proofread` と合計で数える。メッセージに、いつからまた使えるかを書く）。
             レート制限は `AI_RATE_LIMIT_PER_MINUTE` が正のときのみ有効（既定オフ）。
           content:
             application/json:
@@ -2871,7 +3158,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         content:
@@ -2907,7 +3193,7 @@ paths:
               schema:
                 type: string
         '401':
-          description: 未ログインかつ非 public
+          description: 未ログイン
           content:
             application/json:
               schema:
@@ -2936,14 +3222,14 @@ paths:
         schema:
           type: string
         description: 前回応答の ETag。一致すれば 304
-      security: []
-      description: セッション Cookie は任意（sessionOptional）。有効な users Basic なら
-        `CurrentUser` を付与。無効な Basic、またはロック中（連続 5 回失敗。`basicAuth` の説明を参照）の場合は匿名続行（middleware は 401 にしない）。
-        Cookie が無く非 public のアイテムは 401。`viewAccess=public` なら未ログインでも閲覧可。Cookie がある場合は
-        ACL に従い 403 もありうる。ハンドラが強制する。
+      security:
+      - cookieAuth: []
+      - apiKeyAuth: []
+      description: 公開設定でも認証が必要。未認証は401、認証後は閲覧権限を確認する。
     patch:
       summary: アイテム部分更新
       operationId: patch_api_items_id
+      description: projectId を変えると、labelIds を省いたときは、付いているラベルを移動先の同じ名前のラベルに替える（無ければ同じ名前と色で作る）。
       responses:
         '200':
           description: 更新後のアイテム
@@ -2976,7 +3262,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '409':
-          description: アーカイブ済みアイテムなど状態上編集できない場合
+          description: アーカイブ済みアイテムなど状態上編集できない場合。移動でラベルを作ると、移動先が 200 件を超える場合
           content:
             application/json:
               schema:
@@ -2989,7 +3275,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         content:
@@ -3003,8 +3288,10 @@ paths:
                   type: string
                 columnId:
                   type: integer
+                  description: アイテムのプロジェクト（projectId も送るなら移動先）の列の id
                 projectId:
                   type: integer
+                  description: 移動先のプロジェクト。columnId を省くと、移動先の同じ名前の列に入る。無ければ Todo に入る
                 prUrls:
                   type: array
                   items:
@@ -3025,7 +3312,7 @@ paths:
                   items:
                     type: integer
                     minimum: 1
-                  description: 更新後のラベル ID の配列（生配列は最大 64 件、重複除去後最大 20 件、空配列で全解除）
+                  description: 更新後のラベル ID の配列。アイテムのプロジェクト（projectId も送るなら移動先）のラベルだけを指定できる（生配列は最大 64 件、重複除去後最大 20 件、空配列で全解除）
               additionalProperties: false
               description: ACL キーは不可（専用 /acl）。空オブジェクトは 400。
     delete:
@@ -3048,12 +3335,12 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/items/{id}/acl:
     patch:
       summary: ACL 更新
       operationId: patch_api_items_id_acl
+      description: 新しく加えられるのは、`GET /api/users` で見える人だけ。それ以外の id は、存在しない id と同じ 400。
       responses:
         '200':
           description: 成功
@@ -3093,7 +3380,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         content:
@@ -3132,7 +3418,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/items/{id}/unarchive:
     post:
@@ -3170,13 +3455,20 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/labels:
     get:
       summary: ラベル一覧取得
       operationId: get_api_labels
-      description: ワークスペース全体で共有されるラベル定義を ID 昇順で返す（最大 200 件）。
+      description: プロジェクトのラベル定義を ID 昇順で返す。使えるプロジェクトが無い利用者が projectId を省くと空の一覧を返す。
+      parameters:
+      - name: projectId
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+        description: ラベルのプロジェクト。省略すると使用中のプロジェクト。
       responses:
         '200':
           description: 成功
@@ -3191,6 +3483,12 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/Label'
+        '400':
+          description: projectId が不正、または使えないプロジェクト
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '401':
           description: 未認証
           content:
@@ -3199,12 +3497,19 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
     post:
       summary: ラベル作成
       operationId: post_api_labels
-      description: 新しいラベルを作成する。空白圧縮・制御文字拒否のうえ最大 40 スカラー、色は `#rrggbb`（小文字正規化）。同名（正規化キー一致）は 409、上限 200 件超過も 409。
+      description: プロジェクトに新しいラベルを作成する。空白圧縮・制御文字拒否のうえ最大 40 スカラー、色は `#rrggbb`（小文字正規化）。同じプロジェクトの同名（正規化キー一致）は 409、プロジェクトごとの上限 200 件超過も 409。
+      parameters:
+      - name: projectId
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+        description: ラベルのプロジェクト。省略すると使用中のプロジェクト。
       responses:
         '201':
           description: 作成されたラベル
@@ -3213,7 +3518,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Label'
         '400':
-          description: 不正な入力
+          description: 不正な入力。projectId が不正か、使えないプロジェクトの場合と、使えるプロジェクトが無いのに省いた場合を含む
           content:
             application/json:
               schema:
@@ -3232,7 +3537,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         required: true
@@ -3254,7 +3558,7 @@ paths:
     patch:
       summary: ラベル更新
       operationId: patch_api_labels_id
-      description: ラベルの名前・色を部分更新する。空オブジェクトや null は 400。
+      description: ラベルの名前・色を部分更新する。ラベルのプロジェクトの参加者と管理者が使える。空オブジェクトや null は 400。
       parameters:
       - name: id
         in: path
@@ -3282,7 +3586,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '404':
-          description: ラベルが見つからない
+          description: ラベルが見つからない（使えないプロジェクトのラベルを含む）
           content:
             application/json:
               schema:
@@ -3295,7 +3599,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         required: true
@@ -3337,39 +3640,27 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '404':
-          description: ラベルが見つからない
+          description: ラベルが見つからない（使えないプロジェクトのラベルを含む）
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/list-filter:
     get:
       summary: 一覧フィルタ取得
       operationId: get_api_list_filter
-      responses:
-        '200':
-          description: 成功
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/WorkspaceListFilters'
-        '401':
-          description: 未認証
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-      security:
-      - cookieAuth: []
-      - basicAuth: []
-      - apiKeyAuth: []
-    put:
-      summary: 一覧フィルタ保存
-      operationId: put_api_list_filter
+      description: ログインした利用者が、そのプロジェクトで保存した絞り込みを返す。保存していなければ、ボードは空、バックログは Todo の列だけ。そのプロジェクトで使えない列とラベルの id は返さない。使えるプロジェクトが無い利用者には、どちらも空を返す。
+      parameters:
+      - name: projectId
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+        description: 設定のプロジェクト。省略すると使用中のプロジェクト。
       responses:
         '200':
           description: 成功
@@ -3378,7 +3669,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/WorkspaceListFilters'
         '400':
-          description: 不正な入力
+          description: projectId が不正、または使えないプロジェクト
           content:
             application/json:
               schema:
@@ -3391,7 +3682,40 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
+      - apiKeyAuth: []
+    put:
+      summary: 一覧フィルタ保存
+      operationId: put_api_list_filter
+      description: ログインした利用者の、そのプロジェクトの絞り込みを置き換える。そのプロジェクトで使えない列とラベルの id は保存しない。
+      parameters:
+      - name: projectId
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+        description: 設定のプロジェクト。省略すると使用中のプロジェクト。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceListFilters'
+        '400':
+          description: 不正な入力、projectId が不正、使えないプロジェクト、または使えるプロジェクトが無い
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未認証
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
       - apiKeyAuth: []
       requestBody:
         required: true
@@ -3399,6 +3723,65 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/WorkspaceListFilters'
+  /api/item-titles:
+    get:
+      summary: アイテム番号からタイトルを一括取得
+      operationId: get_api_item_titles
+      security:
+      - cookieAuth: []
+      - apiKeyAuth: []
+      description: ログイン必須。閲覧できる削除されていないアイテムだけを返す（存在しない番号と区別しない）。プロジェクト限定 API キーは使えない。
+      parameters:
+        - name: projectId
+          in: query
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: numbers
+          in: query
+          required: true
+          description: カンマ区切りの番号（100 件まで）
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [number, title]
+                      properties:
+                        number:
+                          type: integer
+                          format: int64
+                        title:
+                          type: string
+        '400':
+          description: 不正な入力
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未ログイン
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: プロジェクト限定 API キー
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/pr-titles:
     post:
       summary: PR タイトル一括取得
@@ -3425,7 +3808,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         content:
@@ -3474,7 +3856,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         required: true
@@ -3520,18 +3901,20 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/JsonValue'
-      description: '全プロジェクト ID の順列。集合不一致は 409。requestBody は暫定 JsonValue。'
+      description: '参加している全プロジェクト ID の順列（管理者は全件）。それらが占めている位置の中だけで並べ替え、参加していないプロジェクトの位置は変えない。集合不一致は 409。requestBody は暫定 JsonValue。'
   /api/projects:
     get:
       summary: プロジェクト一覧
       operationId: get_api_projects
+      description: |
+        参加しているプロジェクトだけを返す（管理者は全件）。各項目の `canManage` は、参加者の管理とプロジェクトの削除ができるか（作成者と管理者が true）。
+        ほかの API でも、参加していないプロジェクトは存在しないプロジェクトと同じ応答（経路によって 404 か 400）になる。
       responses:
         '200':
           description: 成功
@@ -3541,11 +3924,11 @@ paths:
                 $ref: '#/components/schemas/JsonValue'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
     post:
       summary: プロジェクト作成
       operationId: post_api_projects
+      description: 標準の 5 列（Todo、Doing、Review、Done、Close）を持つプロジェクトを作る。管理者以外が作れるのは 3 件まで。
       responses:
         '201':
           description: 作成成功
@@ -3565,16 +3948,21 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '409':
+          description: 作れる数の上限（`code` は `project_limit`）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/JsonValue'
-      description: ' requestBody は暫定 JsonValue。変更時に具体化する。'
+      description: '作成した人は作成者として記録され、同時に参加者になる。requestBody は暫定 JsonValue。変更時に具体化する。'
   /api/projects/{id}:
     patch:
       summary: プロジェクト更新
@@ -3614,13 +4002,12 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       description: |
-        name の変更はログイン済みユーザーなら誰でも可（従来どおり）。
+        name の変更は参加者なら誰でも可。
         roadmapView（members|public）と roadmapEdit（members|admins）は管理者のみ変更可。未知値は 400。
         drawMyMapEmbedUrl は roadmapEdit に従う（https・許可ホスト・パスに /share/ を含む共有閲覧 URL。空文字でクリア。最大 2048 文字。既定許可ホストは draw-my-map.example。BE は DRAW_MY_MAP_EMBED_HOSTS で上書き可。CSP frame-src は同ホストに固定し deploy 時に揃える）。
-        repositoryUrl は name と同様ログイン済みなら誰でも更新可（https・ホスト非空・userinfo 無し。空文字 "" でクリア。最大 2048 文字。ホスト allowlist 無し）。
+        repositoryUrl は name と同様に参加者なら誰でも更新可（https・ホスト非空・userinfo 無し。空文字 "" でクリア。最大 2048 文字。ホスト allowlist 無し）。
         リクエストで repositoryUrl を省略した場合は未変更。JSON null は未指定と同じ（クリアしない）。クリアは空文字のみ。
         GET /api/projects および PATCH 応答の各 Project は常に repositoryUrl キーを含み、未設定は null。
       requestBody:
@@ -3650,9 +4037,16 @@ paths:
     delete:
       summary: プロジェクト削除
       operationId: delete_api_projects_id
+      description: 作成者と管理者だけが削除できる。プロジェクトのラベル、列、表示の設定も消える。
       responses:
         '204':
           description: 削除成功（本文なし）
+        '403':
+          description: 作成者でも管理者でもない参加者
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '404':
           description: 対象なし
           content:
@@ -3667,16 +4061,172 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
+      - apiKeyAuth: []
+  /api/projects/{id}/members:
+    get:
+      summary: プロジェクトの参加者の一覧
+      operationId: get_api_projects_id_members
+      description: 参加者と管理者が使える。管理者は、参加者でなければ一覧に出ない。
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [members]
+                properties:
+                  members:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ProjectMember'
+        '401':
+          description: 未認証
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: プロジェクトが無い、または参加していない
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+      - apiKeyAuth: []
+    post:
+      summary: プロジェクトの参加者の追加
+      operationId: post_api_projects_id_members
+      description: 作成者と管理者だけが追加できる。1 人あたり 1 時間に 30 回まで（追加できなかった要求も数える）。
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [loginName]
+              properties:
+                loginName:
+                  type: string
+                  description: 追加する人のログイン名。前後の空白は除く。
+      responses:
+        '200':
+          description: 既に参加者だった（変更なし）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectMember'
+        '201':
+          description: 追加した
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectMember'
+        '400':
+          description: ログイン名が空
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未認証
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 作成者でも管理者でもない参加者
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: プロジェクトが無い、参加していない、またはそのログイン名の人がいない
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: 追加の回数の上限
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+      - apiKeyAuth: []
+  /api/projects/{id}/members/{userId}:
+    delete:
+      summary: プロジェクトの参加者の削除
+      operationId: delete_api_projects_id_members_userid
+      description: |
+        作成者と管理者は参加者を外せる。参加者は自分だけを外せる（抜ける）。作成者は外せない。
+        外れた人は、そのプロジェクトのアイテムなどを使えなくなり、そのプロジェクト用の API キーも 401 になる。
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '204':
+          description: 削除成功（本文なし）
+        '400':
+          description: 作成者は外せない
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未認証
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: ほかの参加者を外そうとした
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: プロジェクトが無い、参加していない、または対象が参加者ではない
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
       - apiKeyAuth: []
   /api/projects/{id}/ai-chat-images:
     post:
       summary: プロジェクト AI チャット用画像のアップロード
       operationId: post_api_projects_id_ai_chat_images
       description: |
-        ログインが必要。compose 用に jpeg/png/gif/webp を 1 件アップロードする（各 5MiB 以下）。
-        応答の `id` を続く `POST /api/projects/{id}/ai-chat` の `imageIds` に渡す。
+        ログインが必要。compose 用に jpeg/png/gif/webp の画像（5MiB 以下）、または video/mp4・video/webm・video/quicktime の動画（25MiB 以下）を 1 件アップロードする。
+        形式は宣言と先頭バイトの両方で確かめる。応答の `id` を続く `POST /api/projects/{id}/ai-chat` の `imageIds` に渡す。
         PDF 不可。フィールド名は `file` のみ。
+        未送信（メッセージに紐づけ前）のアップロードは、ユーザー×プロジェクトごとに 20 件・合計 100MiB まで（超えると 400）。
+        動画は AI（LLM）へは渡さず、「動画を添付しました」という文言だけが文脈に加わる。
+        添付と同じ同時実行枠（4）を使い、枠が無ければ即 503。アップロードの読み書き期限は 150 秒。
       parameters:
       - name: id
         in: path
@@ -3722,7 +4272,6 @@ paths:
                 $ref: '#/components/schemas/ErrorMessage'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/projects/{id}/ai-chat-images/{iid}/content:
     get:
@@ -3753,7 +4302,7 @@ paths:
         description: 前回応答の ETag。一致すれば 304
       responses:
         '200':
-          description: 画像バイト
+          description: 画像または動画のバイト（`Range` に対応し、動画のシークができる）
           headers:
             ETag:
               schema:
@@ -3781,6 +4330,18 @@ paths:
                 type: string
                 format: binary
             image/webp:
+              schema:
+                type: string
+                format: binary
+            video/mp4:
+              schema:
+                type: string
+                format: binary
+            video/webm:
+              schema:
+                type: string
+                format: binary
+            video/quicktime:
               schema:
                 type: string
                 format: binary
@@ -3813,7 +4374,6 @@ paths:
                 $ref: '#/components/schemas/ErrorMessage'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/projects/{id}/ai-chat:
     get:
@@ -3874,7 +4434,6 @@ paths:
         description: プロジェクト ID
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
     post:
       summary: プロジェクト AI チャット送信
@@ -3884,6 +4443,7 @@ paths:
         （`search_items`: キーワード・ステータス・ラベル等でアイテム検索、`get_item`: ラベルを含むアイテムを開く）で調べてから答える。既定ではツールの対象は URL のプロジェクトに限り、
         呼び出したユーザーが閲覧できるアイテムだけを返す（ゴミ箱は対象外、アーカイブ済みは含む）。
         `crossProjectSearch: true` のとき、読取ツールだけをアイテム単位の `CanView` を満たす全プロジェクトへ広げる（提案・適用・会話所属は URL プロジェクトのまま）。
+        `search_items` のラベルは名前で指定する。指定できるのは、検索するプロジェクトにあるラベルの名前。
         保存するのは、ユーザーのメッセージと最後の回答だけ。失敗したときは履歴に足さない。アイテムは書き換えない。
 
         `focusItemNumber` は、アイテム詳細から送るときに付ける。URL プロジェクトの番号で引けて、呼び出したユーザーが閲覧できるときだけ、
@@ -3926,7 +4486,7 @@ paths:
         保存はターン完了後。提案は `done` の `assistant.proposals` に含む。
 
         エラーの順序: 401 → 415 → 400（本文）→ 400／404（プロジェクト）→ 404（会話）→ 503 → 429 `ai_credit_limit` →
-        429 `ai_busy`（同じユーザーのプロジェクトチャットが実行中）→ 429 `ai_rate_limit` → 429 `ai_busy`（同時実行の枠なし）→ 502／500。
+        429 `ai_busy`（同じユーザーのプロジェクトチャットが実行中）→ 429 `ai_rate_limit` → 429 `ai_daily_limit` → 429 `ai_busy`（同時実行の枠なし）→ 502／500。
         `code` が付くのは 415・429・502 と、500 のうち `server_error`（回答の保存の失敗、ツールの中のデータベースの失敗）、
         503 のうち `ai_not_configured`。モデルを呼ぶ前のデータベースの失敗の 500 と、50 秒の制限時間に達したときの 503
         （「処理がタイムアウトしました。」。ストリームの要求では付かない）は `message` だけ。400・401・404 も `message` だけ。
@@ -4002,6 +4562,7 @@ paths:
           description: |
             アプリ内トークン上限到達（code=ai_credit_limit）、
             利用者別レート制限超過（code=ai_rate_limit。ユーザーのメッセージ 1 件につき 1 回分）、
+            1 人ごとの 1 日の上限（code=ai_daily_limit。アイテムのチャットと合計で数える。既定 20 件。admin は対象外）、
             または混雑（code=ai_busy。同じユーザーのプロジェクトチャットが実行中、もしくは全機能で共有する同時実行の枠が無い）。
           content:
             application/json:
@@ -4052,7 +4613,6 @@ paths:
           `1` のときレスポンスを SSE にする（`Accept: text/event-stream` と同義）。
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         required: true
@@ -4141,7 +4701,6 @@ paths:
         description: プロジェクト ID
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/projects/{id}/ai-conversations:
     get:
@@ -4195,7 +4754,6 @@ paths:
         description: プロジェクト ID
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/projects/{id}/ai-conversations/{cid}:
     get:
@@ -4259,7 +4817,6 @@ paths:
         description: 会話 ID
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
     delete:
       summary: プロジェクト AI チャットの会話を 1 つ削除
@@ -4307,14 +4864,13 @@ paths:
         description: 会話 ID
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/projects/{id}/ai-proposals/{pid}:
     patch:
       summary: プロジェクト AI チャットの提案の状態を変える
       operationId: patch_api_projects_id_ai_proposals_pid
       description: |
-        ログインが必要。呼び出したユーザー自身の、そのプロジェクトの提案の状態だけを変える（アイテムは変えない。適用は画面が既存のアイテムの API で行う）。
+        ログインが必要。呼び出したユーザー自身の、そのプロジェクトの提案の状態だけを変える（アイテムは変えない。適用は画面が既存のアイテム・列・繰り返しルールの API で行う）。
         許す変更: pending→applied（確保）、pending→dismissed（破棄）、applied→pending（確保の解放。createdItemNumber も createdRecurringRuleId も無いときだけ）、
         applied→applied + createdItemNumber（item_create の結果の記録。1 回だけ）、または applied→applied + createdRecurringRuleId（recurring_create の結果の記録。1 回だけ）。それ以外は 409 で、本文に現在の提案。
         AI を呼ばないので、AI の利用制限・ANTHROPIC_API_KEY は関係しない。
@@ -4400,7 +4956,6 @@ paths:
         description: 提案 ID
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/public-config:
     get:
@@ -4409,7 +4964,7 @@ paths:
       responses:
         '200':
           description: >-
-            成功。`publicOrigin` に加え、FIREBASE_API_KEY / FIREBASE_AUTH_DOMAIN / FIREBASE_PROJECT_ID
+            成功。Google 設定時のみ `googleClientId`、GitHub ログイン設定時のみ `githubLogin: true`、Apple ログイン設定時のみ `appleLogin: true`、会員登録が有効なときのみ `signup: true` を返す。`publicOrigin` に加え、FIREBASE_API_KEY / FIREBASE_AUTH_DOMAIN / FIREBASE_PROJECT_ID
             が揃うときだけ `firebase: { apiKey, authDomain, projectId }` を含む（欠けるときはキー省略）。
           content:
             application/json:
@@ -4438,6 +4993,7 @@ paths:
                       format: int64
                     name:
                       type: string
+                    projectId: {type: integer, format: int64, minimum: 1, description: 限定キーのみ}
                     keyPrefix:
                       type: string
                     createdAt:
@@ -4448,7 +5004,7 @@ paths:
                       format: date-time
                       nullable: true
         '401':
-          description: Cookie 無し／無効（API キー・Basic のみ不可）
+          description: Cookie 無し／無効（API キー のみ不可）
           content:
             application/json:
               schema:
@@ -4501,7 +5057,69 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '401':
-          description: Cookie 無し／無効（API キー・Basic のみ不可）
+          description: Cookie 無し／無効（API キー のみ不可）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+      description: セッション Cookie 必須（COOKIE_ONLY）。DB にはハッシュのみ保存。
+  /api/users/me/api-keys/projects/{projectId}:
+    post:
+      summary: プロジェクト限定 API キー発行（平文はこの応答のみ）
+      operationId: post_api_users_me_api_keys_projects_projectId
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema: {type: integer, format: int64, minimum: 1}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+      responses:
+        '201':
+          description: 発行成功（`apiKey` は平文・このレスポンスのみ）
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [id, name, keyPrefix, apiKey, createdAt, projectId]
+                properties:
+                  id:
+                    type: integer
+                    format: int64
+                  name:
+                    type: string
+                  keyPrefix:
+                    type: string
+                  projectId: {type: integer, format: int64, minimum: 1}
+                  apiKey:
+                    type: string
+                  createdAt:
+                    type: string
+                    format: date-time
+        '400':
+          description: 名前不正
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: プロジェクトが存在しない、または参加していない
+        '401':
+          description: Cookie 無し／無効（API キー のみ不可）
           content:
             application/json:
               schema:
@@ -4524,7 +5142,7 @@ paths:
         '204':
           description: 失効成功
         '401':
-          description: Cookie 無し／無効（API キー・Basic のみ不可）
+          description: Cookie 無し／無効（API キー のみ不可）
           content:
             application/json:
               schema:
@@ -4559,7 +5177,6 @@ paths:
         description: 対象プロジェクト（省略時はアクティブプロジェクト）
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
     post:
       summary: 繰り返しルール作成
@@ -4585,7 +5202,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         required: true
@@ -4631,7 +5247,6 @@ paths:
         description: 対象プロジェクト（省略時はアクティブプロジェクト）
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         required: true
@@ -4659,7 +5274,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/recurring/run:
     post:
@@ -4713,7 +5327,6 @@ paths:
                 $ref: '#/components/schemas/JsonValue'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
     post:
       summary: スプリント作成
@@ -4739,7 +5352,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         required: true
@@ -4769,7 +5381,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
     patch:
       summary: スプリント更新
@@ -4801,7 +5412,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         content:
@@ -4829,7 +5439,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/sprints/{id}/activate:
     post:
@@ -4862,7 +5471,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/sprints/{id}/complete:
     post:
@@ -4895,7 +5503,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/sprint-weekly-rules:
     get:
@@ -4928,7 +5535,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/sprint-weekly-rules/{id}:
     patch:
@@ -4980,7 +5586,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/sprints/run-weekly:
     post:
@@ -5047,7 +5652,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         content:
@@ -5096,7 +5700,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
     post:
       summary: カバレッジ記録を追加
@@ -5135,7 +5738,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         required: true
@@ -5187,7 +5789,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
     delete:
       summary: カバレッジ記録を削除
@@ -5228,7 +5829,131 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
+      - apiKeyAuth: []
+  /api/code-line-records:
+    get:
+      summary: プロジェクト別コード行数記録一覧
+      description: 直近200件（新しい順）。
+      operationId: get_api_code_line_records
+      parameters:
+      - name: projectId
+        in: query
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodeLineRecordList'
+        '400':
+          description: projectId 不正・未指定
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未認証
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: プロジェクトなし
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+      - apiKeyAuth: []
+    post:
+      summary: コード行数記録を追加
+      operationId: post_api_code_line_records
+      parameters:
+      - name: projectId
+        in: query
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '201':
+          description: 作成成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodeLineRecord'
+        '400':
+          description: 入力不正
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未認証
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: プロジェクトなし
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+      - apiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CodeLineRecordCreate'
+  /api/code-line-records/{id}:
+    delete:
+      summary: コード行数記録を削除
+      operationId: delete_api_code_line_records_id
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: projectId
+        in: query
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '204':
+          description: 削除成功
+        '400':
+          description: ID・projectId 不正
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未認証
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 記録またはプロジェクトなし
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
       - apiKeyAuth: []
   /api/perf-records:
     get:
@@ -5272,7 +5997,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
     post:
       summary: パフォーマンス計測記録を追加
@@ -5311,7 +6035,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         required: true
@@ -5363,7 +6086,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
     delete:
       summary: パフォーマンス計測記録を削除
@@ -5404,7 +6126,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/archive:
     get:
@@ -5460,7 +6181,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/archive/auto-archive:
     post:
@@ -5517,7 +6237,6 @@ paths:
                 $ref: '#/components/schemas/JsonValue'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/trash/purge:
     post:
@@ -5665,12 +6384,13 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
   /api/users:
     get:
       summary: ユーザー一覧
       operationId: get_api_users
+      description: |
+        管理者には全員を返す。それ以外の人には、自分と、同じプロジェクトの参加者だけを返す。その場合、自分以外の `role` は含まない。
       responses:
         '200':
           description: 成功
@@ -5680,7 +6400,6 @@ paths:
                 $ref: '#/components/schemas/JsonValue'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
     post:
       summary: ユーザー作成
@@ -5712,7 +6431,6 @@ paths:
                 $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         content:
@@ -5777,7 +6495,6 @@ paths:
           type: integer
       security:
       - cookieAuth: []
-      - basicAuth: []
       - apiKeyAuth: []
       requestBody:
         content:
@@ -5810,30 +6527,50 @@ paths:
         member は users PATCH 自体が管理者限定のため、自己 password も 403（変更は POST /api/auth/change-password）。
         本人のパスワード変更失敗はログイン用レート制限を共有し、ロック時は 429。
 components:
+  requestBodies:
+    GoogleCredential:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [idToken]
+            properties:
+              idToken: {type: string, writeOnly: true}
   securitySchemes:
     cookieAuth:
       type: apiKey
       in: cookie
       name: sb_session
       description: アプリのセッション Cookie（SessionCookieName）。
-    basicAuth:
-      type: http
-      scheme: basic
-      description: users テーブルの login_name / password。Cookie / API キーが無いときミドルウェアが検証する（セッションは発行しない）。主に curl・エージェント等の非ブラウザ向けだが、`Sec-Fetch-Site` 付きのブラウザの Basic も同じく検証する。連続 5 回失敗で、接続元 IP ごと（IPv6 は /64 ごと）、およびログイン名と接続元の組ごとに 15 分ロック（ログイン・API キーとは別カウンタ）。ロック中は正しい資格情報でも 401（`sessionOptional` の経路は匿名扱い）。本番 nginx Basic（AUTH_*）とは別。過渡的に受理（MVP）。
     apiKeyAuth:
       type: apiKey
       in: header
       name: X-Api-Key
       description: >-
-        ユーザー発行の API キー（平文は `sbk_` + hex）。`Authorization: Bearer sbk_…` でも可（非 `sbk_` Bearer は API キーとみなさない）。
-        Cookie が無いときミドルウェアが検証する（セッションは発行しない）。連続 5 回失敗で IP（+ key_prefix）ごと 15 分ロック（login/Basic とは別カウンタ）。
-        失効・未知・disabled は必須経路で 401。`sessionOptional` では匿名続行。change-password / logout-all / api-keys CRUD では不可（COOKIE_ONLY）。
+        ユーザー発行の API キー（共通は `sbk_`、限定は `sbk_p_` の後に hex）。`Authorization: Bearer sbk_…` でも可（非 `sbk_` Bearer は API キーとみなさない）。
+        共通キーは有効な Cookie が無いときに検証する。限定キーは Cookie より優先し、対象外の操作には 403 を返す。projectId の省略時は対象を補完する（セッションは発行しない）。連続 5 回失敗で IP（+ key_prefix）ごと 15 分ロック（login とは別カウンタ）。
+        失効・未知・disabled は認証が必要な経路で 401。change-password / logout-all / api-keys CRUD では不可（COOKIE_ONLY）。
     schedulerJobToken:
       type: apiKey
       in: header
       name: X-Scheduler-Token
       description: Cloud Scheduler 向け共有トークン（サーバ環境変数 SCHEDULER_JOB_TOKEN と一致。32 バイト以上が必須で、未満だとサーバーは起動しない）。誤ったトークンは IP 単位で数え、15 分以内に 5 回で 15 分間、トークンでの認証を通さない（正しいトークンも 403。管理者セッションは通る）
   schemas:
+    ProjectMember:
+      type: object
+      required: [id, loginName, displayName, isCreator]
+      properties:
+        id:
+          type: integer
+        loginName:
+          type: string
+        displayName:
+          type: string
+        isCreator:
+          type: boolean
+          description: プロジェクトの作成者か。作成者は参加者から外せない。
     Error:
       type: object
       required:
@@ -5925,7 +6662,7 @@ components:
       additionalProperties: false
     ProjectAIChatImage:
       type: object
-      description: プロジェクト AI チャット compose 用にアップロードした画像（未紐づけまたはメッセージ紐づけ後）。
+      description: プロジェクト AI チャット compose 用にアップロードした画像または動画（未紐づけまたはメッセージ紐づけ後）。
       required:
       - id
       - contentType
@@ -5937,7 +6674,7 @@ components:
           type: integer
         contentType:
           type: string
-          enum: [image/jpeg, image/png, image/gif, image/webp]
+          enum: [image/jpeg, image/png, image/gif, image/webp, video/mp4, video/webm, video/quicktime]
         byteSize:
           type: integer
         contentUrl:
@@ -6003,12 +6740,13 @@ components:
     ProjectAIProposal:
       type: object
       description: |
-        AI の提案。モデルの提案のツールが作り、回答と一緒に保存される。アイテムは変えない（適用は画面が既存のアイテムの API を利用者の権限で呼ぶ）。
+        AI の提案。モデルの提案のツールが作り、回答と一緒に保存される。アイテムは変えない（適用は画面が既存のアイテム・列・繰り返しルールの API を利用者の権限で呼ぶ）。
         status_change は itemNumber・itemTitle・columnId・columnName、description_edit は itemNumber・itemTitle・description・baseDescription（提案のときの説明）、
         item_create は title・description・columnId・columnName（常に Todo の列）、同一 turn のユーザー発話にリンクした sourceImageIds、適用後の createdItemNumber、
         recurring_create は recurringName・title・description・cron・timezone・columnId・columnName と適用後の createdRecurringRuleId、
         recurring_set_enabled は recurringRuleId・targetEnabled・baseEnabled、recurring_delete は recurringRuleId（表示用に recurringName・title を含むことがある）。
-        名前とタイトルは表示用で、判定には ID と番号を使う。
+        column_create は columnName（追加する列の名前。columnId は無い）。
+        名前とタイトルは表示用で、判定には ID と番号を使う（column_create の columnName だけは、適用時に作る列の名前）。
       required:
       - id
       - messageId
@@ -6030,6 +6768,7 @@ components:
           - recurring_create
           - recurring_set_enabled
           - recurring_delete
+          - column_create
         state:
           type: string
           enum:
@@ -6094,6 +6833,7 @@ components:
           - ai_not_configured
           - ai_credit_limit
           - ai_rate_limit
+          - ai_daily_limit
           - ai_busy
           - ai_failed
           - server_error
@@ -6146,6 +6886,7 @@ components:
       - approximate
       - period
       - configured
+      - daily
       properties:
         limitTokens:
           description: 上限。unlimited のとき null
@@ -6174,6 +6915,52 @@ components:
         configured:
           type: boolean
           description: ANTHROPIC_API_KEY の有無
+        daily:
+          description: 呼び出した人の、今日の残り件数。1 日の上限が掛からない人（admin）は null
+          oneOf:
+          - $ref: '#/components/schemas/AIDaily'
+          - type: 'null'
+      additionalProperties: false
+    AIDaily:
+      type: object
+      required:
+      - resetAt
+      - chat
+      - format
+      properties:
+        resetAt:
+          type: string
+          format: date-time
+          description: 件数が 0 に戻る時刻（次の日本時間 0 時）
+          example: '2026-12-25T00:00:00+09:00'
+        chat:
+          description: 「AIに聞く」（プロジェクトとアイテムのチャットの合計）。上限が無いとき null
+          oneOf:
+          - $ref: '#/components/schemas/AIDailyQuota'
+          - type: 'null'
+        format:
+          description: 文章の校正と AI での起票の合計。上限が無いとき null
+          oneOf:
+          - $ref: '#/components/schemas/AIDailyQuota'
+          - type: 'null'
+      additionalProperties: false
+    AIDailyQuota:
+      type: object
+      required:
+      - limit
+      - used
+      - remaining
+      properties:
+        limit:
+          type: integer
+          minimum: 1
+        used:
+          type: integer
+          minimum: 0
+        remaining:
+          type: integer
+          minimum: 0
+          description: 0 より小さくならない
       additionalProperties: false
     DoubledTextRepairResponse:
       type: object
@@ -6348,6 +7135,37 @@ components:
           default: directory
           description: Breakdown unit. Omitted or null means directory. Surrounding spaces are trimmed; an empty string or any other value is rejected with 400.
       additionalProperties: false
+    CodeLineRecord:
+      type: object
+      required: [id, projectId, productLines, testLines, branch, commitSha, note, createdByUserId, createdByName, createdAt]
+      properties:
+        id: {type: integer, format: int64}
+        projectId: {type: integer, format: int64}
+        productLines: {type: integer, format: int64}
+        testLines: {type: integer, format: int64}
+        branch: {type: string}
+        commitSha: {type: string}
+        note: {type: string}
+        createdByUserId: {type: integer, format: int64}
+        createdByName: {type: string}
+        createdAt: {type: string, format: date-time}
+    CodeLineRecordList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CodeLineRecord'
+    CodeLineRecordCreate:
+      type: object
+      required: [productLines, testLines, branch]
+      properties:
+        productLines: {type: integer, format: int64, minimum: 0, maximum: 1000000000}
+        testLines: {type: integer, format: int64, minimum: 0, maximum: 1000000000}
+        branch: {type: string, minLength: 1, maxLength: 200}
+        commitSha: {type: string, maxLength: 64}
+        note: {type: string, maxLength: 500}
     CoverageRecord:
       type: object
       required:

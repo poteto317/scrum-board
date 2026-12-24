@@ -96,3 +96,16 @@ func TestParseAILimitsAllSet(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 }
+
+func TestParseAILimitsPerDay(t *testing.T) {
+	for raw, want := range map[string]int{"": 20, " 5 ": 5, "0": 0, "10000": 10000, "-1": 20, "abc": 20, "10001": 20} {
+		chat := ParseAILimits(func(k string) string { return map[string]string{"AI_CHAT_DAILY_LIMIT": raw}[k] })
+		if chat.ChatPerDay != want || chat.FormatPerDay != 20 {
+			t.Errorf("chat %q: %+v", raw, chat)
+		}
+		format := ParseAILimits(func(k string) string { return map[string]string{"AI_FORMAT_DAILY_LIMIT": raw}[k] })
+		if format.FormatPerDay != want || format.ChatPerDay != 20 {
+			t.Errorf("format %q: %+v", raw, format)
+		}
+	}
+}

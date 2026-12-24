@@ -36,7 +36,7 @@ func (m *memoryRepo) CreateRecurringRule(_ context.Context, projectID int64, in 
 	if projectID <= 0 || !m.validProject(projectID) {
 		return RecurringRule{}, ErrProject
 	}
-	if !m.validColumn(fields.ColumnID) {
+	if !m.validColumn(projectID, fields.ColumnID) {
 		return RecurringRule{}, ErrColumn
 	}
 	now := time.Now().UTC()
@@ -62,7 +62,7 @@ func (m *memoryRepo) UpdateRecurringRule(_ context.Context, projectID, id int64,
 	if err != nil {
 		return RecurringRule{}, err
 	}
-	if p.ColumnID != nil && !m.validColumn(next.ColumnID) {
+	if p.ColumnID != nil && !m.validColumn(projectID, next.ColumnID) {
 		return RecurringRule{}, ErrColumn
 	}
 	next.UpdatedAt = time.Now().UTC()

@@ -9,11 +9,14 @@ import (
 )
 
 type handler struct {
+	google              googleAuth
+	github              gitHubAuth
+	apple               appleAuth
 	repo                Repository
 	formatter           ItemFormatter
 	chatter             ItemChatter
 	projectChatter      ProjectChatter
-	projectChats        *userInFlight
+	projectChats        *inFlight[int64]
 	slots               chan struct{}
 	publicOrigin        string
 	firebasePublic      *FirebasePublicConfig
@@ -22,14 +25,20 @@ type handler struct {
 	linkPreviewResolver *LinkPreviewResolver
 	blobs               BlobStorage
 	rateLimiter         AIRateLimiter
-	loginAttempts       LoginAttemptLimiter
-	// basicAttempts limits Authorization: Basic failures (same thresholds as login, separate counters
-	// so edge Basic resent by browsers cannot lock the login form — L-1001).
-	basicAttempts LoginAttemptLimiter
+	// aiDailyLimits is how often a user may use each kind a day (0 = no limit, admins have none).
+	aiDailyLimits map[AIDailyKind]int
+	// memberAdds limits how often a user may add a project member: each try tells whether a login name exists.
+	memberAdds    *slidingLimiter
+	loginAttempts LoginAttemptLimiter
 	// apiKeyAttempts limits API-key failures (same thresholds, separate counters).
 	apiKeyAttempts LoginAttemptLimiter
 	// firebaseAttempts limits Firebase exchange failures (same thresholds, separate counters).
 	firebaseAttempts LoginAttemptLimiter
+	// signUpConfig says whether people may create accounts; signUpAttempts limits the login names they
+	// ask for in vain per client IP (same thresholds, separate counters).
+	signUpConfig   SignUpConfig
+	signUpAttempts LoginAttemptLimiter
+	signUps        *inFlight[string] // by network
 	// schedulerAttempts limits X-Scheduler-Token failures per client IP (same thresholds, separate counters).
 	schedulerAttempts LoginAttemptLimiter
 	// checkPassword compares a bcrypt hash; injectable so tests can pin "always compare once" (L-085).
@@ -41,6 +50,9 @@ type handler struct {
 	historyTurns      int
 	schedulerJobToken string
 	attachmentSlots   chan struct{}
+	// videoHold bounds the videos held in memory between the read and the end of the write (see
+	// getAttachmentContent). nil means no bound (a handler built by hand in a test).
+	videoHold chan struct{}
 	// attachmentSlotWait is how long GET content may wait for a slot when attachmentSlotWaitSet; unset
 	// (the zero value) means the default (see contentSlotWait).
 	attachmentSlotWait    time.Duration
@@ -83,6 +95,11 @@ func WithPublicOrigin(origin string) Option {
 	return func(h *handler) { h.publicOrigin = NormalizePublicOrigin(origin) }
 }
 
+// WithSignUp opens or closes sign-up (closed by default).
+func WithSignUp(cfg SignUpConfig) Option {
+	return func(h *handler) { h.signUpConfig = cfg }
+}
+
 // WithPRTitleResolver injects PR title resolution for tests; production uses GitHub with optional GITHUB_TOKEN.
 func WithPRTitleResolver(r *PRTitleResolver) Option {
 	return func(h *handler) { h.prTitleResolver = r }
@@ -99,7 +116,7 @@ func WithBlobStorage(store BlobStorage) Option {
 	return func(h *handler) { h.blobs = store }
 }
 
-// WithAILimits applies message/history caps and installs a sliding rate limiter from RatePerMinute (0 = off).
+// WithAILimits applies message/history caps and the daily limits, and installs a sliding rate limiter from RatePerMinute (0 = off).
 // ChatMaxOutputTokens is applied by wiring at aichat.New (the handler does not own the chatter client);
 // the handler keeps it too, to estimate how many project chat model calls the credit left allows.
 // If both WithAILimits and WithAIRateLimiter are used, pass WithAIRateLimiter after this so the custom limiter wins.
@@ -115,6 +132,7 @@ func WithAILimits(l AILimits) Option {
 			h.chatMaxOutputTokens = int64(l.ChatMaxOutputTokens)
 		}
 		h.rateLimiter = NewSlidingAIRateLimiter(l.RatePerMinute)
+		h.aiDailyLimits = l.perDay()
 	}
 }
 
@@ -133,15 +151,6 @@ func WithLoginAttemptLimiter(l LoginAttemptLimiter) Option {
 	return func(h *handler) {
 		if l != nil {
 			h.loginAttempts = l
-		}
-	}
-}
-
-// WithBasicAuthAttemptLimiter injects a custom Basic-auth failure limiter (tests). Nil keeps the current limiter.
-func WithBasicAuthAttemptLimiter(l LoginAttemptLimiter) Option {
-	return func(h *handler) {
-		if l != nil {
-			h.basicAttempts = l
 		}
 	}
 }
@@ -216,6 +225,16 @@ func WithAttachmentConcurrency(n int) Option {
 	}
 }
 
+// withVideoHoldLimit sets how many videos may be held in memory at once (tests; n < 1 uses maxHeldVideos).
+func withVideoHoldLimit(n int) Option {
+	return func(h *handler) {
+		if n < 1 {
+			n = maxHeldVideos
+		}
+		h.videoHold = make(chan struct{}, n)
+	}
+}
+
 // WithAttachmentSlotWait sets how long GET content waits for a free attachment slot (tests).
 // d <= 0 means do not wait: respond 503 at once when every slot is busy.
 func WithAttachmentSlotWait(d time.Duration) Option {
@@ -245,26 +264,31 @@ func (h handler) now() time.Time {
 
 func NewHandler(repo Repository, opts ...Option) http.Handler {
 	h := handler{
-		repo:              repo,
-		slots:             make(chan struct{}, maxConcurrentFormats),
-		projectChats:      newUserInFlight(),
-		blobs:             UnavailableBlobStorage{},
-		rateLimiter:       NewNoopAIRateLimiter(),
-		loginAttempts:     NewMemoryLoginAttemptLimiter(),
-		basicAttempts:     NewMemoryLoginAttemptLimiter(),
+		repo:          repo,
+		slots:         make(chan struct{}, maxConcurrentFormats),
+		projectChats:  newInFlight[int64](),
+		blobs:         UnavailableBlobStorage{},
+		rateLimiter:   NewNoopAIRateLimiter(),
+		loginAttempts: NewMemoryLoginAttemptLimiter(),
+		memberAdds:    newSlidingLimiter(memberAddsPerHour, time.Hour),
+
 		apiKeyAttempts:    NewMemoryLoginAttemptLimiter(),
 		firebaseAttempts:  NewMemoryLoginAttemptLimiter(),
 		schedulerAttempts: NewMemoryLoginAttemptLimiter(),
+		signUpAttempts:    NewMemoryLoginAttemptLimiter(),
+		signUps:           newInFlight[string](),
 		checkPassword:     CheckPassword,
 		credSuccessCache:  newCredentialSuccessCache(),
 		messageMax:        maxAIChatMessageLen,
 		historyTurns:      maxAIChatHistoryTurns,
 		schedulerJobToken: HandlerTestSchedulerToken,
 		attachmentSlots:   make(chan struct{}, attachmentMaxConcurrent),
+		videoHold:         make(chan struct{}, maxHeldVideos),
 		// prTitleResolver / linkPreviewResolver nil by default so unit tests do not hit the network;
 		// wire in production via WithPRTitleResolver / WithLinkPreviewResolver.
 	}
 	h.chatMaxOutputTokens = int64(DefaultAIChatMaxOutputTokens)
+	h.aiDailyLimits = DefaultAILimits().perDay()
 	h.etagMemo = newETagMemo()
 	for _, opt := range opts {
 		opt(&h)
@@ -273,7 +297,7 @@ func NewHandler(repo Repository, opts ...Option) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "no-store")
-		secured.ServeHTTP(w, r)
+		secured.ServeHTTP(w, r.WithContext(withProjectAccess(r.Context(), projectAccess{})))
 	})
 }
 
@@ -287,7 +311,7 @@ type routeRegistrar interface {
 // test can ask the real router which pattern a request matches.
 func routes(h handler) *http.ServeMux {
 	mux := http.NewServeMux()
-	registerAllRoutes(mux, h)
+	registerAllRoutes(projectKeyRoutes{mux}, h)
 	return mux
 }
 
@@ -297,6 +321,9 @@ func registerAllRoutes(mux routeRegistrar, h handler) {
 	registerBoardRoutes(mux, h)
 	registerItemRoutes(mux, h)
 	registerAuthRoutes(mux, h)
+	registerGoogleRoutes(mux, h)
+	registerGitHubRoutes(mux, h)
+	registerAppleRoutes(mux, h)
 	registerAPIKeyRoutes(mux, h)
 	registerUserRoutes(mux, h)
 	registerProjectAIChatRoutes(mux, h)
@@ -304,8 +331,10 @@ func registerAllRoutes(mux routeRegistrar, h handler) {
 	registerProjectAIConversationRoutes(mux, h)
 	registerProjectAIProposalRoutes(mux, h)
 	registerProjectRoutes(mux, h)
+	registerProjectMemberRoutes(mux, h)
 	registerSprintRoutes(mux, h)
 	registerCoverageRoutes(mux, h)
+	registerCodeLineRoutes(mux, h)
 	registerPerfRoutes(mux, h)
 	registerArchiveRoutes(mux, h)
 	registerCommentRoutes(mux, h)
@@ -397,22 +426,36 @@ func (h handler) board(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b.Items = filtered
+	if pid := scopedProjectID(r.Context()); pid != 0 {
+		// A key of one project does not tell which project its owner is looking at.
+		b.Settings.ActiveProjectID = pid
+	}
 	ticket.remember(replyJSONWithETag(w, r, boardResponse(b)))
 }
 
 // boardMeta returns columns and resolved settings without items (no per-item ACL applies).
-// projectId is intentionally not read: columns and settings do not depend on the project.
 func (h handler) boardMeta(w http.ResponseWriter, r *http.Request) {
 	ticket, done := h.tryRevisionNotModified(w, r)
 	if done {
 		return
 	}
-	meta, err := h.repo.BoardMeta(r.Context())
+	meta, err := h.boardMetaForRequest(r)
 	if err != nil {
 		fail(w, err)
 		return
 	}
 	ticket.remember(replyJSONWithETag(w, r, meta))
+}
+
+func (h handler) boardMetaForRequest(r *http.Request) (BoardMeta, error) {
+	pid, scoped, err := optionalQueryProjectID(r)
+	if err != nil {
+		return BoardMeta{}, err
+	}
+	if scoped {
+		return h.repo.BoardMetaForProject(r.Context(), pid)
+	}
+	return h.repo.BoardMeta(r.Context())
 }
 
 func (h handler) boardForRequest(r *http.Request) (Board, error) {
@@ -453,8 +496,36 @@ func optionalQueryProjectID(r *http.Request) (projectID int64, ok bool, err erro
 	return pid, true, nil
 }
 
-// requireQueryProjectID requires ?projectId= for project-scoped list APIs (coverage, perf, …).
-func (h handler) requireQueryProjectID(w http.ResponseWriter, r *http.Request) (int64, bool) {
+// usableQueryProjectID is the project of ?projectId=; ok is false when it is omitted. A project the
+// caller may not use is ErrProject, like one that does not exist.
+func (h handler) usableQueryProjectID(r *http.Request) (projectID int64, ok bool, err error) {
+	pid, scoped, err := optionalQueryProjectID(r)
+	if err != nil || !scoped {
+		return 0, false, err
+	}
+	projects, err := h.repo.ListProjects(r.Context())
+	if err != nil {
+		return 0, false, err
+	}
+	if !projectIDExists(projects, pid) {
+		return 0, false, ErrProject
+	}
+	return pid, true, nil
+}
+
+// resolveQueryProjectID is the project of ?projectId=. Without it the active project is used, which
+// is 0 for a caller without any project. A project the caller may not use is ErrProject.
+func (h handler) resolveQueryProjectID(r *http.Request) (int64, error) {
+	pid, scoped, err := h.usableQueryProjectID(r)
+	if err != nil || scoped {
+		return pid, err
+	}
+	return h.activeProjectForByNumber(r.Context())
+}
+
+// queryProjectID requires ?projectId= to be a positive id. It answers 400 itself.
+// It does not check that the project exists.
+func queryProjectID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	pid, scoped, err := optionalQueryProjectID(r)
 	if err != nil {
 		invalid(w, "projectId は正の整数で指定してください。")
@@ -462,6 +533,15 @@ func (h handler) requireQueryProjectID(w http.ResponseWriter, r *http.Request) (
 	}
 	if !scoped {
 		invalid(w, "projectId を指定してください。")
+		return 0, false
+	}
+	return pid, true
+}
+
+// requireQueryProjectID requires ?projectId= to name an existing project. It answers 400 or 404 itself.
+func (h handler) requireQueryProjectID(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	pid, ok := queryProjectID(w, r)
+	if !ok {
 		return 0, false
 	}
 	projects, listErr := h.repo.ListProjects(r.Context())
@@ -486,13 +566,7 @@ func (h handler) updateBoardSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if in.PasswordMaxAgeDays != nil {
-		actor, ok := CurrentUser(r.Context())
-		if !ok {
-			reply(w, 401, map[string]string{"message": msgLoginRequired})
-			return
-		}
-		if actor.Role != RoleAdmin {
-			reply(w, 403, map[string]string{"message": msgForbidden})
+		if _, ok := requireAdmin(w, r); !ok {
 			return
 		}
 		if *in.PasswordMaxAgeDays < 0 {
@@ -514,7 +588,12 @@ func (h handler) updateBoardSettings(w http.ResponseWriter, r *http.Request) {
 		invalid(w, "activeProjectId は正のプロジェクト ID を指定してください。")
 		return
 	}
-	settings, items, err := h.repo.PatchBoardSettings(r.Context(), in)
+	projectID, _, err := h.usableQueryProjectID(r)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	settings, items, err := h.repo.PatchBoardSettings(r.Context(), in, projectID)
 	if err != nil {
 		fail(w, err)
 		return
@@ -625,9 +704,8 @@ func (h handler) getItemByNumber(w http.ResponseWriter, r *http.Request) {
 	ticket.remember(replyJSONWithETag(w, r, card))
 }
 func (h handler) batchPRTitles(w http.ResponseWriter, r *http.Request) {
-	user, ok := CurrentUser(r.Context())
+	user, ok := requireUser(w, r)
 	if !ok {
-		reply(w, http.StatusUnauthorized, map[string]string{"message": msgLoginRequired})
 		return
 	}
 	userPtr := &user
@@ -686,39 +764,17 @@ func (h handler) createColumn(w http.ResponseWriter, r *http.Request) {
 		invalid(w, "列名は1〜60文字で入力してください。")
 		return
 	}
-	c, e := h.repo.CreateColumn(r.Context(), in.Name)
+	projectID, err := h.resolveQueryProjectID(r)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	c, e := h.repo.CreateColumn(r.Context(), projectID, in.Name)
 	if e != nil {
 		fail(w, e)
 		return
 	}
 	reply(w, 201, c)
-}
-
-func (h handler) setColumnProjects(w http.ResponseWriter, r *http.Request) {
-	if _, ok := requireAdmin(w, r); !ok {
-		return
-	}
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id <= 0 {
-		fail(w, ErrColumn)
-		return
-	}
-	var in struct {
-		ProjectIDs []int64 `json:"projectIds"`
-	}
-	if !decode(w, r, &in) {
-		return
-	}
-	if !validScope(in.ProjectIDs) {
-		fail(w, errColumnScope)
-		return
-	}
-	col, err := h.repo.SetColumnProjects(r.Context(), id, in.ProjectIDs)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	reply(w, 200, col)
 }
 
 func (h handler) reorderColumns(w http.ResponseWriter, r *http.Request) {
@@ -733,17 +789,15 @@ func (h handler) reorderColumns(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	var cols []Column
+	var projectID int64
 	var err error
 	if in.ProjectID != nil {
-		if *in.ProjectID <= 0 {
-			fail(w, ErrProject)
-			return
-		}
-		cols, err = h.repo.ReorderProjectColumns(r.Context(), *in.ProjectID, in.ColumnIDs)
-	} else {
-		cols, err = h.repo.ReorderColumns(r.Context(), in.ColumnIDs)
+		projectID = *in.ProjectID
+	} else if projectID, err = h.repo.ActiveProjectID(r.Context()); err != nil {
+		fail(w, err)
+		return
 	}
+	cols, err := h.repo.ReorderColumns(r.Context(), projectID, in.ColumnIDs)
 	if err != nil {
 		fail(w, err)
 		return
@@ -788,10 +842,17 @@ func (h handler) createItem(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
+	if pid := scopedProjectID(r.Context()); pid != 0 {
+		if in.ProjectID != nil && *in.ProjectID != pid {
+			reply(w, 403, map[string]string{"message": msgForbidden})
+			return
+		}
+		in.ProjectID = &pid
+	}
 	if !h.prepareCreateItemTemplate(w, r, &in) {
 		return
 	}
-	var valid bool
+	var valid, ok bool
 	in.PRURLs, valid = normalizePRURLs(in.PRURLs)
 	if !valid {
 		invalid(w, msgInvalidPRURL)
@@ -827,7 +888,7 @@ func (h handler) createItem(w http.ResponseWriter, r *http.Request) {
 		invalid(w, msgInvalidSolution)
 		return
 	}
-	if !h.requireEditOnRelatedPeerDiff(w, r, nil, in.RelatedItems) {
+	if in.RelatedItems, ok = h.relatedItemsToSave(w, r, nil, in.RelatedItems); !ok {
 		return
 	}
 	labelIDs, _, labelErr := parseItemLabelIDs(in.LabelIDsRaw)
@@ -873,9 +934,17 @@ func (h handler) updateItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, msg := parseItemPatch(body)
-	// The peer check needs the store, so it runs here, before any message about a later field.
-	if p.RelatedItems != nil && !h.requireEditOnRelatedPeerDiff(w, r, existing.RelatedItems, *p.RelatedItems) {
+	if pid := scopedProjectID(r.Context()); pid != 0 && p.ProjectID != nil && *p.ProjectID != pid {
+		reply(w, 403, map[string]string{"message": msgForbidden})
 		return
+	}
+	// The peer check needs the store, so it runs here, before any message about a later field.
+	if p.RelatedItems != nil {
+		related, ok := h.relatedItemsToSave(w, r, existing.RelatedItems, *p.RelatedItems)
+		if !ok {
+			return
+		}
+		p.RelatedItems = &related
 	}
 	if msg != "" {
 		invalid(w, msg)
@@ -926,13 +995,13 @@ func registerBoardRoutes(mux routeRegistrar, h handler) {
 	mux.HandleFunc("PATCH /api/board/settings", h.updateBoardSettings)
 	mux.HandleFunc("GET /api/backlog", h.backlog)
 	mux.HandleFunc("PUT /api/backlog/order", h.reorderBacklog)
-	mux.HandleFunc("PUT /api/columns/{id}/projects", h.setColumnProjects)
 	mux.HandleFunc("POST /api/columns", h.createColumn)
 	mux.HandleFunc("PUT /api/columns/order", h.reorderColumns)
 }
 
 // registerItemRoutes registers the item (create, read, update, delete, order, status, assignee, ACL, refined) routes.
 func registerItemRoutes(mux routeRegistrar, h handler) {
+	mux.HandleFunc("GET /api/item-titles", h.itemTitles)
 	mux.HandleFunc("PUT /api/items/order", h.reorderItems)
 	mux.HandleFunc("POST /api/item-search", h.searchItems)
 	mux.HandleFunc("POST /api/items", h.createItem)

@@ -13,6 +13,7 @@ import (
 const (
 	msgLabelDuplicate = "同じ名前のラベルがすでにあります。"
 	msgLabelLimit     = "ラベルは200件までです。"
+	msgLabelMoveLimit = "移動先のラベルが上限の200件を超えるため、移動できません。移動先のラベルを減らすか、このアイテムのラベルを外してから移してください。"
 	msgLabelUnknown   = "ラベルを確認してください。"
 )
 
@@ -28,12 +29,6 @@ func fail(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, ErrNotFound):
 		reply(w, 404, map[string]string{"message": "アイテムが見つかりません。"})
-	case errors.Is(err, errColumnScope):
-		reply(w, 400, map[string]string{"message": "指定したプロジェクトではこのステータスを使用できません。"})
-	case errors.Is(err, errColumnInUse):
-		reply(w, 409, map[string]string{"message": "対象外のプロジェクトでこのステータスを使うアイテム（ゴミ箱・アーカイブを含む）または定期ルールがあります。"})
-	case errors.Is(err, errProjectInScope):
-		reply(w, 409, map[string]string{"message": "先にステータスの表示対象からプロジェクトを外してください。"})
 	case errors.Is(err, ErrColumn):
 		reply(w, 400, map[string]string{"message": "選択したステータスは存在しません。"})
 	case errors.Is(err, ErrColumnOrder):
@@ -62,6 +57,8 @@ func fail(w http.ResponseWriter, err error) {
 		reply(w, 400, map[string]string{"message": msgLabelUnknown})
 	case errors.Is(err, ErrLabelDuplicate):
 		reply(w, 409, map[string]string{"message": msgLabelDuplicate})
+	case errors.Is(err, ErrLabelMoveLimit):
+		reply(w, 409, map[string]string{"message": msgLabelMoveLimit})
 	case errors.Is(err, ErrLabelLimit):
 		reply(w, 409, map[string]string{"message": msgLabelLimit})
 	case errors.Is(err, ErrColumnMismatch):
@@ -70,6 +67,8 @@ func fail(w http.ResponseWriter, err error) {
 		reply(w, 409, map[string]string{"message": "アイテムの構成が変更されています。最新のボードを読み込んでからやり直してください。"})
 	case errors.Is(err, ErrBacklogMismatch):
 		reply(w, 409, map[string]string{"message": "バックログの構成が変更されています。最新を読み込んでからやり直してください。"})
+	case errors.Is(err, ErrProjectLimit):
+		replyCode(w, 409, "project_limit", msgProjectLimit)
 	case errors.Is(err, ErrProjectConflict):
 		reply(w, 409, map[string]string{"message": "アイテムまたはスプリントがあるプロジェクト、または最後のプロジェクトは削除できません。"})
 	case errors.Is(err, ErrProjectMismatch):
@@ -87,8 +86,22 @@ func fail(w http.ResponseWriter, err error) {
 		reply(w, 500, map[string]string{"message": "処理に失敗しました。時間をおいて再試行してください。"})
 	}
 }
+
+// failNotFound answers ErrNotFound as 404 with message. Any other error goes through fail.
+func failNotFound(w http.ResponseWriter, err error, message string) {
+	if errors.Is(err, ErrNotFound) {
+		reply(w, 404, map[string]string{"message": message})
+		return
+	}
+	fail(w, err)
+}
 func invalid(w http.ResponseWriter, message string) {
 	reply(w, 400, map[string]string{"message": message})
+}
+
+// replyCode answers with a message for the person and a code for the client.
+func replyCode(w http.ResponseWriter, status int, code, message string) {
+	reply(w, status, map[string]string{"message": message, "code": code})
 }
 
 // defaultJSONBodyMaxBytes caps ordinary JSON request bodies.
@@ -118,19 +131,14 @@ func decodeWithLimit(w http.ResponseWriter, r *http.Request, v any, maxBytes int
 	return true
 }
 func id(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	n, e := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if e != nil || n <= 0 {
-		invalid(w, "アイテムIDが不正です。")
-		return 0, false
-	}
-	return n, true
+	return pathID(w, r, "id", "アイテムIDが不正です。")
 }
 
-func pathPositiveInt64(w http.ResponseWriter, r *http.Request, name string) (int64, bool) {
-	raw := r.PathValue(name)
-	n, err := strconv.ParseInt(raw, 10, 64)
+// pathID reads the path value name as a positive id. It answers 400 with message itself.
+func pathID(w http.ResponseWriter, r *http.Request, name, message string) (int64, bool) {
+	n, err := strconv.ParseInt(r.PathValue(name), 10, 64)
 	if err != nil || n <= 0 {
-		invalid(w, "IDが不正です。")
+		invalid(w, message)
 		return 0, false
 	}
 	return n, true
@@ -174,10 +182,5 @@ func parsePositiveIDList(raw json.RawMessage, maxRaw int, dedupe bool) ([]int64,
 }
 
 func taskNumber(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	n, err := strconv.ParseInt(r.PathValue("number"), 10, 64)
-	if err != nil || n <= 0 {
-		invalid(w, "タスク番号が不正です。")
-		return 0, false
-	}
-	return n, true
+	return pathID(w, r, "number", "タスク番号が不正です。")
 }

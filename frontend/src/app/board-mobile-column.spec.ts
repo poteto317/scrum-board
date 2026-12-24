@@ -1,11 +1,13 @@
 import { provideRouter } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
-import { of, throwError } from 'rxjs';
+import { delay, of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Api } from './api';
 import { Board } from './board';
 import { normalizeBoardData } from './board-data';
 import { Column } from './models';
+import { ProjectSession } from './project-session';
+import { itemFixture } from './test/item-fixture';
 
 function columns(): Column[] {
   return [
@@ -19,26 +21,7 @@ function sample(settings: { cardLayout: 'pack' | 'free'; mobileBoardColumnId?: n
   return normalizeBoardData({
     columns: columns(),
     items: [
-      {
-        id: 1,
-        projectId: 1,
-        number: 1,
-        columnId: 1,
-        title: 'A',
-        description: '',
-        position: 0,
-        backlogPosition: 0,
-        offsetY: 40,
-        prUrls: [],
-        relatedItems: [],
-        assignee: '',
-        closeReason: '',
-        solution: '',
-        favorite: false,
-        dueAt: null,
-        createdAt: '',
-        updatedAt: '',
-      },
+      itemFixture({ id: 1, columnId: 1, title: 'A', position: 0, offsetY: 40 }),
     ],
     settings,
   });
@@ -146,6 +129,18 @@ describe('Board mobile column select', () => {
     expect(select.disabled).toBe(true);
   });
 
+  it('mobile: shows the saved column when the columns arrive after the select', async () => {
+    matchMediaMatches = true;
+    const late = of(sample({ cardLayout: 'pack', mobileBoardColumnId: 2 })).pipe(delay(1));
+    const f = mount({ board: () => late });
+    await vi.waitUntil(() => f.componentInstance.data().columns.length > 0);
+    f.detectChanges();
+    const select: HTMLSelectElement = f.nativeElement.querySelector(
+      'select[aria-label="表示するステータス"]',
+    );
+    expect(select.value).toBe('2');
+  });
+
   it('mobile: change persists and rolls back on failure', async () => {
     matchMediaMatches = true;
     const patchBoardSettings = vi.fn(() =>
@@ -154,8 +149,9 @@ describe('Board mobile column select', () => {
     const f = mount({ patchBoardSettings });
     await f.whenStable();
     f.detectChanges();
+    TestBed.inject(ProjectSession).activeId.set(1);
     await f.componentInstance.onMobileColumnChange('2');
-    expect(patchBoardSettings).toHaveBeenCalledWith({ mobileBoardColumnId: 2 });
+    expect(patchBoardSettings).toHaveBeenCalledWith({ mobileBoardColumnId: 2 }, 1);
     expect(f.componentInstance.selectedMobileColumnId()).toBe(2);
 
     const failing = vi.fn(() => throwError(() => ({ status: 500, message: 'fail' })));

@@ -1,4 +1,5 @@
 import type { ConversationRef } from './api';
+import { isGuestPage } from './guest-page';
 import { initialConversationTarget } from './project-ai-conversations';
 
 /**
@@ -14,14 +15,24 @@ export type AiChatFocusItem = {
 
 export type AiChatPageKind = 'board' | 'backlog' | 'detail' | 'other';
 
+/** クエリ、フラグメント、末尾のスラッシュを除いたパス。 */
+function routePath(url: string): string {
+  const path = url.split(/[?#]/)[0] || '/';
+  return path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path;
+}
+
+/** 専用画面 /ai-chat か。 */
+export function isAiChatPageRoute(url: string): boolean {
+  return routePath(url) === '/ai-chat';
+}
+
 /**
  * 右下「AIに聞く」FAB をマウントするルート（除外リスト）。
- * 除外: login・専用 /ai-chat・solution。それ以外は true（auth は見ない）。
+ * 除外: ログイン前の画面・専用 /ai-chat・solution。それ以外は true（auth は見ない）。
  */
 export function isAiChatRoute(url: string): boolean {
-  let path = url.split('?')[0] || '/';
-  if (path.length > 1 && path.endsWith('/')) path = path.slice(0, -1);
-  if (path === '/login' || path === '/ai-chat') return false;
+  const path = routePath(url);
+  if (isGuestPage(url) || isAiChatPageRoute(url)) return false;
   if (/^\/items\/\d+\/solution$/.test(path)) return false;
   return true;
 }

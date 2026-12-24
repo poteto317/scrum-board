@@ -51,11 +51,20 @@ func TestInitializeProjectsSeedsMainAndKeepsItemIdentity(t *testing.T) {
 	mustExec(t, db, `DROP TABLE IF EXISTS sprint_weekly_rules`)
 	mustExec(t, db, `DROP TABLE IF EXISTS recurring_rules`)
 	mustExec(t, db, `DROP TABLE IF EXISTS coverage_records`)
+	mustExec(t, db, `DROP TABLE IF EXISTS code_line_records`)
 	mustExec(t, db, `DROP TABLE IF EXISTS perf_records`)
 	mustExec(t, db, `DROP TABLE IF EXISTS project_ai_chat_images`)
 	mustExec(t, db, `DROP TABLE IF EXISTS project_ai_proposals`)
 	mustExec(t, db, `DROP TABLE IF EXISTS project_ai_messages`)
 	mustExec(t, db, `DROP TABLE IF EXISTS project_ai_conversations`)
+	mustExec(t, db, `DROP TABLE IF EXISTS project_members`)
+	mustExec(t, db, `DROP TABLE IF EXISTS user_active_projects`)
+	mustExec(t, db, `DROP TABLE IF EXISTS user_list_filters`)
+	mustExec(t, db, `DROP TABLE IF EXISTS user_header_menus`)
+	mustExec(t, db, `DROP TABLE item_labels`)
+	mustExec(t, db, `DROP TABLE labels`)
+	mustExec(t, db, `DROP TABLE project_board_settings`)
+	mustExec(t, db, `ALTER TABLE board_columns DROP FOREIGN KEY fk_board_columns_project`)
 	mustExec(t, db, `DROP TABLE projects`)
 
 	if err := r.InitializeProjects(ctx); err != nil {
@@ -139,7 +148,7 @@ func TestProjectScopeAndMoveMySQL(t *testing.T) {
 	if mainItem.ProjectID != projects[0].ID {
 		t.Fatalf("nil projectId: %+v", mainItem)
 	}
-	explicit, err := r.CreateItem(ctx, ItemInput{ColumnID: 1, Title: "other-card", ProjectID: &other.ID})
+	explicit, err := r.CreateItem(ctx, ItemInput{ColumnID: columnIn(t, r, other.ID, "Todo"), Title: "other-card", ProjectID: &other.ID})
 	if err != nil || explicit.ProjectID != other.ID {
 		t.Fatalf("explicit: %+v %v", explicit, err)
 	}
@@ -243,7 +252,7 @@ func TestProjectScopeAndMoveMySQL(t *testing.T) {
 	}
 
 	active := other.ID
-	settings, items, err := r.PatchBoardSettings(ctx, BoardSettingsPatch{ActiveProjectID: &active})
+	settings, items, err := r.PatchBoardSettings(ctx, BoardSettingsPatch{ActiveProjectID: &active}, 0)
 	if err != nil || items != nil || settings.ActiveProjectID != other.ID {
 		t.Fatalf("patch active: %+v items=%v err=%v", settings, items, err)
 	}
@@ -293,7 +302,7 @@ func TestActiveProjectSettingsMySQL(t *testing.T) {
 	}
 
 	layout := CardLayoutFree
-	settings, items, err := r.PatchBoardSettings(ctx, BoardSettingsPatch{CardLayout: &layout})
+	settings, items, err := r.PatchBoardSettings(ctx, BoardSettingsPatch{CardLayout: &layout}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -314,15 +323,18 @@ func TestActiveProjectSettingsMySQL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	settings, items, err = r.PatchBoardSettings(ctx, BoardSettingsPatch{ActiveProjectID: &other.ID})
-	if err != nil || items != nil || settings.ActiveProjectID != other.ID || settings.CardLayout != CardLayoutFree {
+	settings, items, err = r.PatchBoardSettings(ctx, BoardSettingsPatch{ActiveProjectID: &other.ID}, 0)
+	if err != nil || items != nil || settings.ActiveProjectID != other.ID || settings.CardLayout != CardLayoutPack {
 		t.Fatalf("active patch: %+v items=%v err=%v", settings, items, err)
 	}
 	if settingValue(t, db, "active_project_id") != itoa(other.ID) {
 		t.Fatalf("raw not healed: %s", settingValue(t, db, "active_project_id"))
 	}
-	if settingValue(t, db, "card_layout") != CardLayoutFree || settingValue(t, db, "mobile_board_column_id") != mobileBefore {
-		t.Fatal("active patch changed other settings")
+	if settingValue(t, db, "card_layout") != layoutBefore || settingValue(t, db, "mobile_board_column_id") != mobileBefore {
+		t.Fatal("a patch changed the values that every project used to share")
+	}
+	if first, err := r.BoardMetaForProject(ctx, projects[0].ID); err != nil || first.Settings.CardLayout != CardLayoutFree {
+		t.Fatalf("the first project lost its layout: %+v %v", first.Settings, err)
 	}
 	board, err = r.Board(ctx)
 	if err != nil || board.Settings.ActiveProjectID != other.ID {
@@ -330,11 +342,11 @@ func TestActiveProjectSettingsMySQL(t *testing.T) {
 	}
 
 	zero := int64(0)
-	if _, _, err = r.PatchBoardSettings(ctx, BoardSettingsPatch{ActiveProjectID: &zero}); !errors.Is(err, ErrBoardSettings) {
+	if _, _, err = r.PatchBoardSettings(ctx, BoardSettingsPatch{ActiveProjectID: &zero}, 0); !errors.Is(err, ErrBoardSettings) {
 		t.Fatalf("zero: %v", err)
 	}
 	missing := int64(99999)
-	if _, _, err = r.PatchBoardSettings(ctx, BoardSettingsPatch{ActiveProjectID: &missing}); !errors.Is(err, ErrBoardSettings) {
+	if _, _, err = r.PatchBoardSettings(ctx, BoardSettingsPatch{ActiveProjectID: &missing}, 0); !errors.Is(err, ErrBoardSettings) {
 		t.Fatalf("missing: %v", err)
 	}
 	if settingValue(t, db, "theme") != "dark" {
@@ -345,7 +357,7 @@ func TestActiveProjectSettingsMySQL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err = r.PatchBoardSettings(ctx, BoardSettingsPatch{ActiveProjectID: &empty.ID}); err != nil {
+	if _, _, err = r.PatchBoardSettings(ctx, BoardSettingsPatch{ActiveProjectID: &empty.ID}, 0); err != nil {
 		t.Fatal(err)
 	}
 	if err = r.DeleteProject(ctx, empty.ID); err != nil {
@@ -363,74 +375,6 @@ func TestActiveProjectSettingsMySQL(t *testing.T) {
 	}
 	if settingValue(t, db, "active_project_id") != itoa(empty.ID) {
 		t.Fatal("GET after delete rewrote raw")
-	}
-}
-
-func TestFreeToPackReassignsPerProjectMySQL(t *testing.T) {
-	db := mysqlTestDB(t, "")
-	r := MySQLRepository{DB: db}
-	ctx := context.Background()
-	other, err := r.CreateProject(ctx, "other")
-	if err != nil {
-		t.Fatal(err)
-	}
-	mainCard, err := r.CreateItem(ctx, ItemInput{ColumnID: 1, Title: "main-a"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	otherID := other.ID
-	otherCard, err := r.CreateItem(ctx, ItemInput{ColumnID: 1, Title: "other-a", ProjectID: &otherID})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = db.ExecContext(ctx, `UPDATE items SET offset_y=?, position=? WHERE id=?`, 100, 5, mainCard.ID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = db.ExecContext(ctx, `UPDATE items SET offset_y=?, position=? WHERE id=?`, 50, 9, otherCard.ID); err != nil {
-		t.Fatal(err)
-	}
-	free := CardLayoutFree
-	if _, _, err = r.PatchBoardSettings(ctx, BoardSettingsPatch{CardLayout: &free}); err != nil {
-		t.Fatal(err)
-	}
-	pack := CardLayoutPack
-	if _, _, err = r.PatchBoardSettings(ctx, BoardSettingsPatch{CardLayout: &pack}); err != nil {
-		t.Fatal(err)
-	}
-	var mainPos, otherPos int
-	if err = db.QueryRowContext(ctx, `SELECT position FROM items WHERE id=?`, mainCard.ID).Scan(&mainPos); err != nil {
-		t.Fatal(err)
-	}
-	if err = db.QueryRowContext(ctx, `SELECT position FROM items WHERE id=?`, otherCard.ID).Scan(&otherPos); err != nil {
-		t.Fatal(err)
-	}
-	// Each project×column is renumbered independently; other project's position must not
-	// absorb main's cards into one shared sequence.
-	if mainPos < 0 || otherPos < 0 {
-		t.Fatalf("positions main=%d other=%d", mainPos, otherPos)
-	}
-	var mixed int
-	if err = db.QueryRowContext(ctx, `
-SELECT COUNT(*) FROM items a JOIN items b ON a.column_id=b.column_id AND a.project_id<>b.project_id AND a.position=b.position
- WHERE a.id=? OR b.id=?`, mainCard.ID, otherCard.ID).Scan(&mixed); err != nil {
-		t.Fatal(err)
-	}
-	// Same position across projects is fine; collision within a project would be the bug.
-	_ = mixed
-	var mainCount, otherCount int
-	_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM items WHERE project_id=? AND column_id=1`, mainCard.ProjectID).Scan(&mainCount)
-	_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM items WHERE project_id=? AND column_id=1`, otherID).Scan(&otherCount)
-	if err = db.QueryRowContext(ctx, `SELECT position FROM items WHERE id=?`, otherCard.ID).Scan(&otherPos); err != nil {
-		t.Fatal(err)
-	}
-	// other project has only otherCard in todo after seed may also be in main — ensure otherCard
-	// position is within its project set (0..otherCount-1) and main card stayed in main project.
-	if otherPos >= otherCount {
-		t.Fatalf("other position %d out of project set size %d (cross-project reassign?)", otherPos, otherCount)
-	}
-	gotMain, err := r.GetItem(ctx, mainCard.ID)
-	if err != nil || gotMain.ProjectID != mainCard.ProjectID {
-		t.Fatalf("main project changed: %+v %v", gotMain, err)
 	}
 }
 

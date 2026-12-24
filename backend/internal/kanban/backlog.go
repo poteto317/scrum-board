@@ -23,7 +23,7 @@ func (r MySQLRepository) loadBacklog(ctx context.Context, itemProjectID int64) (
 		return nil, err
 	}
 	defer tx.Rollback()
-	rawSettings, err := loadBoardSettings(ctx, tx)
+	rawSettings, err := loadUserBoardSettings(ctx, tx)
 	if err != nil {
 		return nil, err
 	}
@@ -61,15 +61,12 @@ func (r MySQLRepository) BacklogOrder(ctx context.Context) ([]Item, error) {
 	defer rows.Close()
 	out := []Item{}
 	for rows.Next() {
-		var it Item
+		it := Item{ProjectID: active}
 		var creator sql.NullInt64
 		if err = rows.Scan(&it.ID, &it.ViewAccess, &it.EditAccess, &creator); err != nil {
 			return nil, err
 		}
-		if creator.Valid {
-			id := creator.Int64
-			it.CreatedByUserID = &id
-		}
+		it.CreatedByUserID = nullInt64Ptr(creator)
 		out = append(out, it)
 	}
 	if err = rows.Err(); err != nil {

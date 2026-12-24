@@ -14,10 +14,11 @@ func (h handler) purgeExpiredSessionsBestEffort(ctx context.Context, now time.Ti
 }
 
 func (h handler) purgeSessions(w http.ResponseWriter, r *http.Request) {
-	if !h.requireJobRunnerAuth(w, r) {
+	ctx, ok := h.requireJobRunnerAuth(w, r)
+	if !ok {
 		return
 	}
-	n, err := h.repo.PurgeExpiredSessions(r.Context(), h.now().UTC())
+	n, err := h.repo.PurgeExpiredSessions(ctx, h.now().UTC())
 	if err != nil {
 		fail(w, err)
 		return

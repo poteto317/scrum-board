@@ -139,6 +139,7 @@ export class ProjectAiProposalCard {
     if (p.kind === 'recurring_create' && p.createdRecurringRuleId != null) {
       return createdRecurringSuffix;
     }
+    if (p.kind === 'column_create') return proposalCopy.columnCreated;
     return proposalCopy.applied;
   });
 
@@ -289,6 +290,7 @@ export class ProjectAiProposalCard {
     if (proposalAppliesRecurring(p)) {
       return this.applyRecurringProposal(p, scope, opts);
     }
+    if (p.kind === 'column_create') return this.applyColumnProposal(p, scope);
     // 1. 対象を読み直して確かめる（作成は対象が無い）。表示時に読んだ item は使わない（L-018）
     let item: Item | null = null;
     if (proposalTargetsItem(p)) {
@@ -315,6 +317,7 @@ export class ProjectAiProposalCard {
     // Undo 理由は即時適用（auto）のみ。手動 apply では snap 計算もスロットも触らない。
     const recordUndo = opts.proposalFieldsOnly;
     const undoSlot = recordUndo ? this.undoSlot() : undefined;
+    const undoEpoch = undoSlot?.epoch();
     const beforeSnap =
       recordUndo && undoSlot && proposalTargetsItem(p)
         ? snapshotBeforeClaim(p, item, scope.projectId)
@@ -330,6 +333,14 @@ export class ProjectAiProposalCard {
       await this.release(p, scope, errorMessage(err));
       return false;
     }
+    // 変更は済んでいる。カードが破棄されても取り消せるよう、中断の確認より先に記録する
+    if (undoSlot && undoSlot.epoch() === undoEpoch) {
+      if (p.kind === 'item_create' && created) {
+        undoSlot.set(snapshotAfterCreate(scope.projectId, created));
+      } else if (beforeSnap) {
+        undoSlot.set(beforeSnap);
+      }
+    }
     this.ensureCurrent(scope);
     // 3b. item_create: attach chat images after create, before recording createdItemNumber.
     if (p.kind === 'item_create' && created) {
@@ -344,13 +355,6 @@ export class ProjectAiProposalCard {
         const attachMsg = attachImagesFailureMessage(failed, total, reason);
         if (attachMsg) this.failure.set(attachMsg);
         this.ensureCurrent(scope);
-      }
-    }
-    if (undoSlot) {
-      if (p.kind === 'item_create' && created) {
-        undoSlot.set(snapshotAfterCreate(scope.projectId, created));
-      } else if (beforeSnap) {
-        undoSlot.set(beforeSnap);
       }
     }
     this.itemsChanged.emit();
@@ -370,6 +374,21 @@ export class ProjectAiProposalCard {
         this.status.set(createdUnrecordedMessage(created.number));
       }
     }
+    return true;
+  }
+
+  /** 列の追加。読み直す対象は無い。同じ名前の列があれば、列の API が 409 を返す */
+  private async applyColumnProposal(p: ProjectAIProposal, scope: CardScope): Promise<boolean> {
+    if (!(await this.updateState(p, scope, { state: 'applied' }))) return false;
+    try {
+      await firstValueFrom(this.api.createColumn(p.columnName ?? '', scope.projectId));
+    } catch (err) {
+      this.ensureCurrent(scope);
+      await this.release(p, scope, errorMessage(err));
+      return false;
+    }
+    this.ensureCurrent(scope);
+    this.itemsChanged.emit();
     return true;
   }
 

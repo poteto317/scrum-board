@@ -1,3 +1,5 @@
+import { isPercent, roundPercent } from './coverage-percent.mjs';
+
 /**
  * Parse `go tool cover -func` output for the total statement coverage percent.
  * Expects a line like: total: (statements) 45.2%
@@ -9,10 +11,10 @@ export function parseGoCoverTotal(text) {
     const m = /^total:\s*\(statements\)\s*([0-9]+(?:\.[0-9]+)?)%$/.exec(line);
     if (!m) continue;
     const percent = Number(m[1]);
-    if (!Number.isFinite(percent) || percent < 0 || percent > 100) {
+    if (!isPercent(percent)) {
       throw new Error(`invalid total percent in cover output: ${line}`);
     }
-    return Math.round(percent * 10) / 10;
+    return roundPercent(percent);
   }
   throw new Error('go cover total line not found (expected "total: (statements) XX.X%")');
 }

@@ -32,7 +32,6 @@ export function canViewItem(item: Item, user: UserPublic | null): boolean {
   const st = itemACLState(item);
   switch (st.viewAccess) {
     case 'public':
-      return true;
     case 'open':
       return !!user && !user.disabled;
     case 'restricted':
@@ -59,7 +58,7 @@ export function canEditItem(item: Item, user: UserPublic | null): boolean {
 export function viewAccessLabel(viewAccess: Item['viewAccess']): string {
   switch (viewAccess) {
     case 'public':
-      return '全公開';
+      return 'ログイン全員';
     case 'restricted':
       return '制限';
     default:

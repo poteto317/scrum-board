@@ -1,28 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { Item } from './models';
 import { itemsForActiveProject } from './project-items';
+import { itemFixture } from './test/item-fixture';
 
 function stub(projectId: number, id: number): Item {
-  return {
-    id,
-    number: id,
-    projectId,
-    columnId: 1,
-    title: `t${id}`,
-    description: '',
-    position: 0,
-    backlogPosition: 0,
-    offsetY: 0,
-    prUrls: [],
-    relatedItems: [],
-    assignee: '',
-    closeReason: '',
-    solution: '',
-    favorite: false,
-    dueAt: null,
-    createdAt: '',
-    updatedAt: '',
-  };
+  return itemFixture({ id, projectId, columnId: 1, title: `t${id}`, position: 0 });
 }
 
 describe('itemsForActiveProject', () => {

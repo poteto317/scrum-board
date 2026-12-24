@@ -43,6 +43,7 @@ type Stubs = {
   patchRecurringRule: Stub;
   deleteRecurringRule: Stub;
   attachmentsFromAIChatImages: Stub;
+  createColumn: Stub;
 };
 
 function setup(proposal: ProjectAIProposal, api: Partial<Stubs> = {}, admin = false) {
@@ -75,6 +76,7 @@ function setup(proposal: ProjectAIProposal, api: Partial<Stubs> = {}, admin = fa
     patchRecurringRule: vi.fn(() => of({ id: 3, enabled: false })),
     deleteRecurringRule: vi.fn(() => of(undefined)),
     attachmentsFromAIChatImages: vi.fn(() => of({ attached: 1, failed: 0 })),
+    createColumn: vi.fn(() => of({ id: 9, name: '保留' })),
     ...api,
   };
   const activeId = signal<number | null>(1);
@@ -225,7 +227,14 @@ describe('ProjectAiProposalCard', () => {
     f.detectChanges();
     expect(await c.applyFromAuto()).toBe(true);
     expect(api.updateItem).toHaveBeenCalledWith(70, { columnId: 2 });
-    expect(slot.peek()).toEqual({ kind: 'status_change', projectId: 1, itemId: 70, columnId: 3 });
+    expect(slot.peek()).toEqual({
+      kind: 'status_change',
+      projectId: 1,
+      itemId: 70,
+      itemNumber: 7,
+      columnId: 3,
+      appliedColumnId: 2,
+    });
   });
 
   it('applyFromAuto snapshots description before claim for description_edit', async () => {
@@ -621,5 +630,77 @@ describe('ProjectAiProposalCard', () => {
     await running;
     expect(changed).toEqual([]);
     expect(api.updateItem).not.toHaveBeenCalled();
+  });
+});
+
+describe('ProjectAiProposalCard: 列の追加', () => {
+  afterEach(() => TestBed.resetTestingModule());
+  const column: ProjectAIProposal = { ...base, kind: 'column_create', columnName: '保留' };
+
+  it('このプロジェクトに追加され削除できないことを出す', () => {
+    const { f } = setup(column);
+    expect(f.nativeElement.textContent).toContain('列の追加: 保留');
+    expect(f.nativeElement.textContent).toContain('このプロジェクトに追加されます。追加した列は削除できません。');
+  });
+
+  it('適用すると、確保してから列を作る。アイテムは読まない', async () => {
+    const { f, c, api } = setup(column);
+    await c.apply();
+    f.detectChanges();
+    expect(api.updateProjectAIProposal).toHaveBeenCalledExactlyOnceWith(1, 1, { state: 'applied' });
+    expect(api.createColumn).toHaveBeenCalledExactlyOnceWith('保留', 1);
+    expect(api.updateProjectAIProposal.mock.invocationCallOrder[0]).toBeLessThan(api.createColumn.mock.invocationCallOrder[0]);
+    expect(api.itemByNumber).not.toHaveBeenCalled();
+    expect(f.nativeElement.textContent).toContain('列を追加しました。');
+  });
+
+  it('列の API が失敗したら、pending に戻して理由を出す', async () => {
+    const { f, c, api } = setup(column, {
+      createColumn: vi.fn(() =>
+        throwError(() => new HttpErrorResponse({ status: 409, error: { message: '同じ名前の列がすでにあります。' } })),
+      ),
+    });
+    await c.apply();
+    f.detectChanges();
+    expect(api.updateProjectAIProposal).toHaveBeenLastCalledWith(1, 1, { state: 'pending' });
+    expect(f.nativeElement.textContent).toContain('同じ名前の列がすでにあります。');
+  });
+
+  it('確保できなければ列を作らない', async () => {
+    const { c, api } = setup(column, {
+      updateProjectAIProposal: vi.fn(() => httpError(409, { proposal: { ...column, state: 'applied' } })),
+    });
+    await c.apply();
+    expect(api.createColumn).not.toHaveBeenCalled();
+  });
+});
+
+describe('ProjectAiProposalCard: 適用中の中断と取り消しの記録', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  async function applyWhileInterrupted(interrupt: (slot: ProposalUndoSlot, destroy: () => void) => void) {
+    const slot = new ProposalUndoSlot();
+    const done = new Subject<Item>();
+    const { f, c, api } = setup(status, { updateItem: vi.fn(() => done) });
+    f.componentRef.setInput('undoSlot', slot);
+    f.detectChanges();
+    const applied = c.applyFromAuto();
+    await flush();
+    expect(api.updateItem).toHaveBeenCalled();
+    interrupt(slot, () => f.destroy());
+    done.next(item());
+    done.complete();
+    await applied;
+    return slot;
+  }
+
+  it('API が成功した分は、カードが破棄された後でも記録する', async () => {
+    const slot = await applyWhileInterrupted((_slot, destroy) => destroy());
+    expect(slot.peek()?.kind).toBe('status_change');
+  });
+
+  it('取り消し対象を空にした後は記録しない', async () => {
+    const slot = await applyWhileInterrupted((s) => s.clear());
+    expect(slot.peek()).toBeNull();
   });
 });

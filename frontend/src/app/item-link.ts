@@ -1,11 +1,13 @@
+import { projectUrlValue } from './project-url-names';
+
+const projectParam = (projectId: number): string =>
+  `?project=${encodeURIComponent(projectUrlValue(projectId))}`;
+
+export const roadmapAppPath = (projectId: number): string => `/roadmap${projectParam(projectId)}`;
+
 export const itemAppPath = (number: number, projectId?: number): string => {
   const base = `/items/${number}`;
-  return projectId && projectId > 0 ? `${base}?project=${projectId}` : base;
-};
-
-export const itemSolutionAppPath = (number: number, projectId?: number): string => {
-  const base = `/items/${number}/solution`;
-  return projectId && projectId > 0 ? `${base}?project=${projectId}` : base;
+  return projectId && projectId > 0 ? `${base}${projectParam(projectId)}` : base;
 };
 
 export const itemDetailUrl = (origin: string, number: number, projectId?: number): string =>

@@ -8,7 +8,7 @@ import (
 	"net/http"
 )
 
-func suggestedVelocity(columns []Column, items []SprintItem) int {
+func suggestedVelocity(columns projectColumns, items []SprintItem) int {
 	var doneID int64
 	found := false
 	for _, col := range columns {
@@ -74,7 +74,7 @@ func (h handler) enrichSprintForResponse(ctx context.Context, s Sprint, user *Us
 	if err != nil {
 		return Sprint{}, err
 	}
-	s.SuggestedVelocity = suggestedVelocity(columns, filtered)
+	s.SuggestedVelocity = suggestedVelocity(columnsOf(columns, s.ProjectID), filtered)
 	return s, nil
 }
 
@@ -152,6 +152,10 @@ func (h handler) prepareReplaceSprintItems(
 			fail(w, err)
 			return nil, false
 		}
+		if !projectAccessFrom(ctx).allows(item.ProjectID) {
+			fail(w, ErrNotFound)
+			return nil, false
+		}
 		if item.ProjectID != existing.ProjectID {
 			invalid(w, "スプリントと同じプロジェクトのアイテムのみ追加できます。")
 			return nil, false
@@ -188,11 +192,15 @@ func (h handler) prepareReplaceSprintItems(
 	return retainIDs, true
 }
 
-// loadSprintScoped loads a sprint by id. When ?projectId= is present, the sprint must belong to that project (else 404).
+// loadSprintScoped loads a sprint of a project the caller may use, by id. When ?projectId= is present, the sprint must belong to that project (else 404).
 func (h handler) loadSprintScoped(w http.ResponseWriter, r *http.Request, id int64) (Sprint, bool) {
 	s, err := h.repo.GetSprint(r.Context(), id)
 	if err != nil {
 		failSprint(w, err)
+		return Sprint{}, false
+	}
+	if !projectAccessFrom(r.Context()).allows(s.ProjectID) {
+		failSprint(w, ErrNotFound)
 		return Sprint{}, false
 	}
 	pid, scoped, err := optionalQueryProjectID(r)

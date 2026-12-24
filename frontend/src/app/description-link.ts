@@ -1,3 +1,4 @@
+import { splitItemReferences } from './item-reference';
 export type ImageDisplaySize = 'sm' | 'md' | 'lg';
 
 export type DescriptionSegment =
@@ -12,7 +13,18 @@ export type DescriptionSegment =
       attachmentId: number;
       displaySize: ImageDisplaySize;
     }
-  | { kind: 'file'; label: string; src: string; attachmentId: number };
+  | { kind: 'file'; label: string; src: string; attachmentId: number }
+  | { kind: 'item-ref'; number: number; text: string }
+  /** `![name](path "video")`; shown with `<video controls>`, no display size. */
+  | { kind: 'video'; label: string; src: string; attachmentId: number };
+
+/** Title that marks an image-style markup as a video (the size titles are sm/lg). */
+export const VIDEO_MARKUP_TITLE = 'video';
+
+/** 画像記法のタイトルの種別: 動画（"video"）か、大きさ（sm/md/lg・それ以外・無しは画像）か。 */
+export function imageMarkupTitleKind(title: string | null | undefined): 'video' | 'size' {
+  return title === VIDEO_MARKUP_TITLE ? 'video' : 'size';
+}
 
 /** Allowed inline sizes; anything else → md (L-018: same fn for parse and build). */
 export function normalizeImageDisplaySize(value: string | null | undefined): ImageDisplaySize {
@@ -73,10 +85,6 @@ export function sanitizeAttachmentName(name: string, fallback: string): string {
   return text;
 }
 
-export function sanitizeAttachmentAlt(name: string): string {
-  return sanitizeAttachmentName(name, 'image');
-}
-
 export function attachmentContentPath(itemNumber: number, attachmentId: number): string {
   return `/api/items/by-number/${itemNumber}/attachments/${attachmentId}/content`;
 }
@@ -120,11 +128,13 @@ export function setAttachmentImageDisplaySize(
   const path = attachmentContentPath(itemNumber, attachmentId);
   const escaped = path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const re = new RegExp(
-    `!\\[([^\\]\\n\\r]*)]\\(${escaped}(?:\\s+"[^"]*")?\\)`,
+    `!\\[([^\\]\\n\\r]*)]\\(${escaped}(?:\\s+"([^"]*)")?\\)`,
     'g',
   );
-  return text.replace(re, (_m, alt: string) =>
-    buildAttachmentMarkup(itemNumber, attachmentId, alt || 'image', size),
+  return text.replace(re, (m, alt: string, title: string | undefined) =>
+    imageMarkupTitleKind(title) === 'video'
+      ? m
+      : buildAttachmentMarkup(itemNumber, attachmentId, alt || 'image', size),
   );
 }
 
@@ -138,6 +148,15 @@ export function splitMarkdownLinkDestination(inside: string): {
   return { path: m[1], title: m[2] ?? null };
 }
 
+export function buildVideoAttachmentMarkup(
+  itemNumber: number,
+  attachmentId: number,
+  name: string,
+): string {
+  const path = attachmentContentPath(itemNumber, attachmentId);
+  return `![${sanitizeAttachmentName(name, 'video')}](${path} "${VIDEO_MARKUP_TITLE}")`;
+}
+
 export function buildFileAttachmentMarkup(
   itemNumber: number,
   attachmentId: number,
@@ -146,16 +165,21 @@ export function buildFileAttachmentMarkup(
   return `[${sanitizeAttachmentName(name, 'file')}](${attachmentContentPath(itemNumber, attachmentId)})`;
 }
 
-/** 画像記法とファイル記法の選択（許可 MIME の判定は呼び出し側）。 */
+/** 画像・動画・ファイル記法の選択（許可 MIME の判定は呼び出し側）。 */
 export function buildAttachmentMarkupForKind(
-  kind: 'image' | 'file',
+  kind: 'image' | 'video' | 'file',
   itemNumber: number,
   attachmentId: number,
   name: string,
 ): string {
-  return kind === 'image'
-    ? buildAttachmentMarkup(itemNumber, attachmentId, name)
-    : buildFileAttachmentMarkup(itemNumber, attachmentId, name);
+  switch (kind) {
+    case 'image':
+      return buildAttachmentMarkup(itemNumber, attachmentId, name);
+    case 'video':
+      return buildVideoAttachmentMarkup(itemNumber, attachmentId, name);
+    case 'file':
+      return buildFileAttachmentMarkup(itemNumber, attachmentId, name);
+  }
 }
 
 export function formatDescriptionLink(label: string, url: string): string | null {
@@ -194,7 +218,7 @@ export function insertMarkupAt(
 
 /**
  * Parse description/solution/comment text into display segments.
- * Same-item `![alt](path)` → image; same-item `[label](path)` → file download link;
+ * Same-item `![alt](path)` → image; `![alt](path "video")` → video; same-item `[label](path)` → file download link;
  * `https://` links → link. External image URLs and other-item paths stay as text.
  */
 export function parseDescriptionLinks(
@@ -207,7 +231,7 @@ export function parseDescriptionLinks(
 
   const pushText = (end: number) => {
     if (end > textStart) {
-      segments.push({ kind: 'text', text: text.slice(textStart, end) });
+      segments.push(...splitItemReferences(text, textStart, end));
     }
   };
 
@@ -236,6 +260,12 @@ export function parseDescriptionLinks(
         !alt.includes('\r')
       ) {
         pushText(i);
+        if (imageMarkupTitleKind(title) === 'video') {
+          segments.push({ kind: 'video', label: alt || 'video', src: path, attachmentId });
+          i = urlEnd + 1;
+          textStart = i;
+          continue;
+        }
         segments.push({
           kind: 'image',
           alt: alt || 'image',

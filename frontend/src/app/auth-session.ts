@@ -7,6 +7,7 @@ import { UserPublic, isUnauthorized } from './auth';
 import { LabelsSession } from './labels-session';
 import { ProjectBoardCache } from './project-board-cache';
 import { ProjectSession } from './project-session';
+import type { SignUpInput } from './sign-up-input';
 import { UsersSession } from './users-session';
 
 export type AuthStatus = 'unknown' | 'authenticated' | 'anonymous' | 'error';
@@ -26,11 +27,14 @@ export class AuthSession {
   /** In-flight only — successful /me is not cached so guards re-validate dead sessions. */
   private meInflight: Observable<UserPublic | null> | null = null;
   private meGeneration = 0;
+  /** Whose data the sessions hold. A 401 empties `user` but leaves that data here. */
+  private subjectId: number | null = null;
 
   /** Clears FE auth/users state on logout or subject switch. */
   clearSubject() {
     this.meGeneration++;
     this.meInflight = null;
+    this.subjectId = null;
     this.user.set(null);
     this.status.set('anonymous');
     this.loadError.set('');
@@ -50,9 +54,14 @@ export class AuthSession {
     this.meInflight = this.api.me().pipe(
       tap((user) => {
         if (generation !== this.meGeneration) return;
+        // Someone else logged in, in another tab: nothing of the previous user may stay here.
+        const replaced = this.subjectId != null && this.subjectId !== user.id;
+        if (replaced) this.clearSubject();
+        this.subjectId = user.id;
         this.user.set(user);
         this.status.set('authenticated');
         this.loadError.set('');
+        if (replaced) this.projectSession.load();
       }),
       map((user) => user),
       catchError((err) => {
@@ -79,20 +88,27 @@ export class AuthSession {
   }
 
   login(loginName: string, password: string): Observable<UserPublic> {
-    return this.api.login(loginName, password).pipe(
-      tap((user) => {
-        this.clearSubject();
-        this.user.set(user);
-        this.status.set('authenticated');
-        this.loadError.set('');
-      }),
-    );
+    return this.startSession(this.api.login(loginName, password));
+  }
+
+  /** アカウントを作り、そのままログインする */
+  signUp(input: SignUpInput): Observable<UserPublic> {
+    return this.startSession(this.api.signUp(input));
   }
 
   loginWithFirebase(idToken: string): Observable<UserPublic> {
-    return this.api.firebaseLogin(idToken).pipe(
+    return this.startSession(this.api.firebaseLogin(idToken));
+  }
+
+  loginWithGoogle(idToken: string): Observable<UserPublic> {
+    return this.startSession(this.api.googleLogin(idToken));
+  }
+
+  private startSession(request: Observable<UserPublic>) {
+    return request.pipe(
       tap((user) => {
         this.clearSubject();
+        this.subjectId = user.id;
         this.user.set(user);
         this.status.set('authenticated');
         this.loadError.set('');

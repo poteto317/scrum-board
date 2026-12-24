@@ -18,6 +18,23 @@ export const PROJECT_AI_QUEUED_SEND_DROPPED_SWITCH =
 /** 待機中の送信を破棄したとき（credits / apply / unsettled 等。詳細は blockedMessage 優先） */
 export const PROJECT_AI_QUEUED_SEND_DROPPED_BLOCKED = '送信できません。';
 
+/** 戻した画像が 1 回に付けられる数を超えたとき（断られた理由の後に続ける） */
+export function droppedAttachmentsMessage(max: number, dropped: number): string {
+  return `添付は${max}件までのため、${dropped}件を外しました。`;
+}
+
+/** Todo を作ったとき。校正できなかった理由が 1 日の上限なら、そう書く */
+export function todoCreatedMessage(
+  number: number,
+  proofread: { proofreadFailed: boolean; proofreadLimited: boolean },
+): string {
+  const created = `Todo #${number} を作成しました。`;
+  if (proofread.proofreadLimited) {
+    return `今日のAIでの校正の上限に達したため、原文で${created}`;
+  }
+  return proofread.proofreadFailed ? `AI校正ができなかったため、原文で${created}` : created;
+}
+
 /** 待機キュー件数（N≥1 のとき表示） */
 export function queuedSendCountMessage(count: number): string {
   return `待機中 ${count} 件`;
