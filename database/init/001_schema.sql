@@ -126,6 +126,13 @@ CREATE TABLE IF NOT EXISTS user_ai_daily_usage (
  PRIMARY KEY (user_id, kind),
  CONSTRAINT fk_user_ai_daily_usage_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+CREATE TABLE IF NOT EXISTS user_signups (
+ user_id BIGINT NOT NULL PRIMARY KEY,
+ ip_bucket VARCHAR(64) NOT NULL DEFAULT '',
+ created_at DATETIME(6) NOT NULL,
+ INDEX user_signups_created_at (created_at),
+ CONSTRAINT fk_user_signups_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 CREATE TABLE IF NOT EXISTS user_list_filters (
  user_id BIGINT NOT NULL,
  project_id BIGINT NOT NULL,

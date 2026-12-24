@@ -470,6 +470,10 @@ type Repository interface {
 	UserByGitHubID(context.Context, int64) (User, error)
 	UserByFirebaseUID(context.Context, string) (User, error)
 	CreateUser(context.Context, UserCreateInput) (User, error)
+	// SignUpUser creates a member account for someone who signed up from the network ipBucket. in comes
+	// from normalizeSignUp. It returns ErrSignUpNetworkLimit, ErrSignUpDailyLimit or ErrSignUpBusy, or
+	// ErrLoginNameTaken for a name that is not available (see loginNameUnavailable).
+	SignUpUser(ctx context.Context, in UserCreateInput, ipBucket string, quota SignUpQuota, now time.Time) (User, error)
 	UpdateUser(context.Context, int64, UserPatch, int64) (User, error)
 	InsertSecurityAuditEvent(context.Context, SecurityAuditEvent) error
 	ListSecurityAuditEvents(context.Context, int) ([]SecurityAuditEvent, error)

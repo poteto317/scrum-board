@@ -40,6 +40,8 @@ type memoryRepo struct {
 	defaultTemplateIDs   []int64
 	settings             BoardSettings
 	userActive           map[int64]int64 // user_active_projects
+	signups              []memorySignUp  // user_signups
+	createSessionFail    error
 	// members is project_members: project ids by user. nil puts everyone in every project, which is
 	// what the tests that are not about membership expect.
 	members                  map[int64][]int64

@@ -22,7 +22,8 @@ const (
 	BcryptCost = 10
 
 	// MinPasswordLength is enforced on create and password change (not on login).
-	MinPasswordLength = 8
+	MinPasswordLength    = 8
+	maxDisplayNameLength = 80
 
 	SessionCookieName = "sb_session"
 	SessionTTL        = 14 * 24 * time.Hour
@@ -247,20 +248,30 @@ func (r MySQLRepository) CreateUser(ctx context.Context, in UserCreateInput) (Us
 	if err != nil {
 		return User{}, err
 	}
-	res, err := r.DB.ExecContext(ctx, `
-INSERT INTO users (login_name, display_name, password_hash, role, disabled, password_changed_at)
-VALUES (?, ?, ?, ?, 0, UTC_TIMESTAMP(6))`, in.LoginName, in.DisplayName, hash, role)
-	if err != nil {
-		if isDuplicateKey(err) {
-			return User{}, ErrLoginNameTaken
-		}
-		return User{}, err
-	}
-	id, err := res.LastInsertId()
+	in.Role = role
+	id, err := insertUser(ctx, r.DB, in, hash)
 	if err != nil {
 		return User{}, err
 	}
 	return r.GetUser(ctx, id)
+}
+
+type sqlExecer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+// insertUser adds the row of a validated account and returns its id. in.Password is not used.
+func insertUser(ctx context.Context, e sqlExecer, in UserCreateInput, passwordHash string) (int64, error) {
+	res, err := e.ExecContext(ctx, `
+INSERT INTO users (login_name, display_name, password_hash, role, disabled, password_changed_at)
+VALUES (?, ?, ?, ?, 0, UTC_TIMESTAMP(6))`, in.LoginName, in.DisplayName, passwordHash, in.Role)
+	if err != nil {
+		if isDuplicateKey(err) {
+			return 0, ErrLoginNameTaken
+		}
+		return 0, err
+	}
+	return res.LastInsertId()
 }
 
 func (r MySQLRepository) ChangeOwnPassword(ctx context.Context, userID int64, currentPassword, newPassword string, now time.Time) (User, error) {
@@ -342,7 +353,7 @@ SELECT `+userSelectCols+`
 	next := cur
 	if patch.DisplayName != nil {
 		name := strings.TrimSpace(*patch.DisplayName)
-		if name == "" || len([]rune(name)) > 80 {
+		if name == "" || len([]rune(name)) > maxDisplayNameLength {
 			return User{}, ErrInvalidUserInput
 		}
 		next.DisplayName = name
@@ -590,7 +601,7 @@ func validateUserCreate(in UserCreateInput, role string) error {
 	if err := validatePasswordAssignment(in.Password, os.Getenv); err != nil {
 		return err
 	}
-	if len([]rune(login)) > 80 || len([]rune(display)) > 80 {
+	if len([]rune(login)) > 80 || len([]rune(display)) > maxDisplayNameLength {
 		return ErrInvalidUserInput
 	}
 	if role != RoleAdmin && role != RoleMember {
