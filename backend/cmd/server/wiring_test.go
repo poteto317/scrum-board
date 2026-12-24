@@ -50,6 +50,18 @@ func (r *smallRepo) CreateItem(_ context.Context, in kanban.ItemInput) (kanban.I
 	return kanban.Item{ID: 1, Number: 1, ColumnID: in.ColumnID, Title: in.Title, Description: in.Description}, nil
 }
 
+func (r *smallRepo) ReserveAIDailyUse(context.Context, int64, kanban.AIDailyKind, string, int) (bool, error) {
+	return true, nil
+}
+
+func (r *smallRepo) ReleaseAIDailyUse(context.Context, int64, kanban.AIDailyKind, string) error {
+	return nil
+}
+
+func (r *smallRepo) AIDailyUses(context.Context, int64, string) (map[kanban.AIDailyKind]int, error) {
+	return nil, nil
+}
+
 // Image-less path stubs: avoid nil-embedded Repository panics on AI chat POST.
 func (r *smallRepo) AssertProjectAIChatImagesPending(context.Context, int64, int64, []int64) error {
 	return nil

@@ -441,6 +441,13 @@ type Repository interface {
 	AddAIUsage(ctx context.Context, requests, inTok, outTok int64) error
 	GetAIUsage(context.Context) (AIUsage, error)
 	SetAICreditLimit(ctx context.Context, limit *int64) error
+	// ReserveAIDailyUse counts one AI use of the user on day (a date in Asia/Tokyo, 2006-01-02) and
+	// reports whether it is within limit. ReleaseAIDailyUse gives a reserved use back.
+	ReserveAIDailyUse(ctx context.Context, userID int64, kind AIDailyKind, day string, limit int) (bool, error)
+	ReleaseAIDailyUse(ctx context.Context, userID int64, kind AIDailyKind, day string) error
+	// AIDailyUses is how many uses of each kind the user has on day, or on a later day that
+	// was already counted (an instance whose clock is behind sees the newer day). A kind without a use may be missing.
+	AIDailyUses(ctx context.Context, userID int64, day string) (map[AIDailyKind]int, error)
 	ListAttachments(context.Context, int64) ([]Attachment, error)
 	CreateAttachment(ctx context.Context, blobs BlobStorage, itemID int64, field string, commentID *int64, name, contentType string, size int64, body io.Reader, userID *int64) (Attachment, error)
 	GetAttachment(ctx context.Context, itemID, id int64) (Attachment, error)
