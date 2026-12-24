@@ -114,6 +114,51 @@ if awk '/^} >"\$ENV_VARS_FILE"/{exit} /echo "APPLE_LOGIN_PRIVATE_KEY/{found=1; e
   exit 1
 fi
 
+# Behaviour of both: a login mounts its secret only with every setting, and the secret (the
+# last name) never appears in the block that writes the plaintext env file.
+env_block="$(sed -n '/^{$/,/^} >"\$ENV_VARS_FILE"/p' "$DEPLOY")"
+[[ "$env_block" == *'PUBLIC_ORIGIN'* ]] || { echo "error: could not find the env file block" >&2; exit 1; }
+check_login() {
+  local prefix="$1" secret first block names case_name name blank got want
+  shift
+  names=("$@")
+  first="${prefix}_${names[0]}"
+  secret="${prefix}_${names[$((${#names[@]} - 1))]}"
+  if [[ "$env_block" == *"$secret"* ]]; then
+    echo "error: deploy-gcp.sh writes $secret to the plaintext env file" >&2
+    exit 1
+  fi
+  block="$(sed -n -e "/^${first}_TRIMMED=/,/^fi/p" -e "/^if \[\[ \"\\\$MOUNT_${prefix}\" /,/^fi/p" "$DEPLOY")"
+  # Each case leaves out one setting, every setting, or nothing. "Left out" is tried both unset and
+  # blank. The settings that are given have spaces around them, which must be trimmed.
+  for case_name in nothing everything "$@"; do
+    for blank in "" "  "; do
+      local env_args=()
+      for name in "${names[@]}"; do
+        if [[ "$case_name" == everything || "$case_name" == "$name" ]]; then
+          [[ -z "$blank" ]] || env_args+=("${prefix}_$name=$blank")
+        else
+          env_args+=("${prefix}_$name= v-$name ")
+        fi
+      done
+      want=""
+      [[ "$case_name" != nothing ]] || want="$secret=v-${names[$((${#names[@]} - 1))]}"
+      got="$(env -i PATH="$PATH" SECRET_ID_"$secret"=id ${env_args[@]+"${env_args[@]}"} "$BASH_BIN" -c "
+set -euo pipefail
+OPT_SECRET_ENV=(); OPT_SECRET_ID=(); OPT_SECRET_VAL=()
+$block
+[[ \${#OPT_SECRET_ENV[@]} -eq 0 ]] || echo \"\${OPT_SECRET_ENV[*]}=\${OPT_SECRET_VAL[*]}\"
+" 2>/dev/null)" || { echo "error: the $prefix block of deploy-gcp.sh fails (case: $case_name)" >&2; exit 1; }
+      [[ "$got" == "$want" ]] || {
+        echo "error: $prefix (left out: $case_name) mounts '$got', want '$want'" >&2
+        exit 1
+      }
+    done
+  done
+}
+check_login GITHUB_OAUTH CLIENT_ID CLIENT_SECRET
+check_login APPLE_LOGIN CLIENT_ID TEAM_ID KEY_ID PRIVATE_KEY
+
 # A downloaded Apple key must reach neither git nor a build context (the root .dockerignore is
 # covered by check-root-dockerignore.sh).
 grep -Fxq '*.p8' "$ROOT/.gitignore" || { echo "error: .gitignore must contain *.p8" >&2; exit 1; }
