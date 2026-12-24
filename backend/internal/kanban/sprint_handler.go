@@ -14,26 +14,8 @@ func failSprint(w http.ResponseWriter, err error) {
 	failNotFound(w, err, "スプリントが見つかりません。")
 }
 
-func (h handler) resolveSprintProjectID(r *http.Request) (int64, error) {
-	pid, scoped, err := optionalQueryProjectID(r)
-	if err != nil {
-		return 0, err
-	}
-	if scoped {
-		projects, err := h.repo.ListProjects(r.Context())
-		if err != nil {
-			return 0, err
-		}
-		if !projectIDExists(projects, pid) {
-			return 0, ErrProject
-		}
-		return pid, nil
-	}
-	return h.activeProjectForByNumber(r.Context())
-}
-
 func (h handler) listSprints(w http.ResponseWriter, r *http.Request) {
-	pid, err := h.resolveSprintProjectID(r)
+	pid, err := h.resolveQueryProjectID(r)
 	if err != nil {
 		fail(w, err)
 		return
@@ -129,7 +111,7 @@ func parseCreateSprintEndDate(raw json.RawMessage, weekly bool) (endDate string,
 
 func (h handler) resolveCreateSprintProjectID(r *http.Request, raw json.RawMessage) (int64, error) {
 	if len(raw) == 0 {
-		return h.resolveSprintProjectID(r)
+		return h.resolveQueryProjectID(r)
 	}
 	if string(raw) == "null" {
 		return 0, ErrProject

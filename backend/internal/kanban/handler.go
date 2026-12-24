@@ -467,6 +467,26 @@ func optionalQueryProjectID(r *http.Request) (projectID int64, ok bool, err erro
 	return pid, true, nil
 }
 
+// resolveQueryProjectID is the project of ?projectId=. Without it the active project is used, which
+// is 0 for a caller without any project. A project the caller may not use is ErrProject.
+func (h handler) resolveQueryProjectID(r *http.Request) (int64, error) {
+	pid, scoped, err := optionalQueryProjectID(r)
+	if err != nil {
+		return 0, err
+	}
+	if scoped {
+		projects, err := h.repo.ListProjects(r.Context())
+		if err != nil {
+			return 0, err
+		}
+		if !projectIDExists(projects, pid) {
+			return 0, ErrProject
+		}
+		return pid, nil
+	}
+	return h.activeProjectForByNumber(r.Context())
+}
+
 // queryProjectID requires ?projectId= to be a positive id. It answers 400 itself.
 // It does not check that the project exists.
 func queryProjectID(w http.ResponseWriter, r *http.Request) (int64, bool) {
