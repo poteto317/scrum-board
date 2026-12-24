@@ -1,5 +1,14 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectionStrategy, Component, OnInit, inject, output, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnInit,
+  effect,
+  inject,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { Observable, finalize } from 'rxjs';
 import { errorMessage } from './api-error';
@@ -51,6 +60,16 @@ export class LabelManagerDialog implements OnInit {
 
   readonly createForm = createLabelForm();
   readonly editForm = createLabelForm();
+
+  constructor() {
+    let projectId = this.labelsSession.projectId();
+    // A half-typed name must not end up in the project that is shown now.
+    effect(() => {
+      const shown = this.labelsSession.projectId();
+      projectId ??= shown;
+      if (shown !== projectId) untracked(() => this.closed.emit());
+    });
+  }
 
   ngOnInit(): void {
     this.labelsSession.load();

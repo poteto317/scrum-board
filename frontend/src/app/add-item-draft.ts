@@ -45,6 +45,7 @@ export class AddItemDraft {
   /** The title error is armed only when the add button was pressed with an invalid title, never by blur (#255). */
   readonly titleErrorArmed = signal(false);
   readonly labelIds = signal<number[]>([]);
+  readonly labelNotice = signal('');
   readonly pending = new CreateItemPendingAttachments();
   /** A failed upload after the item was created; it outlives the dialog. */
   readonly attachError = signal('');
@@ -57,9 +58,22 @@ export class AddItemDraft {
     this.titleErrorArmed.set(false);
     this.deps.formError.set('');
     this.labelIds.set([]);
+    this.labelNotice.set('');
     this.pending.clear();
     this.deps.itemTemplates.resetSelection();
     this.deps.itemTemplates.load(this.deps.projectSession.activeId());
+  }
+
+  chooseLabels(ids: number[]) {
+    this.labelIds.set(ids);
+    this.labelNotice.set('');
+  }
+
+  /** The chosen labels belong to the project that was shown before. */
+  dropLabels() {
+    if (this.labelIds().length === 0) return;
+    this.labelIds.set([]);
+    this.labelNotice.set('プロジェクトを切り替えたため、ラベルの選択を外しました。');
   }
 
   paste(event: ClipboardEvent) {

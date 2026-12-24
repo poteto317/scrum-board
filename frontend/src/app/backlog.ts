@@ -63,7 +63,7 @@ import { ListFilterBar } from './list-filter-bar';
 import { ListFilterSession } from './list-filter-session';
 import { LabelCatalogChange, applyLabelCatalogChangeToItems } from './label';
 import { LabelBadges } from './label-badges';
-import { LabelsSession } from './labels-session';
+import { LabelsSession, followProjectLabels } from './labels-session';
 import { BoardMeta, Item, Column } from './models';
 import { sameJson, startLiveRefresh, zoneAwareTimers } from './live-refresh';
 import { itemsForActiveProject } from './project-items';
@@ -173,6 +173,7 @@ export class Backlog implements OnInit {
   readonly itemForm = this.addDraft.form;
   readonly titleErrorArmed = this.addDraft.titleErrorArmed;
   readonly newItemLabelIds = this.addDraft.labelIds;
+  readonly newItemLabelNotice = this.addDraft.labelNotice;
   readonly createPending = this.addDraft.pending;
   readonly pendingFiles = this.createPending.pendingFiles;
   readonly pendingHint = this.createPending.pendingHint;
@@ -231,11 +232,17 @@ export class Backlog implements OnInit {
     return map;
   });
 
+  constructor() {
+    followProjectLabels(
+      () => this.projectSession.shownProjectId(),
+      () => this.addDraft.dropLabels(),
+    );
+  }
+
   ngOnInit() {
     this.aiChat.setBacklog();
     this.load({ useCache: true });
     this.listFilter.load();
-    this.labelsSession.load();
     this.labelsSession.changes$
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((change) => this.applyCatalogLabelChange(change));
@@ -589,6 +596,10 @@ export class Backlog implements OnInit {
 
   removeCreatePendingAt(index: number) {
     this.addDraft.removeFile(index);
+  }
+
+  chooseNewItemLabels(ids: number[]) {
+    this.addDraft.chooseLabels(ids);
   }
 
   addItem() {

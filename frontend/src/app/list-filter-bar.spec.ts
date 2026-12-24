@@ -22,6 +22,10 @@ describe('ListFilterBar', () => {
     http = TestBed.inject(HttpTestingController);
     filterSession = TestBed.inject(ListFilterSession);
     labelsSession = TestBed.inject(LabelsSession);
+    labelsSession.use(1);
+    TestBed.inject(HttpTestingController)
+      .expectOne('/api/labels?projectId=1')
+      .flush({ labels: [] });
   });
 
   afterEach(() => {
@@ -96,7 +100,7 @@ describe('ListFilterBar', () => {
     // Manage button opens LabelManagerDialog (which triggers /api/labels load) and emits true.
     manageBtn.click();
     fx.detectChanges();
-    http.expectOne('/api/labels').flush({ labels: labelsSession.labels() });
+    http.expectOne('/api/labels?projectId=1').flush({ labels: labelsSession.labels() });
     expect(openedEvents).toEqual([true]);
 
     fx.componentInstance.setManagingLabels(false);

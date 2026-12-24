@@ -36,6 +36,7 @@ export class AddItemPanel {
   readonly pendingHint = input.required<string>();
   readonly pendingBusy = input.required<boolean>();
   readonly labelIds = input.required<number[]>();
+  readonly labelNotice = input.required<string>();
 
   readonly submitted = output<void>();
   readonly templateApplied = output<{ title: string; description: string }>();

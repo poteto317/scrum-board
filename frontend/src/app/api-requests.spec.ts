@@ -192,8 +192,8 @@ const CALLS: Record<string, ((api: Api) => unknown)[]> = {
   putListFilter: one((a) =>
     a.putListFilter({ board: { query: '', statusIds: [] }, backlog: { query: '', statusIds: [] } }),
   ),
-  listLabels: one((a) => a.listLabels()),
-  createLabel: one((a) => a.createLabel({ name: 'n', color: 'red' })),
+  listLabels: required((a, p) => a.listLabels(p)),
+  createLabel: required((a, p) => a.createLabel(p, { name: 'n', color: 'red' })),
   updateLabel: one((a) => a.updateLabel(12, { name: 'n' })),
   deleteLabel: one((a) => a.deleteLabel(12)),
   headerMenu: one((a) => a.headerMenu()),
@@ -634,8 +634,11 @@ const EXPECTED: Record<string, string[]> = {
   putListFilter: [
     'PUT /api/list-filter {"board":{"query":"","statusIds":[]},"backlog":{"query":"","statusIds":[]}}',
   ],
-  listLabels: ['GET /api/labels'],
-  createLabel: ['POST /api/labels {"name":"n","color":"red"}'],
+  listLabels: ['GET /api/labels?projectId=7', 'GET /api/labels?projectId=0'],
+  createLabel: [
+    'POST /api/labels?projectId=7 {"name":"n","color":"red"}',
+    'POST /api/labels?projectId=0 {"name":"n","color":"red"}',
+  ],
   updateLabel: ['PATCH /api/labels/12 {"name":"n"}'],
   deleteLabel: ['DELETE /api/labels/12'],
   headerMenu: ['GET /api/header-menu'],
