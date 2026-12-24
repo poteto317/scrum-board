@@ -44,11 +44,11 @@ func (r MySQLRepository) ListArchivedItems(ctx context.Context, projectID int64,
 	if limit < 1 {
 		limit = defaultArchiveListLimit
 	}
-	var exists int
-	if err := r.DB.QueryRowContext(ctx, "SELECT COUNT(*) FROM projects WHERE id=?", projectID).Scan(&exists); err != nil {
+	exists, err := r.ProjectExists(ctx, projectID)
+	if err != nil {
 		return nil, 0, err
 	}
-	if exists == 0 {
+	if !exists {
 		return nil, 0, ErrProject
 	}
 	args := []any{projectID}

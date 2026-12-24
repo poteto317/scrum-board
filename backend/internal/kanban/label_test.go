@@ -197,7 +197,7 @@ func TestLabelsMySQLRepository(t *testing.T) {
 	}
 	matches, err := repo.SearchProjectItems(ctx, 1, ItemSearch{
 		LabelIDs: []int64{l2.ID},
-		Viewer:   ItemSearchViewer{Admin: true},
+		Viewer:   ItemSearchViewer{Admin: true, Projects: allProjects()},
 	})
 	if err != nil {
 		t.Fatal(err)

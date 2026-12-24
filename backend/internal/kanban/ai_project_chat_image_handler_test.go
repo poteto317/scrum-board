@@ -16,6 +16,10 @@ func multipartImageRequest(t *testing.T, method, path, filename, contentType str
 	hdr := make(textproto.MIMEHeader)
 	hdr.Set("Content-Disposition", `form-data; name="file"; filename="`+filename+`"`)
 	hdr.Set("Content-Type", contentType)
+	// Item attachments want to know what the file belongs to; the other routes ignore it.
+	if err := mw.WriteField("field", "description"); err != nil {
+		t.Fatal(err)
+	}
 	part, err := mw.CreatePart(hdr)
 	if err != nil {
 		t.Fatal(err)

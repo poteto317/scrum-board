@@ -14,14 +14,18 @@ func (r MySQLRepository) ReorderProjects(ctx context.Context, projectIDs []int64
 		return nil, err
 	}
 	defer tx.Rollback()
-	existing, err := lockProjectRows(ctx, tx)
+	if err := lockProjectRows(ctx, tx); err != nil {
+		return nil, err
+	}
+	existing, err := listAllProjects(ctx, tx)
 	if err != nil {
 		return nil, err
 	}
-	if !sameProjectIDSet(existing, projectIDs) {
+	order, ok := mergeProjectOrder(existing, projectIDs, projectAccessFrom(ctx))
+	if !ok {
 		return nil, ErrProjectMismatch
 	}
-	for pos, id := range projectIDs {
+	for pos, id := range order {
 		if _, err := tx.ExecContext(ctx, "UPDATE projects SET position=? WHERE id=?", pos, id); err != nil {
 			return nil, err
 		}
@@ -36,13 +40,33 @@ func (r MySQLRepository) ReorderProjects(ctx context.Context, projectIDs []int64
 	return projects, nil
 }
 
-func lockProjectRows(ctx context.Context, tx *sql.Tx) ([]Project, error) {
-	return queryProjects(ctx, tx, `SELECT `+projectSelectCols+` FROM projects ORDER BY id FOR UPDATE`)
+func lockProjectRows(ctx context.Context, tx *sql.Tx) error {
+	_, err := queryProjects(ctx, tx, `SELECT `+projectSelectCols+` FROM projects ORDER BY id FOR UPDATE`)
+	return err
 }
 
 func lockProjectRowsForShare(ctx context.Context, tx *sql.Tx) error {
 	_, err := queryProjects(ctx, tx, `SELECT `+projectSelectCols+` FROM projects ORDER BY id FOR SHARE`)
 	return err
+}
+
+// mergeProjectOrder returns the order of all of existing (given in its current order) after the
+// projects access allows are rearranged as requested. The others keep their places. It reports
+// false unless requested names exactly the projects access allows.
+func mergeProjectOrder(existing []Project, requested []int64, access projectAccess) ([]int64, bool) {
+	if !sameProjectIDSet(access.filter(existing), requested) {
+		return nil, false
+	}
+	order := make([]int64, 0, len(existing))
+	for _, p := range existing {
+		if access.allows(p.ID) {
+			order = append(order, requested[0])
+			requested = requested[1:]
+		} else {
+			order = append(order, p.ID)
+		}
+	}
+	return order, true
 }
 
 func sameProjectIDSet(existing []Project, requested []int64) bool {

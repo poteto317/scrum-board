@@ -18,28 +18,31 @@ import (
 )
 
 type memoryRepo struct {
-	accountLinkMu            sync.Mutex
-	googleSubjects           map[int64]string
-	githubIDs                map[int64]int64
-	columns                  []Column
-	cards                    map[int64]Item
-	next                     int64
-	templates                []CommandTemplate
-	nextTemplateID           int64
-	itemTemplates            []ItemTemplate
-	nextItemTemplateID       int64
-	itemTemplateSeedFail     error
-	roadmapNodes             []RoadmapNodeRecord
-	roadmapNodeItems         map[int64][]int64
-	roadmapEdges             []RoadmapNodeEdge
-	nextRoadmapNodeID        int64
-	nextRoadmapEdgeID        int64
-	labels                   []Label
-	nextLabelID              int64
-	cardTemplateIDs          map[int64][]int64
-	defaultTemplateIDs       []int64
-	settings                 BoardSettings
-	userActive               map[int64]int64 // user_active_projects
+	accountLinkMu        sync.Mutex
+	googleSubjects       map[int64]string
+	githubIDs            map[int64]int64
+	columns              []Column
+	cards                map[int64]Item
+	next                 int64
+	templates            []CommandTemplate
+	nextTemplateID       int64
+	itemTemplates        []ItemTemplate
+	nextItemTemplateID   int64
+	itemTemplateSeedFail error
+	roadmapNodes         []RoadmapNodeRecord
+	roadmapNodeItems     map[int64][]int64
+	roadmapEdges         []RoadmapNodeEdge
+	nextRoadmapNodeID    int64
+	nextRoadmapEdgeID    int64
+	labels               []Label
+	nextLabelID          int64
+	cardTemplateIDs      map[int64][]int64
+	defaultTemplateIDs   []int64
+	settings             BoardSettings
+	userActive           map[int64]int64 // user_active_projects
+	// members is project_members: project ids by user. nil puts everyone in every project, which is
+	// what the tests that are not about membership expect.
+	members                  map[int64][]int64
 	settingsFail             error
 	boardMetaFail            error
 	boardCalls               atomic.Int64
@@ -165,7 +168,7 @@ func (m *memoryRepo) Board(ctx context.Context) (Board, error) {
 
 func (m *memoryRepo) BoardForProject(ctx context.Context, projectID int64) (Board, error) {
 	m.boardForProjectCalls.Add(1)
-	if projectID <= 0 || !m.projectExists(projectID) {
+	if !m.usableProject(ctx, projectID) {
 		return Board{}, ErrProject
 	}
 	return m.boardForScope(ctx, projectID)
@@ -223,7 +226,7 @@ func (m *memoryRepo) boardForScope(ctx context.Context, itemProjectID int64) (Bo
 	cols := m.sortedColumns()
 	active := m.resolvedActive(ctx)
 	settings := m.resolvedSettings(ctx, cols)
-	scope, err := resolveItemListScope(active, itemProjectID, m.projects)
+	scope, err := resolveItemListScope(active, itemProjectID, m.usableProjects(ctx))
 	if err != nil {
 		return Board{}, err
 	}
@@ -246,7 +249,7 @@ func (m *memoryRepo) PatchBoardSettings(ctx context.Context, patch BoardSettings
 		return BoardSettings{}, nil, m.settingsFail
 	}
 	prev := normalizeCardLayout(m.settings.CardLayout)
-	next, err := applyBoardSettingsPatch(m.userSettings(ctx), m.columns, m.projects, patch)
+	next, err := applyBoardSettingsPatch(m.userSettings(ctx), m.columns, m.usableProjects(ctx), patch)
 	if err != nil {
 		return BoardSettings{}, nil, err
 	}
@@ -335,7 +338,7 @@ func (m *memoryRepo) userSettings(ctx context.Context) BoardSettings {
 	return settings
 }
 func (m *memoryRepo) resolvedActive(ctx context.Context) int64 {
-	return resolveActiveProjectID(m.userSettings(ctx).ActiveProjectID, m.projects)
+	return resolveActiveProjectID(m.userSettings(ctx).ActiveProjectID, m.usableProjects(ctx))
 }
 func (m *memoryRepo) resolvedSettings(ctx context.Context, cols []Column) BoardSettings {
 	layout := m.settings.CardLayout
@@ -444,7 +447,7 @@ func (m *memoryRepo) CreateItem(ctx context.Context, in ItemInput) (Item, error)
 	}
 	projectID := m.resolvedActive(ctx)
 	if in.ProjectID != nil {
-		if *in.ProjectID <= 0 || !m.validProject(*in.ProjectID) {
+		if *in.ProjectID <= 0 || !m.usableProject(ctx, *in.ProjectID) {
 			return Item{}, ErrProject
 		}
 		projectID = *in.ProjectID
@@ -502,7 +505,7 @@ func (m *memoryRepo) UpdateItem(ctx context.Context, id int64, p ItemPatch) (Ite
 	if p.ColumnID != nil && !m.validColumn(*p.ColumnID) {
 		return c, ErrColumn
 	}
-	if p.ProjectID != nil && (*p.ProjectID <= 0 || !m.validProject(*p.ProjectID)) {
+	if p.ProjectID != nil && (*p.ProjectID <= 0 || !m.usableProject(ctx, *p.ProjectID)) {
 		return c, ErrProject
 	}
 	var newLabels []Label
@@ -806,7 +809,7 @@ func (m *memoryRepo) BacklogForProject(ctx context.Context, projectID int64) ([]
 
 func (m *memoryRepo) backlogForScope(ctx context.Context, itemProjectID int64) ([]Item, error) {
 	active := m.resolvedActive(ctx)
-	scope, err := resolveItemListScope(active, itemProjectID, m.projects)
+	scope, err := resolveItemListScope(active, itemProjectID, m.usableProjects(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -843,7 +846,7 @@ func (m *memoryRepo) BacklogOrder(ctx context.Context) ([]Item, error) {
 	}
 	out := make([]Item, len(cards))
 	for i, c := range cards {
-		out[i] = Item{ID: c.ID, ViewAccess: c.ViewAccess, EditAccess: c.EditAccess, CreatedByUserID: c.CreatedByUserID}
+		out[i] = Item{ID: c.ID, ProjectID: m.cardProjectID(c), ViewAccess: c.ViewAccess, EditAccess: c.EditAccess, CreatedByUserID: c.CreatedByUserID}
 	}
 	return out, nil
 }
@@ -882,8 +885,76 @@ func (m *memoryRepo) ReorderBacklog(ctx context.Context, cardIDs []int64) ([]Ite
 	}
 	return changed, nil
 }
-func (m *memoryRepo) ListProjects(context.Context) ([]Project, error) {
-	out := slices.Clone(m.projects)
+
+// withMemberProjects mirrors MySQLRepository.withMemberProjects.
+func (m *memoryRepo) withMemberProjects(u User) User {
+	ids := m.members[u.ID]
+	if m.members == nil {
+		for _, p := range m.projects {
+			ids = append(ids, p.ID)
+		}
+	}
+	u.memberOf = someProjects(ids)
+	return u
+}
+
+// memberIDs materialises members, so that a change to them has something to change.
+func (m *memoryRepo) memberIDs() map[int64][]int64 {
+	if m.members == nil {
+		m.members = map[int64][]int64{}
+		for _, u := range m.users {
+			for _, p := range m.projects {
+				m.members[u.ID] = append(m.members[u.ID], p.ID)
+			}
+		}
+	}
+	return m.members
+}
+
+func (m *memoryRepo) ListProjectMembers(_ context.Context, projectID int64) ([]User, error) {
+	members := m.memberIDs()
+	return slices.DeleteFunc(slices.Clone(m.users), func(u User) bool { return !slices.Contains(members[u.ID], projectID) }), nil
+}
+
+func (m *memoryRepo) AddProjectMember(_ context.Context, projectID, userID int64) (bool, error) {
+	if !m.validProject(projectID) || !slices.ContainsFunc(m.users, func(u User) bool { return u.ID == userID }) {
+		return false, ErrNotFound
+	}
+	members := m.memberIDs()
+	if slices.Contains(members[userID], projectID) {
+		return false, nil
+	}
+	members[userID] = append(members[userID], projectID)
+	return true, nil
+}
+
+func (m *memoryRepo) RemoveProjectMember(_ context.Context, projectID, userID int64) error {
+	members := m.memberIDs()
+	i := slices.Index(members[userID], projectID)
+	if i < 0 {
+		return ErrNotFound
+	}
+	members[userID] = slices.Delete(members[userID], i, i+1)
+	return nil
+}
+
+func (m *memoryRepo) ListCoMembers(_ context.Context, userID int64) ([]User, error) {
+	members := m.memberIDs()
+	return slices.DeleteFunc(slices.Clone(m.users), func(u User) bool {
+		return u.ID == userID || !slices.ContainsFunc(members[u.ID], func(id int64) bool { return slices.Contains(members[userID], id) })
+	}), nil
+}
+
+func (m *memoryRepo) usableProject(ctx context.Context, id int64) bool {
+	return projectAccessFrom(ctx).allows(id) && m.validProject(id)
+}
+
+func (m *memoryRepo) usableProjects(ctx context.Context) []Project {
+	return projectAccessFrom(ctx).filter(m.projects)
+}
+
+func (m *memoryRepo) ListProjects(ctx context.Context) ([]Project, error) {
+	out := m.usableProjects(ctx)
 	slices.SortFunc(out, func(a, b Project) int {
 		if c := cmp.Compare(a.Position, b.Position); c != 0 {
 			return c
@@ -896,10 +967,10 @@ func (m *memoryRepo) ListProjects(context.Context) ([]Project, error) {
 	return out, nil
 }
 
-func (m *memoryRepo) ProjectExists(_ context.Context, id int64) (bool, error) {
-	return m.validProject(id), nil
+func (m *memoryRepo) ProjectExists(ctx context.Context, id int64) (bool, error) {
+	return m.usableProject(ctx, id), nil
 }
-func (m *memoryRepo) CreateProject(_ context.Context, name string) (Project, error) {
+func (m *memoryRepo) CreateProject(ctx context.Context, name string) (Project, error) {
 	name, err := normalizeProjectName(name)
 	if err != nil {
 		return Project{}, err
@@ -922,14 +993,21 @@ func (m *memoryRepo) CreateProject(_ context.Context, name string) (Project, err
 		CreatedAt: now, UpdatedAt: now,
 	}
 	m.projects = append(m.projects, p)
+	if u, ok := CurrentUser(ctx); ok {
+		m.projects[len(m.projects)-1].CreatedByUserID = &u.ID
+		p.CreatedByUserID = &u.ID
+		if m.members != nil {
+			m.members[u.ID] = append(m.members[u.ID], id)
+		}
+	}
 	return p, nil
 }
 
-func (m *memoryRepo) GetProject(_ context.Context, id int64) (Project, error) {
+func (m *memoryRepo) GetProject(ctx context.Context, id int64) (Project, error) {
 	if m.getProjectFail != nil {
 		return Project{}, m.getProjectFail
 	}
-	for _, p := range m.projects {
+	for _, p := range m.usableProjects(ctx) {
 		if p.ID == id {
 			return p, nil
 		}
@@ -937,11 +1015,11 @@ func (m *memoryRepo) GetProject(_ context.Context, id int64) (Project, error) {
 	return Project{}, ErrNotFound
 }
 
-func (m *memoryRepo) GetProjectDrawMyMapEmbedURL(_ context.Context, id int64) (*string, error) {
+func (m *memoryRepo) GetProjectDrawMyMapEmbedURL(ctx context.Context, id int64) (*string, error) {
 	if m.getDrawMyMapEmbedFail != nil {
 		return nil, m.getDrawMyMapEmbedFail
 	}
-	if !m.projectExists(id) {
+	if !m.usableProject(ctx, id) {
 		return nil, ErrNotFound
 	}
 	if m.drawMyMapEmbedURLs == nil {
@@ -955,7 +1033,10 @@ func (m *memoryRepo) GetProjectDrawMyMapEmbedURL(_ context.Context, id int64) (*
 	return &out, nil
 }
 
-func (m *memoryRepo) PatchProject(_ context.Context, id int64, patch ProjectPatch) (Project, error) {
+func (m *memoryRepo) PatchProject(ctx context.Context, id int64, patch ProjectPatch) (Project, error) {
+	if !m.usableProject(ctx, id) {
+		return Project{}, ErrNotFound
+	}
 	if patch.Empty() {
 		return Project{}, ErrProject
 	}
@@ -1013,15 +1094,8 @@ func (m *memoryRepo) PatchProject(_ context.Context, id int64, patch ProjectPatc
 func (m *memoryRepo) UpdateProject(ctx context.Context, id int64, name string) (Project, error) {
 	return m.PatchProject(ctx, id, ProjectPatch{Name: &name})
 }
-func (m *memoryRepo) DeleteProject(_ context.Context, id int64) error {
-	found := false
-	for _, p := range m.projects {
-		if p.ID == id {
-			found = true
-			break
-		}
-	}
-	if !found {
+func (m *memoryRepo) DeleteProject(ctx context.Context, id int64) error {
+	if !m.usableProject(ctx, id) {
 		return ErrNotFound
 	}
 	var n int
@@ -1069,11 +1143,13 @@ func (m *memoryRepo) DeleteProject(_ context.Context, id int64) error {
 	m.roadmapNodes = nextNodes
 	return nil
 }
-func (m *memoryRepo) ReorderProjects(_ context.Context, projectIDs []int64) ([]Project, error) {
+func (m *memoryRepo) ReorderProjects(ctx context.Context, projectIDs []int64) ([]Project, error) {
 	if err := validateProjectOrder(projectIDs); err != nil {
 		return nil, err
 	}
-	if !sameProjectIDSet(m.projects, projectIDs) {
+	existing, _ := m.ListProjects(withProjectAccess(ctx, allProjects()))
+	order, ok := mergeProjectOrder(existing, projectIDs, projectAccessFrom(ctx))
+	if !ok {
 		return nil, ErrProjectMismatch
 	}
 	byID := make(map[int64]Project, len(m.projects))
@@ -1081,15 +1157,15 @@ func (m *memoryRepo) ReorderProjects(_ context.Context, projectIDs []int64) ([]P
 		byID[p.ID] = p
 	}
 	now := time.Now().UTC()
-	next := make([]Project, 0, len(projectIDs))
-	for pos, id := range projectIDs {
+	next := make([]Project, 0, len(order))
+	for pos, id := range order {
 		p := byID[id]
 		p.Position = pos
 		p.UpdatedAt = now
 		next = append(next, p)
 	}
 	m.projects = next
-	out, err := m.ListProjects(context.Background())
+	out, err := m.ListProjects(ctx)
 	return out, err
 }
 func request(h http.Handler, method, path, body string) *httptest.ResponseRecorder {
@@ -1354,8 +1430,8 @@ func TestGetItemByNumberProjectDistinguishesDuplicateNumbers(t *testing.T) {
 
 func TestGetItemByNumber(t *testing.T) {
 	repo := fresh()
-	repo.cards[18] = Item{ID: 18, Number: 3, ColumnID: 1, Title: "number three"}
-	repo.cards[3] = Item{ID: 3, Number: 18, ColumnID: 1, Title: "number eighteen"}
+	repo.cards[18] = Item{ID: 18, ProjectID: 1, Number: 3, ColumnID: 1, Title: "number three"}
+	repo.cards[3] = Item{ID: 3, ProjectID: 1, Number: 18, ColumnID: 1, Title: "number eighteen"}
 	h := NewHandler(repo)
 	for _, tc := range []struct {
 		path       string
@@ -1938,7 +2014,7 @@ func (m *memoryRepo) SetAICreditLimit(_ context.Context, limit *int64) error {
 // projectId を省略した番号指定の API は、アクティブなプロジェクトを調べるためにボード全件を読まない。
 func TestByNumberWithoutProjectIDDoesNotReadWholeBoard(t *testing.T) {
 	repo := fresh()
-	repo.cards[18] = Item{ID: 18, Number: 3, ColumnID: 1, Title: "number three"}
+	repo.cards[18] = Item{ID: 18, ProjectID: 1, Number: 3, ColumnID: 1, Title: "number three"}
 	h := NewHandler(repo)
 	boardBefore := repo.boardCalls.Load()
 	w := request(h, "GET", "/api/items/by-number/3", "")
@@ -1956,7 +2032,7 @@ func TestByNumberWithoutProjectIDDoesNotReadWholeBoard(t *testing.T) {
 func TestListResponsesTrimDescriptionAndDropSolution(t *testing.T) {
 	long := strings.Repeat("あ", listDescriptionRunes+50)
 	repo := fresh()
-	repo.cards[18] = Item{ID: 18, Number: 3, ColumnID: 1, Title: "long", Description: long, Solution: "sol", BacklogPosition: 5}
+	repo.cards[18] = Item{ID: 18, ProjectID: 1, Number: 3, ColumnID: 1, Title: "long", Description: long, Solution: "sol", BacklogPosition: 5}
 	h := NewHandler(repo)
 
 	wBoard := request(h, "GET", "/api/board", "")

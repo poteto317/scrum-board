@@ -22,8 +22,19 @@ func (h handler) listProjects(w http.ResponseWriter, r *http.Request) {
 	if projects == nil {
 		projects = []Project{}
 	}
-	reply(w, 200, map[string][]Project{"projects": projects})
+	reply(w, 200, map[string][]Project{"projects": projectsFor(r, projects)})
 }
+
+// projectsFor fills CanManage for the caller of r.
+func projectsFor(r *http.Request, projects []Project) []Project {
+	user, ok := CurrentUser(r.Context())
+	for i := range projects {
+		projects[i].CanManage = ok && user.canManageProject(projects[i])
+	}
+	return projects
+}
+
+func projectFor(r *http.Request, p Project) Project { return projectsFor(r, []Project{p})[0] }
 
 func (h handler) createProject(w http.ResponseWriter, r *http.Request) {
 	var in struct {
@@ -38,7 +49,7 @@ func (h handler) createProject(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	reply(w, 201, p)
+	reply(w, 201, projectFor(r, p))
 }
 
 func (h handler) updateProject(w http.ResponseWriter, r *http.Request) {
@@ -83,12 +94,15 @@ func (h handler) updateProject(w http.ResponseWriter, r *http.Request) {
 		failProject(w, err)
 		return
 	}
-	reply(w, 200, p)
+	reply(w, 200, projectFor(r, p))
 }
 
 func (h handler) deleteProject(w http.ResponseWriter, r *http.Request) {
 	n, ok := projectPathID(w, r)
 	if !ok {
+		return
+	}
+	if _, _, ok := h.requireProjectManager(w, r, n, "プロジェクトを削除できるのは、作成者と管理者だけです。"); !ok {
 		return
 	}
 	if err := h.repo.DeleteProject(r.Context(), n); err != nil {
@@ -117,7 +131,7 @@ func (h handler) reorderProjects(w http.ResponseWriter, r *http.Request) {
 	if projects == nil {
 		projects = []Project{}
 	}
-	reply(w, 200, map[string][]Project{"projects": projects})
+	reply(w, 200, map[string][]Project{"projects": projectsFor(r, projects)})
 }
 
 // registerProjectRoutes registers the project routes.

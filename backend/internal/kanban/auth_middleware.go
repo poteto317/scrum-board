@@ -17,8 +17,9 @@ func CurrentUser(ctx context.Context) (User, bool) {
 	return u, ok
 }
 
+// withUser makes u the caller of ctx, limited to the projects of u.
 func withUser(ctx context.Context, u User) context.Context {
-	return context.WithValue(ctx, currentUserKey, u)
+	return withProjectAccess(context.WithValue(ctx, currentUserKey, u), u.projects())
 }
 
 func sessionExempt(r *http.Request) bool {

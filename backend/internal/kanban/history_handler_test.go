@@ -4,7 +4,7 @@ import "testing"
 
 func TestHistoryCursorValidationWithoutDatabase(t *testing.T) {
 	repo := fresh()
-	repo.cards[1] = Item{ID: 1, Number: 1, ColumnID: 1, Title: "history"}
+	repo.cards[1] = Item{ID: 1, ProjectID: 1, Number: 1, ColumnID: 1, Title: "history"}
 	h := NewHandler(repo)
 	for _, tc := range []struct {
 		name, path string

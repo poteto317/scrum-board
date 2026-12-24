@@ -26,6 +26,7 @@ type ItemACL struct {
 
 // ItemACLState is the data needed to evaluate view/edit/manage.
 type ItemACLState struct {
+	ProjectID         int64 // 0 (not read) refuses everyone
 	ViewAccess        string
 	EditAccess        string
 	CreatedByUserID   *int64
@@ -86,9 +87,15 @@ func isCreator(state ItemACLState, userID int64) bool {
 	return state.CreatedByUserID != nil && *state.CreatedByUserID == userID
 }
 
+// inProject reports whether user may use the project of the item. Every rule below starts with it:
+// item access, "public" included, only narrows what the members of the project may do.
+func inProject(state ItemACLState, user *User) bool {
+	return user != nil && !user.Disabled && user.canAccessProject(state.ProjectID)
+}
+
 // CanManage: admin or creator. Anonymous never.
 func CanManage(state ItemACLState, user *User) bool {
-	if user == nil || user.Disabled {
+	if !inProject(state, user) {
 		return false
 	}
 	if user.Role == RoleAdmin {
@@ -99,19 +106,17 @@ func CanManage(state ItemACLState, user *User) bool {
 
 // CanView evaluates read access. edit capability implies view.
 func CanView(state ItemACLState, user *User) bool {
+	if !inProject(state, user) {
+		return false
+	}
 	view := NormalizeViewAccess(state.ViewAccess)
 	if err := ValidateViewAccess(view); err != nil {
 		return false
 	}
 	switch view {
-	case ViewAccessPublic:
+	case ViewAccessPublic, ViewAccessOpen:
 		return true
-	case ViewAccessOpen:
-		return user != nil && !user.Disabled
 	case ViewAccessRestricted:
-		if user == nil || user.Disabled {
-			return false
-		}
 		if user.Role == RoleAdmin || isCreator(state, user.ID) {
 			return true
 		}
@@ -123,9 +128,6 @@ func CanView(state ItemACLState, user *User) bool {
 
 // CanEdit requires login and edit policy. Also requires CanView.
 func CanEdit(state ItemACLState, user *User) bool {
-	if user == nil || user.Disabled {
-		return false
-	}
 	edit := NormalizeEditAccess(state.EditAccess)
 	if err := ValidateEditAccess(edit); err != nil {
 		return false
@@ -148,6 +150,7 @@ func CanEdit(state ItemACLState, user *User) bool {
 
 func aclStateFromItem(it Item) ItemACLState {
 	st := ItemACLState{
+		ProjectID:       it.ProjectID,
 		ViewAccess:      it.ViewAccess,
 		EditAccess:      it.EditAccess,
 		CreatedByUserID: it.CreatedByUserID,

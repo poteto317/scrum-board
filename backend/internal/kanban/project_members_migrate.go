@@ -23,7 +23,7 @@ const projectMembersMigrateLock = "scrumboard_project_members_migrate"
 //
 // The checks and the DDL are separate statements, so a named lock keeps two instances that start
 // together from both adding the column. The lock belongs to its connection: it is taken and
-// released on conn, while the DDL runs on the pool.
+// released on conn, while the DDL runs on the pool. It also fills project_members the first time.
 func (r MySQLRepository) InitializeProjectMembers(ctx context.Context) error {
 	conn, err := r.DB.Conn(ctx)
 	if err != nil {
@@ -53,5 +53,29 @@ func (r MySQLRepository) InitializeProjectMembers(ctx context.Context) error {
 	if _, err := r.DB.ExecContext(ctx, projectMembersDDL); err != nil {
 		return fmt.Errorf("create project_members: %w", err)
 	}
-	return nil
+	return r.seedProjectMembers(ctx)
+}
+
+const settingKeyProjectMembersSeeded = "project_members_seeded"
+
+// seedProjectMembers makes everyone who exists a member of every project that exists, once: before
+// membership was enforced everyone could use every project. The marker commits together with the
+// rows, so a start that stops halfway does it again, and users who come later are never added.
+func (r MySQLRepository) seedProjectMembers(ctx context.Context) error {
+	tx, err := r.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("seed project_members: %w", err)
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `INSERT IGNORE INTO board_settings(setting_key, setting_value) VALUES(?, '1')`, settingKeyProjectMembersSeeded)
+	if err != nil {
+		return fmt.Errorf("mark project_members as seeded: %w", err)
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT IGNORE INTO project_members(project_id, user_id) SELECT p.id, u.id FROM projects p CROSS JOIN users u`); err != nil {
+		return fmt.Errorf("seed project_members: %w", err)
+	}
+	return tx.Commit()
 }

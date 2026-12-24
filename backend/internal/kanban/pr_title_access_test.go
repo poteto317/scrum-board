@@ -134,7 +134,8 @@ func TestUserCanResolvePRURLsAnyCanViewAmongLinkedItems(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := repo.UserCanResolvePRURLs(t.Context(), &repo.users[1], []string{u})
+	member := repo.withMemberProjects(repo.users[1])
+	out, err := repo.UserCanResolvePRURLs(t.Context(), &member, []string{u})
 	if err != nil {
 		t.Fatal(err)
 	}

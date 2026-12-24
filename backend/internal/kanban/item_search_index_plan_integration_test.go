@@ -154,7 +154,7 @@ func requirePlanReadsInOrder(t *testing.T, plan []explainRow, wantKey string) {
 func TestMySQLItemSearchIndexPlanReadsInUpdatedOrder(t *testing.T) {
 	r := MySQLRepository{DB: mysqlTestDB(t, "")}
 	f := newSearchIndexFixture(t, r)
-	viewers := map[string]ItemSearchViewer{"admin": {Admin: true}, "member": {UserID: f.viewerID}}
+	viewers := map[string]ItemSearchViewer{"admin": {Admin: true, Projects: allProjects()}, "member": {UserID: f.viewerID, Projects: someProjects(f.projects[:])}}
 	cases := []struct {
 		name      string
 		projectID int64

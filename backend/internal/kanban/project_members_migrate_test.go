@@ -156,3 +156,65 @@ func TestProjectMembersFollowDeletesMySQL(t *testing.T) {
 		t.Errorf("members left after deleting the project = %d", left)
 	}
 }
+
+// The first start with membership keeps what everyone could do before; later ones add nobody.
+func TestProjectMembersAreSeededOnceMySQL(t *testing.T) {
+	db := mysqlTestDB(t, "")
+	r := MySQLRepository{DB: db}
+	a, b := apiKeyTestUser(t, r, "a", RoleMember), apiKeyTestUser(t, r, "b", RoleMember)
+	p, err := r.CreateProject(t.Context(), "second")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, db, `DELETE FROM project_members`)
+	mustExec(t, db, `DELETE FROM board_settings WHERE setting_key=?`, settingKeyProjectMembersSeeded)
+	mustExec(t, db, `INSERT INTO project_members(project_id, user_id) VALUES(?, ?)`, p.ID, a.ID) // from an older start
+
+	errs := make([]error, 4)
+	var wg sync.WaitGroup
+	for i := range errs {
+		wg.Go(func() { errs[i] = r.InitializeProjectMembers(t.Context()) })
+	}
+	wg.Wait()
+	for i, err := range errs {
+		if err != nil {
+			t.Errorf("start %d: %v", i, err)
+		}
+	}
+	const pairs = `SELECT COUNT(*) FROM project_members`
+	if got := scalar[int](t, db, pairs); got != 6 { // admin, a and b in both projects
+		t.Fatalf("members = %d, want 6", got)
+	}
+	for _, u := range []User{a, b} {
+		u, err := r.withMemberProjects(t.Context(), u)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := r.ListProjects(withUser(t.Context(), u)); err != nil || len(got) != 2 {
+			t.Errorf("%s sees %d projects after the first start, %v, want both", u.LoginName, len(got), err)
+		}
+	}
+
+	mustExec(t, db, `DELETE FROM project_members WHERE user_id=?`, b.ID)
+	apiKeyTestUser(t, r, "later", RoleMember)
+	if err := r.InitializeProjectMembers(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := scalar[int](t, db, pairs); got != 4 {
+		t.Errorf("members after another start = %d, want 4: it must not add anyone again", got)
+	}
+}
+
+// Without the rows there must be no marker, or everyone would stay locked out.
+func TestProjectMembersSeedIsAllOrNothingMySQL(t *testing.T) {
+	db := mysqlTestDB(t, "")
+	r := MySQLRepository{DB: db}
+	mustExec(t, db, `DELETE FROM board_settings WHERE setting_key=?`, settingKeyProjectMembersSeeded)
+	mustExec(t, db, `ALTER TABLE project_members RENAME COLUMN user_id TO x`)
+	if err := r.InitializeProjectMembers(t.Context()); err == nil {
+		t.Fatal("the seed succeeded without the column it writes")
+	}
+	if n := scalar[int](t, db, `SELECT COUNT(*) FROM board_settings WHERE setting_key=?`, settingKeyProjectMembersSeeded); n != 0 {
+		t.Error("the marker stayed although nobody was added")
+	}
+}

@@ -119,6 +119,9 @@ func (r MySQLRepository) CreateProjectAPIKey(ctx context.Context, userID, projec
 	if projectID <= 0 {
 		return APIKeyCreated{}, ErrInvalidUserInput
 	}
+	if !projectAccessFrom(ctx).allows(projectID) {
+		return APIKeyCreated{}, ErrNotFound
+	}
 	return r.createAPIKey(ctx, userID, projectID, name)
 }
 
@@ -232,6 +235,12 @@ SELECT `+userSelectColsAliased("u")+`,
 	}
 	if err != nil {
 		return User{}, APIKey{}, err
+	}
+	if u, err = r.withMemberProjects(ctx, u); err != nil {
+		return User{}, APIKey{}, err
+	}
+	if k.ProjectID != 0 && !u.canAccessProject(k.ProjectID) {
+		return User{}, APIKey{}, ErrUnauthorized
 	}
 	return u, k, nil
 }

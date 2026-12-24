@@ -1,6 +1,7 @@
 package kanban
 
 import (
+	"context"
 	"crypto/subtle"
 	"net/http"
 	"strings"
@@ -43,18 +44,20 @@ func (h handler) schedulerTokenOK(r *http.Request) bool {
 
 // requireJobRunnerAuth guards scheduler-triggered POSTs: JSON, then token or admin session.
 // Origin is checked by withOriginGuard; these routes read no body, so decode does not check Content-Type.
-func (h handler) requireJobRunnerAuth(w http.ResponseWriter, r *http.Request) bool {
+// On success it returns the context to work with: a job works on every project.
+func (h handler) requireJobRunnerAuth(w http.ResponseWriter, r *http.Request) (context.Context, bool) {
 	if !requireJSONContentType(w, r) {
-		return false
+		return nil, false
 	}
-	if h.schedulerTokenOK(r) {
-		return true
+	ok := h.schedulerTokenOK(r)
+	if !ok {
+		_, ok = h.jobRunnerAdminFromSession(r)
 	}
-	if _, ok := h.jobRunnerAdminFromSession(r); ok {
-		return true
+	if !ok {
+		reply(w, http.StatusForbidden, map[string]string{"message": msgForbidden})
+		return nil, false
 	}
-	reply(w, http.StatusForbidden, map[string]string{"message": msgForbidden})
-	return false
+	return withProjectAccess(r.Context(), allProjects()), true
 }
 
 // jobRunnerAdminFromSession resolves an admin on session-exempt job routes (middleware skips session).

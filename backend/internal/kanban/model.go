@@ -52,14 +52,18 @@ type Column struct {
 	Position   int     `json:"position"`
 }
 type Project struct {
-	ID             int64     `json:"id"`
-	Name           string    `json:"name"`
-	Position       int       `json:"position"`
-	RoadmapView    string    `json:"roadmapView"`
-	RoadmapEdit    string    `json:"roadmapEdit"`
-	RepositoryURL  *string   `json:"repositoryUrl"` // nil → JSON null（omitempty 禁止）
-	CreatedAt      time.Time `json:"createdAt"`
-	UpdatedAt      time.Time `json:"updatedAt"`
+	ID            int64     `json:"id"`
+	Name          string    `json:"name"`
+	Position      int       `json:"position"`
+	RoadmapView   string    `json:"roadmapView"`
+	RoadmapEdit   string    `json:"roadmapEdit"`
+	RepositoryURL *string   `json:"repositoryUrl"` // nil → JSON null（omitempty 禁止）
+	CreatedAt     time.Time `json:"createdAt"`
+	UpdatedAt     time.Time `json:"updatedAt"`
+	// CanManage is filled for the caller by projectFor: who may change the members and delete it.
+	CanManage bool `json:"canManage"`
+	// CreatedByUserID is nil for a project from before creators were recorded.
+	CreatedByUserID *int64 `json:"-"`
 }
 type Item struct {
 	Number          int64         `json:"number"`
@@ -206,9 +210,10 @@ type SprintItem struct {
 	Number   int64  `json:"number"`
 	Title    string `json:"title"`
 	ColumnID int64  `json:"columnId"`
-	// What deciding who may see the member takes. Read together with the member (sprintMemberColumns)
-	// and never serialised; build a SprintItem anywhere else and these are empty, which reads as
-	// "no restriction" — so do not.
+	// What deciding who may see the member takes, never serialised. Use only a SprintItem read with
+	// sprintMemberColumns: without ProjectID nobody may see it, and without the others it reads as
+	// "no restriction".
+	ProjectID       int64  `json:"-"`
 	ViewAccess      string `json:"-"`
 	EditAccess      string `json:"-"`
 	CreatedByUserID *int64 `json:"-"`
@@ -269,6 +274,17 @@ type Repository interface {
 	PatchProject(context.Context, int64, ProjectPatch) (Project, error)
 	UpdateProject(context.Context, int64, string) (Project, error)
 	DeleteProject(context.Context, int64) error
+	// ListProjectMembers lists the members by id. The caller must have checked access to the project.
+	ListProjectMembers(ctx context.Context, projectID int64) ([]User, error)
+	// AddProjectMember: ErrNotFound when the project or the user is gone. added is false when the
+	// user already was a member.
+	// The caller must have checked that the actor may manage the project.
+	AddProjectMember(ctx context.Context, projectID, userID int64) (added bool, err error)
+	// RemoveProjectMember: ErrNotFound when userID is not a member. The caller must have checked that
+	// the actor may manage the project or is the member leaving it.
+	RemoveProjectMember(ctx context.Context, projectID, userID int64) error
+	// ListCoMembers lists the users who share a project with userID, without userID, by id.
+	ListCoMembers(ctx context.Context, userID int64) ([]User, error)
 	ReorderProjects(context.Context, []int64) ([]Project, error)
 	UpdateBoardSettings(context.Context, BoardSettings) (BoardSettings, []Item, error)
 	PatchBoardSettings(context.Context, BoardSettingsPatch) (BoardSettings, []Item, error)
@@ -462,7 +478,7 @@ type Repository interface {
 	ListItemACLByIDs(context.Context, []int64) (map[int64]Item, error)
 	// ListRelatedPeersForView loads the columns needed for CanView, plus the title (GET /api/item-titles), keyed by
 	// (project, number).
-	// Missing and deleted peers are absent. Chunked; does not load description or nested relations.
+	// Missing peers are absent, trashed ones have DeletedAt. Chunked; does not load description or nested relations.
 	ListRelatedPeersForView(context.Context, []RelatedPeerKey) (map[RelatedPeerKey]Item, error)
 	ReplaceItemACL(context.Context, int64, string, string, []int64, []int64) (Item, error)
 	ListSprints(context.Context, int64) ([]Sprint, error)

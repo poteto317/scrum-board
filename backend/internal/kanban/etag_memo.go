@@ -14,11 +14,12 @@ const (
 	etagMemoMaxEntries = 1024
 )
 
-// memoKey identifies one answer: the same viewer asking the same URL.
+// memoKey identifies one answer: the same viewer, with the same projects, asking the same URL.
 // The raw query is used as is, so a parameter that starts to change the answer later
 // cannot make two different answers share a key.
 type memoKey struct {
 	viewerID int64
+	projects string // projectAccess.key
 	path     string
 	rawQuery string
 }

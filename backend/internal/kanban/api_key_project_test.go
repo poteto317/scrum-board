@@ -48,7 +48,7 @@ func TestMySQLProjectAPIKeyLifecycle(t *testing.T) {
 	mustInit(t, r)
 	ctx := t.Context()
 	u := apiKeyTestUser(t, r, "key-project", RoleMember)
-	p, err := r.CreateProject(ctx, "API key scope")
+	p, err := r.CreateProject(withUser(ctx, u), "API key scope")
 	if err != nil {
 		t.Fatal(err)
 	}

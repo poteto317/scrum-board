@@ -106,6 +106,7 @@ var routeAccessTable = map[routeAccess][]string{
 		"DELETE /api/projects/{id}",
 		"DELETE /api/projects/{id}/ai-chat",
 		"DELETE /api/projects/{id}/ai-conversations/{cid}",
+		"DELETE /api/projects/{id}/members/{userId}",
 		"DELETE /api/recurring-rules/{id}",
 		"DELETE /api/sprints/{id}",
 		"DELETE /api/trash/{id}",
@@ -129,6 +130,7 @@ var routeAccessTable = map[routeAccess][]string{
 		"GET /api/perf-records/{id}",
 		"GET /api/projects",
 		"GET /api/projects/{id}/ai-chat",
+		"GET /api/projects/{id}/members",
 		"GET /api/projects/{id}/ai-chat-images/{iid}/content",
 		"GET /api/projects/{id}/ai-conversations",
 		"GET /api/projects/{id}/ai-conversations/{cid}",
@@ -167,6 +169,7 @@ var routeAccessTable = map[routeAccess][]string{
 		"POST /api/pr-titles",
 		"POST /api/projects", // anyone may create one: the caller becomes its first member
 		"POST /api/projects/{id}/ai-chat",
+		"POST /api/projects/{id}/members",
 		"POST /api/projects/{id}/ai-chat-images",
 		"POST /api/recurring-rules",
 		"POST /api/sprints",

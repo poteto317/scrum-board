@@ -437,11 +437,11 @@ func (h handler) visibleSprintItemIDs(ctx context.Context, items []SprintItem, u
 	if len(items) == 0 {
 		return vis, nil
 	}
-	// filterBoardItems looks only at these three columns and the (here empty) related items. If it
+	// filterBoardItems looks only at these four columns and the (here empty) related items. If it
 	// ever looks at more, the member has to carry them too.
 	stubs := make([]Item, len(items))
 	for i, it := range items {
-		stubs[i] = Item{ID: it.ID, ViewAccess: it.ViewAccess, EditAccess: it.EditAccess, CreatedByUserID: it.CreatedByUserID}
+		stubs[i] = Item{ID: it.ID, ProjectID: it.ProjectID, ViewAccess: it.ViewAccess, EditAccess: it.EditAccess, CreatedByUserID: it.CreatedByUserID}
 	}
 	visible, err := h.filterBoardItems(ctx, stubs, user)
 	if err != nil {

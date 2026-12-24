@@ -583,13 +583,13 @@ FROM sprints WHERE id=?`, id)
 
 // sprintMemberColumns are the columns of a sprint member (see SprintItem); the member's items
 // row is aliased c, its number n.
-const sprintMemberColumns = "c.id, n.item_number, c.title, c.column_id, c.view_access, c.edit_access, c.created_by_user_id"
+const sprintMemberColumns = "c.id, c.project_id, n.item_number, c.title, c.column_id, c.view_access, c.edit_access, c.created_by_user_id"
 
 // scanSprintItem scans one row of sprintMemberColumns.
 func scanSprintItem(rows *sql.Rows) (SprintItem, error) {
 	var it SprintItem
 	var createdBy sql.NullInt64
-	if err := rows.Scan(&it.ID, &it.Number, &it.Title, &it.ColumnID, &it.ViewAccess, &it.EditAccess, &createdBy); err != nil {
+	if err := rows.Scan(&it.ID, &it.ProjectID, &it.Number, &it.Title, &it.ColumnID, &it.ViewAccess, &it.EditAccess, &createdBy); err != nil {
 		return SprintItem{}, err
 	}
 	it.CreatedByUserID = nullInt64Ptr(createdBy)
@@ -623,7 +623,7 @@ ORDER BY si.position ASC, c.id ASC`, sprintID, sprintID)
 }
 
 // sprintACLStubColumns are enough for list ItemCount after ACL (see visibleSprintItemIDs).
-const sprintACLStubColumns = "c.id, c.view_access, c.edit_access, c.created_by_user_id"
+const sprintACLStubColumns = "c.id, c.project_id, c.view_access, c.edit_access, c.created_by_user_id"
 
 // loadSprintItemACLStubsBySprint loads ACL fields only (no title/number/column); item_numbers is
 // joined to keep the same members as the detail, but not read. It reads the members of all the
@@ -649,7 +649,7 @@ ORDER BY si.sprint_id, si.position ASC, c.id ASC`, int64Args(chunk)...)
 			var sprintID int64
 			var it SprintItem
 			var createdBy sql.NullInt64
-			if err := rows.Scan(&sprintID, &it.ID, &it.ViewAccess, &it.EditAccess, &createdBy); err != nil {
+			if err := rows.Scan(&sprintID, &it.ID, &it.ProjectID, &it.ViewAccess, &it.EditAccess, &createdBy); err != nil {
 				rows.Close()
 				return nil, err
 			}

@@ -237,6 +237,7 @@ func TestMySQLRoadmapExportAllowlistsAcrossTheChunkBoundary(t *testing.T) {
 		t.Fatal(err)
 	}
 	sessionOf := func(u User) string {
+		joinProjects(t, f.r, u, f.projectID)
 		s, err := f.r.CreateSession(ctx, u.ID, time.Now().UTC())
 		if err != nil {
 			t.Fatal(err)

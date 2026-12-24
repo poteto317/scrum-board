@@ -61,7 +61,7 @@ func (r MySQLRepository) BacklogOrder(ctx context.Context) ([]Item, error) {
 	defer rows.Close()
 	out := []Item{}
 	for rows.Next() {
-		var it Item
+		it := Item{ProjectID: active}
 		var creator sql.NullInt64
 		if err = rows.Scan(&it.ID, &it.ViewAccess, &it.EditAccess, &creator); err != nil {
 			return nil, err

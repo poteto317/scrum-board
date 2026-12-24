@@ -11,9 +11,9 @@ import (
 )
 
 func seedCards(repo *memoryRepo) {
-	repo.cards[1] = Item{ID: 1, Number: 1, ColumnID: 1, Title: "a", Position: 0}
-	repo.cards[2] = Item{ID: 2, Number: 2, ColumnID: 1, Title: "b", Position: 1}
-	repo.cards[3] = Item{ID: 3, Number: 3, ColumnID: 2, Title: "c", Position: 0}
+	repo.cards[1] = Item{ID: 1, ProjectID: 1, Number: 1, ColumnID: 1, Title: "a", Position: 0}
+	repo.cards[2] = Item{ID: 2, ProjectID: 1, Number: 2, ColumnID: 1, Title: "b", Position: 1}
+	repo.cards[3] = Item{ID: 3, ProjectID: 1, Number: 3, ColumnID: 2, Title: "c", Position: 0}
 	repo.next = 4
 }
 

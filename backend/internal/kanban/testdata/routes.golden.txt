@@ -11,6 +11,7 @@ DELETE /api/perf-records/{id}	handler.deletePerfRecord
 DELETE /api/projects/{id}	handler.deleteProject
 DELETE /api/projects/{id}/ai-chat	handler.clearProjectAIChat
 DELETE /api/projects/{id}/ai-conversations/{cid}	handler.deleteProjectAIConversation
+DELETE /api/projects/{id}/members/{userId}	handler.removeProjectMember
 DELETE /api/recurring-rules/{id}	handler.deleteRecurringRule
 DELETE /api/sprints/{id}	handler.deleteSprint
 DELETE /api/trash/{id}	handler.hardDeleteTrash
@@ -51,6 +52,7 @@ GET /api/projects/{id}/ai-chat	handler.latestProjectAIChat
 GET /api/projects/{id}/ai-chat-images/{iid}/content	handler.getProjectAIChatImageContent
 GET /api/projects/{id}/ai-conversations	handler.listProjectAIConversations
 GET /api/projects/{id}/ai-conversations/{cid}	handler.getProjectAIConversation
+GET /api/projects/{id}/members	handler.listProjectMembers
 GET /api/public-config	handler.publicConfig
 GET /api/recurring-rules	handler.listRecurringRules
 GET /api/roadmap-embed	handler.getRoadmapEmbed
@@ -114,6 +116,7 @@ POST /api/pr-titles	handler.batchPRTitles
 POST /api/projects	handler.createProject
 POST /api/projects/{id}/ai-chat	handler.postProjectAIChat
 POST /api/projects/{id}/ai-chat-images	handler.createProjectAIChatImage
+POST /api/projects/{id}/members	handler.addProjectMember
 POST /api/recurring-rules	handler.createRecurringRule
 POST /api/recurring/run	handler.runRecurring
 POST /api/sessions/purge	handler.purgeSessions

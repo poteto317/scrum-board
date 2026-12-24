@@ -102,6 +102,7 @@ func TestSearchItemsAndGetItemLabelsSingleCrossProjectAndACL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	f.member = f.repo.withMemberProjects(f.member) // p2 was created after the fixture
 	lBug, _ := f.repo.CreateLabel(ctx, LabelInput{Name: "Bug", Color: "#ef4444"})
 	lAPI, _ := f.repo.CreateLabel(ctx, LabelInput{Name: "API", Color: "#3b82f6"})
 

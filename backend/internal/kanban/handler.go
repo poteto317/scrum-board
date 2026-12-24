@@ -24,7 +24,9 @@ type handler struct {
 	linkPreviewResolver *LinkPreviewResolver
 	blobs               BlobStorage
 	rateLimiter         AIRateLimiter
-	loginAttempts       LoginAttemptLimiter
+	// memberAdds limits how often a user may add a project member: each try tells whether a login name exists.
+	memberAdds    *slidingLimiter
+	loginAttempts LoginAttemptLimiter
 	// apiKeyAttempts limits API-key failures (same thresholds, separate counters).
 	apiKeyAttempts LoginAttemptLimiter
 	// firebaseAttempts limits Firebase exchange failures (same thresholds, separate counters).
@@ -254,6 +256,7 @@ func NewHandler(repo Repository, opts ...Option) http.Handler {
 		blobs:         UnavailableBlobStorage{},
 		rateLimiter:   NewNoopAIRateLimiter(),
 		loginAttempts: NewMemoryLoginAttemptLimiter(),
+		memberAdds:    newSlidingLimiter(memberAddsPerHour, time.Hour),
 
 		apiKeyAttempts:    NewMemoryLoginAttemptLimiter(),
 		firebaseAttempts:  NewMemoryLoginAttemptLimiter(),
@@ -277,7 +280,7 @@ func NewHandler(repo Repository, opts ...Option) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "no-store")
-		secured.ServeHTTP(w, r)
+		secured.ServeHTTP(w, r.WithContext(withProjectAccess(r.Context(), projectAccess{})))
 	})
 }
 
@@ -310,6 +313,7 @@ func registerAllRoutes(mux routeRegistrar, h handler) {
 	registerProjectAIConversationRoutes(mux, h)
 	registerProjectAIProposalRoutes(mux, h)
 	registerProjectRoutes(mux, h)
+	registerProjectMemberRoutes(mux, h)
 	registerSprintRoutes(mux, h)
 	registerCoverageRoutes(mux, h)
 	registerCodeLineRoutes(mux, h)

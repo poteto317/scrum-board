@@ -93,6 +93,16 @@ func auditAPIKeyRevoke(actorID, keyID int64, clientIP string) {
 	)
 }
 
+// auditProjectMember records event project.member.add or project.member.remove.
+func auditProjectMember(event string, actorID, projectID, targetUserID int64, clientIP string) {
+	securityAudit(slog.LevelInfo, event, "success",
+		"actor_user_id", actorID,
+		"client_ip", clientIP,
+		"project_id", projectID,
+		"target_user_id", targetUserID,
+	)
+}
+
 func auditItemACLUpdate(actorID, itemID int64, clientIP, viewAccess, editAccess string, viewUserCount, editUserCount int) {
 	securityAudit(slog.LevelInfo, "item.acl.update", "success",
 		"actor_user_id", actorID,

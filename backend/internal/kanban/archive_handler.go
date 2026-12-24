@@ -81,6 +81,10 @@ func (h handler) listArchivedItems(w http.ResponseWriter, r *http.Request) {
 		invalid(w, "before が不正です。")
 		return
 	}
+	if projectID == 0 { // the viewer may use no project
+		reply(w, http.StatusOK, map[string]any{"items": []Item{}, "nextBefore": 0})
+		return
+	}
 	items, nextBefore, err := repo.ListArchivedItems(r.Context(), projectID, limit, before)
 	if err != nil {
 		if errors.Is(err, errArchiveListBefore) {
@@ -138,14 +142,15 @@ func (h handler) restoreArchivedItem(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h handler) autoArchive(w http.ResponseWriter, r *http.Request) {
-	if !h.requireJobRunnerAuth(w, r) {
+	ctx, authorized := h.requireJobRunnerAuth(w, r)
+	if !authorized {
 		return
 	}
 	repo, ok := h.archiveRepository(w)
 	if !ok {
 		return
 	}
-	count, err := repo.ArchiveDoneItems(r.Context())
+	count, err := repo.ArchiveDoneItems(ctx)
 	if err != nil {
 		fail(w, err)
 		return

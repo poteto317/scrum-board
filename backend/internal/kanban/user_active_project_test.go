@@ -23,7 +23,8 @@ func TestActiveProjectBelongsToTheUserMySQL(t *testing.T) {
 	r := MySQLRepository{DB: db}
 	var ids [2]string
 	for i, name := range []string{"first", "second"} {
-		s, err := r.CreateSession(t.Context(), apiKeyTestUser(t, r, name, RoleMember).ID, time.Now().UTC())
+		u := joinProjects(t, r, apiKeyTestUser(t, r, name, RoleMember), 1)
+		s, err := r.CreateSession(t.Context(), u.ID, time.Now().UTC())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -106,7 +107,6 @@ func checkActiveProjectBelongsToTheUser(t *testing.T, h http.Handler, switcher, 
 func TestActiveProjectFallsBackToTheSharedValueMySQL(t *testing.T) {
 	db := mysqlTestDB(t, "")
 	r := MySQLRepository{DB: db}
-	ctx := withUser(t.Context(), apiKeyTestUser(t, r, "user", RoleMember))
 	create := func(name string) int64 {
 		t.Helper()
 		p, err := r.CreateProject(context.Background(), name)
@@ -115,13 +115,14 @@ func TestActiveProjectFallsBackToTheSharedValueMySQL(t *testing.T) {
 		}
 		return p.ID
 	}
+	shared, own := create("shared"), create("own")
+	ctx := withUser(t.Context(), joinProjects(t, r, apiKeyTestUser(t, r, "user", RoleMember), 1, shared, own))
 	want := func(when string, id int64) {
 		t.Helper()
 		if got, err := r.ActiveProjectID(ctx); err != nil || got != id {
 			t.Errorf("%s: active = %d, %v, want %d", when, got, err, id)
 		}
 	}
-	shared, own := create("shared"), create("own")
 	if _, _, err := r.PatchBoardSettings(context.Background(), BoardSettingsPatch{ActiveProjectID: &shared}); err != nil {
 		t.Fatal(err)
 	}
@@ -162,11 +163,11 @@ func TestInitializeUserActiveProjectsMySQL(t *testing.T) {
 func TestSwitchWithRepackLocksProjectsInOrderMySQL(t *testing.T) {
 	db := mysqlTestDB(t, "")
 	r := MySQLRepository{DB: db}
-	ctx := withUser(t.Context(), apiKeyTestUser(t, r, "switcher", RoleMember))
-	chosen, err := r.CreateProject(ctx, "chosen")
+	chosen, err := r.CreateProject(t.Context(), "chosen")
 	if err != nil {
 		t.Fatal(err)
 	}
+	ctx := withUser(t.Context(), joinProjects(t, r, apiKeyTestUser(t, r, "switcher", RoleMember), 1, chosen.ID))
 	free, pack := CardLayoutFree, CardLayoutPack
 	if _, _, err = r.PatchBoardSettings(ctx, BoardSettingsPatch{CardLayout: &free}); err != nil {
 		t.Fatal(err)
@@ -205,11 +206,11 @@ func TestSwitchWithRepackLocksProjectsInOrderMySQL(t *testing.T) {
 
 func TestSwitchingAgainReplacesTheChoiceMySQL(t *testing.T) {
 	r := MySQLRepository{DB: mysqlTestDB(t, "")}
-	ctx := withUser(t.Context(), apiKeyTestUser(t, r, "switcher", RoleMember))
-	second, err := r.CreateProject(ctx, "second")
+	second, err := r.CreateProject(t.Context(), "second")
 	if err != nil {
 		t.Fatal(err)
 	}
+	ctx := withUser(t.Context(), joinProjects(t, r, apiKeyTestUser(t, r, "switcher", RoleMember), 1, second.ID))
 	for _, id := range []int64{second.ID, 1, second.ID} {
 		if _, _, err := r.PatchBoardSettings(ctx, BoardSettingsPatch{ActiveProjectID: &id}); err != nil {
 			t.Fatal(err)

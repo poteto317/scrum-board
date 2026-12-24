@@ -11,10 +11,10 @@ import (
 func TestChangeAssigneeByNumber(t *testing.T) {
 	r := fresh()
 	r.cards[22] = Item{
-		ID: 22, Number: 7, ColumnID: 1, Title: "keep", Description: "body",
+		ID: 22, ProjectID: 1, Number: 7, ColumnID: 1, Title: "keep", Description: "body",
 		PRURLs: []string{}, CreatedAt: time.Date(2026, 11, 14, 0, 0, 0, 0, time.UTC),
 	}
-	r.cards[7] = Item{ID: 7, Number: 22, ColumnID: 1, Title: "other", PRURLs: []string{}}
+	r.cards[7] = Item{ID: 7, ProjectID: 1, Number: 22, ColumnID: 1, Title: "other", PRURLs: []string{}}
 	h := NewHandler(r)
 
 	w := request(h, "PATCH", "/api/items/by-number/7/assignee", `{"assignee":"cursor"}`)
@@ -49,7 +49,7 @@ func TestChangeAssigneeByNumber(t *testing.T) {
 
 func TestChangeAssigneeByNumberValidation(t *testing.T) {
 	r := fresh()
-	r.cards[1] = Item{ID: 1, Number: 1, ColumnID: 1, Title: "t", PRURLs: []string{}}
+	r.cards[1] = Item{ID: 1, ProjectID: 1, Number: 1, ColumnID: 1, Title: "t", PRURLs: []string{}}
 	h := NewHandler(r)
 	cases := []struct {
 		body string
@@ -108,7 +108,7 @@ func TestCreateItemAssignee(t *testing.T) {
 
 func TestUpdateItemAssigneeByID(t *testing.T) {
 	r := fresh()
-	r.cards[5] = Item{ID: 5, Number: 9, ColumnID: 1, Title: "t", Description: "d", PRURLs: []string{}}
+	r.cards[5] = Item{ID: 5, ProjectID: 1, Number: 9, ColumnID: 1, Title: "t", Description: "d", PRURLs: []string{}}
 	h := NewHandler(r)
 	w := request(h, "PATCH", "/api/items/5", `{"assignee":"claude"}`)
 	if w.Code != http.StatusOK {
