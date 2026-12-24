@@ -26,7 +26,12 @@ type gitHubTest struct {
 
 type countingLimiter struct {
 	LoginAttemptLimiter
-	failures int
+	failures, successes int
+}
+
+func (l *countingLimiter) RecordSuccess(key, ip string) {
+	l.successes++
+	l.LoginAttemptLimiter.RecordSuccess(key, ip)
 }
 
 func (l *countingLimiter) RecordFailure(key, ip string, now time.Time) {
@@ -336,6 +341,9 @@ func TestGitHubRepositoryFailures(t *testing.T) {
 				if w, to := g.callback("code=good&state="+state, "", c); to != failedLogin || sessionCookieOf(w) != "" {
 					t.Fatal(to)
 				}
+				if g.limiter.failures != 0 {
+					t.Fatal("a server error must not count as a failed login")
+				}
 			}
 		})
 	}
@@ -354,5 +362,57 @@ func TestGitHubLoginWithoutReturnURL(t *testing.T) {
 	w, to := g.callback("code=good&state="+u.Query().Get("state"), "", start.Result().Cookies()...)
 	if to != "/login" || sessionCookieOf(w) == "" {
 		t.Fatal(to)
+	}
+}
+
+func TestGitHubUnconfiguredMessage(t *testing.T) {
+	g := &gitHubTest{h: NewHandler(fresh())}
+	if w := g.do("GET", "/api/auth/github/start", ""); !strings.Contains(w.Body.String(), `"GitHubログインは設定されていません。"`) {
+		t.Fatal(w.Body)
+	}
+}
+
+func TestGitHubAuditsFailures(t *testing.T) {
+	audit := withAuditLog(t)
+	g := newGitHubTest(t)
+	for range 6 {
+		state, c := g.start(t, "")
+		g.callback("code=bad&state="+state, "", c)
+	}
+	for _, outcome := range []string{"failure", "locked"} {
+		found := false
+		for line := range strings.Lines(audit.String()) {
+			found = found || strings.Contains(line, `"auth.login"`) && strings.Contains(line, `"`+outcome+`"`) &&
+				strings.Contains(line, `"auth_method":"github"`)
+		}
+		if !found {
+			t.Fatal(outcome, audit.String())
+		}
+	}
+}
+
+func TestGitHubReportsSuccessToTheLimiter(t *testing.T) {
+	for _, session := range []string{"", HandlerTestSessionID} {
+		g := newGitHubTest(t)
+		if session == "" {
+			if err := g.repo.LinkGitHub(context.Background(), 1, g.id); err != nil {
+				t.Fatal(err)
+			}
+		}
+		state, c := g.start(t, session)
+		if _, to := g.callback("code=good&state="+state, session, c); strings.Contains(to, "failed") || g.limiter.successes != 1 {
+			t.Fatal(to, g.limiter.successes)
+		}
+	}
+}
+
+func TestGitHubStateCookieNamesOnHTTP(t *testing.T) {
+	g := newGitHubTest(t)
+	for session, want := range map[string]string{"": "sb_github_login", HandlerTestSessionID: "sb_github_link"} {
+		w := httptest.NewRecorder()
+		newOAuthState(w, httptest.NewRequest("GET", "/", nil), "github", session, "", *g.now)
+		if c := w.Result().Cookies()[0]; c.Name != want || c.Secure {
+			t.Fatal(c)
+		}
 	}
 }

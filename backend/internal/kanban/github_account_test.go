@@ -59,7 +59,7 @@ func checkGitHubAccount(t *testing.T, r Repository, a, b int64, disable func(int
 	if first != nil {
 		first, second = second, first
 	}
-	if first != nil || !errors.Is(second, ErrGitHubLinkConflict) {
+	if first != nil || !errors.Is(second, errOAuthLinkConflict) {
 		t.Fatal(first, second)
 	}
 	u, err := r.UserByGitHubID(ctx, 42)
@@ -69,7 +69,7 @@ func checkGitHubAccount(t *testing.T, r Repository, a, b int64, disable func(int
 	if linked, err := r.GitHubLinked(ctx, u.ID); err != nil || !linked {
 		t.Fatal(linked, err)
 	}
-	if err := r.LinkGitHub(ctx, u.ID, 43); !errors.Is(err, ErrGitHubLinkConflict) {
+	if err := r.LinkGitHub(ctx, u.ID, 43); !errors.Is(err, errOAuthLinkConflict) {
 		t.Fatal(err)
 	}
 	disable(u.ID)
@@ -80,7 +80,7 @@ func checkGitHubAccount(t *testing.T, r Repository, a, b int64, disable func(int
 		t.Fatal(err)
 	}
 	other := a + b - u.ID
-	if err := r.LinkGitHub(ctx, other, 42); !errors.Is(err, ErrGitHubLinkConflict) {
+	if err := r.LinkGitHub(ctx, other, 42); !errors.Is(err, errOAuthLinkConflict) {
 		t.Fatal(err)
 	}
 	disable(other)
