@@ -80,7 +80,7 @@ npm run build
 
 `update_item` は get→`number`（と指定時 `projectId`）照合→正の内部 `id` で PATCH→応答の `id`/`number` 再照合します。`projectId` 引数は検索スコープのみ（所属変更は MCP MVP 外）。列移動は `update_status`、担当は `update_assignee` を使います。
 
-`create_item` は、列名を `projectId` のプロジェクトの列から選びます。ビルド済みの `dist` を使っている場合、更新を取り込んだ後に `mcp/` で `npm run build` をやり直してください。列がプロジェクトごとに分かれた版のボードに古い `dist` で繋ぐと、`projectId` を指定しても使用中のプロジェクトの列から選んでしまいます。
+`create_item` は、列名を `projectId` のプロジェクトの列から選びます。ビルド済みの `dist` を使っている場合、更新を取り込んだ後に `mcp/` で `npm run build` をやり直してください。列はプロジェクトごとに分かれているため、古い `dist` で繋ぐと、`projectId` を指定しても使用中のプロジェクトの列から選んでしまいます。
 
 失敗時は `isError: true` とし、`HTTP <status>` や `network_error` / `invalid_json` / `identity_mismatch` / `column_not_found` / `no_patch_fields` などの短い固定文のみ返します（秘密・生ボディは出しません）。
 

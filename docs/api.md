@@ -26,6 +26,7 @@
 
 - アイテムの `labelIds` に指定できるのは、アイテムのプロジェクトのラベルだけです。それ以外は、存在しない id と同じ 400 になります。
 - アイテムの `projectId` を変えると、付いているラベルは移動先の同じ名前のラベルに替わります。無ければ、移動先に同じ名前と色で作ります。作ると 200 件を超えるときは、409 で移動しません。`labelIds` も送ると、引き継がずに、指定した移動先のラベルに置き換えます。
+- アイテムの `projectId` を変えると、列は移動先の同じ名前の列（大文字と小文字は区別しません）に替わります。無ければ Todo に入ります。`columnId` も送るときは、移動先のプロジェクトの列の id にします。
 - 名前や色の変更と削除ができるのは、そのプロジェクトの参加者と管理者です。それ以外には 404 を返します。
 - プロジェクトを削除すると、そのプロジェクトのラベルも消えます。
 
@@ -41,8 +42,14 @@
 
 `GET /api/board/meta`（列と設定）、`PATCH /api/board/settings`、`POST /api/columns` は `?projectId={projectId}` でプロジェクトを指定できます。使えないプロジェクトは、存在しない id と同じ 400 で、何も変えません。
 
-- `GET /api/board/meta` は、指定したプロジェクトで使える列だけを返します。省くと全列です。`settings.activeProjectId` は、指定したものではなく、使用中のプロジェクトです。
-- **列と設定は、まだ全プロジェクトで共通です。** `PATCH /api/board/settings` の `cardLayout`・`mobileBoardColumnId` と、`POST /api/columns` で足した列は、`projectId` を指定しても全プロジェクトに効きます。プロジェクトごとに分けるときに、指定したプロジェクトだけに効くように変わるので、今から指定してください。
+- 列、列の並び順、`cardLayout`、`mobileBoardColumnId` はプロジェクトごとです。`projectId` を省くと、使用中のプロジェクトの列と設定を読み書きします。変えられるのは、そのプロジェクトの参加者と管理者です。
+- 同じ名前の列でも、id はプロジェクトごとに違います。別のプロジェクトの列の id を送ると、存在しない id と同じ 400 です。`GET /api/board/meta` に `projectId` を付けて、対象のプロジェクトの列から id を探してください。番号と列名で動かす `PATCH /api/items/by-number/{number}/status` は、アイテムのプロジェクトの列から探します。
+- 新しいプロジェクトには Todo、Doing、Review、Done、Close の 5 列ができます。
+- 列の `projectIds` は、古い画面のために残した値で、いつもその列のプロジェクト 1 つです。表示対象を変える `PUT /api/columns/{id}/projects` は無くなりました。
+- `PUT /api/columns/order` は、本文の `projectId`（省くと使用中のプロジェクト）の列を並べ替えます。`columnIds` には、そのプロジェクトの列を過不足なく入れます。合わなければ 409 です。
+- `settings.activeProjectId` は、指定したプロジェクトではなく、使用中のプロジェクトです。プロジェクト用の API キーでは、キーのプロジェクトになります。
+- `PATCH /api/board/settings` の本文の `activeProjectId` と `passwordMaxAgeDays` は、`projectId` に関わらない設定です。`cardLayout` か `mobileBoardColumnId` を変えるときだけ、使えるプロジェクトが要ります。
+- `cardLayout` を `free` から `pack` に変えると、そのプロジェクトのカードだけを詰め直し、応答の `items` に入れます。
 
 ## アーカイブ
 
@@ -70,7 +77,7 @@ AI は、頼まれたときに、アイテムの操作や列の追加を **提�
 - 提案は回答のメッセージの `proposals` に入り、会話と一緒に保存されます（`GET` で読み直しても残ります）。1 回の質問で 5 件まで。
 - アイテムを対象にする提案を作れるのは、呼び出したユーザーが閲覧・編集できる、アーカイブされていない、そのプロジェクトのアイテムだけです。
 - 状態は `pending`（未処理）・`applied`（適用済み）・`dismissed`（破棄）。`PATCH /api/projects/{id}/ai-proposals/{pid}` に `{"state": ...}` を送って変えます（遷移は OpenAPI を参照。二重の確保は 409）。
-- 画面（#272 / #291）: 応答完了後、その回答の `item_create` と `status_change` の `pending` だけ自動適用します（以前の回答に残る `pending` は適用しません。横断検索をオンにして送った回答の `status_change` は手動のままです）。「元に戻す」は、その回答で適用した分を逆の順にすべて戻します（後から別の列へ移したアイテムは飛ばします）。`description_edit` / `column_create` / 繰り返し提案と、手動の `status_change` は自動適用せず、利用者が「適用」を押したときだけ確保（`applied`）してから既存 API を利用者の権限で呼び、失敗したら `pending` に戻します。説明の編集は、適用の直前に今の説明が `baseDescription` と違えば適用しません。列の追加は全プロジェクトに表示され、削除できません。破棄は「破棄」ボタンで行います。履歴 GET だけの `pending` は自動適用しません。
+- 画面（#272 / #291）: 応答完了後、その回答の `item_create` と `status_change` の `pending` だけ自動適用します（以前の回答に残る `pending` は適用しません。横断検索をオンにして送った回答の `status_change` は手動のままです）。「元に戻す」は、その回答で適用した分を逆の順にすべて戻します（後から別の列へ移したアイテムは飛ばします）。`description_edit` / `column_create` / 繰り返し提案と、手動の `status_change` は自動適用せず、利用者が「適用」を押したときだけ確保（`applied`）してから既存 API を利用者の権限で呼び、失敗したら `pending` に戻します。説明の編集は、適用の直前に今の説明が `baseDescription` と違えば適用しません。列はそのプロジェクトに追加され、削除できません。破棄は「破棄」ボタンで行います。履歴 GET だけの `pending` は自動適用しません。
 
 アイテム単位の `/api/items/by-number/{number}/ai-chat` は非推奨です（動きは変えていません）。
 
