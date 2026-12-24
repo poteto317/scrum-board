@@ -1427,19 +1427,15 @@ paths:
     get:
       summary: ヘッダーメニュー取得
       operationId: get_api_header_menu
-      responses:
-        '200':
-          description: 成功
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/JsonValue'
-      security:
-      - cookieAuth: []
-      - apiKeyAuth: []
-    put:
-      summary: ヘッダーメニュー保存
-      operationId: put_api_header_menu
+      description: ログインした利用者が、そのプロジェクトで隠した項目を返す。保存していなければ、どの項目も隠さない。使えるプロジェクトが無い利用者も同じ。
+      parameters:
+      - name: projectId
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+        description: 設定のプロジェクト。省略すると使用中のプロジェクト。
       responses:
         '200':
           description: 成功
@@ -1448,7 +1444,41 @@ paths:
               schema:
                 $ref: '#/components/schemas/JsonValue'
         '400':
-          description: 不正な入力
+          description: projectId が不正、または使えないプロジェクト
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未認証
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+      - apiKeyAuth: []
+    put:
+      summary: ヘッダーメニュー保存
+      operationId: put_api_header_menu
+      description: ログインした利用者の、そのプロジェクトの設定を置き換える。requestBody は暫定 JsonValue。変更時に具体化する。
+      parameters:
+      - name: projectId
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+        description: 設定のプロジェクト。省略すると使用中のプロジェクト。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JsonValue'
+        '400':
+          description: 不正な入力、projectId が不正、使えないプロジェクト、または使えるプロジェクトが無い
           content:
             application/json:
               schema:
@@ -1467,7 +1497,6 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/JsonValue'
-      description: ' requestBody は暫定 JsonValue。変更時に具体化する。'
   /api/weekly-reports:
     get:
       summary: 週報取得
@@ -3507,6 +3536,15 @@ paths:
     get:
       summary: 一覧フィルタ取得
       operationId: get_api_list_filter
+      description: ログインした利用者が、そのプロジェクトで保存した絞り込みを返す。保存していなければ、ボードは空、バックログは Todo の列だけ。そのプロジェクトで使えない列とラベルの id は返さない。使えるプロジェクトが無い利用者には、どちらも空を返す。
+      parameters:
+      - name: projectId
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+        description: 設定のプロジェクト。省略すると使用中のプロジェクト。
       responses:
         '200':
           description: 成功
@@ -3514,6 +3552,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/WorkspaceListFilters'
+        '400':
+          description: projectId が不正、または使えないプロジェクト
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '401':
           description: 未認証
           content:
@@ -3526,6 +3570,15 @@ paths:
     put:
       summary: 一覧フィルタ保存
       operationId: put_api_list_filter
+      description: ログインした利用者の、そのプロジェクトの絞り込みを置き換える。そのプロジェクトで使えない列とラベルの id は保存しない。
+      parameters:
+      - name: projectId
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+        description: 設定のプロジェクト。省略すると使用中のプロジェクト。
       responses:
         '200':
           description: 成功
@@ -3534,7 +3587,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/WorkspaceListFilters'
         '400':
-          description: 不正な入力
+          description: 不正な入力、projectId が不正、使えないプロジェクト、または使えるプロジェクトが無い
           content:
             application/json:
               schema:
