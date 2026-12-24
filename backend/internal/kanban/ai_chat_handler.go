@@ -9,7 +9,7 @@ import (
 
 // aiChatError writes the fixed {message, code} body. It never includes upstream text.
 func aiChatError(w http.ResponseWriter, status int, code, message string) {
-	reply(w, status, map[string]string{"message": message, "code": code})
+	replyCode(w, status, code, message)
 }
 
 const msgAIChatFailed = "AIチャットに失敗しました。時間をおいて再試行してください。"

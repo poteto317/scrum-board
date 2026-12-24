@@ -21,6 +21,7 @@ var (
 	ErrBoardSettings        = errors.New("invalid board settings")
 	ErrProject              = errors.New("invalid project")
 	ErrProjectConflict      = errors.New("project conflict")
+	ErrProjectLimit         = errors.New("project limit")
 	ErrProjectOrder         = errors.New("invalid project order")
 	ErrProjectMismatch      = errors.New("project set mismatch")
 	ErrItemTemplateOrder    = errors.New("invalid item template order")

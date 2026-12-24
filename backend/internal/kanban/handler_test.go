@@ -1011,10 +1011,19 @@ func (m *memoryRepo) CreateProject(ctx context.Context, name string) (Project, e
 	if err != nil {
 		return Project{}, err
 	}
-	maxPos := -1
+	creator, hasCreator := CurrentUser(ctx)
+	maxPos, created := -1, 0
 	for _, p := range m.projects {
 		if p.Position > maxPos {
 			maxPos = p.Position
+		}
+		if p.createdBy(creator.ID) {
+			created++
+		}
+	}
+	if hasCreator {
+		if err := checkProjectLimit(creator, created); err != nil {
+			return Project{}, err
 		}
 	}
 	now := time.Now().UTC()

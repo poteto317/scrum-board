@@ -67,6 +67,8 @@ func fail(w http.ResponseWriter, err error) {
 		reply(w, 409, map[string]string{"message": "アイテムの構成が変更されています。最新のボードを読み込んでからやり直してください。"})
 	case errors.Is(err, ErrBacklogMismatch):
 		reply(w, 409, map[string]string{"message": "バックログの構成が変更されています。最新を読み込んでからやり直してください。"})
+	case errors.Is(err, ErrProjectLimit):
+		replyCode(w, 409, "project_limit", msgProjectLimit)
 	case errors.Is(err, ErrProjectConflict):
 		reply(w, 409, map[string]string{"message": "アイテムまたはスプリントがあるプロジェクト、または最後のプロジェクトは削除できません。"})
 	case errors.Is(err, ErrProjectMismatch):
@@ -95,6 +97,11 @@ func failNotFound(w http.ResponseWriter, err error, message string) {
 }
 func invalid(w http.ResponseWriter, message string) {
 	reply(w, 400, map[string]string{"message": message})
+}
+
+// replyCode answers with a message for the person and a code for the client.
+func replyCode(w http.ResponseWriter, status int, code, message string) {
+	reply(w, status, map[string]string{"message": message, "code": code})
 }
 
 // defaultJSONBodyMaxBytes caps ordinary JSON request bodies.

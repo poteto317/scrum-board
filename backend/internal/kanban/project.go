@@ -297,6 +297,17 @@ func (r MySQLRepository) CreateProject(ctx context.Context, name string) (Projec
 	if err != nil {
 		return Project{}, err
 	}
+	creator, hasCreator := CurrentUser(ctx)
+	if hasCreator {
+		// Also before the lock: over the limit, nobody may make the others wait for it.
+		var created int
+		if err := r.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM projects WHERE created_by_user_id = ?`, creator.ID).Scan(&created); err != nil {
+			return Project{}, err
+		}
+		if err := checkProjectLimit(creator, created); err != nil {
+			return Project{}, err
+		}
+	}
 	tx, err := r.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return Project{}, err
@@ -306,19 +317,23 @@ func (r MySQLRepository) CreateProject(ctx context.Context, name string) (Projec
 	if _, err := lockColumnRows(ctx, tx); err != nil {
 		return Project{}, err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT position FROM projects ORDER BY id FOR UPDATE`)
+	rows, err := tx.QueryContext(ctx, `SELECT position, created_by_user_id FROM projects ORDER BY id FOR UPDATE`)
 	if err != nil {
 		return Project{}, err
 	}
-	maxPos := -1
+	maxPos, created := -1, 0
 	for rows.Next() {
 		var pos int
-		if err = rows.Scan(&pos); err != nil {
+		var by sql.NullInt64
+		if err = rows.Scan(&pos, &by); err != nil {
 			rows.Close()
 			return Project{}, err
 		}
 		if pos > maxPos {
 			maxPos = pos
+		}
+		if by.Valid && by.Int64 == creator.ID {
+			created++
 		}
 	}
 	if err = rows.Err(); err != nil {
@@ -327,8 +342,11 @@ func (r MySQLRepository) CreateProject(ctx context.Context, name string) (Projec
 	}
 	rows.Close()
 	var creatorID *int64
-	if u, ok := CurrentUser(ctx); ok {
-		creatorID = &u.ID
+	if hasCreator {
+		if err := checkProjectLimit(creator, created); err != nil {
+			return Project{}, err
+		}
+		creatorID = &creator.ID
 	}
 	res, err := tx.ExecContext(ctx, `INSERT INTO projects(name, position, created_by_user_id) VALUES(?, ?, ?)`, name, maxPos+1, creatorID)
 	if err != nil {
