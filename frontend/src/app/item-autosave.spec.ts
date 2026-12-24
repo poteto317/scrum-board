@@ -109,6 +109,24 @@ describe('ItemAutosave', () => {
     expect(edit.error()).toBe('');
     expect(edit.hasChanges()).toBe(false);
   });
+  it('does not send a status of the old project again after a move', () => {
+    edit.form.controls.columnId.setValue(2);
+    edit.flush();
+    requests[0].response.error({ status: 500 });
+    expect(edit.hasChanges()).toBe(true); // it would be sent again
+    edit.applyProjectSave({ ...initial, projectId: 2, columnId: 21, doneAt: null });
+    expect(edit.form.controls.columnId.value).toBe(21);
+    expect(edit.hasChanges()).toBe(false);
+  });
+  it('does not send a status again when its save fails after a move', () => {
+    edit.form.controls.columnId.setValue(2);
+    edit.form.controls.title.setValue('t');
+    edit.flush();
+    edit.applyProjectSave({ ...initial, projectId: 2, columnId: 21, doneAt: null });
+    requests[0].response.error({ status: 500 });
+    edit.flush();
+    expect(requests[1].patch).toEqual({ title: 't' });
+  });
   it('clears the failure and in-flight state when switching to another card', () => {
     edit.form.controls.description.setValue('失敗した本文');
     edit.flush();

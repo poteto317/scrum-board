@@ -94,7 +94,11 @@ export class ItemCloseTransition {
       return;
     }
     const closeId = this.columnId.value;
-    const prevCol = card.columnId;
+    if (!this.isCloseColumn(closeId)) {
+      this.cancel();
+      this.reportError('プロジェクトが変わりました。ステータスを選び直してください。');
+      return;
+    }
     // Ignore any in-flight title/description flush so its response cannot rewind Close.
     this.dropInFlight();
     this.saving.set(true);
@@ -107,7 +111,7 @@ export class ItemCloseTransition {
           this.resetModal();
           this.apply(updated);
         },
-        error: (err) => this.rollback(prevCol, errorMessage(err)),
+        error: (err) => this.rollback(this.item()?.columnId ?? card.columnId, errorMessage(err)),
       });
   }
 

@@ -1,4 +1,3 @@
-import { columnsForProject } from './column-scope';
 import { formatItemNumber } from './item-number';
 import { ItemHistory } from './item-history';
 import { ItemComments } from './item-comments';
@@ -59,6 +58,7 @@ import { ItemAssignee } from './item-assignee';
 import { ItemAutosave } from './item-autosave';
 import { ItemFavorite } from './item-favorite';
 import { ItemCloseTransition } from './item-close-transition';
+import { ItemColumns } from './item-columns';
 import { ItemDueAt } from './item-due-at';
 import { ItemPrLinks } from './item-pr-links';
 import { ItemRelatedItems } from './item-related-items';
@@ -111,6 +111,7 @@ import { CommandMenuList } from './command-menu-list';
   ],
   providers: [
     ItemAutosave,
+    ItemColumns,
     ItemPrLinks,
     ItemRelatedItems,
     ItemAssignee,
@@ -178,7 +179,6 @@ export class ItemDetail implements OnInit {
   readonly item = this.autosave.item;
   readonly form = this.autosave.form;
   private readonly itemPollEtag = new ItemByNumberEtagStore();
-  private boardMetaEtag = '';
   readonly isArchived = computed(() => this.item()?.archivedAt != null);
   readonly canEdit = computed(() => {
     const card = this.item();
@@ -200,8 +200,8 @@ export class ItemDetail implements OnInit {
   readonly editLocked = computed(() => !this.authReady() || !this.canEdit());
   /** Admin-only: catalog CRUD, defaults, and apply-all. */
   readonly canAdministerCommandTemplates = computed(() => this.authReady() && this.auth.isAdmin());
-  private readonly allColumns = signal<Column[]>([]);
-  readonly columns = computed(() => columnsForProject(this.allColumns(), this.item()?.projectId));
+  private readonly itemColumns = inject(ItemColumns);
+  readonly columns = this.itemColumns.columns;
   readonly loading = signal(true);
   readonly deleting = signal(false);
   readonly archiveRestoreBusy = signal(false);
@@ -343,7 +343,8 @@ export class ItemDetail implements OnInit {
       } else {
         this.form.enable({ emitEvent: false });
         // A status change could close the item while it moves.
-        if (moving) this.form.controls.columnId.disable({ emitEvent: false });
+        if (moving || !this.itemColumns.ready())
+          this.form.controls.columnId.disable({ emitEvent: false });
         this.assignee.draft.enable({ emitEvent: false });
         this.prLinks.draft.enable({ emitEvent: false });
         this.relatedItems.draft.enable({ emitEvent: false });
@@ -448,7 +449,7 @@ export class ItemDetail implements OnInit {
         switchMap(([params, query]) => {
           this.changed$.next();
           this.itemPollEtag.clear();
-          this.boardMetaEtag = '';
+          this.itemColumns.reset();
           this.autosave.reset(null);
           this.prLinks.reset();
           this.relatedItems.reset();
@@ -484,9 +485,9 @@ export class ItemDetail implements OnInit {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe(({ meta, card, query }) => {
-        this.allColumns.set(meta.columns);
         const normalized = this.normalizeDetailItem(card);
         const projectId = normalized.projectId;
+        this.itemColumns.set(projectId, meta.columns);
         this.loadedProjectId = projectId;
         this.autosave.reset(normalized);
         this.labelsSession.syncWithObservedItems([normalized]);
@@ -517,35 +518,32 @@ export class ItemDetail implements OnInit {
         const scopedId = scopedProjectId(projectId);
         const etag = this.itemPollEtag.get(number, scopedId);
         return forkJoin({
-          meta: resolveBoardMetaConditional(this.api, undefined, this.boardMetaEtag || null),
+          meta: this.itemColumns.poll(scopedId),
           card: this.api.itemByNumberConditional(number, scopedId, etag),
         }).pipe(
-          tap(({ meta, card: cardRes }) => {
-            this.itemPollEtag.remember(number, scopedId, cardRes.etag);
-            if (meta.status === 'ok' && meta.etag) this.boardMetaEtag = meta.etag;
-          }),
+          tap(({ card: cardRes }) => this.itemPollEtag.remember(number, scopedId, cardRes.etag)),
           map(({ meta, card: cardRes }) => ({
-            metaColumns: meta.status === 'ok' ? meta.body.columns : null,
+            meta,
             card: cardRes.status === 'ok' ? cardRes.body : null,
             moveGeneration,
             askedProjectId: card?.projectId,
           })),
         );
       },
-      apply: ({ metaColumns, card, moveGeneration, askedProjectId }) => {
+      apply: ({ meta, card, moveGeneration, askedProjectId }) => {
         if (
           moveGeneration !== this.projectMoveGeneration ||
           askedProjectId !== this.item()?.projectId
         ) {
-          // Read before a move, by this user or by someone else. Its ETags are remembered already
+          // Read before a move, by this user or by someone else. Its ETag is remembered already
           // and would answer 304 from now on.
           this.itemPollEtag.clear();
-          this.boardMetaEtag = '';
           return;
         }
         if (this.autosave.hasChanges() || this.listDragging() || this.busy()) return;
         this.error.set('');
-        if (metaColumns) this.allColumns.set(metaColumns);
+        if (meta.status === 'ok')
+          this.itemColumns.set(askedProjectId, meta.body.columns, meta.etag);
         if (!card) return;
         const shown = this.item();
         if (shown ? card.id !== shown.id : card.number !== this.routeNumber()) return;
@@ -622,7 +620,7 @@ export class ItemDetail implements OnInit {
     const scopedId = scopedProjectId(projectId);
     const load$ = () =>
       forkJoin({
-        meta: fetchBoardMeta(this.api),
+        meta: fetchBoardMeta(this.api, scopedId),
         // Unconditional GET; the next poll fills the ETag store on its first 200.
         card: this.api.itemByNumber(number, scopedId),
       });
@@ -691,7 +689,10 @@ export class ItemDetail implements OnInit {
    */
   statusUnsaved() {
     const card = this.item();
-    return !!card && this.form.controls.columnId.value !== card.columnId;
+    return (
+      !!card &&
+      (this.autosave.savingColumn() || this.form.controls.columnId.value !== card.columnId)
+    );
   }
 
   onProjectChange(event: Event) {
@@ -726,6 +727,8 @@ export class ItemDetail implements OnInit {
           projectId,
           number: updated.number ?? card.number,
           labels: updated.labels,
+          columnId: updated.columnId ?? card.columnId,
+          doneAt: updated.doneAt,
           updatedAt: updated.updatedAt || card.updatedAt,
         });
         if (this.projectSession.activeId() === projectId) {
