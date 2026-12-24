@@ -4,7 +4,8 @@ export type UserPublic = {
   id: number;
   loginName: string;
   displayName: string;
-  role: UserRole;
+  /** 管理者以外には、自分以外の人の role は届かない */
+  role?: UserRole;
   disabled: boolean;
   passwordExpired?: boolean;
 };

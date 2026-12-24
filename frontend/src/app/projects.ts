@@ -13,11 +13,20 @@ import { textLimit } from './form-validation';
 import { Modal } from './modal';
 import { Project } from './models';
 import { normalizeRepositoryUrlInput } from './project-repository-url';
+import { ProjectMembers } from './project-members';
 import { ProjectSession } from './project-session';
 
 @Component({
   selector: 'app-projects',
-  imports: [RouterLink, ReactiveFormsModule, Modal, CdkDropList, CdkDrag, CdkDragHandle],
+  imports: [
+    RouterLink,
+    ReactiveFormsModule,
+    Modal,
+    ProjectMembers,
+    CdkDropList,
+    CdkDrag,
+    CdkDragHandle,
+  ],
   templateUrl: './projects.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './projects.css',
@@ -34,6 +43,21 @@ export class ProjectsPage {
   readonly projectForm = new FormGroup({
     name: new FormControl('', { nonNullable: true, validators: [textLimit(80, true)] }),
   });
+
+  /** The project whose members are shown. One at a time keeps the list readable. */
+  readonly membersOf = signal<number | null>(null);
+
+  /** What a member panel could not tell itself, because it went away with its project. */
+  readonly notice = signal('');
+
+  onLeft(project: Project) {
+    this.notice.set(`「${project.name}」から抜けました。`);
+  }
+
+  toggleMembers(project: Project) {
+    this.notice.set('');
+    this.membersOf.update((id) => (id === project.id ? null : project.id));
+  }
 
   readonly list = computed(() => this.draftOrder() ?? this.projectSession.projects());
   readonly pageBusy = computed(
