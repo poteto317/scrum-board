@@ -2,3 +2,5 @@ node_modules
 dist
 .angular
 .vscode
+# private keys downloaded from Apple; the pattern needs **/ to match below the root
+**/*.p8

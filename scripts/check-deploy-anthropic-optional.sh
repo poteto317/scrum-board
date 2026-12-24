@@ -99,4 +99,26 @@ if awk '/^} >"\$ENV_VARS_FILE"/{exit} /echo "GITHUB_OAUTH_CLIENT_SECRET/{found=1
   exit 1
 fi
 
+# Apple login too: all four settings or none, and the private key only via SM.
+for want in 'MOUNT_APPLE_LOGIN=0' \
+  'if [[ -n "$APPLE_LOGIN_CLIENT_ID_TRIMMED" && -n "$APPLE_LOGIN_TEAM_ID_TRIMMED" && -n "$APPLE_LOGIN_KEY_ID_TRIMMED" && -n "$APPLE_LOGIN_PRIVATE_KEY_TRIMMED" ]]; then' \
+  'set all of APPLE_LOGIN_CLIENT_ID, APPLE_LOGIN_TEAM_ID, APPLE_LOGIN_KEY_ID and APPLE_LOGIN_PRIVATE_KEY' \
+  'OPT_SECRET_ENV+=(APPLE_LOGIN_PRIVATE_KEY)'; do
+  grep -Fq "$want" "$DEPLOY" || {
+    echo "error: deploy-gcp.sh missing Apple login contract: $want" >&2
+    exit 1
+  }
+done
+if awk '/^} >"\$ENV_VARS_FILE"/{exit} /echo "APPLE_LOGIN_PRIVATE_KEY/{found=1; exit} END{exit !found}' "$DEPLOY"; then
+  echo "error: deploy-gcp.sh writes APPLE_LOGIN_PRIVATE_KEY to the plaintext env file" >&2
+  exit 1
+fi
+
+# A downloaded Apple key must reach neither git nor a build context (the root .dockerignore is
+# covered by check-root-dockerignore.sh).
+grep -Fxq '*.p8' "$ROOT/.gitignore" || { echo "error: .gitignore must contain *.p8" >&2; exit 1; }
+for ignore in backend/.dockerignore frontend/.dockerignore; do
+  grep -Fxq '**/*.p8' "$ROOT/$ignore" || { echo "error: $ignore must contain **/*.p8" >&2; exit 1; }
+done
+
 echo "ok: check-deploy-anthropic-optional"
