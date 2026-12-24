@@ -444,7 +444,7 @@ export class Board implements OnInit {
    */
   private pollBoard() {
     const requestedFor = this.data();
-    const projectId = this.boardProjectIdForFetch();
+    const projectId = this.deepLinkProjectId();
     const key = etagFetchKey(projectId);
     const etag = this.boardEtags.get(key);
     return this.boardGetConditional(projectId, etag).pipe(
@@ -500,7 +500,8 @@ export class Board implements OnInit {
     this.reorderError.set('');
     this.reorderConflict.set(false);
     this.boardEtags.clear();
-    this.boardGetConditional()
+    const projectId = this.deepLinkProjectId();
+    this.boardGetConditional(projectId)
       .pipe(
         finalize(() => {
           if (generation !== this.boardLoadGeneration) return;
@@ -512,7 +513,7 @@ export class Board implements OnInit {
         next: (r) => {
           if (generation !== this.boardLoadGeneration) return;
           if (r.status !== 'ok') return;
-          if (r.etag) this.boardEtags.set(etagFetchKey(), r.etag);
+          if (r.etag) this.boardEtags.set(etagFetchKey(projectId), r.etag);
           applyBoardDataWithActiveSync(
             this.projectSession,
             applyBoardMobileSettings(r.body),
@@ -570,14 +571,19 @@ export class Board implements OnInit {
     this.showingCached.set(false);
     const activeId = this.projectSession.activeId();
     const cached = activeId != null ? this.projectBoardCache.getBoardSnapshot(activeId) : undefined;
-    if (cached) {
-      // The cached project's columns and items belong together, but its active setting may be stale.
-      this.data.update((d) => this.scopeBoard({ ...d, items: cached.items, columns: cached.columns }));
-    } else {
-      this.data.update((d) => this.scopeBoard(d));
-    }
+    // Columns and settings belong to the project: without a cached board, start from the defaults.
+    this.data.update((d) =>
+      this.scopeBoard({
+        items: cached?.items ?? d.items, // the project filter hides the cards of the other project
+        columns: cached?.columns ?? [],
+        settings: {
+          ...(cached?.settings ?? { cardLayout: 'pack' }),
+          activeProjectId: d.settings.activeProjectId, // the cached one may be stale
+        },
+      }),
+    );
     this.projectSwitchSub?.unsubscribe();
-    const projectId = this.boardProjectIdForFetch();
+    const projectId = this.deepLinkProjectId();
     const key = etagFetchKey(projectId);
     this.boardEtags.delete(key);
     this.projectSwitchSub = this.boardGetConditional(projectId)
@@ -632,8 +638,8 @@ export class Board implements OnInit {
     }
   }
 
-  /** When viewing via deep link, poll/reload must target the viewed project. */
-  private boardProjectIdForFetch(): number | undefined {
+  /** The project of a deep link; undefined otherwise, and the server then answers for the active one. */
+  private deepLinkProjectId(): number | undefined {
     if (!this.projectSession.ephemeralActiveView()) return undefined;
     const id = this.projectSession.activeId();
     return scopedProjectId(id ?? undefined);
@@ -648,6 +654,7 @@ export class Board implements OnInit {
 
   onMobileColumnChange(rawId: string): Promise<void> | void {
     const columnId = Number(rawId);
+    const projectId = this.projectSession.activeId() ?? undefined;
     return saveMobileBoardColumn(
       {
         isCurrent: this.currentBoardGuard(),
@@ -661,7 +668,7 @@ export class Board implements OnInit {
         },
         setReorderError: (message) => this.reorderError.set(message),
         setReorderConflict: (conflict) => this.reorderConflict.set(conflict),
-        patchBoardSettings: (body) => this.api.patchBoardSettings(body),
+        patchBoardSettings: (body) => this.api.patchBoardSettings(body, projectId),
       },
       columnId,
     );
@@ -733,9 +740,10 @@ export class Board implements OnInit {
     this.saving.set(true);
     this.formError.set('');
     const name = this.columnForm.controls.name.value.trim();
+    const projectId = this.projectSession.activeId();
     this.columnForm.disable({ emitEvent: false });
     this.api
-      .createColumn(name)
+      .createColumn(name, projectId ?? undefined)
       .pipe(
         finalize(() => {
           this.saving.set(false);
@@ -744,9 +752,11 @@ export class Board implements OnInit {
       )
       .subscribe({
         next: (column) => {
+          this.modal.set(null);
+          if (this.projectSession.switching() || this.projectSession.activeId() !== projectId) return;
+          if (this.data().columns.some((c) => c.id === column.id)) return; // a reload was faster
           this.data.update((d) => ({ ...d, columns: [...d.columns, column] }));
           this.rememberBoardCache(this.data());
-          this.modal.set(null);
         },
         error: (e) => this.formError.set(errorMessage(e)),
       });
@@ -1020,6 +1030,7 @@ export class Board implements OnInit {
   }
 
   private layoutSwitchDeps() {
+    const projectId = this.projectSession.activeId() ?? undefined;
     return {
       isCurrent: this.currentBoardGuard(),
       isBusy: () => this.layoutSwitching() || this.settingsSaving(),
@@ -1041,7 +1052,7 @@ export class Board implements OnInit {
       scheduleCardHeightMeasure: () => this.scheduleCardHeightMeasure(),
       reorderItems: (columns: ItemOrderColumn[]) => this.api.reorderItems(columns),
       patchBoardSettings: (body: { cardLayout?: CardLayout; mobileBoardColumnId?: number }) =>
-        this.api.patchBoardSettings(body),
+        this.api.patchBoardSettings(body, projectId),
     };
   }
 

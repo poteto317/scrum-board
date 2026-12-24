@@ -6,6 +6,7 @@ import { Api } from './api';
 import { Board } from './board';
 import { normalizeBoardData } from './board-data';
 import { Column } from './models';
+import { ProjectSession } from './project-session';
 import { itemFixture } from './test/item-fixture';
 
 function columns(): Column[] {
@@ -136,8 +137,9 @@ describe('Board mobile column select', () => {
     const f = mount({ patchBoardSettings });
     await f.whenStable();
     f.detectChanges();
+    TestBed.inject(ProjectSession).activeId.set(1);
     await f.componentInstance.onMobileColumnChange('2');
-    expect(patchBoardSettings).toHaveBeenCalledWith({ mobileBoardColumnId: 2 });
+    expect(patchBoardSettings).toHaveBeenCalledWith({ mobileBoardColumnId: 2 }, 1);
     expect(f.componentInstance.selectedMobileColumnId()).toBe(2);
 
     const failing = vi.fn(() => throwError(() => ({ status: 500, message: 'fail' })));
