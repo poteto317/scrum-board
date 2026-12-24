@@ -24,7 +24,7 @@ func mysqlSprintWithItems(t *testing.T, r MySQLRepository, name string, n int) (
 	ids := make([]int64, n)
 	for i := range ids {
 		pid := projects[0].ID
-		it, err := r.CreateItem(ctx, ItemInput{ColumnID: 1, Title: name + " item", ProjectID: &pid})
+		it, err := r.CreateItem(ctx, ItemInput{ColumnID: columnIn(t, r, pid, "Todo"), Title: name + " item", ProjectID: &pid})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -179,7 +179,7 @@ func reportsTheFirstReason(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	foreign, err := r.CreateItem(ctx, ItemInput{ColumnID: 1, Title: "foreign", ProjectID: &project2.ID})
+	foreign, err := r.CreateItem(ctx, ItemInput{ColumnID: columnIn(t, r, project2.ID, "Todo"), Title: "foreign", ProjectID: &project2.ID})
 	if err != nil {
 		t.Fatal(err)
 	}

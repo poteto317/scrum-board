@@ -38,7 +38,7 @@ func TestListFilterMySQLPutGet(t *testing.T) {
 	db := mysqlTestDB(t, "")
 	r := MySQLRepository{DB: db}
 	_, ctx := adminContext(t, r)
-	if _, err := r.CreateColumn(ctx, "Extra"); err != nil {
+	if _, err := r.CreateColumn(ctx, 1, "Extra"); err != nil {
 		t.Fatal(err)
 	}
 	out, err := r.PutListFilter(ctx, 1, WorkspaceListFilters{

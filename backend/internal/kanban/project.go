@@ -75,15 +75,11 @@ func repositionItemForProjectChange(ctx context.Context, tx *sql.Tx, c *Item) er
 	}
 	c.Position = nextPos
 	c.BacklogPosition = nextBacklog
-	layout, err := loadBoardSettings(ctx, tx)
+	offsetY, free, err := placedOffsetY(ctx, tx, c.ColumnID, c.ProjectID)
 	if err != nil {
 		return err
 	}
-	if layout.CardLayout == CardLayoutFree {
-		offsetY, err := nextFreeOffsetY(ctx, tx, c.ColumnID, c.ProjectID)
-		if err != nil {
-			return err
-		}
+	if free {
 		c.OffsetY = offsetY
 	}
 	return nil
@@ -306,6 +302,10 @@ func (r MySQLRepository) CreateProject(ctx context.Context, name string) (Projec
 		return Project{}, err
 	}
 	defer tx.Rollback()
+	// Columns before projects, as every writer that needs both.
+	if _, err := lockColumnRows(ctx, tx); err != nil {
+		return Project{}, err
+	}
 	rows, err := tx.QueryContext(ctx, `SELECT position FROM projects ORDER BY id FOR UPDATE`)
 	if err != nil {
 		return Project{}, err
@@ -346,6 +346,9 @@ func (r MySQLRepository) CreateProject(ctx context.Context, name string) (Projec
 			return Project{}, err
 		}
 	}
+	if err = insertDefaultColumns(ctx, tx, id); err != nil {
+		return Project{}, err
+	}
 	// The access of ctx was read before this project existed.
 	p, err := loadAnyProject(ctx, tx, id)
 	if err != nil {
@@ -370,16 +373,8 @@ func (r MySQLRepository) DeleteProject(ctx context.Context, id int64) error {
 		return err
 	}
 	defer tx.Rollback()
-	cols, err := lockColumnRows(ctx, tx)
-	if err != nil {
+	if _, err = lockColumnRows(ctx, tx); err != nil {
 		return err
-	}
-	for _, c := range cols {
-		for _, pid := range c.ProjectIDs {
-			if pid == id {
-				return errProjectInScope
-			}
-		}
 	}
 	if err = assertProjectDeletable(ctx, tx, id); err != nil {
 		return err

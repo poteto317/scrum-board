@@ -301,7 +301,7 @@ func (m *memoryRepo) matchingCards(projectID int64, s ItemSearch) []Item {
 		if !m.searchViewerCanView(card, s.Viewer) {
 			continue
 		}
-		if s.ColumnID != nil && card.ColumnID != *s.ColumnID {
+		if len(s.ColumnIDs) > 0 && !slices.Contains(s.ColumnIDs, card.ColumnID) {
 			continue
 		}
 		if s.Assignee != "" && !strings.EqualFold(card.Assignee, s.Assignee) {

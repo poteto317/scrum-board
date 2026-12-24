@@ -164,7 +164,7 @@ func proposeItemCreateSpec(_ bool) ChatTool {
 func proposeColumnCreateSpec(_ bool) ChatTool {
 	return ChatTool{
 		Description: "ボードの列の追加を提案する。ツール実行時点では作られない。利用者が画面で適用するまで反映されない。" +
-			"追加した列は全プロジェクトに表示され、削除できない。利用者が頼んだときだけ使う。結果は {proposed, kind}。",
+			"列はこのプロジェクトに追加され、削除できない。利用者が頼んだときだけ使う。結果は {proposed, kind}。",
 		InputSchema: map[string]any{
 			"type":                 "object",
 			"additionalProperties": false,

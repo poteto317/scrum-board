@@ -121,7 +121,7 @@ func columnNameKey(name string) string {
 // columnCreateDraft checks a new column against the columns the tool was given and the
 // column proposals already accepted for this question. Done and Close carry the completion
 // role, so the model may not propose them.
-func columnCreateDraft(columns []Column, pending []ProjectAIProposalDraft, name string) (ProjectAIProposalDraft, string) {
+func columnCreateDraft(columns projectColumns, pending []ProjectAIProposalDraft, name string) (ProjectAIProposalDraft, string) {
 	key := columnNameKey(name)
 	same := func(other string) bool { return strings.EqualFold(columnNameKey(other), key) }
 	if same("Done") || same("Close") {
@@ -141,7 +141,7 @@ func columnCreateDraft(columns []Column, pending []ProjectAIProposalDraft, name 
 }
 
 // columnByName finds the column of that exact name (the name is already trimmed).
-func columnByName(columns []Column, name string) (Column, bool) {
+func columnByName(columns projectColumns, name string) (Column, bool) {
 	for _, c := range columns {
 		if c.Name == name {
 			return c, true
@@ -152,7 +152,7 @@ func columnByName(columns []Column, name string) (Column, bool) {
 
 // statusChangeDraft checks a status change of item to the column named status. The stored
 // column is the resolved one (its id and name), never the model's text.
-func statusChangeDraft(item Item, columns []Column, status string) (ProjectAIProposalDraft, string) {
+func statusChangeDraft(item Item, columns projectColumns, status string) (ProjectAIProposalDraft, string) {
 	column, ok := columnByName(columns, status)
 	if !ok {
 		return ProjectAIProposalDraft{}, toolErrUnknownStatus
@@ -175,7 +175,7 @@ func descriptionEditDraft(item Item, description string) (ProjectAIProposalDraft
 }
 
 // itemCreateDraft is a new item in the Todo column (todoColumnName).
-func itemCreateDraft(columns []Column, title, description string) (ProjectAIProposalDraft, string) {
+func itemCreateDraft(columns projectColumns, title, description string) (ProjectAIProposalDraft, string) {
 	todo, ok := columnByName(columns, todoColumnName)
 	if !ok {
 		return ProjectAIProposalDraft{}, toolErrNoTodoColumn

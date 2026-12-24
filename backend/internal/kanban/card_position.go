@@ -127,45 +127,30 @@ func nextFreeOffsetY(ctx context.Context, tx *sql.Tx, columnID, projectID int64)
 	return next, nil
 }
 
-// reassignPositionsByOffsetY renumbers positions by (offset_y, position, id)
-// within each (project_id, column_id) group. Used when switching free → pack so
-// pack order matches the free visual order without mixing projects (L-460).
-func reassignPositionsByOffsetY(ctx context.Context, tx *sql.Tx) error {
-	cols, err := listOrderedColumns(ctx, tx)
-	if err != nil {
-		return err
+// placedOffsetY is the offset_y of a card that arrives in a column. free is false in a packed
+// project, where the offset does not matter.
+func placedOffsetY(ctx context.Context, tx *sql.Tx, columnID, projectID int64) (offsetY int, free bool, err error) {
+	layout, _, err := projectBoardSettings(ctx, tx, projectID)
+	if err != nil || layout != CardLayoutFree {
+		return 0, false, err
 	}
-	// The layout is shared, so also the projects the caller cannot see.
-	projects, err := listAllProjects(ctx, tx)
-	if err != nil {
-		return err
-	}
-	for _, project := range projects {
-		for _, col := range cols {
-			rows, err := tx.QueryContext(ctx, `
+	offsetY, err = nextFreeOffsetY(ctx, tx, columnID, projectID)
+	return offsetY, true, err
+}
+
+// reassignPositionsByOffsetY renumbers positions by (offset_y, position, id) within each of the
+// columns. Used when a project switches free → pack so that the pack order matches what was seen.
+func reassignPositionsByOffsetY(ctx context.Context, tx *sql.Tx, columns projectColumns) error {
+	for _, col := range columns {
+		ids, err := queryIDs(ctx, tx, `
 SELECT id FROM items WHERE column_id=? AND project_id=? AND deleted_at IS NULL AND archived_at IS NULL
- ORDER BY offset_y, position, id FOR UPDATE`, col.ID, project.ID)
-			if err != nil {
+ ORDER BY offset_y, position, id FOR UPDATE`, col.ID, col.ProjectID)
+		if err != nil {
+			return err
+		}
+		for pos, id := range ids {
+			if _, err = tx.ExecContext(ctx, "UPDATE items SET position=?, updated_at=updated_at WHERE id=? AND position<>?", pos, id, pos); err != nil {
 				return err
-			}
-			var ids []int64
-			for rows.Next() {
-				var id int64
-				if err = rows.Scan(&id); err != nil {
-					rows.Close()
-					return err
-				}
-				ids = append(ids, id)
-			}
-			if err = rows.Err(); err != nil {
-				rows.Close()
-				return err
-			}
-			rows.Close()
-			for pos, id := range ids {
-				if _, err = tx.ExecContext(ctx, "UPDATE items SET position=?, updated_at=updated_at WHERE id=? AND position<>?", pos, id, pos); err != nil {
-					return err
-				}
 			}
 		}
 	}

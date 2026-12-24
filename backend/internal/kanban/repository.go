@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -145,29 +146,22 @@ func (r MySQLRepository) BoardForProject(ctx context.Context, projectID int64) (
 	return r.loadBoard(ctx, projectID)
 }
 
-// boardHead is what loadBoardHead resolves inside one transaction. BoardMeta returns
-// Columns and Settings; loadBoard also needs Projects to scope the items (the resolved
-// active project is Settings.ActiveProjectID).
+// boardHead is what loadBoardHead resolves inside one transaction. projectID is the project it is
+// about: 0 for a caller without any, who then has no columns.
 type boardHead struct {
-	Columns  []Column
-	Settings BoardSettings
-	Projects []Project
+	projectID int64
+	Columns   []Column
+	Settings  BoardSettings
 }
 
-// scopeToProject keeps the columns usable in projectID, and a mobile column that is one of them.
-func (h *boardHead) scopeToProject(projectID int64) {
-	h.Columns = visibleColumns(h.Columns, projectID)
-	h.Settings.MobileBoardColumnID = resolveMobileBoardColumnID(h.Settings.MobileBoardColumnID, h.Columns)
-}
-
-// loadBoardHead reads columns, settings and projects inside tx and resolves the mobile
-// column and active project. Shared by loadBoard and BoardMeta so the rules live in one place.
-func loadBoardHead(ctx context.Context, tx *sql.Tx) (boardHead, error) {
+// loadBoardHead reads the columns and the settings of projectID, or of the active project when it is
+// 0. Shared by loadBoard and loadBoardMeta so the rules live in one place.
+func loadBoardHead(ctx context.Context, tx *sql.Tx, projectID int64) (boardHead, error) {
 	columns, err := listOrderedColumns(ctx, tx)
 	if err != nil {
 		return boardHead{}, err
 	}
-	rawSettings, err := loadUserBoardSettings(ctx, tx)
+	settings, err := loadUserBoardSettings(ctx, tx)
 	if err != nil {
 		return boardHead{}, err
 	}
@@ -175,20 +169,27 @@ func loadBoardHead(ctx context.Context, tx *sql.Tx) (boardHead, error) {
 	if err != nil {
 		return boardHead{}, err
 	}
-	settings := rawSettings
-	settings.MobileBoardColumnID = resolveMobileBoardColumnID(rawSettings.MobileBoardColumnID, columns)
-	active := resolveActiveProjectID(rawSettings.ActiveProjectID, projects)
-	settings.ActiveProjectID = active
-	return boardHead{Columns: columns, Settings: settings, Projects: projects}, nil
+	settings.ActiveProjectID = resolveActiveProjectID(settings.ActiveProjectID, projects)
+	if projectID, err = resolveItemListScope(settings.ActiveProjectID, projectID, projects); err != nil {
+		return boardHead{}, err
+	}
+	own := columnsOf(columns, projectID)
+	layout, mobile, err := projectBoardSettings(ctx, tx, projectID)
+	if err != nil {
+		return boardHead{}, err
+	}
+	settings.CardLayout = layout
+	settings.MobileBoardColumnID = resolveMobileBoardColumnID(mobile, own)
+	return boardHead{projectID: projectID, Columns: own, Settings: settings}, nil
 }
 
-// BoardMeta returns columns and resolved settings without reading items.
+// BoardMeta returns the columns and the resolved settings of the active project without reading items.
 func (r MySQLRepository) BoardMeta(ctx context.Context) (BoardMeta, error) {
 	return r.loadBoardMeta(ctx, 0)
 }
 
-// BoardMetaForProject is BoardMeta with only the columns usable in projectID. The active project in
-// the settings stays the stored one: screens compare it to notice a switch made elsewhere.
+// BoardMetaForProject is BoardMeta for projectID. The active project in the settings stays the stored
+// one: screens compare it to notice a switch made elsewhere.
 func (r MySQLRepository) BoardMetaForProject(ctx context.Context, projectID int64) (BoardMeta, error) {
 	if projectID <= 0 {
 		return BoardMeta{}, ErrProject
@@ -196,7 +197,6 @@ func (r MySQLRepository) BoardMetaForProject(ctx context.Context, projectID int6
 	return r.loadBoardMeta(ctx, projectID)
 }
 
-// loadBoardMeta reads the columns of projectID, or every column when it is 0.
 func (r MySQLRepository) loadBoardMeta(ctx context.Context, projectID int64) (BoardMeta, error) {
 	empty := BoardMeta{Columns: []Column{}, Settings: BoardSettings{CardLayout: CardLayoutPack}}
 	tx, err := r.DB.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
@@ -204,15 +204,9 @@ func (r MySQLRepository) loadBoardMeta(ctx context.Context, projectID int64) (Bo
 		return empty, err
 	}
 	defer tx.Rollback()
-	head, err := loadBoardHead(ctx, tx)
+	head, err := loadBoardHead(ctx, tx, projectID)
 	if err != nil {
 		return empty, err
-	}
-	if projectID > 0 {
-		if !projectIDExists(head.Projects, projectID) {
-			return empty, ErrProject
-		}
-		head.scopeToProject(projectID)
 	}
 	return BoardMeta{Columns: head.Columns, Settings: head.Settings}, tx.Commit()
 }
@@ -235,7 +229,8 @@ func (r MySQLRepository) ActiveProjectID(ctx context.Context) (int64, error) {
 	return resolveActiveProjectID(rawSettings.ActiveProjectID, projects), tx.Commit()
 }
 
-// Columns returns the ordered columns without reading settings, projects or items.
+// Columns returns the ordered columns of every project the caller of ctx may use, without reading
+// settings or items. Narrow the result with columnsOf before looking a column up by name.
 func (r MySQLRepository) Columns(ctx context.Context) ([]Column, error) {
 	tx, err := r.DB.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
@@ -246,12 +241,14 @@ func (r MySQLRepository) Columns(ctx context.Context) ([]Column, error) {
 	if err != nil {
 		return nil, err
 	}
+	access := projectAccessFrom(ctx)
+	columns = slices.DeleteFunc(columns, func(c Column) bool { return !access.allows(c.ProjectID) })
 	return columns, tx.Commit()
 }
 
-// loadBoard loads columns/settings with resolved active. If itemProjectID > 0, items are
-// for that project (must exist); otherwise items use the resolved active project.
-func (r MySQLRepository) loadBoard(ctx context.Context, itemProjectID int64) (Board, error) {
+// loadBoard loads the columns, the settings and the items of projectID (must exist), or of the active
+// project when it is 0.
+func (r MySQLRepository) loadBoard(ctx context.Context, projectID int64) (Board, error) {
 	b := Board{Columns: []Column{}, Items: []Item{}, Settings: BoardSettings{CardLayout: CardLayoutPack}}
 	// A consistent snapshot prevents a concurrent column/card creation from splitting the board response.
 	tx, err := r.DB.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
@@ -259,20 +256,13 @@ func (r MySQLRepository) loadBoard(ctx context.Context, itemProjectID int64) (Bo
 		return b, err
 	}
 	defer tx.Rollback()
-	head, err := loadBoardHead(ctx, tx)
+	head, err := loadBoardHead(ctx, tx, projectID)
 	if err != nil {
 		return b, err
-	}
-	if itemProjectID > 0 {
-		head.scopeToProject(itemProjectID)
 	}
 	b.Columns = head.Columns
 	b.Settings = head.Settings
-	scope, err := resolveItemListScope(head.Settings.ActiveProjectID, itemProjectID, head.Projects)
-	if err != nil {
-		return b, err
-	}
-	rows, err := tx.QueryContext(ctx, "SELECT "+boardCardListFields+numberedCards+" WHERE c.project_id=? AND c.deleted_at IS NULL AND c.archived_at IS NULL ORDER BY c.position,c.id", scope)
+	rows, err := tx.QueryContext(ctx, "SELECT "+boardCardListFields+numberedCards+" WHERE c.project_id=? AND c.deleted_at IS NULL AND c.archived_at IS NULL ORDER BY c.position,c.id", head.projectID)
 	if err != nil {
 		return b, err
 	}
@@ -378,7 +368,8 @@ func createItemInTx(ctx context.Context, tx *sql.Tx, in ItemInput) (Item, error)
 	if pid := scopedProjectID(ctx); pid != 0 && (pid != projectID || !relatedWithinScope(pid, in.RelatedItems)) {
 		return Item{}, ErrNotFound
 	}
-	if err = validateColumnProject(cols, in.ColumnID, projectID); err != nil {
+	column, err := columnsOf(cols, projectID).byID(in.ColumnID)
+	if err != nil {
 		return Item{}, err
 	}
 	number, err := lockNextNumber(ctx, tx, projectID)
@@ -389,21 +380,16 @@ func createItemInTx(ctx context.Context, tx *sql.Tx, in ItemInput) (Item, error)
 	if err != nil {
 		return Item{}, err
 	}
-	offsetY := 0
-	if settings.CardLayout == CardLayoutFree {
-		offsetY, err = nextFreeOffsetY(ctx, tx, in.ColumnID, projectID)
-		if err != nil {
-			return Item{}, err
-		}
+	offsetY, _, err := placedOffsetY(ctx, tx, in.ColumnID, projectID)
+	if err != nil {
+		return Item{}, err
 	}
 	nextBacklog, err := nextBacklogPosition(ctx, tx, projectID)
 	if err != nil {
 		return Item{}, err
 	}
-	doneAt, err := doneAtForColumn(ctx, tx, in.ColumnID)
-	if err != nil {
-		return Item{}, err
-	}
+	// A new item comes from outside the finished columns.
+	doneAt := transitionDoneAt(nil, false, column.role().Finished(), time.Now().UTC())
 	result, err := tx.ExecContext(ctx, `INSERT INTO items(column_id,project_id,title,description,solution,position,offset_y,backlog_position,assignee,close_reason,favorite,done_at,view_access,edit_access,created_by_user_id)
 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, in.ColumnID, projectID, in.Title, in.Description, in.Solution, nextPos, offsetY, nextBacklog, in.Assignee, in.CloseReason, in.Favorite, doneAt, ViewAccessOpen, EditAccessOpen, in.CreatedByUserID)
 	if err != nil {
@@ -520,27 +506,16 @@ func (r MySQLRepository) UpdateItem(ctx context.Context, id int64, p ItemPatch) 
 		c.ProjectID = *p.ProjectID
 		projectChanged = true
 	}
+	statusChanged := false
 	if p.ColumnID != nil || projectChanged {
-		target := c.ColumnID
-		if p.ColumnID != nil {
-			target = *p.ColumnID
-		}
-		if err = validateColumnProject(cols, target, c.ProjectID); err != nil {
-			return Item{}, err
-		}
-	}
-	columnChanged := p.ColumnID != nil && *p.ColumnID != sourceColumnID
-	if columnChanged {
-		sourceFinished, err := isFinishedColumn(ctx, tx, sourceColumnID)
+		from, to, changed, err := placeInColumn(columnsOf(cols, sourceProjectID), columnsOf(cols, c.ProjectID), sourceColumnID, p.ColumnID)
 		if err != nil {
 			return Item{}, err
 		}
-		targetFinished, err := isFinishedColumn(ctx, tx, *p.ColumnID)
-		if err != nil {
-			return Item{}, err
+		if statusChanged = changed; statusChanged {
+			c.DoneAt = transitionDoneAt(c.DoneAt, from.role().Finished(), to.role().Finished(), now)
 		}
-		c.DoneAt = transitionDoneAt(c.DoneAt, sourceFinished, targetFinished, now)
-		c.ColumnID = *p.ColumnID
+		c.ColumnID = to.ID
 	}
 	if projectChanged {
 		if err = repositionItemForProjectChange(ctx, tx, &c); err != nil {
@@ -560,21 +535,17 @@ func (r MySQLRepository) UpdateItem(ctx context.Context, id int64, p ItemPatch) 
 		if err = deleteSprintItemsForItemTx(ctx, tx, id); err != nil {
 			return Item{}, err
 		}
-	} else if columnChanged {
+	} else if statusChanged {
 		nextPos, err := nextCardPosition(ctx, tx, c.ColumnID, c.ProjectID)
 		if err != nil {
 			return Item{}, err
 		}
-		layout, err := loadBoardSettings(ctx, tx)
+		c.Position = nextPos
+		offsetY, free, err := placedOffsetY(ctx, tx, c.ColumnID, c.ProjectID)
 		if err != nil {
 			return Item{}, err
 		}
-		c.Position = nextPos
-		if layout.CardLayout == CardLayoutFree {
-			offsetY, err := nextFreeOffsetY(ctx, tx, c.ColumnID, c.ProjectID)
-			if err != nil {
-				return Item{}, err
-			}
+		if free {
 			c.OffsetY = offsetY
 		}
 	}
@@ -616,7 +587,7 @@ func (r MySQLRepository) UpdateItem(ctx context.Context, id int64, p ItemPatch) 
 	if err != nil {
 		return Item{}, err
 	}
-	if columnChanged && !projectChanged {
+	if statusChanged && !projectChanged {
 		if err = compactColumnPositions(ctx, tx, sourceColumnID, sourceProjectID, r.measure.compact); err != nil {
 			return Item{}, err
 		}
@@ -628,7 +599,7 @@ func (r MySQLRepository) UpdateItem(ctx context.Context, id int64, p ItemPatch) 
 	if err = appendHistory(ctx, tx, &before, c, "updated"); err != nil {
 		return Item{}, err
 	}
-	if columnChanged {
+	if statusChanged {
 		if err = clearRoadmapVerifiedForItemIDsTx(ctx, tx, []int64{id}); err != nil {
 			return Item{}, err
 		}
@@ -703,7 +674,9 @@ func (r MySQLRepository) HardDeleteItem(ctx context.Context, id int64) error {
 	}
 	return tx.Commit()
 }
-func (r MySQLRepository) CreateColumn(ctx context.Context, name string) (Column, error) {
+
+// CreateColumn adds a column at the end of the project.
+func (r MySQLRepository) CreateColumn(ctx context.Context, projectID int64, name string) (Column, error) {
 	tx, err := r.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return Column{}, err
@@ -713,33 +686,26 @@ func (r MySQLRepository) CreateColumn(ctx context.Context, name string) (Column,
 	if err != nil {
 		return Column{}, err
 	}
-	maxPos := -1
-	for _, col := range existing {
-		if col.Position > maxPos {
-			maxPos = col.Position
-		}
+	if err := requireUsableProject(ctx, tx, projectID); err != nil {
+		return Column{}, err
 	}
-	nextPos := maxPos + 1
-	res, err := tx.ExecContext(ctx, "INSERT INTO board_columns(name,position,project_ids) VALUES(?,?,JSON_ARRAY())", name, nextPos)
-	if err != nil {
-		return Column{}, dbError(err)
+	next := 0
+	for _, col := range columnsOf(existing, projectID) {
+		next = max(next, col.Position+1)
 	}
-	id, err := res.LastInsertId()
+	id, err := insertColumn(ctx, tx, projectID, name, next)
 	if err != nil {
 		return Column{}, err
 	}
-	var c Column
-	if err = tx.QueryRowContext(ctx, "SELECT id,name,position FROM board_columns WHERE id=?", id).Scan(&c.ID, &c.Name, &c.Position); err != nil {
-		return Column{}, err
-	}
-	return c, tx.Commit()
+	return newColumn(projectID, id, name, next), tx.Commit()
 }
 
-func (r MySQLRepository) GetColumnByName(ctx context.Context, name string) (Column, error) {
+// GetColumnByName compares names as the database does: without case.
+func (r MySQLRepository) GetColumnByName(ctx context.Context, projectID int64, name string) (Column, error) {
 	var column Column
-	err := r.DB.QueryRowContext(ctx, "SELECT id,name,position FROM board_columns WHERE name=?", name).Scan(&column.ID, &column.Name, &column.Position)
+	err := r.DB.QueryRowContext(ctx, "SELECT id,name,position FROM board_columns WHERE project_id=? AND name=?", projectID, name).Scan(&column.ID, &column.Name, &column.Position)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Column{}, ErrColumn
 	}
-	return column, err
+	return newColumn(projectID, column.ID, column.Name, column.Position), err
 }

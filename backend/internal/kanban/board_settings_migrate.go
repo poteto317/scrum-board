@@ -7,7 +7,9 @@ import (
 )
 
 // InitializeBoardSettings creates board_settings when missing and ensures card_layout=pack
-// and mobile_board_column_id (when columns exist) are seeded.
+// and mobile_board_column_id (when columns exist) are seeded. These two are only the start values that
+// InitializeColumnProjects copies to every project once: since then the settings of a project are in
+// project_board_settings, and a change here has no effect.
 func (r MySQLRepository) InitializeBoardSettings(ctx context.Context) error {
 	_, err := r.DB.ExecContext(ctx, `
 CREATE TABLE IF NOT EXISTS board_settings (

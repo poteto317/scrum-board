@@ -194,7 +194,13 @@ VALUES (1, '', CAST(? AS JSON), CAST(? AS JSON), '', CAST(? AS JSON), CAST(? AS 
 }
 
 func (r MySQLRepository) lookupTodoColumnID(ctx context.Context) (int64, error) {
-	cols, err := r.Columns(ctx)
+	// Not Columns: this runs before InitializeColumnProjects gives the columns a project.
+	tx, err := r.DB.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	cols, err := listOrderedColumns(ctx, tx)
 	if err != nil {
 		return 0, err
 	}

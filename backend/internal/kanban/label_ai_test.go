@@ -64,7 +64,7 @@ func TestParseSearchItemsInputLabelsValidationAndPriority(t *testing.T) {
 
 	// UnknownStatus + UnknownLabel both set -> executor prefers UnknownStatus.
 	repo := fresh()
-	e := newProjectToolExecutor(repo, 1, &User{ID: 1, Role: RoleAdmin}, toolTestColumns, labels, false, nil)
+	e := newProjectToolExecutor(repo, 1, &User{ID: 1, Role: RoleAdmin}, toolTestColumns, toolTestColumns, labels, false, nil)
 	res := runTool(t, e, toolSearchItems, `{"status":"NoSuchStatus","labels":["NoSuchLabel"]}`)
 	if !strings.Contains(res, `"availableStatuses"`) || strings.Contains(res, `"availableLabels"`) {
 		t.Fatalf("expected availableStatuses precedence, got %s", res)
@@ -94,7 +94,7 @@ func TestSearchItemsUnknownLabelAndBudgetTrimming(t *testing.T) {
 	}
 
 	// Executor unknown label returns availableLabels.
-	e := newProjectToolExecutor(fresh(), 1, &User{ID: 1, Role: RoleAdmin}, toolTestColumns, []Label{{ID: 1, Name: "Bug"}}, false, nil)
+	e := newProjectToolExecutor(fresh(), 1, &User{ID: 1, Role: RoleAdmin}, toolTestColumns, toolTestColumns, []Label{{ID: 1, Name: "Bug"}}, false, nil)
 	got := runTool(t, e, toolSearchItems, `{"labels":["Missing"]}`)
 	if !strings.Contains(got, `"availableLabels":["Bug"]`) {
 		t.Fatalf("executor unknown label: %s", got)
@@ -179,7 +179,7 @@ func TestProjectChatLabelsPromptFenceAndListLabelsError500(t *testing.T) {
 	focus := &projectChatFocus{
 		Item: Item{Number: 5, Title: "T", Description: "D", Labels: labels},
 	}
-	sys := buildProjectChatSystem("P", now, []Column{{ID: 1, Name: "Todo"}}, labels, focus, false)
+	sys := buildProjectChatSystem("P", now, []Column{{ID: 1, Name: "Todo"}}, nil, labels, focus, false)
 	if !strings.Contains(sys, "ラベル（labels に使える名前）:") || !strings.Contains(sys, "ラベル:") {
 		t.Fatalf("system prompt missing label sections:\n%s", sys)
 	}

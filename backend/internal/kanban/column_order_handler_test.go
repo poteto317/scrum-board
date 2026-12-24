@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -104,12 +105,34 @@ func TestReorderColumnsValidationAndConflict(t *testing.T) {
 	}
 }
 
+// The order of one project is one request, and a column of another project is not part of it.
+func TestReorderColumnsOfAnotherProject(t *testing.T) {
+	m := scopedColumnsRepo()
+	h := NewHandler(m)
+	for body, want := range map[string]int{
+		`{"projectId":2,"columnIds":[5,3,2,4]}`: 409, // 4 is a column of project 1
+		`{"projectId":2,"columnIds":[3,2,1]}`:   409,
+		`{"projectId":9,"columnIds":[3,2,1]}`:   400,
+	} {
+		if w := request(h, "PUT", "/api/columns/order", body); w.Code != want {
+			t.Errorf("%s = %d %s, want %d", body, w.Code, w.Body, want)
+		}
+	}
+	w := request(h, "PUT", "/api/columns/order", `{"projectId":2,"columnIds":[5,3,2,1]}`)
+	if w.Code != 200 || strings.Contains(w.Body.String(), "OnlyOne") {
+		t.Fatalf("= %d %s", w.Code, w.Body)
+	}
+	if got := columnIDs(boardMetaOf(t, h, "?projectId=2").Columns); !slices.Equal(got, []int64{5, 3, 2, 1}) {
+		t.Errorf("order = %v", got)
+	}
+}
+
 type columnOrderFailureRepo struct {
 	*memoryRepo
 	err error
 }
 
-func (r columnOrderFailureRepo) ReorderColumns(context.Context, []int64) ([]Column, error) {
+func (r columnOrderFailureRepo) ReorderColumns(context.Context, int64, []int64) ([]Column, error) {
 	return nil, r.err
 }
 

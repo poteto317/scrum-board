@@ -46,7 +46,7 @@ func TestPatchPasswordMaxAgeDaysMySQL(t *testing.T) {
 	r := MySQLRepository{DB: db}
 	ctx := context.Background()
 	days := 30
-	settings, _, err := r.PatchBoardSettings(ctx, BoardSettingsPatch{PasswordMaxAgeDays: &days})
+	settings, _, err := r.PatchBoardSettings(ctx, BoardSettingsPatch{PasswordMaxAgeDays: &days}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +54,7 @@ func TestPatchPasswordMaxAgeDaysMySQL(t *testing.T) {
 		t.Fatalf("settings=%+v", settings)
 	}
 	disabled := 0
-	settings, _, err = r.PatchBoardSettings(ctx, BoardSettingsPatch{PasswordMaxAgeDays: &disabled})
+	settings, _, err = r.PatchBoardSettings(ctx, BoardSettingsPatch{PasswordMaxAgeDays: &disabled}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

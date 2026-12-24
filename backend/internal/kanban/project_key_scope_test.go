@@ -39,6 +39,10 @@ func TestProjectKeyScopeHTTP(t *testing.T) {
 			t.Fatal(path)
 		}
 	}
+	// The settings name the project of the key, not the one its owner is looking at.
+	if board := check("GET", "/api/board", "", 200); !strings.Contains(board, `"activeProjectId":2`) || strings.Contains(board, `"projectIds":[1]`) {
+		t.Fatalf("board of the key: %s", board)
+	}
 	check("GET", "/api/backlog", "", 200)
 	upload := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.Header.Del("Cookie")

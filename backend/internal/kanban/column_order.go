@@ -3,15 +3,10 @@ package kanban
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
-	"slices"
 )
 
-func (r MySQLRepository) ReorderColumns(ctx context.Context, columnIDs []int64) ([]Column, error) {
-	return r.ReorderProjectColumns(ctx, 0, columnIDs)
-}
-
-func (r MySQLRepository) ReorderProjectColumns(ctx context.Context, pid int64, columnIDs []int64) ([]Column, error) {
+// ReorderColumns takes every column of the project in the wanted order.
+func (r MySQLRepository) ReorderColumns(ctx context.Context, projectID int64, columnIDs []int64) ([]Column, error) {
 	if err := validateColumnOrder(columnIDs); err != nil {
 		return nil, err
 	}
@@ -24,19 +19,10 @@ func (r MySQLRepository) ReorderProjectColumns(ctx context.Context, pid int64, c
 	if err != nil {
 		return nil, err
 	}
-	if pid != 0 {
-		projects, err := listProjects(ctx, tx)
-		if err != nil {
-			return nil, err
-		}
-		if !projectIDExists(projects, pid) {
-			return nil, ErrProject
-		}
-		columnIDs, err = mergeVisibleOrder(existing, columnIDs, pid)
-		if err != nil {
-			return nil, err
-		}
-	} else if !sameColumnIDSet(existing, columnIDs) {
+	if err := requireUsableProject(ctx, tx, projectID); err != nil {
+		return nil, err
+	}
+	if !sameColumnIDSet(columnsOf(existing, projectID), columnIDs) {
 		return nil, ErrColumnMismatch
 	}
 	for pos, colID := range columnIDs {
@@ -48,21 +34,32 @@ func (r MySQLRepository) ReorderProjectColumns(ctx context.Context, pid int64, c
 	if err != nil {
 		return nil, err
 	}
-	if err := tx.Commit(); err != nil {
-		return nil, err
-	}
-	if pid != 0 {
-		cols = visibleColumns(cols, pid)
-	}
-	return cols, nil
+	return columnsOf(cols, projectID), tx.Commit()
 }
 
+// requireUsableProject is ErrProject for a project the caller of ctx may not use, like for one that
+// does not exist.
+func requireUsableProject(ctx context.Context, tx *sql.Tx, projectID int64) error {
+	projects, err := listProjects(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if !projectIDExists(projects, projectID) {
+		return ErrProject
+	}
+	return nil
+}
+
+// lockColumnRows locks the columns of every project: it is what keeps the writers of columns and
+// items apart. Narrow the result with columnsOf before looking anything up in it.
 func lockColumnRows(ctx context.Context, tx *sql.Tx) ([]Column, error) {
-	return queryColumns(ctx, tx, "SELECT id,name,position,project_ids FROM board_columns ORDER BY id FOR UPDATE")
+	return queryColumns(ctx, tx, "SELECT id,name,position,COALESCE(project_id,0) FROM board_columns ORDER BY id FOR UPDATE")
 }
 
+// listOrderedColumns lists the columns of every project. project_id is NULL until
+// InitializeColumnProjects has run, and reads as 0.
 func listOrderedColumns(ctx context.Context, tx *sql.Tx) ([]Column, error) {
-	return queryColumns(ctx, tx, "SELECT id,name,position,project_ids FROM board_columns ORDER BY position,id")
+	return queryColumns(ctx, tx, "SELECT id,name,position,COALESCE(project_id,0) FROM board_columns ORDER BY position,id")
 }
 
 func queryColumns(ctx context.Context, tx *sql.Tx, query string) ([]Column, error) {
@@ -74,21 +71,15 @@ func queryColumns(ctx context.Context, tx *sql.Tx, query string) ([]Column, erro
 	cols := []Column{}
 	for rows.Next() {
 		var c Column
-		var raw []byte
-		if err := rows.Scan(&c.ID, &c.Name, &c.Position, &raw); err != nil {
+		if err := rows.Scan(&c.ID, &c.Name, &c.Position, &c.ProjectID); err != nil {
 			return nil, err
 		}
-		if raw != nil {
-			if err := json.Unmarshal(raw, &c.ProjectIDs); err != nil {
-				return nil, err
-			}
-		}
-		cols = append(cols, c)
+		cols = append(cols, newColumn(c.ProjectID, c.ID, c.Name, c.Position))
 	}
 	return cols, rows.Err()
 }
 
-func sameColumnIDSet(existing []Column, requested []int64) bool {
+func sameColumnIDSet(existing projectColumns, requested []int64) bool {
 	if len(existing) != len(requested) {
 		return false
 	}
@@ -102,21 +93,4 @@ func sameColumnIDSet(existing []Column, requested []int64) bool {
 		}
 	}
 	return true
-}
-
-// The locking read is in ID order. Restore display order before filling only visible slots.
-func mergeVisibleOrder(cols []Column, ids []int64, pid int64) ([]int64, error) {
-	if !sameColumnIDSet(visibleColumns(cols, pid), ids) {
-		return nil, ErrColumnMismatch
-	}
-	slices.SortStableFunc(cols, func(a, b Column) int { return a.Position - b.Position })
-	out := make([]int64, len(cols))
-	for i, c := range cols {
-		out[i] = c.ID
-		if c.allows(pid) {
-			out[i] = ids[0]
-			ids = ids[1:]
-		}
-	}
-	return out, nil
 }

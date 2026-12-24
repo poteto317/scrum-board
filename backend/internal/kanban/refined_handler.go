@@ -126,9 +126,11 @@ func (h handler) formatItemDraft(w http.ResponseWriter, r *http.Request, create 
 		}
 	}()
 	// Resolve the project and the column before spending money on the AI call.
+	var project int64
 	var todo Column
 	if create {
-		project, err := h.repo.ActiveProjectID(r.Context())
+		var err error
+		project, err = h.repo.ActiveProjectID(r.Context())
 		if err != nil {
 			storageFailed(w, "project")
 			return
@@ -137,7 +139,7 @@ func (h handler) formatItemDraft(w http.ResponseWriter, r *http.Request, create 
 			fail(w, ErrProject)
 			return
 		}
-		todo, err = h.repo.GetColumnByName(r.Context(), todoColumnName)
+		todo, err = h.repo.GetColumnByName(r.Context(), project, todoColumnName)
 		if err != nil {
 			storageFailed(w, "column")
 			return
@@ -177,7 +179,8 @@ func (h handler) formatItemDraft(w http.ResponseWriter, r *http.Request, create 
 		reply(w, http.StatusOK, stored)
 		return
 	}
-	in := ItemInput{ColumnID: todo.ID, Title: stored.Title, Description: stored.Description}
+	// The project of the column: the active one may have changed while the AI was working.
+	in := ItemInput{ProjectID: &project, ColumnID: todo.ID, Title: stored.Title, Description: stored.Description}
 	if u, ok := CurrentUser(r.Context()); ok {
 		id := u.ID
 		in.CreatedByUserID = &id

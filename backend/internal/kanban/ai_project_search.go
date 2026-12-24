@@ -19,8 +19,8 @@ type ItemSearch struct {
 	// also matches the item number unless OmitNumberMatch is set.
 	Terms           []string
 	OmitNumberMatch bool
-	// ColumnID keeps only items in that column.
-	ColumnID *int64
+	// ColumnIDs keeps only items in one of those columns. Empty = no filter.
+	ColumnIDs []int64
 	// Assignee keeps only items whose assignee equals it (case-insensitive). Empty = no filter.
 	Assignee string
 	// DueFrom keeps items due at or after this instant; DueTo keeps items due before this
@@ -142,9 +142,9 @@ func itemSearchFromWhere(projectID int64, s ItemSearch) (string, []any) {
 	viewSQL, viewArgs := itemSearchViewSQL(s.Viewer)
 	b.WriteString(" AND " + viewSQL)
 	args = append(args, viewArgs...)
-	if s.ColumnID != nil {
-		b.WriteString(" AND c.column_id=?")
-		args = append(args, *s.ColumnID)
+	if len(s.ColumnIDs) > 0 {
+		b.WriteString(" AND c.column_id IN (" + placeholders(len(s.ColumnIDs)) + ")")
+		args = append(args, int64Args(s.ColumnIDs)...)
 	}
 	if s.Assignee != "" {
 		b.WriteString(" AND LOWER(c.assignee)=LOWER(?)")

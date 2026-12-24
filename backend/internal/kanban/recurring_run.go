@@ -54,6 +54,12 @@ func (r MySQLRepository) runOneRecurringRule(ctx context.Context, id int64, now 
 	}
 	defer tx.Rollback()
 
+	// createItemInTx locks the columns too. Taking them before the rule keeps the order of
+	// UpdateRecurringRule and DeleteProject.
+	if _, err := lockColumnRows(ctx, tx); err != nil {
+		slog.Error("recurring run lock columns", "ruleId", id, "error", err)
+		return 0, 0, 1
+	}
 	rule, err := loadRecurringRuleForUpdate(ctx, tx, id)
 	if err != nil {
 		if err == ErrNotFound {

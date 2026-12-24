@@ -120,7 +120,7 @@ func (r MySQLRepository) listFilterKnownSets(ctx context.Context, projectID int6
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	cols = visibleColumns(cols, projectID)
+	cols = columnsOf(cols, projectID)
 	knownCols = make(map[int64]struct{}, len(cols))
 	for _, c := range cols {
 		knownCols[c.ID] = struct{}{}

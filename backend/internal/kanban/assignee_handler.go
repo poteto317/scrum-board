@@ -23,7 +23,7 @@ func (h handler) changeAssigneeByNumber(w http.ResponseWriter, r *http.Request) 
 		invalid(w, msgInvalidAssignee)
 		return
 	}
-	h.mutateItemByNumber(w, r, number, func() (ItemPatch, error) {
+	h.mutateItemByNumber(w, r, number, func(Item) (ItemPatch, error) {
 		return ItemPatch{Assignee: &value}, nil
 	})
 }

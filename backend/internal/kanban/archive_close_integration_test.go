@@ -21,7 +21,7 @@ func mysqlColumnID(t *testing.T, r MySQLRepository, name string) int64 {
 			return c.ID
 		}
 	}
-	c, err := r.CreateColumn(ctx, name)
+	c, err := r.CreateColumn(ctx, 1, name)
 	if err != nil {
 		t.Fatal(err)
 	}

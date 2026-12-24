@@ -4,7 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 )
+
+var errColumnInUse = errors.New("column in use outside scope")
 
 // SQL NULL means an existing row has not yet been initialized. An explicit [] always
 // stays shared, including after a restart or a later rename of the intake project.
@@ -18,6 +21,14 @@ func (r MySQLRepository) InitializeColumnScopes(ctx context.Context) error {
 			if ok, _ := r.columnExists(ctx, "board_columns", "project_ids"); !ok {
 				return err
 			}
+		}
+	}
+	// InitializeColumnProjects fills project_id. It is added here because the migrations in between read
+	// the columns with the queries of today.
+	if _, err = r.addColumnIfMissing(ctx, "board_columns", "project_id",
+		"ALTER TABLE board_columns ADD COLUMN project_id BIGINT NULL AFTER id"); err != nil {
+		if ok, _ := r.columnExists(ctx, "board_columns", "project_id"); !ok {
+			return err
 		}
 	}
 	tx, err := r.DB.BeginTx(ctx, nil)
@@ -60,4 +71,27 @@ func seedIntakeScope(ctx context.Context, tx *sql.Tx, id int64) error {
 	}
 	_, err = tx.ExecContext(ctx, "UPDATE board_columns SET project_ids=JSON_ARRAY(?) WHERE id=?", pid, id)
 	return err
+}
+
+// checkColumnUsage looks at archived and deleted items too.
+func checkColumnUsage(ctx context.Context, tx *sql.Tx, id int64, ids []int64) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT project_id FROM items WHERE column_id=?
+ UNION SELECT project_id FROM recurring_rules WHERE column_id=?`, id, id)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var pid int64
+		if err := rows.Scan(&pid); err != nil {
+			return err
+		}
+		if !slices.Contains(ids, pid) {
+			return errColumnInUse
+		}
+	}
+	return rows.Err()
 }

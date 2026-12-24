@@ -29,12 +29,6 @@ func fail(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, ErrNotFound):
 		reply(w, 404, map[string]string{"message": "アイテムが見つかりません。"})
-	case errors.Is(err, errColumnScope):
-		reply(w, 400, map[string]string{"message": "指定したプロジェクトではこのステータスを使用できません。"})
-	case errors.Is(err, errColumnInUse):
-		reply(w, 409, map[string]string{"message": "対象外のプロジェクトでこのステータスを使うアイテム（ゴミ箱・アーカイブを含む）または定期ルールがあります。"})
-	case errors.Is(err, errProjectInScope):
-		reply(w, 409, map[string]string{"message": "先にステータスの表示対象からプロジェクトを外してください。"})
 	case errors.Is(err, ErrColumn):
 		reply(w, 400, map[string]string{"message": "選択したステータスは存在しません。"})
 	case errors.Is(err, ErrColumnOrder):

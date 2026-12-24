@@ -144,8 +144,8 @@ func scopedColumnsRepo() *memoryRepo {
 	m := fresh()
 	m.projects = append(m.projects, Project{ID: 2, Name: "two", Position: 1})
 	m.columns = append(m.columns,
-		Column{ID: 4, Name: "OnlyOne", Position: 4, ProjectIDs: []int64{1}},
-		Column{ID: 5, Name: "OnlyTwo", Position: 5, ProjectIDs: []int64{2}})
+		Column{ID: 4, Name: "OnlyOne", Position: 4, ProjectID: 1},
+		Column{ID: 5, Name: "OnlyTwo", Position: 5, ProjectID: 2})
 	return m
 }
 
@@ -181,29 +181,32 @@ func TestBoardMetaForProject(t *testing.T) {
 	if two.Settings.MobileBoardColumnID != 1 {
 		t.Errorf("mobile column = %d, want one of the project", two.Settings.MobileBoardColumnID)
 	}
-	all := boardMetaOf(t, h, "")
-	if got := columnIDs(all.Columns); !slices.Equal(got, []int64{1, 2, 3, 4, 5}) || all.Settings.MobileBoardColumnID != 4 {
-		t.Errorf("without projectId = %v, mobile column %d", got, all.Settings.MobileBoardColumnID)
+	active := boardMetaOf(t, h, "")
+	if got := columnIDs(active.Columns); !slices.Equal(got, []int64{1, 2, 3, 4}) || active.Settings.MobileBoardColumnID != 4 {
+		t.Errorf("without projectId = %v, mobile column %d", got, active.Settings.MobileBoardColumnID)
 	}
 }
 
-func TestBoardMetaForProjectAfterAColumnLeavesIt(t *testing.T) {
+func TestBoardMetaForProjectAfterAColumnIsAdded(t *testing.T) {
 	h := NewHandler(scopedColumnsRepo())
 	const path = "/api/board/meta?projectId=2"
 	etag := request(h, "GET", path, "").Header().Get("ETag")
 	if w := requestWithETag(h, "GET", path, etag); w.Code != 304 {
 		t.Fatalf("unchanged = %d", w.Code)
 	}
-	if w := request(h, "PUT", "/api/columns/5/projects", `{"projectIds":[1]}`); w.Code != 200 {
-		t.Fatalf("move the column = %d %s", w.Code, w.Body)
+	// The same name as a column of project 1 is free here.
+	if w := request(h, "POST", "/api/columns?projectId=2", `{"name":"OnlyOne"}`); w.Code != 201 {
+		t.Fatalf("add a column = %d %s", w.Code, w.Body)
 	}
-	w := requestWithETag(h, "GET", path, etag)
-	if w.Code != 200 || strings.Contains(w.Body.String(), "OnlyTwo") {
-		t.Errorf("= %d %s, want an answer without the column", w.Code, w.Body)
+	if w := requestWithETag(h, "GET", path, etag); w.Code != 200 || !strings.Contains(w.Body.String(), "OnlyOne") {
+		t.Errorf("= %d %s, want an answer with the column", w.Code, w.Body)
+	}
+	if n := strings.Count(request(h, "GET", "/api/board/meta?projectId=1", "").Body.String(), "OnlyOne"); n != 1 {
+		t.Errorf("project 1 has %d columns of that name, want its own only", n)
 	}
 }
 
-// Columns and settings are still shared: projectId is only checked, before anything is written.
+// A wrong projectId is refused before anything is written, and leaving it out means the active project.
 func TestColumnAndSettingsRoutesCheckProjectID(t *testing.T) {
 	routes := []struct{ method, path, body string }{
 		{"GET", "/api/board/meta", ""},

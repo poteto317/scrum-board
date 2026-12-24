@@ -128,7 +128,7 @@ func TestTrashAPIMySQL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	otherCard, err := r.CreateItem(ctx, ItemInput{ColumnID: 1, Title: "other", ProjectID: &other.ID})
+	otherCard, err := r.CreateItem(ctx, ItemInput{ColumnID: columnIn(t, r, other.ID, "Todo"), Title: "other", ProjectID: &other.ID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +187,7 @@ func TestMySQLListTrashIsAConstantNumberOfReadsAndNeverPurges(t *testing.T) {
 	ctx := context.Background()
 	trash := func(n int, restricted bool) {
 		for i := 0; i < n; i++ {
-			it, err := r.CreateItem(ctx, ItemInput{ColumnID: 1, Title: "trashed", ProjectID: &a.ProjectID})
+			it, err := r.CreateItem(ctx, ItemInput{ColumnID: columnIn(t, r, a.ProjectID, "Todo"), Title: "trashed", ProjectID: &a.ProjectID})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -200,7 +200,7 @@ func TestMySQLListTrashIsAConstantNumberOfReadsAndNeverPurges(t *testing.T) {
 			}
 		}
 	}
-	expired, err := r.CreateItem(ctx, ItemInput{ColumnID: 1, Title: "expired", ProjectID: &a.ProjectID})
+	expired, err := r.CreateItem(ctx, ItemInput{ColumnID: columnIn(t, r, a.ProjectID, "Todo"), Title: "expired", ProjectID: &a.ProjectID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -268,7 +268,11 @@ func TestMySQLListTrashCarriesTheAccessPolicyOfEachRow(t *testing.T) {
 		t.Fatal(err)
 	}
 	trashed := func(title string, project *int64) Item {
-		it, err := r.CreateItem(ctx, ItemInput{ColumnID: 1, Title: title, ProjectID: project})
+		column := int64(1)
+		if project != nil {
+			column = columnIn(t, r, *project, "Todo")
+		}
+		it, err := r.CreateItem(ctx, ItemInput{ColumnID: column, Title: title, ProjectID: project})
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -48,7 +48,7 @@ func checkActiveProjectBelongsToTheUser(t *testing.T, h http.Handler, switcher, 
 	}
 	var before Board
 	call(other, "GET", "/api/board", "", 200, &before)
-	shared, column := before.Settings.ActiveProjectID, itoa(before.Columns[0].ID)
+	shared := before.Settings.ActiveProjectID
 	var p Project
 	call(switcher, "POST", "/api/projects", `{"name":"mine"}`, 201, &p)
 	var patched struct{ Settings BoardSettings }
@@ -61,6 +61,9 @@ func checkActiveProjectBelongsToTheUser(t *testing.T, h http.Handler, switcher, 
 		who, session string
 		project      int64
 	}{{"switcher", switcher, p.ID}, {"other", other, shared}} {
+		var start BoardMeta // each project has its own columns
+		call(c.session, "GET", "/api/board/meta", "", 200, &start)
+		column := itoa(start.Columns[0].ID)
 		var a, b Item
 		call(c.session, "POST", "/api/items", `{"columnId":`+column+`,"title":"a"}`, 201, &a)
 		call(c.session, "POST", "/api/items", `{"columnId":`+column+`,"title":"b"}`, 201, &b)
@@ -123,11 +126,11 @@ func TestActiveProjectFallsBackToTheSharedValueMySQL(t *testing.T) {
 			t.Errorf("%s: active = %d, %v, want %d", when, got, err, id)
 		}
 	}
-	if _, _, err := r.PatchBoardSettings(context.Background(), BoardSettingsPatch{ActiveProjectID: &shared}); err != nil {
+	if _, _, err := r.PatchBoardSettings(context.Background(), BoardSettingsPatch{ActiveProjectID: &shared}, 0); err != nil {
 		t.Fatal(err)
 	}
 	want("never chose", shared)
-	if _, _, err := r.PatchBoardSettings(ctx, BoardSettingsPatch{ActiveProjectID: &own}); err != nil {
+	if _, _, err := r.PatchBoardSettings(ctx, BoardSettingsPatch{ActiveProjectID: &own}, 0); err != nil {
 		t.Fatal(err)
 	}
 	want("chose", own)
@@ -158,7 +161,7 @@ func TestInitializeUserActiveProjectsMySQL(t *testing.T) {
 	}
 }
 
-// Saving the choice locks its project row, and repacking the cards locks the projects of the cards.
+// Saving the choice locks its project row, and saving a layout locks the row of the project it is for.
 // Another transaction that locks the projects in id order must not deadlock with the two together.
 func TestSwitchWithRepackLocksProjectsInOrderMySQL(t *testing.T) {
 	db := mysqlTestDB(t, "")
@@ -169,11 +172,7 @@ func TestSwitchWithRepackLocksProjectsInOrderMySQL(t *testing.T) {
 	}
 	ctx := withUser(t.Context(), joinProjects(t, r, apiKeyTestUser(t, r, "switcher", RoleMember), 1, chosen.ID))
 	free, pack := CardLayoutFree, CardLayoutPack
-	if _, _, err = r.PatchBoardSettings(ctx, BoardSettingsPatch{CardLayout: &free}); err != nil {
-		t.Fatal(err)
-	}
-	// Make the repack rewrite the sample cards of project 1.
-	if _, err = db.Exec(`UPDATE items SET position=position+7 WHERE project_id=1`); err != nil {
+	if _, _, err = r.PatchBoardSettings(ctx, BoardSettingsPatch{CardLayout: &free}, chosen.ID); err != nil {
 		t.Fatal(err)
 	}
 	other, err := db.Begin()
@@ -191,7 +190,7 @@ func TestSwitchWithRepackLocksProjectsInOrderMySQL(t *testing.T) {
 	base := rowLockWaits(t, db)
 	done := make(chan error, 1)
 	go func() {
-		_, _, err := r.PatchBoardSettings(ctx, BoardSettingsPatch{CardLayout: &pack, ActiveProjectID: &chosen.ID})
+		_, _, err := r.PatchBoardSettings(ctx, BoardSettingsPatch{CardLayout: &pack, ActiveProjectID: new(int64(1))}, chosen.ID)
 		done <- err
 	}()
 	waitForRowLockWait(t, db, base, done, "switch with repack", func() { other.Rollback() })
@@ -212,7 +211,7 @@ func TestSwitchingAgainReplacesTheChoiceMySQL(t *testing.T) {
 	}
 	ctx := withUser(t.Context(), joinProjects(t, r, apiKeyTestUser(t, r, "switcher", RoleMember), 1, second.ID))
 	for _, id := range []int64{second.ID, 1, second.ID} {
-		if _, _, err := r.PatchBoardSettings(ctx, BoardSettingsPatch{ActiveProjectID: &id}); err != nil {
+		if _, _, err := r.PatchBoardSettings(ctx, BoardSettingsPatch{ActiveProjectID: &id}, 0); err != nil {
 			t.Fatal(err)
 		}
 		if got, err := r.ActiveProjectID(ctx); err != nil || got != id {

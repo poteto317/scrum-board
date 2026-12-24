@@ -415,7 +415,7 @@ func TestSearchProjectItemsMySQL(t *testing.T) {
 	if _, err := db.ExecContext(ctx, `UPDATE items SET archived_at=NOW(6) WHERE id=?`, archived.ID); err != nil {
 		t.Fatal(err)
 	}
-	mk(ItemInput{Title: "OAuth 別プロジェクト", ProjectID: &other.ID})
+	mk(ItemInput{Title: "OAuth 別プロジェクト", ColumnID: columnIn(t, repo, other.ID, "Todo"), ProjectID: &other.ID})
 
 	// タイトル・説明・ソリューション・コメント（大文字小文字を区別しない）。ゴミ箱と別プロジェクトは出ない。アーカイブは出る。
 	if got := sorted(ItemSearch{Terms: []string{"oauth"}}); !slices.Equal(got, []int64{byTitle.Number, byDesc.Number, bySolution.Number, byComment.Number, archived.Number}) {
@@ -459,7 +459,7 @@ func TestSearchProjectItemsMySQL(t *testing.T) {
 	}
 	// 列。
 	doing := int64(2)
-	if got := numbers(ItemSearch{Terms: []string{"oauth"}, ColumnID: &doing}); !slices.Equal(got, []int64{byDesc.Number}) {
+	if got := numbers(ItemSearch{Terms: []string{"oauth"}, ColumnIDs: []int64{doing}}); !slices.Equal(got, []int64{byDesc.Number}) {
 		t.Fatalf("column: %v", got)
 	}
 	// 担当（完全一致、大文字小文字を区別しない）。
@@ -530,7 +530,7 @@ func TestSearchProjectItemsReturnsAtMost201MySQL(t *testing.T) {
 func TestProjectItemSearchSQLEscapesAndBinds(t *testing.T) {
 	col := int64(2)
 	from := time.Date(2026, 11, 26, 0, 0, 0, 0, tokyo)
-	query, args := projectItemSearchSQL(7, ItemSearch{Terms: []string{"50%_QQQ", "#12"}, ColumnID: &col, Assignee: "Sato", DueFrom: &from, SortByDue: true, Viewer: ItemSearchViewer{UserID: 7341, Projects: someProjects([]int64{7})}})
+	query, args := projectItemSearchSQL(7, ItemSearch{Terms: []string{"50%_QQQ", "#12"}, ColumnIDs: []int64{col}, Assignee: "Sato", DueFrom: &from, SortByDue: true, Viewer: ItemSearchViewer{UserID: 7341, Projects: someProjects([]int64{7})}})
 	// 利用者の語と閲覧者の ID は、SQL の文字列には入らない（すべてプレースホルダー）。
 	// WHERE 以降だけ見る（SELECT の LEFT(..., 500) に "50" が含まれるため）。
 	where := query[strings.Index(query, " WHERE "):]
@@ -609,30 +609,30 @@ func TestProjectToolsRespectACLOnMySQL(t *testing.T) {
 	if _, err := repo.CreateComment(ctx, hidden.ID, "admin", "ZZTOOL のコメント", admin.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repo.CreateItem(ctx, ItemInput{ColumnID: 1, Title: "ZZTOOL 別プロジェクト", ProjectID: &other.ID}); err != nil {
+	if _, err := repo.CreateItem(ctx, ItemInput{ColumnID: columnIn(t, repo, other.ID, "Todo"), Title: "ZZTOOL 別プロジェクト", ProjectID: &other.ID}); err != nil {
 		t.Fatal(err)
 	}
 	columns, err := repo.Columns(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, numbers := searchNumbers(t, newProjectToolExecutor(repo, 1, &member, columns, nil, false, nil), `{"query":"zztool"}`)
+	_, numbers := searchNumbers(t, newProjectToolExecutor(repo, 1, &member, columns, columns, nil, false, nil), `{"query":"zztool"}`)
 	if !slices.Equal(numbers, []int64{open.Number}) {
 		t.Fatalf("member sees %v", numbers)
 	}
-	out, numbers := searchNumbers(t, newProjectToolExecutor(repo, 1, &admin, columns, nil, false, nil), `{"query":"zztool","status":"doing"}`)
+	out, numbers := searchNumbers(t, newProjectToolExecutor(repo, 1, &admin, columns, columns, nil, false, nil), `{"query":"zztool","status":"doing"}`)
 	if !slices.Equal(numbers, []int64{hidden.Number}) || out.Items[0].Status != "Doing" || !strings.Contains(out.Items[0].Snippet, "SECRET-BODY") {
 		t.Fatalf("admin sees %v %+v", numbers, out.Items)
 	}
 	notFound := toolErrorResult(toolErrItemNotFound)
-	memberTools := newProjectToolExecutor(repo, 1, &member, columns, nil, false, nil)
+	memberTools := newProjectToolExecutor(repo, 1, &member, columns, columns, nil, false, nil)
 	if got := runTool(t, memberTools, toolGetItem, fmt.Sprintf(`{"number":%d}`, hidden.Number)); got != notFound {
 		t.Fatalf("hidden item: %s", got)
 	}
 	if got := runTool(t, memberTools, toolGetItem, `{"number":987654}`); got != notFound {
 		t.Fatalf("missing item: %s", got)
 	}
-	got := runTool(t, newProjectToolExecutor(repo, 1, &admin, columns, nil, false, nil), toolGetItem, fmt.Sprintf(`{"number":%d}`, hidden.Number))
+	got := runTool(t, newProjectToolExecutor(repo, 1, &admin, columns, columns, nil, false, nil), toolGetItem, fmt.Sprintf(`{"number":%d}`, hidden.Number))
 	if !strings.Contains(got, "SECRET-BODY") || !strings.Contains(got, "ZZTOOL のコメント") || !strings.Contains(got, `"status":"Doing"`) {
 		t.Fatalf("admin get_item: %s", got)
 	}
@@ -781,7 +781,7 @@ func TestItemSearchCountSQLSharesFromWhereWithTheList(t *testing.T) {
 		fragments []string
 	}{
 		"empty":       {1, ItemSearch{Viewer: ItemSearchViewer{Projects: allProjects()}}, []string{"c.deleted_at IS NULL", "c.project_id=?", "c.view_access"}},
-		"column":      {1, ItemSearch{ColumnID: &col}, []string{"c.column_id=?"}},
+		"column":      {1, ItemSearch{ColumnIDs: []int64{col}}, []string{"c.column_id IN (?)"}},
 		"terms":       {0, ItemSearch{Terms: []string{"abc"}}, []string{"c.title LIKE"}},
 		"number term": {1, ItemSearch{Terms: []string{"12"}}, []string{"n.item_number=?"}},
 		"assignee":    {0, ItemSearch{Assignee: "a"}, []string{"LOWER(c.assignee)"}},
@@ -893,7 +893,7 @@ func TestCountItemSearchMatchesSearchMySQL(t *testing.T) {
 			in.Assignee = "zztaro"
 		}
 		if projectID != 0 {
-			in.ProjectID = &projectID
+			in.ProjectID, in.ColumnID = &projectID, columnIn(t, repo, projectID, "Todo")
 		}
 		card, err := repo.CreateItem(ctx, in)
 		if err != nil {
@@ -917,8 +917,8 @@ func TestCountItemSearchMatchesSearchMySQL(t *testing.T) {
 	// Each variant is compared the same way; filters beyond the term must agree between list and count too.
 	variants := map[string]ItemSearch{
 		"term":         {Terms: []string{"zzcount"}},
-		"column":       {Terms: []string{"zzcount"}, ColumnID: &col1},
-		"other column": {Terms: []string{"zzcount"}, ColumnID: &noColumn},
+		"column":       {Terms: []string{"zzcount"}, ColumnIDs: []int64{col1}},
+		"other column": {Terms: []string{"zzcount"}, ColumnIDs: []int64{noColumn}},
 		"assignee":     {Terms: []string{"zzcount"}, Assignee: "zztaro"},
 		"number term":  {Terms: []string{"zzcount", "#1"}},
 		"sort by due":  {Terms: []string{"zzcount"}, SortByDue: true},

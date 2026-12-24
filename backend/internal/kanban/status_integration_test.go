@@ -28,15 +28,15 @@ func TestMySQLStatusChange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	custom, err := r.CreateColumn(ctx, "レビュー待ち")
+	custom, err := r.CreateColumn(ctx, 1, "レビュー待ち")
 	if err != nil {
 		t.Fatal(err)
 	}
-	canonical, err := r.GetColumnByName(ctx, "doing")
+	canonical, err := r.GetColumnByName(ctx, 1, "doing")
 	if err != nil || canonical.Name != "Doing" {
 		t.Fatalf("column name lookup: %+v %v", canonical, err)
 	}
-	if _, err = r.GetColumnByName(ctx, "Doing' OR 1=1 --"); !errors.Is(err, ErrColumn) {
+	if _, err = r.GetColumnByName(ctx, 1, "Doing' OR 1=1 --"); !errors.Is(err, ErrColumn) {
 		t.Fatalf("unsafe column lookup %v", err)
 	}
 	h := NewHandler(r)

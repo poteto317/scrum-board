@@ -103,7 +103,7 @@ func TestTodoCountMySQL(t *testing.T) {
 		t.Fatal(err)
 	}
 	member = joinProjects(t, r, member, project.ID)
-	card, err := r.CreateItem(ctx, ItemInput{ProjectID: &project.ID, Title: "private", ColumnID: 1})
+	card, err := r.CreateItem(ctx, ItemInput{ProjectID: &project.ID, Title: "private", ColumnID: columnIn(t, r, project.ID, "Todo")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func TestTodoCountMySQL(t *testing.T) {
 		}
 		id, ok := resolveNamedColumnID(cols, name)
 		if !ok {
-			col, err := r.CreateColumn(ctx, name)
+			col, err := r.CreateColumn(ctx, 1, name)
 			if err != nil {
 				t.Fatal(err)
 			}

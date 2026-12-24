@@ -107,14 +107,11 @@ func TestBoardMetaForProjectMySQL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	col, err := r.CreateColumn(ctx, "MetaOnlyOne")
+	col, err := r.CreateColumn(ctx, 1, "MetaOnlyOne")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.SetColumnProjects(ctx, col.ID, []int64{1}); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := r.PatchBoardSettings(ctx, BoardSettingsPatch{MobileBoardColumnID: &col.ID, ActiveProjectID: new(int64(1))}); err != nil {
+	if _, _, err := r.PatchBoardSettings(ctx, BoardSettingsPatch{MobileBoardColumnID: &col.ID, ActiveProjectID: new(int64(1))}, 0); err != nil {
 		t.Fatal(err)
 	}
 	for _, pid := range []int64{1, other.ID} {

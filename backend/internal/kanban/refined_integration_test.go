@@ -21,7 +21,7 @@ func TestMySQLRefinedItemIsFiledInTodoWithHistory(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &card); err != nil || w.Code != 201 {
 		t.Fatalf("status=%d body=%s", w.Code, w.Body)
 	}
-	todo, err := r.GetColumnByName(ctx, "Todo")
+	todo, err := r.GetColumnByName(ctx, 1, "Todo")
 	if err != nil || card.ColumnID != todo.ID || card.Title != "整えた題名" || card.Description != "整えた説明" || len(card.PRURLs) != 0 {
 		t.Fatalf("card=%+v todo=%+v err=%v", card, todo, err)
 	}

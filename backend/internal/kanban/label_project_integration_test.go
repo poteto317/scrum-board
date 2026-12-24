@@ -31,7 +31,7 @@ func (f labelProjects) item(t *testing.T, project int64, labels ...Label) Item {
 	for _, l := range labels {
 		ids = append(ids, l.ID)
 	}
-	return must(f.r.CreateItem(t.Context(), ItemInput{ColumnID: 1, ProjectID: &project, Title: "x", LabelIDs: ids}))(t)
+	return must(f.r.CreateItem(t.Context(), ItemInput{ColumnID: columnIn(t, f.r, project, "Todo"), ProjectID: &project, Title: "x", LabelIDs: ids}))(t)
 }
 
 func (f labelProjects) fill(t *testing.T, project int64, from, to int) {
@@ -101,7 +101,7 @@ func TestItemsTakeOnlyLabelsOfTheirProjectMySQL(t *testing.T) {
 	own, other := f.label(t, 1, "own", "#000001"), f.label(t, f.p2, "other", "#000002")
 	it := f.item(t, 1, own)
 	one := int64(1)
-	if _, err := f.r.CreateItem(ctx, ItemInput{ColumnID: 1, ProjectID: &one, Title: "x", LabelIDs: []int64{other.ID}}); !errors.Is(err, ErrUnknownLabel) {
+	if _, err := f.r.CreateItem(ctx, ItemInput{ColumnID: columnIn(t, f.r, one, "Todo"), ProjectID: &one, Title: "x", LabelIDs: []int64{other.ID}}); !errors.Is(err, ErrUnknownLabel) {
 		t.Errorf("create = %v, want ErrUnknownLabel", err)
 	}
 	if _, err := f.r.UpdateItem(ctx, it.ID, ItemPatch{LabelIDs: &[]int64{own.ID, other.ID}}); !errors.Is(err, ErrUnknownLabel) {
