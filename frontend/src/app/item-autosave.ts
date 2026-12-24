@@ -219,15 +219,33 @@ export class ItemAutosave {
   }
   /**
    * The server refused a save with this column. Someone else may have moved the item to another
-   * project, and then the column is wrong for good: go back to the saved one, so that polling can
-   * show the move, and send the other fields again without it.
+   * project, and then the column is wrong for good: go back to the saved one, look where the item
+   * is, and send the other fields again without it.
    */
   private giveUpColumn(sent: number) {
     if (this.form.controls.columnId.value !== sent) return; // another one was chosen since
     this.adoptColumn(this.item()!.columnId);
     this.error.set(''); // nothing to retry about the column; another field reports its own error
     this.columnRefused.set(true);
+    this.findMovedItem();
     if (this.hasChanges()) this.schedule();
+  }
+  /** Follow a move by someone else. Polling cannot: it asks for the old number in the old project. */
+  findMovedItem() {
+    const { id, projectId } = this.item()!;
+    const generation = this.generation;
+    this.api.item(id).subscribe({
+      next: (found) => {
+        // Another item is shown, or a later answer or a move of our own told the project already.
+        if (generation !== this.generation || this.item()?.projectId !== projectId) return;
+        if (found.projectId === projectId) return;
+        // A status chosen while this was asked is one of the old project too.
+        if (this.form.controls.columnId.value !== this.item()!.columnId)
+          this.columnRefused.set(true);
+        this.applyProjectSave(found);
+      },
+      error: () => undefined, // the notice about the status stays, and the next choice tries again
+    });
   }
   /** Merge dueAt side save without string `?? ''` (L-002: keep null). */
   applyDueSave(updated: Pick<Item, 'dueAt' | 'updatedAt'>) {

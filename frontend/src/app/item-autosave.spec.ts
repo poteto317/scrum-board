@@ -17,7 +17,7 @@ const initial: Item = itemFixture({
 describe('ItemAutosave', () => {
   let edit: ItemAutosave;
   let requests: { patch: Partial<ItemInput>; response: Subject<Item> }[];
-  let api: { updateItem: ReturnType<typeof vi.fn> };
+  let api: { updateItem: ReturnType<typeof vi.fn>; item: ReturnType<typeof vi.fn> };
   let stored: Item;
   beforeEach(() => {
     vi.useFakeTimers();
@@ -29,6 +29,7 @@ describe('ItemAutosave', () => {
         requests.push({ patch, response });
         return response;
       }),
+      item: vi.fn(() => of(stored)),
     };
     TestBed.configureTestingModule({ providers: [ItemAutosave, { provide: Api, useValue: api }] });
     edit = TestBed.inject(ItemAutosave);
@@ -104,6 +105,57 @@ describe('ItemAutosave', () => {
       expect([edit.columnRefused(), edit.error(), edit.hasChanges()]).toEqual([true, '', false]);
       edit.form.controls.columnId.setValue(3);
       expect(edit.columnRefused()).toBe(false);
+    });
+
+    describe('and the item is looked up', () => {
+      let found: Subject<Item>;
+      const moved: Item = { ...initial, projectId: 2, number: 9, columnId: 21 };
+      beforeEach(() => {
+        found = new Subject<Item>();
+        api.item.mockReturnValueOnce(found);
+        edit.form.controls.columnId.setValue(2);
+        edit.flush();
+        refuse(0);
+        expect(api.item).toHaveBeenCalledExactlyOnceWith(27);
+      });
+
+      it('follows a move by someone else and keeps what was typed meanwhile', () => {
+        edit.form.controls.title.setValue('入力中');
+        found.next(moved);
+        expect(edit.item()).toMatchObject({ projectId: 2, number: 9, columnId: 21 });
+        expect(edit.form.getRawValue()).toMatchObject({ title: '入力中', columnId: 21 });
+        expect(edit.columnRefused()).toBe(true);
+      });
+
+      it('tells that a status chosen meanwhile was dropped with the old project', () => {
+        edit.form.controls.columnId.setValue(3);
+        expect(edit.columnRefused()).toBe(false);
+        found.next(moved);
+        expect([edit.form.controls.columnId.value, edit.columnRefused()]).toEqual([21, true]);
+      });
+
+      it('changes nothing when the item is where it was', () => {
+        const before = edit.item();
+        found.next({ ...initial, title: '別の人の変更' });
+        expect(edit.item()).toBe(before);
+      });
+
+      it('ignores an answer older than a move of its own', () => {
+        edit.applyProjectSave({ ...initial, projectId: 3, number: 5, columnId: 31 });
+        found.next(moved);
+        expect(edit.item()).toMatchObject({ projectId: 3, columnId: 31 });
+      });
+
+      it('ignores an answer for an item that is not shown any more', () => {
+        edit.reset({ ...initial, id: 28 });
+        found.next(moved);
+        expect(edit.item()).toMatchObject({ id: 28, projectId: 0 });
+      });
+
+      it('keeps the notice when the item cannot be read', () => {
+        found.error({ status: 500 });
+        expect([edit.columnRefused(), edit.error()]).toEqual([true, '']);
+      });
     });
 
     it('keeps a status chosen while the save was on its way', () => {

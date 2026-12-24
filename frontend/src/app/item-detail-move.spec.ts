@@ -101,6 +101,7 @@ function fakeServer() {
         );
       },
     ),
+    item: (id: number) => of({ ...items.find((i) => i.id === id)! }),
     itemByNumber: vi.fn(byNumber),
     itemByNumberConditional: vi.fn((number: number, projectId?: number, etag?: string | null) => {
       const now = `"${revision}"`;
@@ -283,6 +284,19 @@ describe('ItemDetail after a move to another project', () => {
     ]);
     expect(detail.item()).toMatchObject({ projectId: 2, columnId: 21, title: 'edited' });
     expect(detail.form.controls.columnId.value).toBe(21);
+    expect(harness.routeNativeElement!.querySelector('#detail-status-refused')).not.toBeNull();
+    expect(url()).toBe('/items/9?project=2');
+  });
+
+  it('follows a move by someone else when only a status was refused', async () => {
+    fake.server.move(18, 2);
+    fake.api.updateItem.mockReturnValueOnce(throwError(() => ({ status: 400 })));
+    status().setValue(2);
+    detail.closeTransition.onStatusChange();
+    await settle();
+    expect(patches()).toEqual([{ columnId: 2 }]);
+    expect(detail.item()).toMatchObject({ projectId: 2, number: 9, columnId: 21 });
+    expect(status().value).toBe(21);
     expect(harness.routeNativeElement!.querySelector('#detail-status-refused')).not.toBeNull();
     expect(url()).toBe('/items/9?project=2');
   });
@@ -640,10 +654,24 @@ describe('ItemDetail after a move to another project', () => {
       expect(detail.error()).toBe('プロジェクトが変わりました。ステータスを選び直してください。');
     });
 
+    it('follows a move by someone else that made the save wrong', async () => {
+      fake.server.move(18, 2);
+      fake.api.updateItem.mockReturnValueOnce(
+        throwError(() => ({ status: 400, error: { message: '断られました' } })),
+      );
+      detail.closeTransition.confirm();
+      await settle();
+      expect(detail.item()).toMatchObject({ projectId: 2, number: 9, columnId: 21 });
+      expect(status().value).toBe(21);
+      expect(detail.error()).toBe('断られました');
+      expect(url()).toBe('/items/9?project=2');
+    });
+
     it('goes back to the column the item has now when the save is refused', async () => {
       const late = new Subject<Item>();
       fake.api.updateItem.mockReturnValueOnce(late);
       detail.closeTransition.confirm();
+      fake.server.move(18, 2);
       detail.autosave.applyLabelsSave({
         ...detail.item()!,
         projectId: 2,

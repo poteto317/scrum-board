@@ -322,6 +322,7 @@ export class ItemDetail implements OnInit {
       flush: () => this.autosave.flush(),
       applyCloseSave: (updated) => this.autosave.applyCloseSave(updated),
       onError: (message) => this.error.set(message),
+      findMovedItem: () => this.autosave.findMovedItem(),
       cancel$: this.changed$,
     });
     this.acl.bind({

@@ -25,6 +25,7 @@ export class ItemCloseTransition {
   private flush!: () => void;
   private apply!: (updated: Item) => void;
   private reportError!: (message: string) => void;
+  private findMovedItem!: () => void;
 
   bind(opts: {
     item: () => Item | null;
@@ -35,6 +36,8 @@ export class ItemCloseTransition {
     flush: () => void;
     applyCloseSave: (updated: Item) => void;
     onError: (message: string) => void;
+    /** The server refused the column: someone else may have moved the item. */
+    findMovedItem: () => void;
     cancel$: Observable<unknown>;
   }) {
     this.item = opts.item;
@@ -45,6 +48,7 @@ export class ItemCloseTransition {
     this.flush = opts.flush;
     this.apply = opts.applyCloseSave;
     this.reportError = opts.onError;
+    this.findMovedItem = opts.findMovedItem;
     this.cancel$ = opts.cancel$;
   }
 
@@ -111,7 +115,10 @@ export class ItemCloseTransition {
           this.resetModal();
           this.apply(updated);
         },
-        error: (err) => this.rollback(this.item()?.columnId ?? card.columnId, errorMessage(err)),
+        error: (err) => {
+          this.rollback(this.item()?.columnId ?? card.columnId, errorMessage(err));
+          if (err?.status === 400 && this.item()) this.findMovedItem();
+        },
       });
   }
 
