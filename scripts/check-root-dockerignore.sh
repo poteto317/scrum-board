@@ -14,6 +14,7 @@ REQUIRED_PATTERNS=(
   backups
   .git
   .claude
+  '**/*.p8'
 )
 
 # Leading-slash mirrors of REQUIRED_PATTERNS are derived in check_file.

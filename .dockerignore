@@ -6,6 +6,8 @@ node_modules
 dist
 .angular
 .env*
+# private keys downloaded from Apple; the pattern needs **/ to match below the root
+**/*.p8
 backups
 .git
 .claude

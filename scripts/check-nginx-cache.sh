@@ -90,18 +90,29 @@ check_conf() {
   return 0
 }
 
-# The OAuth callback carries code and state in the query, so it must not be logged.
-check_oauth_callback_not_logged() {
-  local conf="$1" label="$2"
-  sed 's/^[[:space:]]*#.*//' "$conf" | awk '
-    /location[[:space:]]*=[[:space:]]*\/api\/auth\/github\/callback[[:space:]]*\{/ { in_loc=1; next }
-    in_loc && /access_log[[:space:]]+off;/ { access=1 }
-    in_loc && /error_log[[:space:]]+\/dev\/null[[:space:]]+crit;/ { error=1 }
+# Prints the body of a provider's callback location, without comments.
+oauth_callback_body() {
+  sed 's/^[[:space:]]*#.*//' "$1" | awk -v path="/api/auth/$2/callback" '
+    $1 == "location" && $2 == "=" && $3 == path { in_loc=1; next }
     in_loc && /\}/ { in_loc=0 }
-    END { exit (access && error) ? 0 : 1 }
-  ' || {
-    echo "error: $label must not log /api/auth/github/callback (access_log off; error_log /dev/null crit;)" >&2; return 1
-  }
+    in_loc && NF { $1=$1; print }
+  '
+}
+
+# The OAuth callbacks carry code and state in the query, so they must not be logged. They only
+# differ in their path: a header missing in one of them breaks the login or the rate limit there.
+check_oauth_callbacks() {
+  local conf="$1" label="$2" provider body first=""
+  for provider in github apple; do
+    body="$(oauth_callback_body "$conf" "$provider")"
+    if [[ $'\n'"$body"$'\n' != *$'\naccess_log off;\n'* || $'\n'"$body"$'\n' != *$'\nerror_log /dev/null crit;\n'* ]]; then
+      echo "error: $label must not log /api/auth/$provider/callback (access_log off; error_log /dev/null crit;)" >&2; return 1
+    fi
+    if [[ -n "$first" && "$body" != "$first" ]]; then
+      echo "error: $label: the /api/auth/$provider/callback location must match the other callbacks" >&2; return 1
+    fi
+    first="$body"
+  done
 }
 
 if [[ "${1:-}" == "--selftest" ]]; then
@@ -147,12 +158,15 @@ CONF
   awk '/\^\/api\//{h=$0;next} {print} /immutable/{print h}' "$tmp" > "$tmp.b"
   if check_conf "$tmp.b" "selftest-api-after-js" 2>/dev/null; then rm -f "$tmp.b"; echo "error: --selftest expected failure: api-after-js" >&2; exit 1; fi
   rm -f "$tmp.b"
-  printf 'location = /api/auth/github/callback {\n    access_log off;\n    error_log /dev/null crit;\n}\n' >"$tmp"
-  check_oauth_callback_not_logged "$tmp" "selftest-callback" || { echo "error: --selftest expected success: callback" >&2; exit 1; }
-  for line in access_log error_log; do
-    sed "/$line/d" "$tmp" >"$tmp.b"
-    if check_oauth_callback_not_logged "$tmp.b" "selftest-no-$line" 2>/dev/null; then
-      echo "error: --selftest expected failure: no-$line" >&2; exit 1
+  for provider in github apple; do
+    printf 'location = /api/auth/%s/callback {\n    access_log off;\n    error_log /dev/null crit;\n    proxy_set_header X-Real-IP $remote_addr;\n}\n' "$provider"
+  done >"$tmp"
+  check_oauth_callbacks "$tmp" "selftest-callback" || { echo "error: --selftest expected success: callback" >&2; exit 1; }
+  # Each provider alone: line numbers of the two printed blocks.
+  for script in 2d 3d 4d 1,5d 7d 8d 9d 6,10d /access_log/d 's/off;/off; # x/' 's/^    access_log/    # access_log/'; do
+    sed "$script" "$tmp" >"$tmp.b"
+    if check_oauth_callbacks "$tmp.b" "selftest-callback" 2>/dev/null; then
+      echo "error: --selftest expected failure: callback $script" >&2; exit 1
     fi
   done
   echo "ok: check-nginx-cache --selftest"
@@ -161,6 +175,6 @@ fi
 
 check_conf "$ROOT/deploy/nginx.conf" "deploy/nginx.conf"
 check_conf "$ROOT/frontend/nginx.conf" "frontend/nginx.conf"
-check_oauth_callback_not_logged "$ROOT/deploy/nginx.conf" "deploy/nginx.conf"
-check_oauth_callback_not_logged "$ROOT/frontend/nginx.conf" "frontend/nginx.conf"
+check_oauth_callbacks "$ROOT/deploy/nginx.conf" "deploy/nginx.conf"
+check_oauth_callbacks "$ROOT/frontend/nginx.conf" "frontend/nginx.conf"
 echo "ok: nginx static Cache-Control + 404 for missing bundles + no HTTP Basic (deploy + frontend)"
