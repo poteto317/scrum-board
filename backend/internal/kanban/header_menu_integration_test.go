@@ -1,25 +1,18 @@
 package kanban
 
-import (
-	"context"
-	"testing"
-)
+import "testing"
 
 func TestHeaderMenuMySQLCorruptJSONDoesNotOverwrite(t *testing.T) {
 	db := mysqlTestDB(t, "")
 	repo := MySQLRepository{DB: db}
-	if err := repo.InitializeHeaderMenu(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	ctx := context.Background()
+	admin, ctx := adminContext(t, repo)
 	_, err := db.ExecContext(ctx, `
-INSERT INTO workspace_header_menu (id, payload)
-VALUES (1, CAST(? AS JSON))
-ON DUPLICATE KEY UPDATE payload = VALUES(payload)`, `"oops"`)
+INSERT INTO user_header_menus (user_id, project_id, payload)
+VALUES (?, 1, CAST(? AS JSON))`, admin.ID, `"oops"`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := repo.GetHeaderMenu(ctx)
+	got, err := repo.GetHeaderMenu(ctx, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +21,7 @@ ON DUPLICATE KEY UPDATE payload = VALUES(payload)`, `"oops"`)
 		t.Fatalf("corrupt → empty×3, got %+v", got)
 	}
 	var raw []byte
-	if err = db.QueryRowContext(ctx, `SELECT payload FROM workspace_header_menu WHERE id = 1`).Scan(&raw); err != nil {
+	if err = db.QueryRowContext(ctx, `SELECT payload FROM user_header_menus WHERE user_id = ? AND project_id = 1`, admin.ID).Scan(&raw); err != nil {
 		t.Fatal(err)
 	}
 	if string(raw) != `"oops"` {
@@ -39,11 +32,8 @@ ON DUPLICATE KEY UPDATE payload = VALUES(payload)`, `"oops"`)
 func TestHeaderMenuMySQLPutGet(t *testing.T) {
 	db := mysqlTestDB(t, "")
 	repo := MySQLRepository{DB: db}
-	if err := repo.InitializeHeaderMenu(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	ctx := context.Background()
-	out, err := repo.PutHeaderMenu(ctx, WorkspaceHeaderMenu{
+	_, ctx := adminContext(t, repo)
+	out, err := repo.PutHeaderMenu(ctx, 1, WorkspaceHeaderMenu{
 		Board:      PageHeaderMenu{HiddenIDs: []string{}},
 		Backlog:    PageHeaderMenu{HiddenIDs: []string{"open_trash", "open_trash"}},
 		ItemDetail: PageHeaderMenu{HiddenIDs: []string{"item_favorite"}},
@@ -54,7 +44,7 @@ func TestHeaderMenuMySQLPutGet(t *testing.T) {
 	if len(out.Backlog.HiddenIDs) != 1 || out.Backlog.HiddenIDs[0] != "open_trash" {
 		t.Fatalf("deduped put %+v", out.Backlog)
 	}
-	got, err := repo.GetHeaderMenu(ctx)
+	got, err := repo.GetHeaderMenu(ctx, 1)
 	if err != nil {
 		t.Fatal(err)
 	}

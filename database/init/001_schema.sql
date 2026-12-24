@@ -107,6 +107,29 @@ CREATE TABLE IF NOT EXISTS user_active_projects (
  CONSTRAINT fk_user_active_projects_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
  CONSTRAINT fk_user_active_projects_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+CREATE TABLE IF NOT EXISTS user_list_filters (
+ user_id BIGINT NOT NULL,
+ project_id BIGINT NOT NULL,
+ board_query_text VARCHAR(200) NOT NULL DEFAULT '',
+ board_status_ids JSON NOT NULL,
+ board_label_ids JSON NOT NULL,
+ backlog_query_text VARCHAR(200) NOT NULL DEFAULT '',
+ backlog_status_ids JSON NOT NULL,
+ backlog_label_ids JSON NOT NULL,
+ PRIMARY KEY (user_id, project_id),
+ INDEX user_list_filters_project_id (project_id),
+ CONSTRAINT fk_user_list_filters_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+ CONSTRAINT fk_user_list_filters_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+CREATE TABLE IF NOT EXISTS user_header_menus (
+ user_id BIGINT NOT NULL,
+ project_id BIGINT NOT NULL,
+ payload JSON NOT NULL,
+ PRIMARY KEY (user_id, project_id),
+ INDEX user_header_menus_project_id (project_id),
+ CONSTRAINT fk_user_header_menus_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+ CONSTRAINT fk_user_header_menus_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 CREATE TABLE IF NOT EXISTS user_google_accounts (
  user_id BIGINT NOT NULL PRIMARY KEY,
  subject VARBINARY(255) NOT NULL UNIQUE,

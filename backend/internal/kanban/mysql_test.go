@@ -49,7 +49,8 @@ func mysqlTestDB(t *testing.T, suffix string) *sql.DB {
 		"roadmap_node_items",
 		"roadmap_nodes",
 		"item_templates",
-		"workspace_list_filter",
+		"workspace_list_filter", "workspace_header_menu",
+		"user_list_filters", "user_header_menus",
 		"item_attachments",
 		"item_ai_messages",
 		"project_ai_chat_images",
@@ -183,7 +184,7 @@ func mysqlTestDB(t *testing.T, suffix string) *sql.DB {
 	if err = repo.InitializeUsers(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	// InitializeProjectMembers and InitializeUserActiveProjects are left out on purpose: they would add
+	// InitializeProjectMembers, InitializeUserActiveProjects and InitializeUserViewSettings are left out on purpose: they would add
 	// whatever 001_schema.sql forgot, and their tests compare the two.
 	// project_ai_messages references users, so it comes after InitializeUsers (same order as cmd/server).
 	if err = repo.InitializeProjectAIChat(t.Context()); err != nil {

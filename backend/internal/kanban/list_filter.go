@@ -14,7 +14,7 @@ type ListFilter struct {
 	LabelIDs  []int64 `json:"labelIds"`
 }
 
-// WorkspaceListFilters holds independent board and backlog filters.
+// WorkspaceListFilters holds the independent board and backlog filters of one user in one project.
 type WorkspaceListFilters struct {
 	Board   ListFilter `json:"board"`
 	Backlog ListFilter `json:"backlog"`
@@ -109,24 +109,8 @@ func defaultWorkspaceListFilters(cols []Column) WorkspaceListFilters {
 	return out
 }
 
-func (r MySQLRepository) columnsWithKnownIDs(ctx context.Context) (map[int64]struct{}, []Column, error) {
-	tx, err := r.DB.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
-	if err != nil {
-		return nil, nil, err
-	}
-	cols, err := listOrderedColumns(ctx, tx)
-	_ = tx.Rollback()
-	if err != nil {
-		return nil, nil, err
-	}
-	known := make(map[int64]struct{}, len(cols))
-	for _, c := range cols {
-		known[c.ID] = struct{}{}
-	}
-	return known, cols, nil
-}
-
-func (r MySQLRepository) listFilterKnownSets(ctx context.Context) (knownCols map[int64]struct{}, cols []Column, knownLabels map[int64]struct{}, err error) {
+// listFilterKnownSets returns the columns and the labels a filter of the project may use.
+func (r MySQLRepository) listFilterKnownSets(ctx context.Context, projectID int64) (knownCols map[int64]struct{}, cols []Column, knownLabels map[int64]struct{}, err error) {
 	tx, err := r.DB.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return nil, nil, nil, err
@@ -136,29 +120,37 @@ func (r MySQLRepository) listFilterKnownSets(ctx context.Context) (knownCols map
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	cols = visibleColumns(cols, projectID)
 	knownCols = make(map[int64]struct{}, len(cols))
 	for _, c := range cols {
 		knownCols[c.ID] = struct{}{}
 	}
-	knownLabels, err = knownLabelIDs(ctx, tx)
+	knownLabels, err = knownLabelIDs(ctx, tx, projectID)
 	if err != nil {
 		return nil, nil, nil, err
 	}
 	return knownCols, cols, knownLabels, nil
 }
 
-func (r MySQLRepository) GetListFilter(ctx context.Context) (WorkspaceListFilters, error) {
-	knownCols, cols, knownLabels, err := r.listFilterKnownSets(ctx)
+func (r MySQLRepository) GetListFilter(ctx context.Context, projectID int64) (WorkspaceListFilters, error) {
+	if projectID == 0 {
+		return emptyWorkspaceListFilters(), nil
+	}
+	knownCols, cols, knownLabels, err := r.listFilterKnownSets(ctx, projectID)
 	if err != nil {
 		return WorkspaceListFilters{}, err
 	}
 	defaults := defaultWorkspaceListFilters(cols)
+	user, ok := CurrentUser(ctx)
+	if !ok {
+		return defaults, nil
+	}
 
 	var boardQ, backlogQ string
 	var boardStatusJSON, backlogStatusJSON, boardLabelJSON, backlogLabelJSON []byte
 	err = r.DB.QueryRowContext(ctx, `
 SELECT board_query_text, board_status_ids, board_label_ids, backlog_query_text, backlog_status_ids, backlog_label_ids
-FROM workspace_list_filter WHERE id = 1`).Scan(&boardQ, &boardStatusJSON, &boardLabelJSON, &backlogQ, &backlogStatusJSON, &backlogLabelJSON)
+FROM user_list_filters WHERE user_id = ? AND project_id = ?`, user.ID, projectID).Scan(&boardQ, &boardStatusJSON, &boardLabelJSON, &backlogQ, &backlogStatusJSON, &backlogLabelJSON)
 	if err == sql.ErrNoRows {
 		return defaults, nil
 	}
@@ -202,8 +194,12 @@ func parseStoredListFilterOK(query string, statusJSON, labelJSON []byte) (ListFi
 	return ListFilter{Query: query, StatusIDs: statusIDs, LabelIDs: labelIDs}, true
 }
 
-func (r MySQLRepository) PutListFilter(ctx context.Context, in WorkspaceListFilters) (WorkspaceListFilters, error) {
-	knownCols, _, knownLabels, err := r.listFilterKnownSets(ctx)
+func (r MySQLRepository) PutListFilter(ctx context.Context, projectID int64, in WorkspaceListFilters) (WorkspaceListFilters, error) {
+	user, ok := CurrentUser(ctx)
+	if !ok {
+		return WorkspaceListFilters{}, errViewSettingsUser
+	}
+	knownCols, _, knownLabels, err := r.listFilterKnownSets(ctx, projectID)
 	if err != nil {
 		return WorkspaceListFilters{}, err
 	}
@@ -228,8 +224,8 @@ func (r MySQLRepository) PutListFilter(ctx context.Context, in WorkspaceListFilt
 		return WorkspaceListFilters{}, err
 	}
 	_, err = r.DB.ExecContext(ctx, `
-INSERT INTO workspace_list_filter (id, board_query_text, board_status_ids, board_label_ids, backlog_query_text, backlog_status_ids, backlog_label_ids)
-VALUES (1, ?, CAST(? AS JSON), CAST(? AS JSON), ?, CAST(? AS JSON), CAST(? AS JSON))
+INSERT INTO user_list_filters (user_id, project_id, board_query_text, board_status_ids, board_label_ids, backlog_query_text, backlog_status_ids, backlog_label_ids)
+VALUES (?, ?, ?, CAST(? AS JSON), CAST(? AS JSON), ?, CAST(? AS JSON), CAST(? AS JSON))
 ON DUPLICATE KEY UPDATE
   board_query_text = VALUES(board_query_text),
   board_status_ids = VALUES(board_status_ids),
@@ -237,7 +233,7 @@ ON DUPLICATE KEY UPDATE
   backlog_query_text = VALUES(backlog_query_text),
   backlog_status_ids = VALUES(backlog_status_ids),
   backlog_label_ids = VALUES(backlog_label_ids)`,
-		out.Board.Query, string(boardStatusRaw), string(boardLabelRaw),
+		user.ID, projectID, out.Board.Query, string(boardStatusRaw), string(boardLabelRaw),
 		out.Backlog.Query, string(backlogStatusRaw), string(backlogLabelRaw))
 	if err != nil {
 		return WorkspaceListFilters{}, err

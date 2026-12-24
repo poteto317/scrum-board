@@ -10,7 +10,12 @@ import (
 const maxListFilterStatusIDs = 64
 
 func (h handler) getListFilter(w http.ResponseWriter, r *http.Request) {
-	f, err := h.repo.GetListFilter(r.Context())
+	projectID, err := h.resolveQueryProjectID(r)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	f, err := h.repo.GetListFilter(r.Context(), projectID)
 	if err != nil {
 		fail(w, err)
 		return
@@ -19,11 +24,18 @@ func (h handler) getListFilter(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h handler) putListFilter(w http.ResponseWriter, r *http.Request) {
+	if _, ok := requireUser(w, r); !ok {
+		return
+	}
 	f, ok := decodeWorkspaceListFilters(w, r)
 	if !ok {
 		return
 	}
-	out, err := h.repo.PutListFilter(r.Context(), f)
+	projectID, ok := h.viewSettingsProject(w, r)
+	if !ok {
+		return
+	}
+	out, err := h.repo.PutListFilter(r.Context(), projectID, f)
 	if err != nil {
 		fail(w, err)
 		return

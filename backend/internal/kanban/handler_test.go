@@ -61,8 +61,8 @@ type memoryRepo struct {
 	revisionBumpFail         atomic.Bool
 	revision                 atomic.Int64
 	aclListFail              error
-	listFilter               *WorkspaceListFilters
-	headerMenu               *WorkspaceHeaderMenu
+	listFilters              map[viewKey]WorkspaceListFilters
+	headerMenus              map[viewKey]WorkspaceHeaderMenu
 	weeklyReports            map[weeklyReportKey]memoryWeeklyReport
 	projects                 []Project
 	drawMyMapEmbedURLs       map[int64]string
@@ -1774,60 +1774,73 @@ func (m *memoryRepo) ApplyCommandTemplatesToAllItems(_ context.Context, template
 	return nil
 }
 
-func (m *memoryRepo) GetListFilter(context.Context) (WorkspaceListFilters, error) {
-	if m.listFilter == nil {
-		return defaultWorkspaceListFilters(m.columns), nil
+// viewKey names what one user keeps for one project.
+type viewKey struct{ userID, projectID int64 }
+
+func (m *memoryRepo) normalizeFilters(in WorkspaceListFilters, projectID int64) WorkspaceListFilters {
+	cols, labels := map[int64]struct{}{}, map[int64]struct{}{}
+	for _, c := range visibleColumns(m.columns, projectID) {
+		cols[c.ID] = struct{}{}
 	}
-	knownCols := make(map[int64]struct{}, len(m.columns))
-	for _, c := range m.columns {
-		knownCols[c.ID] = struct{}{}
-	}
-	knownLabels := make(map[int64]struct{}, len(m.labels))
 	for _, l := range m.labels {
-		knownLabels[l.ID] = struct{}{}
+		if l.ProjectID == projectID {
+			labels[l.ID] = struct{}{}
+		}
 	}
 	return WorkspaceListFilters{
-		Board:   normalizeListFilter(cloneListFilter(m.listFilter.Board), knownCols, knownLabels),
-		Backlog: normalizeListFilter(cloneListFilter(m.listFilter.Backlog), knownCols, knownLabels),
-	}, nil
+		Board:   normalizeListFilter(cloneListFilter(in.Board), cols, labels),
+		Backlog: normalizeListFilter(cloneListFilter(in.Backlog), cols, labels),
+	}
 }
 
-func (m *memoryRepo) PutListFilter(_ context.Context, in WorkspaceListFilters) (WorkspaceListFilters, error) {
-	known := make(map[int64]struct{}, len(m.columns))
-	for _, c := range m.columns {
-		known[c.ID] = struct{}{}
+func (m *memoryRepo) GetListFilter(ctx context.Context, projectID int64) (WorkspaceListFilters, error) {
+	if projectID == 0 {
+		return emptyWorkspaceListFilters(), nil
 	}
-	knownLabels := make(map[int64]struct{}, len(m.labels))
-	for _, l := range m.labels {
-		knownLabels[l.ID] = struct{}{}
+	user, _ := CurrentUser(ctx)
+	saved, ok := m.listFilters[viewKey{user.ID, projectID}]
+	if !ok {
+		return defaultWorkspaceListFilters(visibleColumns(m.columns, projectID)), nil
 	}
-	out := WorkspaceListFilters{
-		Board:   normalizeListFilter(in.Board, known, knownLabels),
-		Backlog: normalizeListFilter(in.Backlog, known, knownLabels),
+	return m.normalizeFilters(saved, projectID), nil
+}
+
+func (m *memoryRepo) PutListFilter(ctx context.Context, projectID int64, in WorkspaceListFilters) (WorkspaceListFilters, error) {
+	user, ok := CurrentUser(ctx)
+	if !ok {
+		return WorkspaceListFilters{}, errViewSettingsUser
 	}
-	cp := WorkspaceListFilters{
-		Board:   cloneListFilter(out.Board),
-		Backlog: cloneListFilter(out.Backlog),
+	if m.listFilters == nil {
+		m.listFilters = map[viewKey]WorkspaceListFilters{}
 	}
-	m.listFilter = &cp
+	out := m.normalizeFilters(in, projectID)
+	m.listFilters[viewKey{user.ID, projectID}] = m.normalizeFilters(out, projectID)
 	return out, nil
 }
 
-func (m *memoryRepo) GetHeaderMenu(context.Context) (WorkspaceHeaderMenu, error) {
-	if m.headerMenu == nil {
+func (m *memoryRepo) GetHeaderMenu(ctx context.Context, projectID int64) (WorkspaceHeaderMenu, error) {
+	user, _ := CurrentUser(ctx)
+	saved, ok := m.headerMenus[viewKey{user.ID, projectID}]
+	if !ok {
 		return emptyWorkspaceHeaderMenu(), nil
 	}
-	return cloneWorkspaceHeaderMenu(*m.headerMenu), nil
+	return cloneWorkspaceHeaderMenu(saved), nil
 }
 
-func (m *memoryRepo) PutHeaderMenu(_ context.Context, in WorkspaceHeaderMenu) (WorkspaceHeaderMenu, error) {
+func (m *memoryRepo) PutHeaderMenu(ctx context.Context, projectID int64, in WorkspaceHeaderMenu) (WorkspaceHeaderMenu, error) {
+	user, ok := CurrentUser(ctx)
+	if !ok {
+		return WorkspaceHeaderMenu{}, errViewSettingsUser
+	}
+	if m.headerMenus == nil {
+		m.headerMenus = map[viewKey]WorkspaceHeaderMenu{}
+	}
 	out := WorkspaceHeaderMenu{
 		Board:      normalizePageHeaderMenuPut(in.Board),
 		Backlog:    normalizePageHeaderMenuPut(in.Backlog),
 		ItemDetail: normalizePageHeaderMenuPut(in.ItemDetail),
 	}
-	cp := cloneWorkspaceHeaderMenu(out)
-	m.headerMenu = &cp
+	m.headerMenus[viewKey{user.ID, projectID}] = cloneWorkspaceHeaderMenu(out)
 	return out, nil
 }
 
