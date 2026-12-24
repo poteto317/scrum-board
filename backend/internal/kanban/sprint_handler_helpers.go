@@ -8,7 +8,7 @@ import (
 	"net/http"
 )
 
-func suggestedVelocity(columns []Column, items []SprintItem) int {
+func suggestedVelocity(columns projectColumns, items []SprintItem) int {
 	var doneID int64
 	found := false
 	for _, col := range columns {
@@ -74,7 +74,7 @@ func (h handler) enrichSprintForResponse(ctx context.Context, s Sprint, user *Us
 	if err != nil {
 		return Sprint{}, err
 	}
-	s.SuggestedVelocity = suggestedVelocity(columns, filtered)
+	s.SuggestedVelocity = suggestedVelocity(columnsOf(columns, s.ProjectID), filtered)
 	return s, nil
 }
 

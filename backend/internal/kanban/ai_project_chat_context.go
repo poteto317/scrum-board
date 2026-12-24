@@ -2,6 +2,7 @@ package kanban
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -37,8 +38,9 @@ type projectChatFocus struct {
 }
 
 // buildProjectChatSystem builds the system prompt of the project chat.
+// columns are the ones a proposal may use; searched adds those only search_items knows.
 // now is only used for today's date in Asia/Tokyo. focus is nil when no item is open.
-func buildProjectChatSystem(projectName string, now time.Time, columns []Column, labels []Label, focus *projectChatFocus, crossProject bool) string {
+func buildProjectChatSystem(projectName string, now time.Time, columns projectColumns, searched []Column, labels []Label, focus *projectChatFocus, crossProject bool) string {
 	var b strings.Builder
 	b.WriteString(projectChatSystemPrefix)
 	b.WriteString(projectChatDoneWeekSearchRule)
@@ -50,11 +52,15 @@ func buildProjectChatSystem(projectName string, now time.Time, columns []Column,
 	b.WriteString("\n今日の日付（Asia/Tokyo）: ")
 	b.WriteString(now.In(tokyo).Format("2006-01-02"))
 	b.WriteString("\n列（status に使える名前）:\n")
-	names := make([]string, len(columns))
-	for i, c := range columns {
-		names[i] = promptLabel(c.Name)
+	b.WriteString(fencedColumnNames(columns))
+	elsewhere := slices.DeleteFunc(slices.Clone(searched), func(c Column) bool {
+		_, own := columns.byName(c.Name)
+		return own
+	})
+	if len(elsewhere) > 0 {
+		b.WriteString("\nほかのプロジェクトだけにある列（search_items の status にだけ使える名前。提案には使えない）:\n")
+		b.WriteString(fencedColumnNames(elsewhere))
 	}
-	b.WriteString(fencedBlock(strings.Join(names, "\n")))
 	if crossProject {
 		b.WriteString("\nこのプロジェクトのラベル（labels に使える名前。ほかのプロジェクトのラベルの名前も使える）:\n")
 	} else {
@@ -70,6 +76,14 @@ func buildProjectChatSystem(projectName string, now time.Time, columns []Column,
 		writeProjectChatFocus(&b, *focus)
 	}
 	return b.String()
+}
+
+func fencedColumnNames(columns []Column) string {
+	names := uniqueColumnNames(columns)
+	for i, name := range names {
+		names[i] = promptLabel(name)
+	}
+	return fencedBlock(strings.Join(names, "\n"))
 }
 
 // writeProjectChatFocus adds the open item, cut and fenced the same way as buildAIChatSystem.

@@ -30,7 +30,7 @@ type errRepo struct {
 	createDeadline        time.Time
 }
 
-func (r *errRepo) GetColumnByName(ctx context.Context, name string) (Column, error) {
+func (r *errRepo) GetColumnByName(ctx context.Context, projectID int64, name string) (Column, error) {
 	r.mu.Lock()
 	r.colCalls++
 	err := r.colErr
@@ -38,7 +38,7 @@ func (r *errRepo) GetColumnByName(ctx context.Context, name string) (Column, err
 	if err != nil {
 		return Column{}, err
 	}
-	return r.memoryRepo.GetColumnByName(ctx, name)
+	return r.memoryRepo.GetColumnByName(ctx, projectID, name)
 }
 
 func (r *errRepo) CreateItem(ctx context.Context, in ItemInput) (Item, error) {
@@ -664,5 +664,21 @@ func TestProofreadLogsWhyTheOutputWasRejected(t *testing.T) {
 		if strings.Contains(got, "秘密の下書き") || strings.Contains(got, "kept draft description") {
 			t.Fatalf("%s: log=%s", reason, got)
 		}
+	}
+}
+
+// Someone may switch projects while the AI is working: the item goes where its column is.
+func TestRefinedItemStaysInTheProjectItWasAskedIn(t *testing.T) {
+	m := scopedColumnsRepo()
+	m.columns = []Column{{ID: 1, Name: "Todo", ProjectID: 1}, {ID: 2, Name: "Todo", ProjectID: 2}}
+	h := NewHandler(m, WithItemFormatter(&fakeFormatter{fn: func(ctx context.Context, d Draft) (RefinedItem, int64, int64, error) {
+		m.userActive[1] = 2
+		return ok("題名", "説明")(ctx, d)
+	}}))
+	if w := request(h, "POST", "/api/items/refined", `{"title":"t","description":"d"}`); w.Code != 201 {
+		t.Fatalf("= %d %s", w.Code, w.Body)
+	}
+	if it := m.cards[1]; it.ProjectID != 1 || it.ColumnID != 1 {
+		t.Errorf("created in project %d, column %d, want 1 and 1", it.ProjectID, it.ColumnID)
 	}
 }

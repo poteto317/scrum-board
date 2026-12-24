@@ -69,8 +69,7 @@ type BoardSettingsPatch struct {
 }
 
 // applyBoardSettingsPatch merges a partial patch onto current (raw) settings.
-// At least one of the three keys is required. Invalid cardLayout values must be
-// rejected by the caller before calling. activeProjectId must be a positive id
+// At least one key is required. columns are those of the project the patch is about. activeProjectId must be a positive id
 // that exists in projects. Omitted keys stay at their raw values (L-841).
 func applyBoardSettingsPatch(current BoardSettings, columns []Column, projects []Project, in BoardSettingsPatch) (BoardSettings, error) {
 	if in.CardLayout == nil && in.MobileBoardColumnID == nil && in.ActiveProjectID == nil && in.PasswordMaxAgeDays == nil {
@@ -78,6 +77,9 @@ func applyBoardSettingsPatch(current BoardSettings, columns []Column, projects [
 	}
 	next := current
 	if in.CardLayout != nil {
+		if *in.CardLayout != CardLayoutPack && *in.CardLayout != CardLayoutFree {
+			return BoardSettings{}, ErrBoardSettings
+		}
 		next.CardLayout = *in.CardLayout
 	}
 	if in.MobileBoardColumnID != nil {
@@ -103,32 +105,15 @@ func applyBoardSettingsPatch(current BoardSettings, columns []Column, projects [
 	return next, nil
 }
 
-// loadBoardSettings reads the shared values only: ActiveProjectID is not the choice of the caller.
+// loadBoardSettings reads the shared values only: ActiveProjectID is not the choice of the caller, and
+// the layout and the mobile column are empty (projectBoardSettings has them).
 // Use loadUserBoardSettings wherever the project in use matters.
 func loadBoardSettings(ctx context.Context, q interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }) (BoardSettings, error) {
-	settings := BoardSettings{CardLayout: CardLayoutPack, MobileBoardColumnID: 0, PasswordMaxAgeDays: DefaultPasswordMaxAgeDays}
-	var layout string
-	err := q.QueryRowContext(ctx, "SELECT setting_value FROM board_settings WHERE setting_key=?", settingKeyCardLayout).Scan(&layout)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return BoardSettings{}, err
-	}
-	if err == nil {
-		settings.CardLayout = normalizeCardLayout(layout)
-	}
-	var mobile string
-	err = q.QueryRowContext(ctx, "SELECT setting_value FROM board_settings WHERE setting_key=?", settingKeyMobileBoardColumnID).Scan(&mobile)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return BoardSettings{}, err
-	}
-	if err == nil {
-		if id, parseErr := strconv.ParseInt(mobile, 10, 64); parseErr == nil {
-			settings.MobileBoardColumnID = id
-		}
-	}
+	settings := BoardSettings{PasswordMaxAgeDays: DefaultPasswordMaxAgeDays}
 	var active string
-	err = q.QueryRowContext(ctx, "SELECT setting_value FROM board_settings WHERE setting_key=?", settingKeyActiveProjectID).Scan(&active)
+	err := q.QueryRowContext(ctx, "SELECT setting_value FROM board_settings WHERE setting_key=?", settingKeyActiveProjectID).Scan(&active)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return BoardSettings{}, err
 	}
@@ -157,17 +142,58 @@ ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)`, key, value)
 	return err
 }
 
-func (r MySQLRepository) PatchBoardSettings(ctx context.Context, patch BoardSettingsPatch) (BoardSettings, []Item, error) {
+// projectBoardSettings reads the layout and the mobile column of a project. mobileColumnID is 0 when
+// none was chosen; it may name a column that is gone (resolveMobileBoardColumnID).
+func projectBoardSettings(ctx context.Context, q settingsQuery, projectID int64) (layout string, mobileColumnID int64, err error) {
+	err = q.QueryRowContext(ctx, `SELECT card_layout, COALESCE(mobile_board_column_id, 0) FROM project_board_settings WHERE project_id=?`, projectID).
+		Scan(&layout, &mobileColumnID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", 0, fmt.Errorf("read board settings of project %d: %w", projectID, err)
+	}
+	return normalizeCardLayout(layout), mobileColumnID, nil
+}
+
+func saveProjectBoardSettings(ctx context.Context, tx *sql.Tx, projectID int64, layout string, mobileColumnID int64) error {
+	_, err := tx.ExecContext(ctx, `
+INSERT INTO project_board_settings(project_id, card_layout, mobile_board_column_id) VALUES(?, ?, NULLIF(?, 0))
+ON DUPLICATE KEY UPDATE card_layout=VALUES(card_layout), mobile_board_column_id=VALUES(mobile_board_column_id)`, projectID, layout, mobileColumnID)
+	return err
+}
+
+// patchTarget is the project whose layout and mobile column a patch is about: requested, or the one
+// that is active after the patch. A caller without any project has none to change; what is not about
+// a project can still be patched, and the target is 0 then. An unusable ActiveProjectID is left to
+// applyBoardSettingsPatch, which names it in the error.
+func patchTarget(requested int64, patch BoardSettingsPatch, active int64, projects []Project) (int64, error) {
+	if requested > 0 {
+		if !projectIDExists(projects, requested) {
+			return 0, ErrProject
+		}
+		return requested, nil
+	}
+	if patch.ActiveProjectID != nil {
+		return *patch.ActiveProjectID, nil
+	}
+	target := resolveActiveProjectID(active, projects)
+	if target == 0 && patch.changesProject() {
+		return 0, ErrProject
+	}
+	return target, nil
+}
+
+// changesProject reports whether the patch has settings that belong to a project.
+func (p BoardSettingsPatch) changesProject() bool {
+	return p.CardLayout != nil || p.MobileBoardColumnID != nil
+}
+
+func (r MySQLRepository) PatchBoardSettings(ctx context.Context, patch BoardSettingsPatch, projectID int64) (BoardSettings, []Item, error) {
 	tx, err := r.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return BoardSettings{}, nil, err
 	}
 	defer tx.Rollback()
 
-	if _, err = lockColumnRows(ctx, tx); err != nil {
-		return BoardSettings{}, nil, err
-	}
-	columns, err := listOrderedColumns(ctx, tx)
+	allColumns, err := lockColumnRows(ctx, tx)
 	if err != nil {
 		return BoardSettings{}, nil, err
 	}
@@ -179,29 +205,26 @@ func (r MySQLRepository) PatchBoardSettings(ctx context.Context, patch BoardSett
 	if err != nil {
 		return BoardSettings{}, nil, err
 	}
+	target, err := patchTarget(projectID, patch, current.ActiveProjectID, projects)
+	if err != nil {
+		return BoardSettings{}, nil, err
+	}
+	columns := columnsOf(allColumns, target)
+	if current.CardLayout, current.MobileBoardColumnID, err = projectBoardSettings(ctx, tx, target); err != nil {
+		return BoardSettings{}, nil, err
+	}
 	next, err := applyBoardSettingsPatch(current, columns, projects, patch)
 	if err != nil {
 		return BoardSettings{}, nil, err
 	}
-	transitionToPack := current.CardLayout == CardLayoutFree && next.CardLayout == CardLayoutPack
-	if transitionToPack {
-		// Repacking locks the project rows of the moved cards (foreign keys) in board order, and saving
-		// the choice locks one more. Lock all of them in id order first, as CreateProject and
-		// ReorderProjects do, to avoid a deadlock. Without a repack only one project row is locked.
+	if patch.changesProject() {
+		// The new row locks the project row of target, and saving the choice locks the one of another
+		// project. Lock all of them in id order first, as CreateProject and ReorderProjects do, to avoid
+		// a deadlock.
 		if err = lockProjectRowsForShare(ctx, tx); err != nil {
 			return BoardSettings{}, nil, err
 		}
-	}
-	if patch.CardLayout != nil {
-		if *patch.CardLayout != CardLayoutPack && *patch.CardLayout != CardLayoutFree {
-			return BoardSettings{}, nil, ErrBoardSettings
-		}
-		if err = upsertBoardSetting(ctx, tx, settingKeyCardLayout, next.CardLayout); err != nil {
-			return BoardSettings{}, nil, err
-		}
-	}
-	if patch.MobileBoardColumnID != nil {
-		if err = upsertBoardSetting(ctx, tx, settingKeyMobileBoardColumnID, strconv.FormatInt(next.MobileBoardColumnID, 10)); err != nil {
+		if err = saveProjectBoardSettings(ctx, tx, target, next.CardLayout, next.MobileBoardColumnID); err != nil {
 			return BoardSettings{}, nil, err
 		}
 	}
@@ -221,15 +244,11 @@ func (r MySQLRepository) PatchBoardSettings(ctx context.Context, patch BoardSett
 		ActiveProjectID:     resolveActiveProjectID(next.ActiveProjectID, projects),
 		PasswordMaxAgeDays:  next.PasswordMaxAgeDays,
 	}
-	if !transitionToPack {
-		return settings, nil, tx.Commit()
-	}
-	if err = reassignPositionsByOffsetY(ctx, tx); err != nil {
-		return BoardSettings{}, nil, err
-	}
-	cards, err := listOrderedCards(ctx, tx, settings.ActiveProjectID)
-	if err != nil {
-		return BoardSettings{}, nil, err
+	var cards []Item
+	if current.CardLayout == CardLayoutFree && next.CardLayout == CardLayoutPack {
+		if cards, err = packCards(ctx, tx, target, columns); err != nil {
+			return BoardSettings{}, nil, err
+		}
 	}
 	if err = tx.Commit(); err != nil {
 		return BoardSettings{}, nil, err
@@ -237,7 +256,15 @@ func (r MySQLRepository) PatchBoardSettings(ctx context.Context, patch BoardSett
 	return settings, cards, nil
 }
 
-// UpdateBoardSettings writes a full settings snapshot (integration / legacy). MobileBoardColumnID==0 keeps the mobile row.
+// packCards numbers the cards of a project in the order they were placed freely, and lists them.
+func packCards(ctx context.Context, tx *sql.Tx, projectID int64, columns projectColumns) ([]Item, error) {
+	if err := reassignPositionsByOffsetY(ctx, tx, columns); err != nil {
+		return nil, err
+	}
+	return listOrderedCards(ctx, tx, projectID)
+}
+
+// UpdateBoardSettings writes a full settings snapshot for the active project (integration / legacy). MobileBoardColumnID==0 keeps the mobile row.
 func (r MySQLRepository) UpdateBoardSettings(ctx context.Context, in BoardSettings) (BoardSettings, []Item, error) {
 	patch := BoardSettingsPatch{CardLayout: &in.CardLayout}
 	if in.MobileBoardColumnID > 0 {
@@ -248,7 +275,7 @@ func (r MySQLRepository) UpdateBoardSettings(ctx context.Context, in BoardSettin
 		id := in.ActiveProjectID
 		patch.ActiveProjectID = &id
 	}
-	return r.PatchBoardSettings(ctx, patch)
+	return r.PatchBoardSettings(ctx, patch, 0)
 }
 
 func seedMobileBoardColumnID(ctx context.Context, tx *sql.Tx, columns []Column) error {

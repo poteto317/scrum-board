@@ -26,7 +26,7 @@ func outsiderMySQLFixture(t *testing.T, r MySQLRepository, admin, owner User) in
 	mustExec(t, r.DB, fmt.Sprintf(`ALTER TABLE items AUTO_INCREMENT=%d`, outsiderItem))
 	project, number := int64(2), int64(0)
 	for id := int64(outsiderItem); id <= outsiderArchived; id++ {
-		it, err := r.CreateItem(ctx, ItemInput{ColumnID: 1, ProjectID: &project, Title: outsiderSecret, Description: outsiderSecret, PRURLs: []string{outsiderPRURL}})
+		it, err := r.CreateItem(ctx, ItemInput{ColumnID: columnIn(t, r, project, "Todo"), ProjectID: &project, Title: outsiderSecret, Description: outsiderSecret, PRURLs: []string{outsiderPRURL}})
 		if err != nil || it.ID != id {
 			t.Fatalf("item = %+v, %v, want id %d", it, err, id)
 		}
@@ -153,34 +153,5 @@ func TestOutsiderCannotUseAnyProjectRouteMySQL(t *testing.T) {
 	}
 	for _, tc := range outsiderLists() {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) { tc.check(t, h, session.ID) })
-	}
-}
-
-// The layout is shared by everyone, so switching it also renumbers what the caller cannot see.
-func TestPackingRenumbersEveryProjectMySQL(t *testing.T) {
-	r := MySQLRepository{DB: mysqlTestDB(t, "")}
-	p, err := r.CreateProject(t.Context(), "other")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var ids []int64
-	for range 2 {
-		it, err := r.CreateItem(t.Context(), ItemInput{ColumnID: 1, ProjectID: &p.ID, Title: "x"})
-		if err != nil {
-			t.Fatal(err)
-		}
-		ids = append(ids, it.ID)
-	}
-	mustExec(t, r.DB, fmt.Sprintf(`UPDATE items SET offset_y=IF(id=%d, 300, 50) WHERE id IN (%d, %d)`, ids[0], ids[0], ids[1]))
-	ctx := withProjectAccess(t.Context(), someProjects(nil))
-	for _, layout := range []string{CardLayoutFree, CardLayoutPack} {
-		if _, _, err := r.UpdateBoardSettings(ctx, BoardSettings{CardLayout: layout}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for i, want := range []int{1, 0} {
-		if it, err := r.GetItem(t.Context(), ids[i]); err != nil || it.Position != want {
-			t.Errorf("item %d is at %d, %v, want %d", i+1, it.Position, err, want)
-		}
 	}
 }

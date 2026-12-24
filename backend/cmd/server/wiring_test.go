@@ -38,7 +38,7 @@ type smallRepo struct {
 
 func (r *smallRepo) ActiveProjectID(context.Context) (int64, error) { return 1, nil }
 
-func (r *smallRepo) GetColumnByName(ctx context.Context, _ string) (kanban.Column, error) {
+func (r *smallRepo) GetColumnByName(ctx context.Context, _ int64, _ string) (kanban.Column, error) {
 	if d, ok := ctx.Deadline(); ok {
 		r.deadline.Store(d)
 	}

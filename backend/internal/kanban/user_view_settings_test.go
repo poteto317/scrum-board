@@ -90,6 +90,17 @@ func farProject(t *testing.T, db *sql.DB, name string) int64 {
 	if err != nil {
 		t.Fatal(err)
 	}
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if err := insertDefaultColumns(t.Context(), tx, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
 	return id
 }
 
@@ -269,8 +280,8 @@ func TestViewSettingsAreKeptPerUserAndProjectMySQL(t *testing.T) {
 					labels[i] = l.ID
 				}
 				f := WorkspaceListFilters{
-					Board:   ListFilter{Query: fmt.Sprintf("b%d", n), StatusIDs: []int64{int64(n%2 + 1)}, LabelIDs: labels[:1]},
-					Backlog: ListFilter{Query: fmt.Sprintf("l%d", n), StatusIDs: []int64{int64(n%2 + 3)}, LabelIDs: labels[1:]},
+					Board:   ListFilter{Query: fmt.Sprintf("b%d", n), StatusIDs: []int64{columnIn(t, r, p, defaultColumnNames[n%2])}, LabelIDs: labels[:1]},
+					Backlog: ListFilter{Query: fmt.Sprintf("l%d", n), StatusIDs: []int64{columnIn(t, r, p, defaultColumnNames[n%2+2])}, LabelIDs: labels[1:]},
 				}
 				if _, err := r.PutListFilter(ctx, p, f); err != nil {
 					t.Fatal(err)
@@ -328,11 +339,10 @@ func TestListFilterDropsWhatAnotherProjectOwnsMySQL(t *testing.T) {
 	r := MySQLRepository{DB: db}
 	admin, ctx := adminContext(t, r)
 	one, two := farProject(t, db, "one"), farProject(t, db, "two")
-	hidden, err := r.CreateColumn(ctx, "OnlyTwo")
+	hidden, err := r.CreateColumn(ctx, two, "OnlyTwo")
 	if err != nil {
 		t.Fatal(err)
 	}
-	mustExec(t, db, `UPDATE board_columns SET project_ids=JSON_ARRAY(?) WHERE id=?`, two, hidden.ID)
 	mine, err := r.CreateLabel(ctx, one, LabelInput{Name: "mine", Color: "#ef4444"})
 	if err != nil {
 		t.Fatal(err)
@@ -341,14 +351,15 @@ func TestListFilterDropsWhatAnotherProjectOwnsMySQL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	in := ListFilter{StatusIDs: []int64{1, hidden.ID}, LabelIDs: []int64{mine.ID, theirs.ID}}
-	want := ListFilter{StatusIDs: []int64{1}, LabelIDs: []int64{mine.ID}}
+	todo := columnIn(t, r, one, "Todo")
+	in := ListFilter{StatusIDs: []int64{todo, hidden.ID}, LabelIDs: []int64{mine.ID, theirs.ID}}
+	want := ListFilter{StatusIDs: []int64{todo}, LabelIDs: []int64{mine.ID}}
 	put, err := r.PutListFilter(ctx, one, WorkspaceListFilters{Board: in, Backlog: in})
 	if err != nil || !reflect.DeepEqual(put, WorkspaceListFilters{Board: want, Backlog: want}) {
 		t.Errorf("PUT = %+v, %v, want %+v for both", put, err, want)
 	}
-	mustExec(t, db, `UPDATE user_list_filters SET board_status_ids=JSON_ARRAY(1, ?), board_label_ids=JSON_ARRAY(?, ?) WHERE user_id=?`,
-		hidden.ID, mine.ID, theirs.ID, admin.ID)
+	mustExec(t, db, `UPDATE user_list_filters SET board_status_ids=JSON_ARRAY(?, ?), board_label_ids=JSON_ARRAY(?, ?) WHERE user_id=?`,
+		todo, hidden.ID, mine.ID, theirs.ID, admin.ID)
 	if got, err := r.GetListFilter(ctx, one); err != nil || !reflect.DeepEqual(got.Board, want) {
 		t.Errorf("GET = %+v, %v, want %+v", got.Board, err, want)
 	}

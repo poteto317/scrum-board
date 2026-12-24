@@ -299,7 +299,7 @@ func TestUnstoredProjectChatTurn(t *testing.T) {
 // 読むのは列・開いているアイテム・続ける会話の履歴。別の会話・別のユーザーの履歴は入らない。
 func TestLoadProjectChatInput(t *testing.T) {
 	repo := fresh()
-	repo.columns = append(repo.columns, Column{ID: 4, Name: "受付", ProjectIDs: []int64{2}})
+	repo.columns = append(repo.columns, Column{ID: 4, Name: "受付", ProjectID: 2})
 	ctx := context.Background()
 	mine, err := repo.AppendProjectAITurn(ctx, 1, 7, nil, ProjectAITurn{Title: "t", UserBody: "old q", AssistantBody: "old a", InputTokens: 1, OutputTokens: 1})
 	if err != nil {
@@ -319,7 +319,7 @@ func TestLoadProjectChatInput(t *testing.T) {
 	if !strings.Contains(in.system, "Alpha") || strings.Contains(in.system, "いま開いているアイテム（") {
 		t.Fatalf("system=%s", in.system)
 	}
-	if len(in.columns) != 3 || len(in.history) != 2 || len(in.turns) != 3 || in.turns[0].Body != "old q" || in.turns[2].Body != "new q" {
+	if len(in.columns) != 3 || len(in.searched) != 3 || len(in.history) != 2 || len(in.turns) != 3 || in.turns[0].Body != "old q" || in.turns[2].Body != "new q" {
 		t.Fatalf("columns=%d history=%d turns=%+v", len(in.columns), len(in.history), in.turns)
 	}
 	if in.crossProject || len(in.projectNames) != 1 || in.projectNames[1] != "Alpha" {
@@ -328,12 +328,17 @@ func TestLoadProjectChatInput(t *testing.T) {
 	if _, err := repo.CreateProject(ctx, "Beta"); err != nil {
 		t.Fatal(err)
 	}
+	offSystem := in.system
 	on := true
 	in, err = h.loadProjectChatInput(ctx, Project{ID: 1, Name: "Alpha"}, &User{ID: 7}, &mine, projectAIChatRequest{Message: "new q", CrossProjectSearch: &on}, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !in.crossProject || len(in.columns) != 4 || !strings.Contains(in.system, "横断検索がオン") || len(in.projectNames) < 2 {
+	// The search covers the columns of both projects; a proposal may still use those of this one only.
+	if len(in.searched) != 7 || strings.Count(in.system, "Todo") != strings.Count(offSystem, "Todo") || !strings.Contains(in.system, "受付") {
+		t.Fatalf("searched=%+v system=%s", in.searched, in.system)
+	}
+	if !in.crossProject || len(in.columns) != 3 || !strings.Contains(in.system, "横断検索がオン") || len(in.projectNames) < 2 {
 		t.Fatalf("on cross: cross=%v systemCross=%v names=%v", in.crossProject, strings.Contains(in.system, "横断検索がオン"), in.projectNames)
 	}
 	// 新しい会話は、履歴なし（空の配列で、nil ではない）。
@@ -352,7 +357,7 @@ func TestNewProjectChatInput(t *testing.T) {
 		{Role: AIRoleUser, Body: "q2"}, {Role: AIRoleAssistant, Body: "a2"},
 	}
 	focus := &projectChatFocus{Item: Item{Number: 12, Title: "開いているもの"}}
-	in := newProjectChatInput("Alpha", now, columns, nil, focus, history, "new q", nil, nil, 1, false, nil)
+	in := newProjectChatInput("Alpha", now, columns, columns, nil, focus, history, "new q", nil, nil, 1, false, nil)
 	for _, want := range []string{"Alpha", "2026-11-27", "Todo", "Doing", "いま開いているアイテム（#12）", "開いているもの"} {
 		if !strings.Contains(in.system, want) {
 			t.Fatalf("system lacks %q:\n%s", want, in.system)
@@ -370,7 +375,7 @@ func TestNewProjectChatInput(t *testing.T) {
 	if len(in.history) != 4 || len(in.columns) != 2 {
 		t.Fatalf("history and columns are passed on whole: %d %d", len(in.history), len(in.columns))
 	}
-	if none := newProjectChatInput("Alpha", now, columns, nil, nil, nil, "q", nil, nil, 20, false, nil); strings.Contains(none.system, "いま開いているアイテム（") || len(none.turns) != 1 {
+	if none := newProjectChatInput("Alpha", now, columns, columns, nil, nil, nil, "q", nil, nil, 20, false, nil); strings.Contains(none.system, "いま開いているアイテム（") || len(none.turns) != 1 {
 		t.Fatalf("no focus, no history: %+v", none.turns)
 	}
 }

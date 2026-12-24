@@ -133,7 +133,6 @@ POST /api/users/me/google	handler.googleLink
 PUT /api/ai/credits	handler.putAICredits
 PUT /api/backlog/order	handler.reorderBacklog
 PUT /api/columns/order	handler.reorderColumns
-PUT /api/columns/{id}/projects	handler.setColumnProjects
 PUT /api/command-template-defaults	handler.replaceCommandTemplateDefaults
 PUT /api/header-menu	handler.putHeaderMenu
 PUT /api/item-templates/order	handler.reorderItemTemplates

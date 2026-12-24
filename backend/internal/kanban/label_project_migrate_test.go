@@ -80,7 +80,7 @@ func newLabelMigration(t *testing.T) labelMigration {
 		name    string
 		project int64
 	}{{"one", 1}, {"uno", 1}, {"trashed-1", 1}, {"archived-1", 1}, {"two", m.p2}, {"trashed-2", m.p2}, {"archived-2", m.p2}} {
-		m.items[item.name] = must(m.r.CreateItem(t.Context(), ItemInput{ColumnID: 1, ProjectID: &item.project, Title: item.name}))(t).ID
+		m.items[item.name] = must(m.r.CreateItem(t.Context(), ItemInput{ColumnID: columnIn(t, m.r, item.project, "Todo"), ProjectID: &item.project, Title: item.name}))(t).ID
 	}
 	mustExec(t, db, `UPDATE items SET deleted_at=UTC_TIMESTAMP(6) WHERE title LIKE 'trashed-%'`)
 	mustExec(t, db, `UPDATE items SET archived_at=UTC_TIMESTAMP(6) WHERE title LIKE 'archived-%'`)

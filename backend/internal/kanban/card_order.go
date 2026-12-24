@@ -74,14 +74,17 @@ func (r MySQLRepository) ReorderItems(ctx context.Context, orders []ItemColumnOr
 		return nil, err
 	}
 	noteMeasured(r.measure.reorder)
-	knownColumns := make(map[int64]Column, len(cols))
-	finishedColumns := make(map[int64]bool, len(cols))
-	for _, c := range cols {
-		knownColumns[c.ID] = c
-		finishedColumns[c.ID] = isFinishedColumnName(c.Name)
+	active, err := resolvedActiveProjectID(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	own := columnsOf(cols, active)
+	finishedColumns := make(map[int64]bool, len(own))
+	for _, c := range own {
+		finishedColumns[c.ID] = c.role().Finished()
 	}
 	for _, order := range orders {
-		if _, ok := knownColumns[order.ColumnID]; !ok {
+		if _, err := own.byID(order.ColumnID); err != nil {
 			return nil, ErrItemOrderMismatch
 		}
 	}
@@ -99,15 +102,6 @@ func (r MySQLRepository) ReorderItems(ctx context.Context, orders []ItemColumnOr
 	columnIDs := make([]int64, len(orders))
 	for i, order := range orders {
 		columnIDs[i] = order.ColumnID
-	}
-	active, err := resolvedActiveProjectID(ctx, tx)
-	if err != nil {
-		return nil, err
-	}
-	for _, order := range orders {
-		if !knownColumns[order.ColumnID].allows(active) {
-			return nil, errColumnScope
-		}
 	}
 	noteMeasured(r.measure.reorder)
 	existing, err := lockCardsInColumns(ctx, tx, columnIDs, active, r.measure.reorder)

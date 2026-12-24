@@ -409,13 +409,13 @@ func (h handler) board(w http.ResponseWriter, r *http.Request) {
 	}
 	b.Items = filtered
 	if pid := scopedProjectID(r.Context()); pid != 0 {
-		scopeBoardColumns(&b, pid)
+		// A key of one project does not tell which project its owner is looking at.
+		b.Settings.ActiveProjectID = pid
 	}
 	ticket.remember(replyJSONWithETag(w, r, boardResponse(b)))
 }
 
 // boardMeta returns columns and resolved settings without items (no per-item ACL applies).
-// Without projectId it returns every column.
 func (h handler) boardMeta(w http.ResponseWriter, r *http.Request) {
 	ticket, done := h.tryRevisionNotModified(w, r)
 	if done {
@@ -570,12 +570,12 @@ func (h handler) updateBoardSettings(w http.ResponseWriter, r *http.Request) {
 		invalid(w, "activeProjectId は正のプロジェクト ID を指定してください。")
 		return
 	}
-	// The settings are still shared by all projects: projectId is only checked.
-	if _, _, err := h.usableQueryProjectID(r); err != nil {
+	projectID, _, err := h.usableQueryProjectID(r)
+	if err != nil {
 		fail(w, err)
 		return
 	}
-	settings, items, err := h.repo.PatchBoardSettings(r.Context(), in)
+	settings, items, err := h.repo.PatchBoardSettings(r.Context(), in, projectID)
 	if err != nil {
 		fail(w, err)
 		return
@@ -746,44 +746,17 @@ func (h handler) createColumn(w http.ResponseWriter, r *http.Request) {
 		invalid(w, "列名は1〜60文字で入力してください。")
 		return
 	}
-	// Columns are still shared by all projects: projectId is only checked.
-	if _, _, err := h.usableQueryProjectID(r); err != nil {
+	projectID, err := h.resolveQueryProjectID(r)
+	if err != nil {
 		fail(w, err)
 		return
 	}
-	c, e := h.repo.CreateColumn(r.Context(), in.Name)
+	c, e := h.repo.CreateColumn(r.Context(), projectID, in.Name)
 	if e != nil {
 		fail(w, e)
 		return
 	}
 	reply(w, 201, c)
-}
-
-func (h handler) setColumnProjects(w http.ResponseWriter, r *http.Request) {
-	if _, ok := requireAdmin(w, r); !ok {
-		return
-	}
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id <= 0 {
-		fail(w, ErrColumn)
-		return
-	}
-	var in struct {
-		ProjectIDs []int64 `json:"projectIds"`
-	}
-	if !decode(w, r, &in) {
-		return
-	}
-	if !validScope(in.ProjectIDs) {
-		fail(w, errColumnScope)
-		return
-	}
-	col, err := h.repo.SetColumnProjects(r.Context(), id, in.ProjectIDs)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	reply(w, 200, col)
 }
 
 func (h handler) reorderColumns(w http.ResponseWriter, r *http.Request) {
@@ -798,17 +771,15 @@ func (h handler) reorderColumns(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	var cols []Column
+	var projectID int64
 	var err error
 	if in.ProjectID != nil {
-		if *in.ProjectID <= 0 {
-			fail(w, ErrProject)
-			return
-		}
-		cols, err = h.repo.ReorderProjectColumns(r.Context(), *in.ProjectID, in.ColumnIDs)
-	} else {
-		cols, err = h.repo.ReorderColumns(r.Context(), in.ColumnIDs)
+		projectID = *in.ProjectID
+	} else if projectID, err = h.repo.ActiveProjectID(r.Context()); err != nil {
+		fail(w, err)
+		return
 	}
+	cols, err := h.repo.ReorderColumns(r.Context(), projectID, in.ColumnIDs)
 	if err != nil {
 		fail(w, err)
 		return
@@ -1006,7 +977,6 @@ func registerBoardRoutes(mux routeRegistrar, h handler) {
 	mux.HandleFunc("PATCH /api/board/settings", h.updateBoardSettings)
 	mux.HandleFunc("GET /api/backlog", h.backlog)
 	mux.HandleFunc("PUT /api/backlog/order", h.reorderBacklog)
-	mux.HandleFunc("PUT /api/columns/{id}/projects", h.setColumnProjects)
 	mux.HandleFunc("POST /api/columns", h.createColumn)
 	mux.HandleFunc("PUT /api/columns/order", h.reorderColumns)
 }

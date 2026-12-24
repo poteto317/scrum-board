@@ -121,7 +121,7 @@ func TestRenameCardColumnsSkipsGlobalUniqueAfterPerProject(t *testing.T) {
 	if _, err = r.CreateItem(ctx, ItemInput{ColumnID: 1, Title: "main", ProjectID: &mainID}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = r.CreateItem(ctx, ItemInput{ColumnID: 1, Title: "side", ProjectID: &other.ID}); err != nil {
+	if _, err = r.CreateItem(ctx, ItemInput{ColumnID: columnIn(t, r, other.ID, "Todo"), Title: "side", ProjectID: &other.ID}); err != nil {
 		t.Fatal(err)
 	}
 	composite, err := r.indexExists(ctx, "item_numbers", "uq_item_numbers_project_number")
@@ -157,7 +157,7 @@ func TestRenameCardColumnsSkipsGlobalUniqueWhenDuplicates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := r.CreateItem(ctx, ItemInput{ColumnID: 1, Title: "b", ProjectID: &other.ID})
+	b, err := r.CreateItem(ctx, ItemInput{ColumnID: columnIn(t, r, other.ID, "Todo"), Title: "b", ProjectID: &other.ID})
 	if err != nil {
 		t.Fatal(err)
 	}

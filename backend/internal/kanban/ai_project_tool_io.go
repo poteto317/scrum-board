@@ -90,6 +90,21 @@ func clampWhole(v *float64, fallback, low, high int) (int, bool) {
 	return int(min(max(n, int64(low)), int64(high))), true
 }
 
+// uniqueColumnNames lists the names once each: projects share names.
+func uniqueColumnNames(columns []Column) []string {
+	names := make([]string, 0, len(columns))
+	seen := make(map[string]struct{}, len(columns))
+	for _, c := range columns {
+		key := strings.ToLower(c.Name)
+		if _, dup := seen[key]; dup {
+			continue
+		}
+		seen[key] = struct{}{}
+		names = append(names, c.Name)
+	}
+	return names
+}
+
 // columnNameByID gives the status name the tool results show for a column id.
 func columnNameByID(columns []Column) map[int64]string {
 	names := make(map[int64]string, len(columns))

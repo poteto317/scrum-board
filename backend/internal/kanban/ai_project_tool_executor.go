@@ -17,7 +17,8 @@ type projectToolExecutor struct {
 	repo                 Repository
 	projectID            int64
 	user                 *User
-	columns              []Column
+	columns              projectColumns // what a proposal may use
+	searched             []Column       // of every project the search covers
 	labels               []Label
 	crossProject         bool
 	projectNames         map[int64]string
@@ -29,12 +30,12 @@ type projectToolExecutor struct {
 	recurringRulesByID   map[int64]RecurringRule
 }
 
-func newProjectToolExecutor(repo Repository, projectID int64, user *User, columns []Column, labels []Label, crossProject bool, projectNames map[int64]string) *projectToolExecutor {
+func newProjectToolExecutor(repo Repository, projectID int64, user *User, columns projectColumns, searched []Column, labels []Label, crossProject bool, projectNames map[int64]string) *projectToolExecutor {
 	if projectNames == nil {
 		projectNames = map[int64]string{}
 	}
 	return &projectToolExecutor{
-		repo: repo, projectID: projectID, user: user, columns: columns, labels: labels,
+		repo: repo, projectID: projectID, user: user, columns: columns, searched: searched, labels: labels,
 		crossProject: crossProject, projectNames: projectNames, budget: newToolResultBudget(),
 	}
 }
@@ -91,12 +92,12 @@ func (e *projectToolExecutor) projectName(id int64) string {
 }
 
 func (e *projectToolExecutor) searchItems(ctx context.Context, raw json.RawMessage, limit int) (string, error) {
-	plan, problem := parseSearchItemsInput(raw, e.columns, e.labels)
+	plan, problem := parseSearchItemsInput(raw, e.searched, e.labels)
 	if problem != "" {
 		return toolErrorResult(problem), nil
 	}
 	if plan.UnknownStatus {
-		return searchItemsResultText(unknownStatusResult(e.columns), limit), nil
+		return searchItemsResultText(unknownStatusResult(e.searched), limit), nil
 	}
 	if plan.UnknownLabel {
 		return searchItemsResultText(unknownLabelResult(e.labels), limit), nil
@@ -124,7 +125,7 @@ func (e *projectToolExecutor) searchItems(ctx context.Context, raw json.RawMessa
 	if err != nil {
 		return "", err
 	}
-	return searchItemsResultText(searchItemsPage(visible, more, plan, e.columns, e.projectNames, counted), limit), nil
+	return searchItemsResultText(searchItemsPage(visible, more, plan, e.searched, e.projectNames, counted), limit), nil
 }
 
 // matchCount is how many items match in all. A window that was not full holds every match, so the items
@@ -171,7 +172,7 @@ func (e *projectToolExecutor) getItem(ctx context.Context, raw json.RawMessage, 
 	if err != nil {
 		return "", err
 	}
-	text, whole := getItemResultWithDescription(item, comments, e.columns, limit, e.projectName(item.ProjectID))
+	text, whole := getItemResultWithDescription(item, comments, e.searched, limit, e.projectName(item.ProjectID))
 	if whole {
 		e.rememberReadDescription(item)
 	}

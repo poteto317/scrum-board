@@ -57,7 +57,6 @@ var routeAccessTable = map[routeAccess][]string{
 		"POST /api/item-templates",
 		"POST /api/users",
 		"PUT /api/ai/credits",
-		"PUT /api/columns/{id}/projects",
 		"PUT /api/command-template-defaults",
 		"PUT /api/item-templates/order",
 	},

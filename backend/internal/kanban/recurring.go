@@ -267,7 +267,7 @@ func (r MySQLRepository) CreateRecurringRule(ctx context.Context, projectID int6
 	if err != nil {
 		return RecurringRule{}, err
 	}
-	if err = validateColumnProject(cols, fields.ColumnID, projectID); err != nil {
+	if _, err = columnsOf(cols, projectID).byID(fields.ColumnID); err != nil {
 		return RecurringRule{}, err
 	}
 	res, err := tx.ExecContext(ctx, `
@@ -293,6 +293,13 @@ func (r MySQLRepository) UpdateRecurringRule(ctx context.Context, projectID, id 
 		return RecurringRule{}, err
 	}
 	defer tx.Rollback()
+	// Columns before the rule, as runOneRecurringRule and DeleteProject.
+	var cols []Column
+	if p.ColumnID != nil {
+		if cols, err = lockColumnRows(ctx, tx); err != nil {
+			return RecurringRule{}, err
+		}
+	}
 	rule, err := loadRecurringRuleForUpdate(ctx, tx, id)
 	if err != nil {
 		return RecurringRule{}, err
@@ -305,11 +312,7 @@ func (r MySQLRepository) UpdateRecurringRule(ctx context.Context, projectID, id 
 		return RecurringRule{}, err
 	}
 	if p.ColumnID != nil {
-		cols, err := lockColumnRows(ctx, tx)
-		if err != nil {
-			return RecurringRule{}, err
-		}
-		if err = validateColumnProject(cols, *p.ColumnID, projectID); err != nil {
+		if _, err = columnsOf(cols, projectID).byID(*p.ColumnID); err != nil {
 			return RecurringRule{}, err
 		}
 	}

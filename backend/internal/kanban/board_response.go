@@ -90,19 +90,3 @@ func toBoardItemDTO(it Item) boardItemDTO {
 		UpdatedAt:       it.UpdatedAt,
 	}
 }
-
-func scopeBoardColumns(b *Board, pid int64) {
-	b.Settings.ActiveProjectID = pid
-	b.Columns = visibleColumns(b.Columns, pid)
-	for i := range b.Columns {
-		if len(b.Columns[i].ProjectIDs) > 0 {
-			b.Columns[i].ProjectIDs = []int64{pid}
-		}
-	}
-	if validateColumnProject(b.Columns, b.Settings.MobileBoardColumnID, pid) != nil {
-		b.Settings.MobileBoardColumnID = 0
-		if len(b.Columns) > 0 {
-			b.Settings.MobileBoardColumnID = b.Columns[0].ID
-		}
-	}
-}

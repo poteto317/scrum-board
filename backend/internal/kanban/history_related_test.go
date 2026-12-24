@@ -62,7 +62,7 @@ func TestHistoryRouteHidesRelatedItemsMySQL(t *testing.T) {
 	}
 	create := func(project int64, related ...RelatedItem) Item {
 		t.Helper()
-		it, err := r.CreateItem(t.Context(), ItemInput{ColumnID: 1, ProjectID: &project, Title: "x", RelatedItems: related})
+		it, err := r.CreateItem(t.Context(), ItemInput{ColumnID: columnIn(t, r, project, "Todo"), ProjectID: &project, Title: "x", RelatedItems: related})
 		if err != nil {
 			t.Fatal(err)
 		}

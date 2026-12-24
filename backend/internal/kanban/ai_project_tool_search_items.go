@@ -77,7 +77,7 @@ func parseSearchItemsInput(raw json.RawMessage, columns []Column, labels []Label
 	}
 	plan.Search.Terms = splitSearchTerms(in.Query)
 	plan.Search.Assignee = strings.TrimSpace(in.Assignee)
-	plan.Search.ColumnID, plan.UnknownStatus = resolveSearchStatus(in.Status, columns)
+	plan.Search.ColumnIDs, plan.UnknownStatus = resolveSearchStatus(in.Status, columns)
 	plan.Search.LabelKeys, plan.UnknownLabel, problem = parseSearchLabels(in.Labels, labels)
 	if problem != "" {
 		return plan, problem
@@ -127,18 +127,18 @@ func parseSearchDoneRange(doneFromRaw, doneToRaw string) (fromPtr, toPtr *time.T
 	return fromPtr, toPtr, ""
 }
 
-func resolveSearchStatus(rawStatus string, columns []Column) (columnID *int64, unknown bool) {
+// resolveSearchStatus finds the columns of that name: each project has its own.
+func resolveSearchStatus(rawStatus string, columns []Column) (columnIDs []int64, unknown bool) {
 	status := strings.TrimSpace(rawStatus)
 	if status == "" {
 		return nil, false
 	}
 	for _, c := range columns {
 		if strings.EqualFold(c.Name, status) {
-			id := c.ID
-			return &id, false
+			columnIDs = append(columnIDs, c.ID)
 		}
 	}
-	return nil, true
+	return columnIDs, len(columnIDs) == 0
 }
 
 func parseSearchLabels(raw json.RawMessage, labels []Label) (keys []string, unknown bool, problem string) {
@@ -287,11 +287,7 @@ func searchItemsResultText(out searchItemsOut, limit int) string {
 
 // unknownStatusResult answers a status that names no column: nothing found, and the names that exist.
 func unknownStatusResult(columns []Column) searchItemsOut {
-	names := make([]string, 0, len(columns))
-	for _, c := range columns {
-		names = append(names, c.Name)
-	}
-	return searchItemsOut{Items: []searchItemOut{}, AvailableStatuses: names}
+	return searchItemsOut{Items: []searchItemOut{}, AvailableStatuses: uniqueColumnNames(columns)}
 }
 
 // unknownLabelResult answers a label that none of the searched projects has: nothing found, and the

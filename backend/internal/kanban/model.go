@@ -46,7 +46,10 @@ const (
 )
 
 type Column struct {
-	ProjectIDs []int64 `json:"projectIds,omitempty"`
+	ProjectID int64 `json:"-"`
+	// ProjectIDs is always [ProjectID]. It is for screens that were opened before a column belonged
+	// to one project: they show a column without it everywhere.
+	ProjectIDs []int64 `json:"projectIds"`
 	ID         int64   `json:"id"`
 	Name       string  `json:"name"`
 	Position   int     `json:"position"`
@@ -261,10 +264,10 @@ type Repository interface {
 	ActiveProjectID(context.Context) (int64, error)
 	// CountVisibleStatuses counts accessible Todo, Doing and Review items across all projects.
 	CountVisibleStatuses(context.Context, ItemSearchViewer) (StatusCounts, error)
-	// Columns returns the ordered columns (same as Board's columns) without reading settings, projects or items.
+	// Columns returns the ordered columns of every project the caller may use, without reading settings or items.
 	Columns(context.Context) ([]Column, error)
-	// BoardForProject returns the same columns/settings as Board (active unchanged in settings),
-	// but items belong to projectID. projectID must exist; otherwise ErrProject.
+	// BoardForProject is Board for projectID instead of the active project, which stays as it is in
+	// the settings. projectID must exist; otherwise ErrProject.
 	BoardForProject(context.Context, int64) (Board, error)
 	ListProjects(context.Context) ([]Project, error)
 	// ProjectExists is a one-row check (no full project list). Used by attachment content.
@@ -289,7 +292,9 @@ type Repository interface {
 	ListCoMembers(ctx context.Context, userID int64) ([]User, error)
 	ReorderProjects(context.Context, []int64) ([]Project, error)
 	UpdateBoardSettings(context.Context, BoardSettings) (BoardSettings, []Item, error)
-	PatchBoardSettings(context.Context, BoardSettingsPatch) (BoardSettings, []Item, error)
+	// PatchBoardSettings changes the layout and the mobile column of projectID, or of the project that is
+	// active after the patch when it is 0.
+	PatchBoardSettings(ctx context.Context, patch BoardSettingsPatch, projectID int64) (BoardSettings, []Item, error)
 	History(context.Context, int64, int64, int64) (HistoryPage, error)
 	GetItem(context.Context, int64) (Item, error)
 	GetItemByNumber(context.Context, int64, int64) (Item, error)
@@ -300,7 +305,7 @@ type Repository interface {
 	// UserCanResolvePRURLs batches the same check for many URLs (keys are valid URLs only).
 	UserCanResolvePRURLs(ctx context.Context, user *User, urls []string) (map[string]bool, error)
 	GetDeletedItem(context.Context, int64, int64) (Item, error)
-	GetColumnByName(context.Context, string) (Column, error)
+	GetColumnByName(ctx context.Context, projectID int64, name string) (Column, error)
 	CreateItem(context.Context, ItemInput) (Item, error)
 	UpdateItem(context.Context, int64, ItemPatch) (Item, error)
 	DeleteItem(context.Context, int64) error
@@ -309,10 +314,8 @@ type Repository interface {
 	ListTrash(context.Context, int64) ([]TrashEntry, error)
 	RestoreItem(context.Context, int64, int64) (Item, error)
 	PurgeExpiredTrash(context.Context) (int64, error)
-	CreateColumn(context.Context, string) (Column, error)
-	SetColumnProjects(context.Context, int64, []int64) (Column, error)
-	ReorderProjectColumns(context.Context, int64, []int64) ([]Column, error)
-	ReorderColumns(context.Context, []int64) ([]Column, error)
+	CreateColumn(ctx context.Context, projectID int64, name string) (Column, error)
+	ReorderColumns(ctx context.Context, projectID int64, columnIDs []int64) ([]Column, error)
 	ReorderItems(context.Context, []ItemColumnOrder) ([]Item, error)
 	Backlog(context.Context) ([]Item, error)
 	// BacklogForProject lists living backlog items for projectID without changing active.

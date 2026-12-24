@@ -20,7 +20,7 @@ func TestRunRecurringMySQLCreatesAndSkips(t *testing.T) {
 	past := time.Now().UTC().Add(-48 * time.Hour)
 	due, err := r.CreateRecurringRule(ctx, other.ID, RecurringRuleInput{
 		Name: "due", Title: "auto-title", Description: "auto-desc",
-		Cron: "0 0 * * *", Timezone: "UTC", ColumnID: 1,
+		Cron: "0 0 * * *", Timezone: "UTC", ColumnID: columnIn(t, r, other.ID, "Todo"),
 	})
 	if err != nil {
 		t.Fatal(err)

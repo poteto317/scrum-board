@@ -15,11 +15,20 @@ INSERT INTO projects(id, name, position) VALUES (1, 'メイン', 0);
 CREATE TABLE board_columns (
  project_ids JSON NULL,
  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ project_id BIGINT NOT NULL,
  name VARCHAR(60) NOT NULL,
  position INT NOT NULL DEFAULT 0,
  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
- UNIQUE KEY unique_column_name (name)
+ UNIQUE KEY uq_board_columns_project_name (project_id, name),
+ CONSTRAINT fk_board_columns_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 ) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+-- Keep in sync with backend/internal/kanban/column_projects_migrate.go (projectBoardSettingsDDL).
+CREATE TABLE IF NOT EXISTS project_board_settings (
+ project_id BIGINT NOT NULL PRIMARY KEY,
+ card_layout VARCHAR(16) NOT NULL DEFAULT 'pack',
+ mobile_board_column_id BIGINT NULL,
+ CONSTRAINT fk_project_board_settings_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 CREATE TABLE items (
  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
  column_id BIGINT NOT NULL,
@@ -59,7 +68,9 @@ CREATE TABLE board_settings (
 ) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 INSERT INTO board_settings(setting_key, setting_value) VALUES ('card_layout', 'pack'), ('active_project_id', '1');
 -- IDs are used as the final sort key, so later columns naturally append.
-INSERT INTO board_columns(id,name) VALUES (1,'Todo'),(2,'Doing'),(3,'Done');
+INSERT INTO board_columns(id, project_id, project_ids, name, position) VALUES
+ (1, 1, JSON_ARRAY(1), 'Todo', 0), (2, 1, JSON_ARRAY(1), 'Doing', 1), (3, 1, JSON_ARRAY(1), 'Done', 3),
+ (4, 1, JSON_ARRAY(1), 'Review', 2), (5, 1, JSON_ARRAY(1), 'Close', 4);
 INSERT INTO items(column_id,title,description,project_id) VALUES
 (1,'ドラッグ＆ドロップでカードの移動・並べ替えを実装する','ボード上でカードをドラッグして列内の順番変更と別ステータスへの移動ができる。短いドラッグは詳細へ遷移する。詳細画面のステータス選択でも移動でき、移動先列の末尾に並ぶ。',1);
 -- Keep in sync with backend/internal/kanban/comment_migrate.go (itemCommentsDDL).

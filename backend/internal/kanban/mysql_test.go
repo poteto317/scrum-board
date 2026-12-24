@@ -9,6 +9,16 @@ import (
 	"scrumboard/internal/mysqlconfig"
 )
 
+// columnIn is the id of the column called name in the project.
+func columnIn(t *testing.T, r MySQLRepository, projectID int64, name string) int64 {
+	t.Helper()
+	c, err := r.GetColumnByName(t.Context(), projectID, name)
+	if err != nil {
+		t.Fatalf("column %s of project %d: %v", name, projectID, err)
+	}
+	return c.ID
+}
+
 // Only explicitly named disposable databases may be reset by this suite.
 func mysqlTestDB(t *testing.T, suffix string) *sql.DB {
 	t.Helper()
@@ -76,10 +86,10 @@ func mysqlTestDB(t *testing.T, suffix string) *sql.DB {
 		"security_audit_events",
 		"user_github_accounts", "user_google_accounts", "user_api_keys",
 		"project_members", "user_active_projects",
+		"board_settings", "project_board_settings",
+		"board_columns",
 		"projects",
 		"users",
-		"board_settings",
-		"board_columns",
 		"board_revision",
 	} {
 		if _, err = db.Exec("DROP TABLE IF EXISTS " + table); err != nil {

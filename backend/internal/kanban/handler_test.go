@@ -174,6 +174,19 @@ func (m *memoryRepo) BoardForProject(ctx context.Context, projectID int64) (Boar
 	return m.boardForScope(ctx, projectID)
 }
 
+// columnsIn are the columns of a project. A column without ProjectID stands for one of that name (and,
+// unlike in MySQL, that id) in every project: most tests do not care which project they are in.
+func (m *memoryRepo) columnsIn(projectID int64) projectColumns {
+	out := projectColumns{}
+	for _, c := range m.sortedColumns() {
+		if projectID > 0 && (c.ProjectID == 0 || c.ProjectID == projectID) {
+			c.ProjectID, c.ProjectIDs = projectID, []int64{projectID}
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
 // sortedColumns returns a copy of the columns ordered by position, then id.
 func (m *memoryRepo) sortedColumns() []Column {
 	cols := slices.Clone(m.columns)
@@ -191,21 +204,23 @@ func (m *memoryRepo) BoardMeta(ctx context.Context) (BoardMeta, error) {
 	if m.boardMetaFail != nil {
 		return BoardMeta{}, m.boardMetaFail
 	}
-	cols := m.sortedColumns()
-	return BoardMeta{Columns: cols, Settings: m.resolvedSettings(ctx, cols)}, nil
+	return m.metaOf(ctx, m.resolvedActive(ctx)), nil
+}
+
+func (m *memoryRepo) metaOf(ctx context.Context, projectID int64) BoardMeta {
+	cols := m.columnsIn(projectID)
+	return BoardMeta{Columns: cols, Settings: m.resolvedSettings(ctx, cols)}
 }
 
 func (m *memoryRepo) BoardMetaForProject(ctx context.Context, projectID int64) (BoardMeta, error) {
-	meta, err := m.BoardMeta(ctx)
-	if err != nil {
-		return BoardMeta{}, err
+	m.boardMetaCalls.Add(1)
+	if m.boardMetaFail != nil {
+		return BoardMeta{}, m.boardMetaFail
 	}
 	if !m.usableProject(ctx, projectID) {
 		return BoardMeta{}, ErrProject
 	}
-	meta.Columns = visibleColumns(meta.Columns, projectID)
-	meta.Settings.MobileBoardColumnID = resolveMobileBoardColumnID(meta.Settings.MobileBoardColumnID, meta.Columns)
-	return meta, nil
+	return m.metaOf(ctx, projectID), nil
 }
 
 func (m *memoryRepo) ActiveProjectID(ctx context.Context) (int64, error) {
@@ -213,9 +228,13 @@ func (m *memoryRepo) ActiveProjectID(ctx context.Context) (int64, error) {
 	return m.resolvedActive(ctx), nil
 }
 
-func (m *memoryRepo) Columns(_ context.Context) ([]Column, error) {
+func (m *memoryRepo) Columns(ctx context.Context) ([]Column, error) {
 	m.columnsCalls.Add(1)
-	return m.sortedColumns(), nil
+	out := []Column{}
+	for _, p := range m.usableProjects(ctx) {
+		out = append(out, m.columnsIn(p.ID)...)
+	}
+	return out, nil
 }
 
 // listShapedWithLimit は一覧形。説明を先頭 maxRunes 文字に切り、ソリューションは空。
@@ -236,13 +255,12 @@ func boardListShaped(it Item) Item {
 }
 
 func (m *memoryRepo) boardForScope(ctx context.Context, itemProjectID int64) (Board, error) {
-	cols := m.sortedColumns()
-	active := m.resolvedActive(ctx)
-	settings := m.resolvedSettings(ctx, cols)
-	scope, err := resolveItemListScope(active, itemProjectID, m.usableProjects(ctx))
+	scope, err := resolveItemListScope(m.resolvedActive(ctx), itemProjectID, m.usableProjects(ctx))
 	if err != nil {
 		return Board{}, err
 	}
+	cols := m.columnsIn(scope)
+	settings := m.resolvedSettings(ctx, cols)
 	b := Board{Columns: cols, Items: []Item{}, Settings: settings}
 	for _, c := range m.cards {
 		if m.living(c) && c.ArchivedAt == nil && m.cardProjectID(c) == scope {
@@ -257,19 +275,22 @@ func (m *memoryRepo) boardForScope(ctx context.Context, itemProjectID int64) (Bo
 	})
 	return b, nil
 }
-func (m *memoryRepo) PatchBoardSettings(ctx context.Context, patch BoardSettingsPatch) (BoardSettings, []Item, error) {
+func (m *memoryRepo) PatchBoardSettings(ctx context.Context, patch BoardSettingsPatch, projectID int64) (BoardSettings, []Item, error) {
 	if m.settingsFail != nil {
 		return BoardSettings{}, nil, m.settingsFail
 	}
 	prev := normalizeCardLayout(m.settings.CardLayout)
-	next, err := applyBoardSettingsPatch(m.userSettings(ctx), m.columns, m.usableProjects(ctx), patch)
+	projects := m.usableProjects(ctx)
+	target, err := patchTarget(projectID, patch, m.userSettings(ctx).ActiveProjectID, projects)
+	if err != nil {
+		return BoardSettings{}, nil, err
+	}
+	cols := m.columnsIn(target)
+	next, err := applyBoardSettingsPatch(m.userSettings(ctx), cols, projects, patch)
 	if err != nil {
 		return BoardSettings{}, nil, err
 	}
 	if patch.CardLayout != nil {
-		if *patch.CardLayout != CardLayoutPack && *patch.CardLayout != CardLayoutFree {
-			return BoardSettings{}, nil, ErrBoardSettings
-		}
 		m.settings.CardLayout = next.CardLayout
 	}
 	if patch.MobileBoardColumnID != nil {
@@ -285,7 +306,7 @@ func (m *memoryRepo) PatchBoardSettings(ctx context.Context, patch BoardSettings
 	if patch.PasswordMaxAgeDays != nil {
 		m.settings.PasswordMaxAgeDays = next.PasswordMaxAgeDays
 	}
-	settings := m.resolvedSettings(ctx, m.columns)
+	settings := m.resolvedSettings(ctx, cols)
 	if !(prev == CardLayoutFree && m.settings.CardLayout == CardLayoutPack) {
 		return settings, nil, nil
 	}
@@ -314,9 +335,8 @@ func (m *memoryRepo) PatchBoardSettings(ctx context.Context, patch BoardSettings
 	}
 	// Match MySQL PatchBoardSettings: listOrderedCards uses cardListFields (500), not board 160.
 	items := []Item{}
-	scope := m.resolvedActive(ctx)
 	for _, c := range m.cards {
-		if m.living(c) && c.ArchivedAt == nil && m.cardProjectID(c) == scope {
+		if m.living(c) && c.ArchivedAt == nil && m.cardProjectID(c) == target {
 			items = append(items, listShaped(c))
 		}
 	}
@@ -326,7 +346,7 @@ func (m *memoryRepo) PatchBoardSettings(ctx context.Context, patch BoardSettings
 		}
 		return cmp.Compare(a.ID, b.ID)
 	})
-	return m.resolvedSettings(ctx, m.columns), items, nil
+	return m.resolvedSettings(ctx, cols), items, nil
 }
 
 func (m *memoryRepo) UpdateBoardSettings(ctx context.Context, in BoardSettings) (BoardSettings, []Item, error) {
@@ -339,7 +359,7 @@ func (m *memoryRepo) UpdateBoardSettings(ctx context.Context, in BoardSettings) 
 		id := in.ActiveProjectID
 		patch.ActiveProjectID = &id
 	}
-	return m.PatchBoardSettings(ctx, patch)
+	return m.PatchBoardSettings(ctx, patch, 0)
 }
 
 // userSettings matches loadUserBoardSettings.
@@ -387,13 +407,9 @@ func (m *memoryRepo) GetItem(_ context.Context, id int64) (Item, error) {
 	}
 	return c, nil
 }
-func (m *memoryRepo) validColumn(id int64) bool {
-	for _, c := range m.columns {
-		if c.ID == id {
-			return true
-		}
-	}
-	return false
+func (m *memoryRepo) validColumn(projectID, id int64) bool {
+	_, err := projectColumns(m.columnsIn(projectID)).byID(id)
+	return err == nil
 }
 func (m *memoryRepo) nextPosition(columnID, projectID int64) int {
 	maxPos := -1
@@ -455,9 +471,6 @@ func (m *memoryRepo) compactColumn(columnID, projectID int64) {
 	}
 }
 func (m *memoryRepo) CreateItem(ctx context.Context, in ItemInput) (Item, error) {
-	if !m.validColumn(in.ColumnID) {
-		return Item{}, ErrColumn
-	}
 	projectID := m.resolvedActive(ctx)
 	if in.ProjectID != nil {
 		if *in.ProjectID <= 0 || !m.usableProject(ctx, *in.ProjectID) {
@@ -467,6 +480,9 @@ func (m *memoryRepo) CreateItem(ctx context.Context, in ItemInput) (Item, error)
 	}
 	if projectID <= 0 {
 		return Item{}, ErrProject
+	}
+	if !m.validColumn(projectID, in.ColumnID) {
+		return Item{}, ErrColumn
 	}
 	urls := append([]string(nil), in.PRURLs...)
 	if urls == nil {
@@ -515,9 +531,6 @@ func (m *memoryRepo) UpdateItem(ctx context.Context, id int64, p ItemPatch) (Ite
 	if err != nil {
 		return c, err
 	}
-	if p.ColumnID != nil && !m.validColumn(*p.ColumnID) {
-		return c, ErrColumn
-	}
 	if p.ProjectID != nil && (*p.ProjectID <= 0 || !m.usableProject(ctx, *p.ProjectID)) {
 		return c, ErrProject
 	}
@@ -537,13 +550,20 @@ func (m *memoryRepo) UpdateItem(ctx context.Context, id int64, p ItemPatch) (Ite
 	}
 	sourceColumn := c.ColumnID
 	sourceProject := m.cardProjectID(c)
-	destColumn := sourceColumn
-	if p.ColumnID != nil {
-		destColumn = *p.ColumnID
-	}
 	destProject := sourceProject
 	if p.ProjectID != nil {
 		destProject = *p.ProjectID
+	}
+	destColumn, statusChanged := sourceColumn, false
+	if p.ColumnID != nil || destProject != sourceProject {
+		from, to, changed, err := placeInColumn(m.columnsIn(sourceProject), m.columnsIn(destProject), sourceColumn, p.ColumnID)
+		if err != nil {
+			return c, err
+		}
+		destColumn, statusChanged = to.ID, changed
+		if changed {
+			c.DoneAt = transitionDoneAt(c.DoneAt, from.role().Finished(), to.role().Finished(), time.Now().UTC())
+		}
 	}
 	if destProject != sourceProject {
 		c.ProjectID = destProject
@@ -603,7 +623,7 @@ func (m *memoryRepo) UpdateItem(ctx context.Context, id int64, p ItemPatch) (Ite
 		u := p.DueAt.UTC().Truncate(time.Minute)
 		c.DueAt = &u
 	}
-	if p.ColumnID != nil && *p.ColumnID != sourceColumn {
+	if statusChanged {
 		m.memoryRoadmapOnColumnChange(id)
 	}
 	m.cards[id] = c
@@ -613,8 +633,9 @@ func (m *memoryRepo) ReorderItems(ctx context.Context, orders []ItemColumnOrder)
 	if err := validateItemOrder(orders); err != nil {
 		return nil, err
 	}
+	active := m.resolvedActive(ctx)
 	for _, order := range orders {
-		if !m.validColumn(order.ColumnID) {
+		if !m.validColumn(active, order.ColumnID) {
 			return nil, ErrItemOrderMismatch
 		}
 	}
@@ -628,7 +649,6 @@ func (m *memoryRepo) ReorderItems(ctx context.Context, orders []ItemColumnOrder)
 	for _, order := range orders {
 		listed[order.ColumnID] = struct{}{}
 	}
-	active := m.resolvedActive(ctx)
 	existing := map[int64]Item{}
 	for _, c := range m.cards {
 		if !m.living(c) {
@@ -736,8 +756,8 @@ func (m *memoryRepo) RestoreItem(ctx context.Context, id, projectID int64) (Item
 	if !ok || m.living(c) || m.cardProjectID(c) != projectID {
 		return Item{}, ErrNotFound
 	}
-	if !m.validColumn(c.ColumnID) {
-		todo, err := m.GetColumnByName(ctx, "Todo")
+	if !m.validColumn(projectID, c.ColumnID) {
+		todo, err := m.GetColumnByName(ctx, projectID, "Todo")
 		if err != nil {
 			return Item{}, err
 		}
@@ -770,47 +790,42 @@ func (m *memoryRepo) purgeExpiredMemory(_ context.Context) (int64, error) {
 	}
 	return n, nil
 }
-func (m *memoryRepo) CreateColumn(_ context.Context, name string) (Column, error) {
+func (m *memoryRepo) CreateColumn(ctx context.Context, projectID int64, name string) (Column, error) {
+	if !m.usableProject(ctx, projectID) {
+		return Column{}, ErrProject
+	}
 	maxPos := -1
 	var maxID int64
-	for _, c := range m.columns {
+	for _, c := range m.columnsIn(projectID) {
 		if strings.EqualFold(c.Name, name) {
 			return Column{}, ErrDuplicate
 		}
-		if c.Position > maxPos {
-			maxPos = c.Position
-		}
-		if c.ID > maxID {
-			maxID = c.ID
-		}
+		maxPos = max(maxPos, c.Position)
 	}
-	c := Column{ID: maxID + 1, Name: name, Position: maxPos + 1}
+	for _, c := range m.columns {
+		maxID = max(maxID, c.ID)
+	}
+	c := Column{ProjectID: projectID, ProjectIDs: []int64{projectID}, ID: maxID + 1, Name: name, Position: maxPos + 1}
 	m.columns = append(m.columns, c)
 	return c, nil
 }
 
-func (m *memoryRepo) ReorderColumns(_ context.Context, columnIDs []int64) ([]Column, error) {
+func (m *memoryRepo) ReorderColumns(ctx context.Context, projectID int64, columnIDs []int64) ([]Column, error) {
 	if err := validateColumnOrder(columnIDs); err != nil {
 		return nil, err
 	}
-	if len(columnIDs) != len(m.columns) {
+	if !m.usableProject(ctx, projectID) {
+		return nil, ErrProject
+	}
+	if !sameColumnIDSet(m.columnsIn(projectID), columnIDs) {
 		return nil, ErrColumnMismatch
 	}
-	byID := make(map[int64]Column, len(m.columns))
-	for _, c := range m.columns {
-		byID[c.ID] = c
-	}
-	next := make([]Column, len(columnIDs))
-	for i, colID := range columnIDs {
-		col, ok := byID[colID]
-		if !ok {
-			return nil, ErrColumnMismatch
+	for i := range m.columns {
+		if pos := slices.Index(columnIDs, m.columns[i].ID); pos >= 0 {
+			m.columns[i].Position = pos
 		}
-		col.Position = i
-		next[i] = col
 	}
-	m.columns = next
-	return slices.Clone(next), nil
+	return m.columnsIn(projectID), nil
 }
 
 func (m *memoryRepo) Backlog(ctx context.Context) ([]Item, error) {
@@ -1475,11 +1490,9 @@ func TestGetItemByNumber(t *testing.T) {
 	}
 }
 
-func (m *memoryRepo) GetColumnByName(_ context.Context, name string) (Column, error) {
-	for _, c := range m.columns {
-		if strings.EqualFold(c.Name, name) {
-			return c, nil
-		}
+func (m *memoryRepo) GetColumnByName(_ context.Context, projectID int64, name string) (Column, error) {
+	if c, ok := m.columnsIn(projectID).byName(name); ok {
+		return c, nil
 	}
 	return Column{}, ErrColumn
 }
@@ -1792,7 +1805,7 @@ type viewKey struct{ userID, projectID int64 }
 
 func (m *memoryRepo) normalizeFilters(in WorkspaceListFilters, projectID int64) WorkspaceListFilters {
 	cols, labels := map[int64]struct{}{}, map[int64]struct{}{}
-	for _, c := range visibleColumns(m.columns, projectID) {
+	for _, c := range m.columnsIn(projectID) {
 		cols[c.ID] = struct{}{}
 	}
 	for _, l := range m.labels {
@@ -1813,7 +1826,7 @@ func (m *memoryRepo) GetListFilter(ctx context.Context, projectID int64) (Worksp
 	user, _ := CurrentUser(ctx)
 	saved, ok := m.listFilters[viewKey{user.ID, projectID}]
 	if !ok {
-		return defaultWorkspaceListFilters(visibleColumns(m.columns, projectID)), nil
+		return defaultWorkspaceListFilters(m.columnsIn(projectID)), nil
 	}
 	return m.normalizeFilters(saved, projectID), nil
 }
