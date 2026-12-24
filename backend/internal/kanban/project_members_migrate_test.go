@@ -1,8 +1,14 @@
 package kanban
 
 import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"net/http"
+	"slices"
 	"sync"
 	"testing"
+	"time"
 )
 
 // A database from before this migration, a half migrated one and a new one (001_schema.sql) all end
@@ -63,5 +69,90 @@ func TestInitializeProjectMembersConcurrentStartsMySQL(t *testing.T) {
 		if err != nil {
 			t.Errorf("start %d: %v", i, err)
 		}
+	}
+}
+
+func creatorAndMembers(t *testing.T, db *sql.DB, projectID int64) (creator sql.NullInt64, members []int64) {
+	t.Helper()
+	if err := db.QueryRow(`SELECT created_by_user_id FROM projects WHERE id=?`, projectID).Scan(&creator); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := db.Query(`SELECT user_id FROM project_members WHERE project_id=?`, projectID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var m int64
+		if err := rows.Scan(&m); err != nil {
+			t.Fatal(err)
+		}
+		members = append(members, m)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return creator, members
+}
+
+func TestCreateProjectRecordsCreatorMySQL(t *testing.T) {
+	db := mysqlTestDB(t, "")
+	r := MySQLRepository{DB: db}
+	u := apiKeyTestUser(t, r, "creator", RoleMember)
+	session, err := r.CreateSession(t.Context(), u.ID, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := requestWithCookie(NewHandler(r), http.MethodPost, "/api/projects", `{"name":"mine"}`, session.ID)
+	var p Project
+	if err := json.Unmarshal(res.Body.Bytes(), &p); err != nil || res.Code != http.StatusCreated {
+		t.Fatalf("POST /api/projects = %d %s, %v", res.Code, res.Body, err)
+	}
+	if creator, members := creatorAndMembers(t, db, p.ID); creator.Int64 != u.ID || !slices.Equal(members, []int64{u.ID}) {
+		t.Errorf("creator = %v, members = %v, want %d for both", creator, members, u.ID)
+	}
+
+	withoutUser, err := r.CreateProject(context.Background(), "nobody's")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if creator, members := creatorAndMembers(t, db, withoutUser.ID); creator.Valid || len(members) != 0 {
+		t.Errorf("without a user: creator = %v, members = %v, want none", creator, members)
+	}
+}
+
+func TestCreateProjectLeavesNothingWhenTheMemberCannotBeAddedMySQL(t *testing.T) {
+	db := mysqlTestDB(t, "")
+	r := MySQLRepository{DB: db}
+	u := apiKeyTestUser(t, r, "creator", RoleMember)
+	before := scalar[int](t, db, `SELECT COUNT(*) FROM projects`)
+	mustExec(t, db, `DROP TABLE project_members`)
+	if _, err := r.CreateProject(withUser(t.Context(), u), "half"); err == nil {
+		t.Error("CreateProject succeeded without recording the member")
+	}
+	if after := scalar[int](t, db, `SELECT COUNT(*) FROM projects`); after != before {
+		t.Errorf("projects = %d, want %d: the project stayed without its member", after, before)
+	}
+}
+
+func TestProjectMembersFollowDeletesMySQL(t *testing.T) {
+	db := mysqlTestDB(t, "")
+	r := MySQLRepository{DB: db}
+	creator, other := apiKeyTestUser(t, r, "creator", RoleMember), apiKeyTestUser(t, r, "other", RoleMember)
+	p, err := r.CreateProject(withUser(t.Context(), creator), "shared")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, db, `INSERT INTO project_members(project_id, user_id) VALUES(?, ?)`, p.ID, other.ID)
+
+	mustExec(t, db, `DELETE FROM users WHERE id=?`, creator.ID)
+	if got, members := creatorAndMembers(t, db, p.ID); got.Valid || !slices.Equal(members, []int64{other.ID}) {
+		t.Errorf("after deleting the creator: creator = %v, members = %v, want none and [%d]", got, members, other.ID)
+	}
+	if err := r.DeleteProject(t.Context(), p.ID); err != nil {
+		t.Fatal(err)
+	}
+	if left := scalar[int](t, db, `SELECT COUNT(*) FROM project_members WHERE project_id=?`, p.ID); left != 0 {
+		t.Errorf("members left after deleting the project = %d", left)
 	}
 }

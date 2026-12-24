@@ -274,6 +274,8 @@ func (r MySQLRepository) ProjectExists(ctx context.Context, id int64) (bool, err
 	return true, nil
 }
 
+// CreateProject records the logged in user of ctx as the creator and first member, in the same
+// transaction as the project. Without a user (jobs, tools) the project has neither.
 func (r MySQLRepository) CreateProject(ctx context.Context, name string) (Project, error) {
 	name, err := normalizeProjectName(name)
 	if err != nil {
@@ -304,7 +306,11 @@ func (r MySQLRepository) CreateProject(ctx context.Context, name string) (Projec
 		return Project{}, err
 	}
 	rows.Close()
-	res, err := tx.ExecContext(ctx, `INSERT INTO projects(name, position) VALUES(?, ?)`, name, maxPos+1)
+	var creatorID *int64
+	if u, ok := CurrentUser(ctx); ok {
+		creatorID = &u.ID
+	}
+	res, err := tx.ExecContext(ctx, `INSERT INTO projects(name, position, created_by_user_id) VALUES(?, ?, ?)`, name, maxPos+1, creatorID)
 	if err != nil {
 		return Project{}, err
 	}
@@ -314,6 +320,11 @@ func (r MySQLRepository) CreateProject(ctx context.Context, name string) (Projec
 	}
 	if _, err = tx.ExecContext(ctx, `INSERT IGNORE INTO item_number_sequence(project_id, next_number) VALUES(?, 1)`, id); err != nil {
 		return Project{}, err
+	}
+	if creatorID != nil {
+		if _, err = tx.ExecContext(ctx, `INSERT INTO project_members(project_id, user_id) VALUES(?, ?)`, id, *creatorID); err != nil {
+			return Project{}, err
+		}
 	}
 	p, err := loadProject(ctx, tx, id)
 	if err != nil {
