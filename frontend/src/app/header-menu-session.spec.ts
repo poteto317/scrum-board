@@ -182,4 +182,25 @@ describe('HeaderMenuSession', () => {
     projects.bootstrapped.set(true);
     expect(session.editable()).toBe(false);
   });
+
+  it('saves to the edited project and forgets the previous user', async () => {
+    vi.useFakeTimers();
+    const projects = TestBed.inject(ProjectSession);
+    session.load();
+    TestBed.tick();
+    http.expectOne('/api/header-menu?projectId=1').flush(emptyWs);
+    session.setHidden('board', 'open_trash', true);
+    projects.activeId.set(2);
+    TestBed.tick();
+    http.expectOne('/api/header-menu?projectId=2').flush(emptyWs);
+    await vi.advanceTimersByTimeAsync(300);
+    const save = http.expectOne('/api/header-menu?projectId=1');
+    expect(save.request.method).toBe('PUT');
+    save.flush(emptyWs);
+    session.setHidden('board', 'open_trash', true);
+    projects.clearSubjectState();
+    expect(session.pagePrefs('board').hiddenIds).toEqual([]);
+    await vi.advanceTimersByTimeAsync(300);
+    http.verify();
+  });
 });
