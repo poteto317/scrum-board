@@ -15,6 +15,9 @@
 #   SIGNUP_ENABLED (true → anyone can create an account; unset → off; read "会員登録" in README.md first),
 #   SIGNUP_DAILY_LIMIT (accounts in 24 hours, unset → 100). Pass both every time too: a deploy without
 #   SIGNUP_ENABLED turns sign-up off,
+#   TRIAL_ENABLED (true → anyone can try the app for 24 hours without an account; unset → off; read
+#   "お試し" in README.md first: it needs the trials purge job), TRIAL_DAILY_LIMIT (trials in 24 hours,
+#   unset → 50). Pass both every time too: a deploy without TRIAL_ENABLED ends the running trials,
 #   GITHUB_OAUTH_CLIENT_ID and GITHUB_OAUTH_CLIENT_SECRET (both non-empty → GitHub login on;
 #   the secret is SM mounted),
 #   APPLE_LOGIN_CLIENT_ID, APPLE_LOGIN_TEAM_ID, APPLE_LOGIN_KEY_ID and APPLE_LOGIN_PRIVATE_KEY (all
@@ -515,6 +518,12 @@ trap 'rm -f "$ENV_VARS_FILE" "$ENV_YAML_FILE" ${KEYS_STATE_FILE:+"$KEYS_STATE_FI
   if [[ -n "${SIGNUP_DAILY_LIMIT:-}" ]]; then
     echo "SIGNUP_DAILY_LIMIT: $(yaml_env_value "$SIGNUP_DAILY_LIMIT")"
   fi
+  if [[ -n "${TRIAL_ENABLED:-}" ]]; then
+    echo "TRIAL_ENABLED: $(yaml_env_value "$TRIAL_ENABLED")"
+  fi
+  if [[ -n "${TRIAL_DAILY_LIMIT:-}" ]]; then
+    echo "TRIAL_DAILY_LIMIT: $(yaml_env_value "$TRIAL_DAILY_LIMIT")"
+  fi
   echo "AUTH_USER: $(yaml_env_value "$AUTH_USER")"
   echo "ATTACHMENT_GCS_BUCKET: $(yaml_env_value "$ATTACHMENT_GCS_BUCKET")"
 } >"$ENV_VARS_FILE"
@@ -645,6 +654,8 @@ echo "Sessions purge (recommended when logins are rare; daily 03:20 Asia/Tokyo P
 echo "  GCP_PROJECT=${GCP_PROJECT} PUBLIC_ORIGIN=${PUBLIC_ORIGIN} ./scripts/ensure-sessions-purge-scheduler.sh"
 echo "AI chat pending images purge (recommended; daily 03:40 Asia/Tokyo POST /api/ai-chat-images/purge; TTL 24h):"
 echo "  GCP_PROJECT=${GCP_PROJECT} PUBLIC_ORIGIN=${PUBLIC_ORIGIN} ./scripts/ensure-ai-chat-images-purge-scheduler.sh"
+echo "Trials purge (REQUIRED with TRIAL_ENABLED=true; hourly POST /api/trials/purge; the login page promises deletion after 24 hours):"
+echo "  GCP_PROJECT=${GCP_PROJECT} PUBLIC_ORIGIN=${PUBLIC_ORIGIN} ./scripts/ensure-trials-purge-scheduler.sh"
 echo "Archive (daily 03:30 Asia/Tokyo POST /api/archive/auto-archive):"
 echo "  GCP_PROJECT=${GCP_PROJECT} PUBLIC_ORIGIN=${PUBLIC_ORIGIN} ./scripts/ensure-archive-scheduler.sh"
 echo "Recurring run (every 15m POST /api/recurring/run):"
