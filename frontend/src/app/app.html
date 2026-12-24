@@ -358,7 +358,11 @@
       </aside>
     }
     <div class="app-main">
-      <router-outlet />
+      @if (showNoProject()) {
+        <app-no-project />
+      } @else {
+        <router-outlet />
+      }
     </div>
   </div>
   <app-back-to-top [aiChatFab]="showAiChatFab()" [dockOpen]="dockOpen()" />

@@ -24,6 +24,8 @@ import { FavoritesSession, displayFavoriteTitle } from './favorites-session';
 import { HeaderMenuSession } from './header-menu-session';
 import { HeaderMenu } from './header-menu.component';
 import { ProjectSession } from './project-session';
+import { routeNeedsProject } from './needs-project';
+import { NoProject } from './no-project';
 import { ItemSearch } from './item-search';
 import { TodoCount } from './todo-count';
 import { ProjectSwitcher } from './project-switcher';
@@ -40,7 +42,7 @@ import {
 
 @Component({
   selector: 'app-root',
-  imports: [SidebarHistoryMenu, RouterLink, RouterLinkActive, RouterOutlet, HeaderMenu, ProjectSwitcher, ItemSearch, TodoCount, AiChatFab, BackToTop],
+  imports: [SidebarHistoryMenu, RouterLink, RouterLinkActive, RouterOutlet, HeaderMenu, ProjectSwitcher, ItemSearch, TodoCount, AiChatFab, BackToTop, NoProject],
   templateUrl: './app.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './app.css',
@@ -63,6 +65,12 @@ export class App implements OnInit {
     const s = this.auth.status();
     return s === 'authenticated' || s === 'error';
   });
+
+  private readonly needsProject = signal(false);
+  /** プロジェクトが無い間は、必要な画面を外して案内を出す。画面が無くなるので、その要求も止まる。 */
+  readonly showNoProject = computed(
+    () => this.needsProject() && this.projectSession.hasNoProjects(),
+  );
 
   /** 専用の AI チャット画面は、左メニューを出さず横幅いっぱいに使う（#374） */
   readonly showSidebar = computed(() => !isAiChatPageRoute(this.routeUrl()));
@@ -198,6 +206,7 @@ export class App implements OnInit {
       .subscribe((e) => {
         this.loginPath.set(e.urlAfterRedirects.split('?')[0] === '/login');
         this.routeUrl.set(e.urlAfterRedirects);
+        this.needsProject.set(routeNeedsProject(this.router.routerState.snapshot.root));
         if (!this.showSidebar()) this.cancelSidebarResize();
       });
     this.auth.ensureMe().subscribe({
