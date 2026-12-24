@@ -1,6 +1,6 @@
 import { provideRouter } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
-import { of, throwError } from 'rxjs';
+import { delay, of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Api } from './api';
 import { Board } from './board';
@@ -127,6 +127,18 @@ describe('Board mobile column select', () => {
       'select[aria-label="表示するステータス"]',
     ) as HTMLSelectElement;
     expect(select.disabled).toBe(true);
+  });
+
+  it('mobile: shows the saved column when the columns arrive after the select', async () => {
+    matchMediaMatches = true;
+    const late = of(sample({ cardLayout: 'pack', mobileBoardColumnId: 2 })).pipe(delay(1));
+    const f = mount({ board: () => late });
+    await vi.waitUntil(() => f.componentInstance.data().columns.length > 0);
+    f.detectChanges();
+    const select: HTMLSelectElement = f.nativeElement.querySelector(
+      'select[aria-label="表示するステータス"]',
+    );
+    expect(select.value).toBe('2');
   });
 
   it('mobile: change persists and rolls back on failure', async () => {
