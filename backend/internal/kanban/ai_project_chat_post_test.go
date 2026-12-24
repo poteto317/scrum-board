@@ -16,7 +16,7 @@ func admissionHandler(lim AIRateLimiter) handler {
 	return handler{
 		repo:           fresh(),
 		projectChatter: &fakeProjectChatter{fn: answers("ok", 1, 1)},
-		projectChats:   newUserInFlight(),
+		projectChats:   newInFlight[int64](),
 		slots:          make(chan struct{}, 1),
 		rateLimiter:    lim,
 	}

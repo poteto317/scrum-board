@@ -15,7 +15,7 @@ type handler struct {
 	formatter           ItemFormatter
 	chatter             ItemChatter
 	projectChatter      ProjectChatter
-	projectChats        *userInFlight
+	projectChats        *inFlight[int64]
 	slots               chan struct{}
 	publicOrigin        string
 	firebasePublic      *FirebasePublicConfig
@@ -255,7 +255,7 @@ func NewHandler(repo Repository, opts ...Option) http.Handler {
 	h := handler{
 		repo:          repo,
 		slots:         make(chan struct{}, maxConcurrentFormats),
-		projectChats:  newUserInFlight(),
+		projectChats:  newInFlight[int64](),
 		blobs:         UnavailableBlobStorage{},
 		rateLimiter:   NewNoopAIRateLimiter(),
 		loginAttempts: NewMemoryLoginAttemptLimiter(),
