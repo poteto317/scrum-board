@@ -577,7 +577,7 @@ paths:
         schema:
           type: integer
           format: int64
-        description: このプロジェクトで使える列だけを返す（省略時は全列）。settings の activeProjectId は指定に関わらず使用中のプロジェクト
+        description: このプロジェクトの列と設定を返す（省略時は使用中のプロジェクト）。settings の activeProjectId は指定に関わらず使用中のプロジェクト
       description: |
         アイテム本体を除いた列一覧とボード設定のみを返す（ETag 対応）。
         ETag は応答ボディの SHA-256。サーバーは変更のたびに進む「ボードの版」を覚えておき、前回の応答から版が変わっていなければ、ボディを読み直さずに 304 を返す（閲覧者・パス・クエリごと、最長 60 秒）。アクセス権の変更を含む通常の書き込み（版を進めないルートを除く）で版が進むので、権限を失ったあとに 304 を返すことは通常ない。版の更新に失敗したときや DB を直接書き換えたときは、最長 60 秒ずれうる。詳細は docs/api.md「ETag と 304」。
@@ -621,7 +621,7 @@ paths:
         schema:
           type: integer
           format: int64
-        description: 変更するボードのプロジェクト。今は使えるかを確かめるだけで、cardLayout と mobileBoardColumnId の変更は全プロジェクトに効く
+        description: cardLayout と mobileBoardColumnId を変えるプロジェクト（省略時は使用中のプロジェクト）。activeProjectId と passwordMaxAgeDays はプロジェクトに関わらない
       responses:
         '200':
           description: 成功。応答に items がある場合（free→pack など）は、呼び出し元が閲覧可能なアイテムのみを含む
@@ -659,6 +659,7 @@ paths:
                 mobileBoardColumnId:
                   type: integer
                   nullable: true
+                  description: 携帯の画面で最初に開く列。対象のプロジェクトの列の id だけを指定できる
                 activeProjectId:
                   type: integer
                   format: int64
@@ -679,7 +680,7 @@ paths:
         schema:
           type: integer
           format: int64
-        description: 列を足すプロジェクト。今は使えるかを確かめるだけで、列は全プロジェクトに足される
+        description: 列を足すプロジェクト（省略時は使用中のプロジェクト）
       responses:
         '201':
           description: 作成成功
@@ -700,7 +701,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '409':
-          description: 列名重複
+          description: そのプロジェクトに同じ名前の列がある
           content:
             application/json:
               schema:
@@ -756,55 +757,7 @@ paths:
                 projectId:
                   type: integer
                   format: int64
-                  description: 指定時は対象プロジェクトの全表示列だけを並べ替え、非表示列の位置を維持する。
-  /api/columns/{id}/projects:
-    put:
-      summary: ステータスの表示対象プロジェクトを置き換える（管理者）
-      operationId: put_api_columns_id_projects
-      parameters:
-      - in: path
-        name: id
-        required: true
-        schema: {type: integer, format: int64, minimum: 1}
-      security:
-      - cookieAuth: []
-      - apiKeyAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [projectIds]
-              properties:
-                projectIds:
-                  type: array
-                  uniqueItems: true
-                  description: 空配列は全プロジェクト共通。Todo は共通に限る。
-                  items: {type: integer, format: int64, minimum: 1}
-      responses:
-        '200':
-          description: 保存後の列。共通の場合は projectIds を省略する。
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [id, name, position]
-                properties:
-                  id: {type: integer, format: int64}
-                  name: {type: string}
-                  position: {type: integer}
-                  projectIds:
-                    type: array
-                    items: {type: integer, format: int64}
-        '400':
-          description: 列またはプロジェクトの指定が不正
-        '401':
-          description: 未認証
-        '403':
-          description: 管理者権限が必要
-        '409':
-          description: 対象外のプロジェクトで既存アイテムまたは定期ルールが使用中
+                  description: 列を並べ替えるプロジェクト（省略時は使用中のプロジェクト）。columnIds はそのプロジェクトの列を過不足なく並べたもの。
   /api/command-template-defaults:
     get:
       summary: 新規アイテム初期テンプレート
@@ -3203,8 +3156,10 @@ paths:
                   type: string
                 columnId:
                   type: integer
+                  description: アイテムのプロジェクト（projectId も送るなら移動先）の列の id
                 projectId:
                   type: integer
+                  description: 移動先のプロジェクト。columnId を省くと、移動先の同じ名前の列に入る。無ければ Todo に入る
                 prUrls:
                   type: array
                   items:
@@ -3841,6 +3796,7 @@ paths:
     post:
       summary: プロジェクト作成
       operationId: post_api_projects
+      description: 標準の 5 列（Todo、Doing、Review、Done、Close）を持つプロジェクトを作る。
       responses:
         '201':
           description: 作成成功
@@ -3943,7 +3899,7 @@ paths:
     delete:
       summary: プロジェクト削除
       operationId: delete_api_projects_id
-      description: 作成者と管理者だけが削除できる。プロジェクトのラベルも消える。
+      description: 作成者と管理者だけが削除できる。プロジェクトのラベル、列、表示の設定も消える。
       responses:
         '204':
           description: 削除成功（本文なし）
