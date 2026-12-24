@@ -2344,7 +2344,8 @@ describe('ProjectAiChat', () => {
       const getAICredits = vi
         .fn()
         .mockReturnValueOnce(of({ ...okCredits, configured: false }))
-        .mockReturnValueOnce(throwError(() => ({ status: 500 })));
+        .mockReturnValueOnce(throwError(() => ({ status: 500 })))
+        .mockReturnValue(of(okCredits));
       const { c, api } = setup({ getAICredits });
       expect(c.composeBlocked()).toBe(true);
       c.reload();
@@ -3667,5 +3668,149 @@ describe('チャットからTodoを作成', () => {
     expect(api.createItem).not.toHaveBeenCalled();
     if (change !== 'destroy') f.detectChanges();
     expect(meta.observed).toBe(false);
+  });
+});
+
+describe('今日の残り件数', () => {
+  const quota = (remaining: number) => ({ limit: 20, used: 20 - remaining, remaining });
+  const withDaily = (chat: number, format = 20): AICredits => ({
+    ...okCredits,
+    daily: { resetAt: '2026-12-25T00:00:00+09:00', chat: quota(chat), format: quota(format) },
+  });
+  const refusedMessage =
+    'AIに聞くのは1日20件までです。12月25日0時（日本時間）から、また使えます。';
+  const refused = { status: 429, error: { code: 'ai_daily_limit', message: refusedMessage } };
+  const daily = (f: Fixture) => f.nativeElement.querySelector('#ai-chat-daily');
+  beforeEach(() => {
+    setAiChatReopenModeReadOverrideForTests('latest');
+    URL.createObjectURL = vi.fn(() => 'blob:new');
+    URL.revokeObjectURL = vi.fn();
+  });
+  afterEach(() => {
+    setAiChatReopenModeReadOverrideForTests(null);
+    TestBed.resetTestingModule();
+  });
+
+  it('入力欄と結び、件数が変わっても読み上げない', () => {
+    const { f } = setup({ getAICredits: vi.fn(() => of(withDaily(17))) });
+    expect(daily(f)?.textContent).toBe('AIに聞く: 今日はあと17件');
+    expect(input(f)?.getAttribute('aria-describedby')).toBe('ai-chat-daily');
+    expect(daily(f)?.hasAttribute('role')).toBe(false);
+    expect(daily(f)?.hasAttribute('aria-live')).toBe(false);
+  });
+
+  it('Todo の作成では校正の残りを出し、使い切ったら校正の案内と替える', () => {
+    const { f, c } = setup({ getAICredits: vi.fn(() => of(withDaily(17, 5))) });
+    todoToggle(f).click();
+    f.detectChanges();
+    expect(daily(f)?.textContent).toBe('AIでの校正: 今日はあと5件');
+    expect(text(f)).toContain('タイトルと説明をAIで校正します');
+    c.credits.set(withDaily(17, 0));
+    f.detectChanges();
+    expect(daily(f)?.textContent).toBe(
+      'AIでの校正: 今日の20件は使い切りました。原文のまま作成します。',
+    );
+    expect(text(f)).not.toContain('タイトルと説明をAIで校正します');
+  });
+
+  it.each([
+    ['上限の無い人', () => of({ ...okCredits, daily: null })],
+    ['前の版の応答', () => of(okCredits)],
+    ['読み込みの失敗', () => httpError(500)],
+  ])('%s では出さず、送れる', (_name, getAICredits) => {
+    const { f, c, api } = setup({ getAICredits: vi.fn(getAICredits) });
+    expect(daily(f)).toBeNull();
+    expect(input(f)?.hasAttribute('aria-describedby')).toBe(false);
+    c.draft.set('質問');
+    c.send();
+    expect(api.postProjectAIChat).toHaveBeenCalledOnce();
+  });
+
+  it('AI が使えない案内が出ているときは出さない', () => {
+    const { f } = setup({
+      getAICredits: vi.fn(() => of({ ...withDaily(17), configured: false })),
+    });
+    expect(daily(f)).toBeNull();
+  });
+
+  it('0 件の表示でも送信は止めない（断るのはサーバー）', () => {
+    const { f, c, api } = setup({ getAICredits: vi.fn(() => of(withDaily(0))) });
+    expect(daily(f)?.textContent).toContain('12月25日0時（日本時間）から、また使えます。');
+    c.draft.set('質問');
+    c.send();
+    expect(api.postProjectAIChat).toHaveBeenCalledOnce();
+  });
+
+  it.each(['成功', '失敗'])('送信の%sの後に読み直し、その間も表示・入力・待機中の送信を止めない', (end) => {
+    const reload = new Subject<AICredits>();
+    const getAICredits = vi.fn().mockReturnValueOnce(of(withDaily(17))).mockReturnValue(reload);
+    const first = new Subject<ProjectAIChatPostResponse>();
+    const second = new Subject<ProjectAIChatPostResponse>();
+    const postProjectAIChat = vi.fn().mockReturnValueOnce(first).mockReturnValueOnce(second);
+    const { f, c } = setup({ getAICredits, postProjectAIChat });
+    for (const message of ['一', '二']) {
+      c.draft.set(message);
+      c.send();
+    }
+    if (end === '成功') first.next(posted);
+    else first.error({ status: 502 });
+    f.detectChanges();
+    expect(getAICredits).toHaveBeenCalledTimes(2);
+    expect(postProjectAIChat).toHaveBeenCalledTimes(2);
+    expect(daily(f)?.textContent).toBe('AIに聞く: 今日はあと17件');
+    expect(input(f)?.disabled).toBe(false);
+    reload.next(withDaily(16));
+    f.detectChanges();
+    expect(daily(f)?.textContent).toBe('AIに聞く: 今日はあと16件');
+  });
+
+  it('読み直しに失敗したら、前の値を残す', () => {
+    const getAICredits = vi
+      .fn()
+      .mockReturnValueOnce(of(withDaily(17)))
+      .mockReturnValue(throwError(() => ({ status: 500 })));
+    const { f, c } = setup({ getAICredits });
+    c.draft.set('質問');
+    c.send();
+    f.detectChanges();
+    expect(getAICredits).toHaveBeenCalledTimes(2);
+    expect(daily(f)?.textContent).toBe('AIに聞く: 今日はあと17件');
+  });
+
+  it('最初の読み込みを Todo の後の読み直しが追い越しても、入力できるようになる', () => {
+    const getAICredits = vi
+      .fn()
+      .mockReturnValueOnce(new Subject<AICredits>())
+      .mockReturnValue(of(withDaily(17)));
+    const { c } = setup({ getAICredits });
+    expect(c.creditsLoading()).toBe(true);
+    c.todoMode.set(true);
+    c.draft.set('下書き');
+    c.send();
+    expect(c.creditsLoading()).toBe(false);
+    expect(c.composeInactive()).toBe(false);
+  });
+
+  it.each(['成功', '失敗'])('Todo の作成の%sの後も読み直す', (end) => {
+    const getAICredits = vi.fn(() => of(withDaily(0, 0)));
+    const { f, c, api } = setup({
+      getAICredits,
+      proofreadItem: vi.fn(() => throwError(() => refused)),
+      createItem: vi.fn(() => (end === '成功' ? of({ number: 5 }) : httpError(500))),
+    });
+    todoToggle(f).click();
+    c.draft.set('下書き');
+    c.send();
+    f.detectChanges();
+    expect(api.createItem).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ title: '下書き', description: '下書き' }),
+    );
+    expect(getAICredits).toHaveBeenCalledTimes(2);
+    expect(c.credits()).not.toBeNull();
+    if (end === '成功') {
+      expect(c.todoNotice()).toBe(
+        '今日のAIでの校正の上限に達したため、原文でTodo #5 を作成しました。',
+      );
+    }
   });
 });
