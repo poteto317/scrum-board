@@ -136,7 +136,7 @@ func (o oauthLogin) callback(w http.ResponseWriter, r *http.Request) {
 	if link {
 		// Anyone can make up a session and its state cookie, so check it before calling the provider:
 		// X charges for each lookup. linkAccount checks again, as the session can end meanwhile.
-		if _, err := o.repo.UserBySessionID(r.Context(), session, now); err != nil {
+		if _, err := o.linkActor(r, session, now); err != nil {
 			finish("failed")
 			return
 		}
@@ -178,10 +178,20 @@ func loginLocation(returnURL string) string {
 	return "/login?returnUrl=" + url.QueryEscape(returnURL)
 }
 
+// linkActor is who the session belongs to. A trial may link nothing: the callback does not go through
+// trialGate, which refuses the start of a link.
+func (o oauthLogin) linkActor(r *http.Request, session string, now time.Time) (User, error) {
+	actor, err := o.repo.UserBySessionID(r.Context(), session, now)
+	if err == nil && actor.Trial != nil {
+		return User{}, ErrUnauthorized
+	}
+	return actor, err
+}
+
 // linkAccount links the outside account to the session's user and returns the result to show.
 func (o oauthLogin) linkAccount(r *http.Request, session, subject string, now time.Time) string {
 	p := o.provider
-	actor, err := o.repo.UserBySessionID(r.Context(), session, now)
+	actor, err := o.linkActor(r, session, now)
 	if err != nil {
 		return "failed"
 	}

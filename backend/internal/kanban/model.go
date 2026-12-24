@@ -477,6 +477,15 @@ type Repository interface {
 	// from normalizeSignUp. It returns ErrSignUpNetworkLimit, ErrSignUpDailyLimit or ErrSignUpBusy, or
 	// ErrLoginNameTaken for a name that is not available (see loginNameUnavailable).
 	SignUpUser(ctx context.Context, in UserCreateInput, ipBucket string, quota AccountQuota, now time.Time) (User, error)
+	// StartTrial creates a temporary member account (User.Trial is set) for the network ipBucket. It returns
+	// ErrTrialNetworkLimit, ErrTrialDailyLimit or ErrTrialBusy.
+	StartTrial(ctx context.Context, ipBucket string, quota AccountQuota, now time.Time) (User, error)
+	// CountTrialWrite counts a request of a trial that changes something, or returns ErrTrialWriteLimit.
+	CountTrialWrite(ctx context.Context, userID int64) error
+	// PurgeTrials deletes the trials that ended by endedBy (nil: every trial) with all they made, at most
+	// max of them (0: no limit), and returns how many it deleted. One that fails does not stop the others.
+	PurgeTrials(ctx context.Context, endedBy *time.Time, max int) (int64, error)
+	// UpdateUser and AddProjectMember return ErrNotFound for a trial account.
 	UpdateUser(context.Context, int64, UserPatch, int64) (User, error)
 	InsertSecurityAuditEvent(context.Context, SecurityAuditEvent) error
 	ListSecurityAuditEvents(context.Context, int) ([]SecurityAuditEvent, error)

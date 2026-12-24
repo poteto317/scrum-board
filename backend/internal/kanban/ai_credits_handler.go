@@ -63,6 +63,9 @@ func (h handler) replyAICredits(w http.ResponseWriter, r *http.Request) {
 	}
 	// configured matches GET /api/ai/usage (chatter wired when ANTHROPIC_API_KEY is set).
 	view := BuildAICreditsView(u, h.chatter != nil)
+	if callerOnTrial(r) {
+		view = trialAICredits(view)
+	}
 	if view.Daily, err = h.aiDailyView(r.Context()); err != nil {
 		fail(w, err)
 		return

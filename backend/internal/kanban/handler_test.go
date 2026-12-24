@@ -40,8 +40,9 @@ type memoryRepo struct {
 	cardTemplateIDs      map[int64][]int64
 	defaultTemplateIDs   []int64
 	settings             BoardSettings
-	userActive           map[int64]int64 // user_active_projects
-	signups              []memorySignUp  // user_signups
+	userActive           map[int64]int64        // user_active_projects
+	signups              []memorySignUp         // user_signups
+	trials               map[int64]*memoryTrial // trial_users, by user
 	createSessionFail    error
 	// members is project_members: project ids by user. nil puts everyone in every project, which is
 	// what the tests that are not about membership expect.
@@ -925,13 +926,23 @@ func (m *memoryRepo) ReorderBacklog(ctx context.Context, cardIDs []int64) ([]Ite
 	return changed, nil
 }
 
-// withMemberProjects mirrors MySQLRepository.withMemberProjects.
-func (m *memoryRepo) withMemberProjects(u User) User {
+// withProjectAccess mirrors MySQLRepository.withProjectAccess.
+func (m *memoryRepo) withProjectAccess(u User) User {
 	ids := m.members[u.ID]
 	if m.members == nil {
 		for _, p := range m.projects {
 			ids = append(ids, p.ID)
 		}
+	}
+	if u.Role == RoleAdmin {
+		ids = nil
+		for _, p := range m.projects {
+			if m.madeByTrial(p) {
+				ids = append(ids, p.ID)
+			}
+		}
+		u.trialProjects = someProjects(ids).ids
+		return u
 	}
 	u.memberOf = someProjects(ids)
 	return u
@@ -956,7 +967,7 @@ func (m *memoryRepo) ListProjectMembers(_ context.Context, projectID int64) ([]U
 }
 
 func (m *memoryRepo) AddProjectMember(_ context.Context, projectID, userID int64) (bool, error) {
-	if !m.validProject(projectID) || !slices.ContainsFunc(m.users, func(u User) bool { return u.ID == userID }) {
+	if !m.validProject(projectID) || !slices.ContainsFunc(m.users, func(u User) bool { return u.ID == userID && u.Trial == nil }) {
 		return false, ErrNotFound
 	}
 	members := m.memberIDs()
@@ -1152,7 +1163,8 @@ func (m *memoryRepo) DeleteProject(ctx context.Context, id int64) error {
 			n++
 		}
 	}
-	if n > 0 || len(m.projects) <= 1 {
+	others := slices.DeleteFunc(slices.Clone(m.projects), func(p Project) bool { return p.ID == id || m.madeByTrial(p) })
+	if n > 0 || len(others) == 0 {
 		return ErrProjectConflict
 	}
 	maps.DeleteFunc(m.userActive, func(_, projectID int64) bool { return projectID == id })

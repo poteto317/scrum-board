@@ -365,7 +365,7 @@ func (h handler) patchItemACL(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	attachPRTitles(r.Context(), h.prTitleResolver, &updated)
+	attachPRTitles(r.Context(), h.prTitlesFor(r), &updated)
 	reply(w, 200, updated)
 }
 

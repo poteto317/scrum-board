@@ -34,6 +34,9 @@ func (h handler) publicConfig(w http.ResponseWriter, _ *http.Request) {
 	if h.signUpConfig.Enabled {
 		out["signup"] = true
 	}
+	if h.trialConfig.Enabled {
+		out["trial"] = true
+	}
 	if h.firebasePublic != nil {
 		out["firebase"] = h.firebasePublic
 	}

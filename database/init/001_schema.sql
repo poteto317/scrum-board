@@ -133,6 +133,16 @@ CREATE TABLE IF NOT EXISTS user_signups (
  INDEX user_signups_created_at (created_at),
  CONSTRAINT fk_user_signups_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+CREATE TABLE IF NOT EXISTS trial_users (
+ user_id BIGINT NOT NULL PRIMARY KEY,
+ ip_bucket VARCHAR(64) NOT NULL DEFAULT '',
+ created_at DATETIME(6) NOT NULL,
+ expires_at DATETIME(6) NOT NULL,
+ writes INT NOT NULL DEFAULT 0,
+ INDEX trial_users_created_at (created_at),
+ INDEX trial_users_expires_at (expires_at),
+ CONSTRAINT fk_trial_users_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 CREATE TABLE IF NOT EXISTS user_list_filters (
  user_id BIGINT NOT NULL,
  project_id BIGINT NOT NULL,

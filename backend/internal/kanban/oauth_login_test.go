@@ -749,3 +749,30 @@ func TestOAuthLimitsAreSeparate(t *testing.T) {
 		}
 	}
 }
+
+// The callback does not go through trialGate, and the cookie with the state is the visitor's to make.
+func TestOAuthCallbackLinksNoTrial(t *testing.T) {
+	forEachOAuthCase(t, func(t *testing.T, c oauthCase) {
+		enable := c.enable
+		c.enable = func(o *oauthTest) []Option {
+			return append(enable(o), WithTrial(TrialConfig{Enabled: true, PerDay: 50}))
+		}
+		o := newOAuthTest(t, c)
+		session := memberSession(t, o.repo)
+		member := &o.repo.users[len(o.repo.users)-1]
+		callback := func(trial *Trial) string {
+			member.Trial = nil
+			f := o.start(t, session)
+			member.Trial = trial
+			_, to := o.callback(f.good(), session, f.cookie)
+			return to
+		}
+		trial := newTrial(*o.now)
+		if to := callback(&trial); to != c.linkFailed || o.calls != 0 || len(o.repo.githubIDs)+len(o.repo.oauthSubjects) != 0 {
+			t.Fatal("a trial", to, o.calls)
+		}
+		if to := callback(nil); to != c.linked || o.calls == 0 {
+			t.Fatal("a member", to, o.calls)
+		}
+	})
+}

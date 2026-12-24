@@ -191,8 +191,9 @@ func lockSharedColumns(ctx context.Context, tx *sql.Tx) ([]sharedColumn, error) 
 	return out, rows.Err()
 }
 
-func queryIDs(ctx context.Context, tx *sql.Tx, query string, args ...any) ([]int64, error) {
-	rows, err := tx.QueryContext(ctx, query, args...)
+// queryIDs returns the ids of a query that selects only them.
+func queryIDs(ctx context.Context, q dbQuerier, query string, args ...any) ([]int64, error) {
+	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
