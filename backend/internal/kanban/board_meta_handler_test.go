@@ -3,7 +3,10 @@ package kanban
 import (
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -136,20 +139,115 @@ func TestBoardMetaAllowsNonAdminUser(t *testing.T) {
 	}
 }
 
-func TestBoardMetaIgnoresInvalidProjectID(t *testing.T) {
-	h := NewHandler(fresh())
-	base := request(h, "GET", "/api/board/meta", "")
-	if base.Code != 200 {
-		t.Fatalf("status=%d", base.Code)
+// scopedColumnsRepo has project 2 next to the active project 1, one column for each and three for both.
+func scopedColumnsRepo() *memoryRepo {
+	m := fresh()
+	m.projects = append(m.projects, Project{ID: 2, Name: "two", Position: 1})
+	m.columns = append(m.columns,
+		Column{ID: 4, Name: "OnlyOne", Position: 4, ProjectIDs: []int64{1}},
+		Column{ID: 5, Name: "OnlyTwo", Position: 5, ProjectIDs: []int64{2}})
+	return m
+}
+
+func boardMetaOf(t *testing.T, h http.Handler, query string) BoardMeta {
+	t.Helper()
+	w := request(h, "GET", "/api/board/meta"+query, "")
+	var meta BoardMeta
+	if err := json.Unmarshal(w.Body.Bytes(), &meta); w.Code != 200 || err != nil {
+		t.Fatalf("%s = %d %s (%v)", query, w.Code, w.Body, err)
 	}
-	for _, q := range []string{"?projectId=abc", "?projectId=999999", "?projectId=-1", "?projectId=1&projectId=2"} {
-		w := request(h, "GET", "/api/board/meta"+q, "")
-		if w.Code != 200 {
-			t.Fatalf("%s status=%d body=%s", q, w.Code, w.Body)
-		}
-		if w.Body.String() != base.Body.String() {
-			t.Fatalf("%s body differs:\n%s\n%s", q, w.Body, base.Body)
-		}
+	return meta
+}
+
+func columnIDs(cols []Column) []int64 {
+	ids := []int64{}
+	for _, c := range cols {
+		ids = append(ids, c.ID)
+	}
+	return ids
+}
+
+func TestBoardMetaForProject(t *testing.T) {
+	m := scopedColumnsRepo()
+	m.settings.MobileBoardColumnID = 4
+	h := NewHandler(m)
+	two := boardMetaOf(t, h, "?projectId=2")
+	if got := columnIDs(two.Columns); !slices.Equal(got, []int64{1, 2, 3, 5}) {
+		t.Errorf("columns = %v", got)
+	}
+	if two.Settings.ActiveProjectID != 1 {
+		t.Errorf("active project = %d, want the stored one", two.Settings.ActiveProjectID)
+	}
+	if two.Settings.MobileBoardColumnID != 1 {
+		t.Errorf("mobile column = %d, want one of the project", two.Settings.MobileBoardColumnID)
+	}
+	all := boardMetaOf(t, h, "")
+	if got := columnIDs(all.Columns); !slices.Equal(got, []int64{1, 2, 3, 4, 5}) || all.Settings.MobileBoardColumnID != 4 {
+		t.Errorf("without projectId = %v, mobile column %d", got, all.Settings.MobileBoardColumnID)
+	}
+}
+
+func TestBoardMetaForProjectAfterAColumnLeavesIt(t *testing.T) {
+	h := NewHandler(scopedColumnsRepo())
+	const path = "/api/board/meta?projectId=2"
+	etag := request(h, "GET", path, "").Header().Get("ETag")
+	if w := requestWithETag(h, "GET", path, etag); w.Code != 304 {
+		t.Fatalf("unchanged = %d", w.Code)
+	}
+	if w := request(h, "PUT", "/api/columns/5/projects", `{"projectIds":[1]}`); w.Code != 200 {
+		t.Fatalf("move the column = %d %s", w.Code, w.Body)
+	}
+	w := requestWithETag(h, "GET", path, etag)
+	if w.Code != 200 || strings.Contains(w.Body.String(), "OnlyTwo") {
+		t.Errorf("= %d %s, want an answer without the column", w.Code, w.Body)
+	}
+}
+
+// Columns and settings are still shared: projectId is only checked, before anything is written.
+func TestColumnAndSettingsRoutesCheckProjectID(t *testing.T) {
+	routes := []struct{ method, path, body string }{
+		{"GET", "/api/board/meta", ""},
+		{"POST", "/api/columns", `{"name":"New"}`},
+		{"PATCH", "/api/board/settings", `{"cardLayout":"free"}`},
+	}
+	for _, rt := range routes {
+		t.Run(rt.method+" "+rt.path, func(t *testing.T) {
+			m := scopedColumnsRepo()
+			h := NewHandler(m)
+			before := outsiderState(m)
+			settings := m.settings
+			for _, q := range []string{"?projectId=999", "?projectId=0", "?projectId=-1", "?projectId=x", "?projectId=", "?projectId=1&projectId=2"} {
+				w := request(h, rt.method, rt.path+q, rt.body)
+				if want := request(h, "GET", "/api/board"+q, ""); w.Code != 400 || w.Body.String() != want.Body.String() {
+					t.Errorf("%s = %d %s, want 400 %s", q, w.Code, w.Body, want.Body)
+				}
+			}
+			if !reflect.DeepEqual(outsiderState(m), before) || m.settings != settings {
+				t.Error("a refused request changed something")
+			}
+			scoped, plain := request(NewHandler(scopedColumnsRepo()), rt.method, rt.path+"?projectId=1", rt.body), request(NewHandler(scopedColumnsRepo()), rt.method, rt.path, rt.body)
+			if scoped.Code >= 300 || scoped.Code != plain.Code {
+				t.Errorf("projectId=1 = %d %s, want %d", scoped.Code, scoped.Body, plain.Code)
+			}
+			if rt.method != "GET" && scoped.Body.String() != plain.Body.String() {
+				t.Errorf("projectId=1 answers %s, want %s", scoped.Body, plain.Body)
+			}
+		})
+	}
+}
+
+// The outsider names a project of others in the query, and something harmless in the body.
+func TestOutsiderCannotNameAProjectForSharedSettings(t *testing.T) {
+	m, h, outsider := outsiderFixture(t, 2)
+	send := func(query string) *httptest.ResponseRecorder {
+		return requestWithCookie(h, "PATCH", "/api/board/settings"+query, `{"cardLayout":"free"}`, outsider)
+	}
+	others, missing := send("?projectId=2"), send("?projectId=9999")
+	if others.Code != 400 || others.Body.String() != missing.Body.String() {
+		t.Errorf("= %d %s, want the answer for a missing project: %d %s", others.Code, others.Body, missing.Code, missing.Body)
+	}
+	if m.settings.CardLayout != CardLayoutPack {
+		t.Error("the refused request changed the layout")
 	}
 }
 

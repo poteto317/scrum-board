@@ -76,6 +76,8 @@ var outsiderCases = map[string]outsiderCase{
 	"GET /api/sprints":                                                   {path: "/api/sprints?projectId={P}"},
 	"GET /api/sprints/{id}":                                              {path: "/api/sprints/{X}?projectId={P}"},
 	"GET /api/trash":                                                     {path: "/api/trash?projectId={P}"},
+	"GET /api/board/meta":                                                {path: "/api/board/meta?projectId={P}"},
+	"POST /api/columns":                                                  {path: "/api/columns?projectId={P}", body: `{"name":"x"}`},
 	"PATCH /api/board/settings":                                          {path: "/api/board/settings", body: `{"activeProjectId":{P}}`},
 	"PATCH /api/items/by-number/{number}/assignee":                       {path: "/api/items/by-number/{N}/assignee?projectId={P}", body: `{"assignee":"x"}`},
 	"PATCH /api/items/by-number/{number}/comments/{id}":                  {path: "/api/items/by-number/{N}/comments/{X}?projectId={P}", body: `{"body":"x"}`},

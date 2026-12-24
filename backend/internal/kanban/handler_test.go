@@ -195,6 +195,19 @@ func (m *memoryRepo) BoardMeta(ctx context.Context) (BoardMeta, error) {
 	return BoardMeta{Columns: cols, Settings: m.resolvedSettings(ctx, cols)}, nil
 }
 
+func (m *memoryRepo) BoardMetaForProject(ctx context.Context, projectID int64) (BoardMeta, error) {
+	meta, err := m.BoardMeta(ctx)
+	if err != nil {
+		return BoardMeta{}, err
+	}
+	if !m.usableProject(ctx, projectID) {
+		return BoardMeta{}, ErrProject
+	}
+	meta.Columns = visibleColumns(meta.Columns, projectID)
+	meta.Settings.MobileBoardColumnID = resolveMobileBoardColumnID(meta.Settings.MobileBoardColumnID, meta.Columns)
+	return meta, nil
+}
+
 func (m *memoryRepo) ActiveProjectID(ctx context.Context) (int64, error) {
 	m.activeIDCalls.Add(1)
 	return m.resolvedActive(ctx), nil

@@ -2,7 +2,9 @@ package kanban
 
 import (
 	"context"
+	"errors"
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -95,5 +97,52 @@ ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)`, settingKeyActivePr
 	}
 	if !reflect.DeepEqual(columns, board.Columns) {
 		t.Fatalf("columns differ: %+v vs %+v", columns, board.Columns)
+	}
+}
+
+func TestBoardMetaForProjectMySQL(t *testing.T) {
+	r := MySQLRepository{DB: mysqlTestDB(t, "")}
+	ctx := context.Background()
+	other, err := r.CreateProject(ctx, "meta-other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	col, err := r.CreateColumn(ctx, "MetaOnlyOne")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.SetColumnProjects(ctx, col.ID, []int64{1}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := r.PatchBoardSettings(ctx, BoardSettingsPatch{MobileBoardColumnID: &col.ID, ActiveProjectID: new(int64(1))}); err != nil {
+		t.Fatal(err)
+	}
+	for _, pid := range []int64{1, other.ID} {
+		meta, err := r.BoardMetaForProject(ctx, pid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		board, err := r.BoardForProject(ctx, pid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(meta.Columns, board.Columns) || !reflect.DeepEqual(meta.Settings, board.Settings) {
+			t.Errorf("project %d: meta=%+v board columns=%+v settings=%+v", pid, meta, board.Columns, board.Settings)
+		}
+		if has := slices.Contains(columnIDs(meta.Columns), col.ID); has != (pid == 1) || meta.Settings.ActiveProjectID != 1 {
+			t.Errorf("project %d: has the column = %v, active project = %d", pid, has, meta.Settings.ActiveProjectID)
+		}
+		if !slices.Contains(columnIDs(meta.Columns), meta.Settings.MobileBoardColumnID) {
+			t.Errorf("project %d: mobile column %d is not one of %v", pid, meta.Settings.MobileBoardColumnID, columnIDs(meta.Columns))
+		}
+	}
+	for _, pid := range []int64{0, 999999} {
+		if _, err := r.BoardMetaForProject(ctx, pid); !errors.Is(err, ErrProject) {
+			t.Errorf("project %d = %v, want ErrProject", pid, err)
+		}
+	}
+	member := withUser(ctx, User{ID: 999, Role: RoleMember})
+	if _, err := r.BoardMetaForProject(member, other.ID); !errors.Is(err, ErrProject) {
+		t.Errorf("a stranger = %v, want ErrProject", err)
 	}
 }

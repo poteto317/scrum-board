@@ -254,6 +254,8 @@ type Repository interface {
 	Board(context.Context) (Board, error)
 	// BoardMeta returns the same columns and resolved settings as Board, without reading items.
 	BoardMeta(context.Context) (BoardMeta, error)
+	// BoardMetaForProject is BoardMeta with the columns of one project; the active project stays the stored one.
+	BoardMetaForProject(context.Context, int64) (BoardMeta, error)
 	// ActiveProjectID returns the resolved active project id (same rule as Board's
 	// settings.activeProjectId) reading only settings, the user's own choice and projects, not columns or items.
 	ActiveProjectID(context.Context) (int64, error)
