@@ -20,6 +20,15 @@
 - 使用中のプロジェクト（`activeProjectId`）は利用者ごとです。使えるプロジェクトが 1 つも無いときは `0` になり、`projectId` を省いた一覧の取得は空、アイテムなどの作成は 400（プロジェクトの作成はできます）、番号や id を指定する操作は 404 です。
 - `GET /api/users` は、管理者以外には自分と同じプロジェクトの参加者だけを返します。
 
+## ラベル
+
+ラベルは 1 つのプロジェクトに属します。`GET /api/labels?projectId={projectId}` で一覧、`POST /api/labels?projectId={projectId}` で作成します（省くと使用中のプロジェクト）。上限はプロジェクトごとに 200 件です。
+
+- アイテムの `labelIds` に指定できるのは、アイテムのプロジェクトのラベルだけです。それ以外は、存在しない id と同じ 400 になります。
+- アイテムの `projectId` を変えると、付いているラベルは移動先の同じ名前のラベルに替わります。無ければ、移動先に同じ名前と色で作ります。作ると 200 件を超えるときは、409 で移動しません。`labelIds` も送ると、引き継がずに、指定した移動先のラベルに置き換えます。
+- 名前や色の変更と削除ができるのは、そのプロジェクトの参加者と管理者です。それ以外には 404 を返します。
+- プロジェクトを削除すると、そのプロジェクトのラベルも消えます。
+
 ## アーカイブ
 
 `GET /api/archive?projectId={projectId}&limit={1..200}&before={itemId}` で閲覧可能なプロジェクト別アーカイブをページ単位で取得します（`limit` 省略時 50、`before` 省略で先頭。応答は `{items, nextBefore}`）。Done・Close から10日経過したアイテムは毎日 03:30（Asia/Tokyo）に自動アーカイブされ、`POST /api/items/{id}/unarchive?projectId={projectId}` で編集権限のあるユーザーが元の列（Done または Close）に戻せます。自動処理は Cloud Scheduler から `POST /api/archive/auto-archive` を呼び出し、`X-Scheduler-Token` を送信します。
