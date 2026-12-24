@@ -17,6 +17,12 @@
   cursor: pointer;
 }
 
+.mgr-note {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .mgr-error {
   margin: 10px 0 0;
   padding: 8px 10px;

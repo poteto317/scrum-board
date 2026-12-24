@@ -119,7 +119,7 @@ export function labelBadgeVars(color: string): Record<string, string> {
   };
 }
 
-/** Apply a workspace label update/delete to items immutably; keeps references when untouched. */
+/** Apply a label update/delete to items immutably; keeps references when untouched. */
 export function applyLabelCatalogChangeToItems<T extends { labels?: Label[] }>(
   items: readonly T[],
   change: LabelCatalogChange,

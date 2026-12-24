@@ -249,6 +249,25 @@ describe('ItemDetail after a move to another project', () => {
     expect(labelIds()).toEqual([22]);
   });
 
+  it('says what a move does to the labels, and changes nothing when the target is full', async () => {
+    const properties = harness.routeNativeElement!.querySelector('.properties')!;
+    expect(properties.textContent).toContain(
+      'ラベルは、移動先の同じ名前のラベルに替わります（色は移動先のものになります）。無ければ、移動先に同じ名前と色で作ります。',
+    );
+    fake.api.updateItem.mockReturnValueOnce(
+      throwError(() => ({
+        status: 409,
+        error: { message: '移動先のラベルが上限の200件を超える' },
+      })),
+    );
+    detail.moveToProject(2);
+    await settle();
+    expect(properties.querySelector('#detail-project-error')?.textContent).toContain(
+      '移動先のラベルが上限の200件を超える',
+    );
+    expect(detail.item()).toMatchObject({ projectId: 1, number: 3, labels: [LABEL[1]] });
+  });
+
   it('drops a poll sent before a move that failed, and gets the change on the next one', async () => {
     const late = new Subject<{ status: 'ok'; etag: string; body: Item }>();
     fake.server.change(18, { title: 'changed' });
