@@ -3,6 +3,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   OnInit,
+  computed,
   effect,
   inject,
   output,
@@ -23,6 +24,7 @@ import {
 } from './label';
 import { LabelsSession } from './labels-session';
 import { Modal } from './modal';
+import { ProjectSession } from './project-session';
 
 type LabelManagerForm = FormGroup<{
   name: FormControl<string>;
@@ -49,6 +51,11 @@ function createLabelForm(): LabelManagerForm {
 })
 export class LabelManagerDialog implements OnInit {
   readonly labelsSession = inject(LabelsSession);
+  private readonly projectSession = inject(ProjectSession);
+  /** The project whose labels are shown, which on the item detail may not be the active one. */
+  readonly projectName = computed(
+    () => this.projectSession.projects().find((p) => p.id === this.labelsSession.projectId())?.name,
+  );
   readonly closed = output<void>();
 
   readonly presets = LABEL_COLOR_PRESETS;

@@ -4,6 +4,8 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { LabelManagerDialog } from './label-manager-dialog';
 import { LabelsSession } from './labels-session';
+import { Project } from './models';
+import { ProjectSession } from './project-session';
 import { stubDialog } from './test/dialog-stub';
 
 describe('LabelManagerDialog', () => {
@@ -147,6 +149,24 @@ describe('LabelManagerDialog', () => {
     fx.detectChanges();
     http.expectOne('/api/labels?projectId=2').flush({ labels: [] });
     expect(closed).toBe(1);
+  });
+
+  it('names the project of the labels, not the active one, and nothing while it is unknown', () => {
+    const projects = TestBed.inject(ProjectSession);
+    projects.activeId.set(2);
+    const fx = TestBed.createComponent(LabelManagerDialog);
+    fx.detectChanges();
+    http.expectOne('/api/labels?projectId=1').flush({ labels: [] });
+    fx.detectChanges();
+    expect(fx.nativeElement.querySelector('.mgr-note')).toBeNull();
+    projects.projects.set([
+      { id: 1, name: '開発' },
+      { id: 2, name: '運用' },
+    ] as Project[]);
+    fx.detectChanges();
+    expect(fx.nativeElement.querySelector('.mgr-note').textContent).toBe(
+      '「開発」のラベルです。ほかのプロジェクトには影響しません。',
+    );
   });
 
   it('waits, and stays open, when it opens before the project is known', () => {

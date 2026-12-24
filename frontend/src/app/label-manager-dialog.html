@@ -19,6 +19,10 @@
       </button>
     </div>
 
+    @if (projectName(); as name) {
+      <p class="mgr-note">「{{ name }}」のラベルです。ほかのプロジェクトには影響しません。</p>
+    }
+
     @if (actionError()) {
       <p class="mgr-error" role="alert">{{ actionError() }}</p>
     }
