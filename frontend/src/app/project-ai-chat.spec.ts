@@ -3932,6 +3932,21 @@ describe('今日の残り件数', () => {
     expect(errorOf(f)?.length).toBeGreaterThan(refusedMessage.length);
   });
 
+  it('アップロードが失敗したら、処理中の案内は失敗の文に替わる', async () => {
+    const upload = new Subject<{ id: number; contentType: string; contentUrl: string }>();
+    const uploadProjectAIChatImage = vi.fn(() => upload);
+    const { c } = setup({ uploadProjectAIChatImage });
+    paste(c, 1);
+    await vi.waitFor(() => expect(uploadProjectAIChatImage).toHaveBeenCalledOnce());
+    c.draft.set('一');
+    c.send();
+    expect(c.error()).toBe(AI_CHAT_IMAGE_BUSY_HINT);
+    upload.error({ status: 500 });
+    await vi.waitFor(() => expect(c.imageBusy()).toBe(false));
+    expect(c.error()).not.toBe('');
+    expect(c.error()).not.toContain(AI_CHAT_IMAGE_BUSY_HINT);
+  });
+
   it('画像のアップロード中に編集の再送信が断られたら、画像を送れる新しいメッセージとして戻す', async () => {
     const reply = new Subject<ProjectAIChatPostResponse>();
     const upload = new Subject<{ id: number; contentType: string; contentUrl: string }>();
