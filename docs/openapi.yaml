@@ -641,6 +641,7 @@ paths:
                 activeProjectId:
                   type: integer
                   format: int64
+                  description: 使用中のプロジェクト。呼び出した利用者にだけ効く（API キーでは持ち主）。一度も選んでいない利用者は、利用者ごとに分ける前の共有の値を使う
                 passwordMaxAgeDays:
                   type: integer
                   minimum: 0

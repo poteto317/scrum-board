@@ -176,7 +176,7 @@ export function registerTools(server: McpServer, client: HttpClient): void {
   server.registerTool(
     'set_active_project',
     {
-      description: 'Set the active project',
+      description: 'Set the active project of the API key owner (other users are not affected)',
       inputSchema: { activeProjectId: positiveInt },
     },
     async (args) => safeTool(() => handlers.set_active_project(args)),
