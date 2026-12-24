@@ -713,8 +713,12 @@ export class ProjectAiChat implements OnChanges {
           ]);
         },
       });
-      // アップロードの間に、送信が断られた理由が入っていることがある
-      if (stillCurrent()) this.error.update((error) => error + result.message);
+      if (stillCurrent() && (result.message || dropped)) {
+        // アップロードの間に入った文のうち、送信が断られた理由は残し、処理中の案内は消す
+        this.error.update(
+          (error) => (error === AI_CHAT_IMAGE_BUSY_HINT ? '' : error) + result.message,
+        );
+      }
       if (stillCurrent() && dropped) this.addDroppedAttachmentsError(dropped);
     } finally {
       if (stillCurrent()) this.imageBusy.set(false);
