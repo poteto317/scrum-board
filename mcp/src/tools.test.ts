@@ -14,7 +14,7 @@ function createBoardMetaClient(metaResponse: MockApiResponse, postResponse?: Moc
   return {
     request: vi.fn(async (method: string, path: string) => {
       rejectFullBoardGet(method, path);
-      if (method === 'GET' && path === '/api/board/meta') {
+      if (method === 'GET' && path.split('?')[0] === '/api/board/meta') {
         return metaResponse;
       }
       if (method === 'POST' && path === '/api/items' && postResponse) {
@@ -160,6 +160,16 @@ describe('createToolHandlers', () => {
     expect(result.content[0]).toMatchObject({ text: 'network_error' });
   });
 
+  it.each([
+    [{}, '/api/board'],
+    [{ projectId: 7 }, '/api/board?projectId=7'],
+  ])('get_board %j requests %s', async (args, path) => {
+    const client = { request: vi.fn(async () => ({ ok: true, status: 200, data: { items: [] } })) };
+    const result = await createToolHandlers(client as HttpClient).get_board(args);
+    expect(result.isError).toBeUndefined();
+    expect(client.request.mock.calls).toEqual([['GET', path]]);
+  });
+
   it('create_item resolves column name and POSTs item', async () => {
     const created = { id: 10, number: 3, title: 'New', columnId: 2 };
     const client = createBoardMetaClient(
@@ -176,7 +186,7 @@ describe('createToolHandlers', () => {
     expect(result.isError).toBeUndefined();
     expect(result.content[0]).toMatchObject({ text: JSON.stringify(created) });
     expect(client.request).not.toHaveBeenCalledWith('GET', '/api/board');
-    expect(client.request).toHaveBeenNthCalledWith(1, 'GET', '/api/board/meta');
+    expect(client.request).toHaveBeenNthCalledWith(1, 'GET', '/api/board/meta?projectId=1');
     expect(client.request).toHaveBeenNthCalledWith(2, 'POST', '/api/items', {
       title: 'New',
       description: 'desc',
