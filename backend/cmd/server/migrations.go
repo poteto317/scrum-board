@@ -57,6 +57,8 @@ func migrationSteps(repo kanban.MySQLRepository, getenv func(string) string) []m
 		{"InitializeComments", repo.InitializeComments},
 		{"InitializeAIChat", repo.InitializeAIChat},
 		{"InitializeUsers", repo.InitializeUsers},
+		// References both projects and users.
+		{"InitializeProjectMembers", repo.InitializeProjectMembers},
 		// project_ai_messages references users: it cannot be part of InitializeAIChat, which runs before InitializeUsers.
 		{"InitializeProjectAIChat", repo.InitializeProjectAIChat},
 		{"InitializeSessions", repo.InitializeSessions},

@@ -8,7 +8,8 @@ CREATE TABLE projects (
  draw_my_map_embed_url TEXT NULL,
  repository_url TEXT NULL,
  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
- updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)
+ updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+ created_by_user_id BIGINT NULL
 ) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 INSERT INTO projects(id, name, position) VALUES (1, 'メイン', 0);
 CREATE TABLE board_columns (
@@ -88,6 +89,17 @@ CREATE TABLE IF NOT EXISTS users (
  UNIQUE KEY uq_users_login_name (login_name),
  UNIQUE KEY uq_users_firebase_uid (firebase_uid),
  CONSTRAINT chk_users_role CHECK (role IN ('admin', 'member'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+ALTER TABLE projects
+ ADD CONSTRAINT fk_projects_created_by FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE SET NULL;
+CREATE TABLE IF NOT EXISTS project_members (
+ project_id BIGINT NOT NULL,
+ user_id BIGINT NOT NULL,
+ created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+ PRIMARY KEY (project_id, user_id),
+ INDEX project_members_user_id (user_id),
+ CONSTRAINT fk_project_members_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+ CONSTRAINT fk_project_members_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 CREATE TABLE IF NOT EXISTS user_google_accounts (
  user_id BIGINT NOT NULL PRIMARY KEY,
