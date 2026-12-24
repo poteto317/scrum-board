@@ -135,7 +135,7 @@ func (o oauthLogin) callback(w http.ResponseWriter, r *http.Request) {
 	var linkTo User
 	if link {
 		// Anyone can make up a session and its state cookie, so look the user up before calling the
-		// provider.
+		// provider: X charges for each lookup.
 		var err error
 		if linkTo, err = o.repo.UserBySessionID(r.Context(), session, now); err != nil {
 			finish("failed")

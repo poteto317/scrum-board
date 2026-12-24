@@ -28,6 +28,9 @@ func (h handler) publicConfig(w http.ResponseWriter, _ *http.Request) {
 	if h.appleConfigured() {
 		out["appleLogin"] = true
 	}
+	if h.xConfigured() {
+		out["xLogin"] = true
+	}
 	if h.signUpConfig.Enabled {
 		out["signup"] = true
 	}

@@ -921,6 +921,33 @@ func TestBuildHandlerAppleLogin(t *testing.T) {
 	}
 }
 
+func TestBuildHandlerXLogin(t *testing.T) {
+	for _, tc := range []struct {
+		id, secret string
+		on         bool
+	}{{"the-id", "the-secret", true}, {"the-id", "", false}, {"", "the-secret", false}} {
+		env := map[string]string{
+			"X_LOGIN_CLIENT_ID": tc.id, "X_LOGIN_CLIENT_SECRET": tc.secret, "PUBLIC_ORIGIN": "https://board.example",
+		}
+		h := buildHandler(&smallRepo{}, func(k string) string { return env[k] })
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", "/api/public-config", nil))
+		if strings.Contains(w.Body.String(), `"xLogin":true`) != tc.on {
+			t.Fatal(tc, w.Body)
+		}
+		if !tc.on {
+			continue
+		}
+		// The browser gets the ID, never the secret.
+		w = httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", "/api/auth/x/start", nil))
+		to := w.Header().Get("Location")
+		if !strings.Contains(to, "client_id=the-id&") || strings.Contains(to, "the-secret") {
+			t.Fatal(to)
+		}
+	}
+}
+
 func TestBuildHandlerSignUp(t *testing.T) {
 	firebase := map[string]string{"FIREBASE_API_KEY": "k", "FIREBASE_AUTH_DOMAIN": "d", "FIREBASE_PROJECT_ID": "p"}
 	for name, tc := range map[string]struct {
