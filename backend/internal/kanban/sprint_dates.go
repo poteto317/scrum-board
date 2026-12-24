@@ -7,11 +7,6 @@ var sprintWeeklyNow = func() time.Time {
 	return time.Now().In(tokyo)
 }
 
-// sprintTokyoTodayYYYYMMDD returns the Asia/Tokyo calendar date for t.
-func sprintTokyoTodayYYYYMMDD(t time.Time) string {
-	return t.In(tokyo).Format("2006-01-02")
-}
-
 // sprintIsTokyoSunday reports whether t falls on Sunday in Asia/Tokyo.
 func sprintIsTokyoSunday(t time.Time) bool {
 	return t.In(tokyo).Weekday() == time.Sunday
