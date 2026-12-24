@@ -101,6 +101,8 @@ type memoryRepo struct {
 	aiMessages               map[int64]AIMessage
 	nextAIMessageID          int64
 	aiUsageMu                sync.Mutex
+	aiDaily                  map[aiDailyKey]aiDailyRow
+	aiDailyErr               error // returned by the three daily use methods
 	aiUsage                  AIUsage
 	projectAIMessages        map[int64]memoryProjectAIMessage
 	// project chat conversations (ai_project_chat_memory_test.go)
@@ -2040,6 +2042,70 @@ func (m *memoryRepo) GetAIUsage(context.Context) (AIUsage, error) {
 		out.LimitTokens = &v
 	}
 	return out, nil
+}
+
+type aiDailyKey struct {
+	user int64
+	kind AIDailyKind
+}
+
+type aiDailyRow struct {
+	day  string
+	used int
+}
+
+func (m *memoryRepo) ReserveAIDailyUse(_ context.Context, userID int64, kind AIDailyKind, day string, limit int) (bool, error) {
+	m.aiUsageMu.Lock()
+	defer m.aiUsageMu.Unlock()
+	if m.aiDailyErr != nil {
+		return false, m.aiDailyErr
+	}
+	key := aiDailyKey{userID, kind}
+	row := m.aiDaily[key]
+	if row.day < day {
+		row = aiDailyRow{day: day}
+	}
+	if row.used >= limit {
+		return false, nil
+	}
+	row.used++
+	if m.aiDaily == nil {
+		m.aiDaily = map[aiDailyKey]aiDailyRow{}
+	}
+	m.aiDaily[key] = row
+	return true, nil
+}
+
+func (m *memoryRepo) ReleaseAIDailyUse(ctx context.Context, userID int64, kind AIDailyKind, day string) error {
+	m.aiUsageMu.Lock()
+	defer m.aiUsageMu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if m.aiDailyErr != nil {
+		return m.aiDailyErr
+	}
+	key := aiDailyKey{userID, kind}
+	if row := m.aiDaily[key]; row.day == day && row.used > 0 {
+		row.used--
+		m.aiDaily[key] = row
+	}
+	return nil
+}
+
+func (m *memoryRepo) AIDailyUses(_ context.Context, userID int64, day string) (map[AIDailyKind]int, error) {
+	m.aiUsageMu.Lock()
+	defer m.aiUsageMu.Unlock()
+	if m.aiDailyErr != nil {
+		return nil, m.aiDailyErr
+	}
+	uses := map[AIDailyKind]int{}
+	for key, row := range m.aiDaily {
+		if key.user == userID && row.day >= day {
+			uses[key.kind] = row.used
+		}
+	}
+	return uses, nil
 }
 
 func (m *memoryRepo) SetAICreditLimit(_ context.Context, limit *int64) error {
