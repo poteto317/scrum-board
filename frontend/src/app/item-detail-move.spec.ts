@@ -155,6 +155,7 @@ describe('ItemDetail after a move to another project', () => {
           {
             path: 'items/:number',
             component: ItemDetail,
+            canDeactivate: [(component: ItemDetail) => component.canLeave()], // as app.routes.ts
           },
           { path: 'other', component: OtherScreen },
         ]),
@@ -216,6 +217,19 @@ describe('ItemDetail after a move to another project', () => {
     expect(url()).toBe('/items/9?project=2');
     expect(fake.api.listLabels).toHaveBeenLastCalledWith(2);
     expect(fake.api.listItemCommandTemplatesByNumber).toHaveBeenLastCalledWith(9, 2);
+  });
+
+  it('does not ask before it follows a move, though the active project is still being saved', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const late = new Subject<never>();
+    fake.api.patchBoardSettings = () => late;
+    detail.moveToProject(2);
+    await settle();
+    expect(detail.projectSaving()).toBe(true);
+    expect(url()).toBe('/items/9?project=2');
+    expect(confirm).not.toHaveBeenCalled();
+    await TestBed.inject(Router).navigateByUrl('/other');
+    expect(confirm).toHaveBeenCalledTimes(1);
   });
 
   it('keeps polling the moved item, not the one that has its old number there', async () => {

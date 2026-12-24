@@ -822,7 +822,8 @@ export class ItemDetail implements OnInit {
     );
   }
   async canLeave(): Promise<boolean> {
-    if (this.deleted) return true;
+    // Replacing the URL after a move stays on this item.
+    if (this.deleted || this.replacingUrl) return true;
     if (
       this.prLinks.saving() ||
       this.relatedItems.saving() ||
