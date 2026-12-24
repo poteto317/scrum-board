@@ -8,6 +8,9 @@ import "time"
 // tokyo is the zone the chat's dates are read and written in. Fixed: Japan has no daylight saving time.
 var tokyo = time.FixedZone("Asia/Tokyo", 9*60*60)
 
+// tokyoDay is the date (2006-01-02) in Asia/Tokyo at t.
+func tokyoDay(t time.Time) string { return t.In(tokyo).Format(time.DateOnly) }
+
 func tokyoTime(t time.Time) string { return t.In(tokyo).Format(time.RFC3339) }
 
 func tokyoTimePtr(t *time.Time) *string {

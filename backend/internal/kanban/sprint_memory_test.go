@@ -429,7 +429,7 @@ func (m *memoryRepo) RunWeeklySprints(_ context.Context) (int, error) {
 	if !sprintIsTokyoSunday(now) {
 		return 0, nil
 	}
-	today := sprintTokyoTodayYYYYMMDD(now)
+	today := tokyoDay(now)
 	if m.sprintWeeklyRuleBySprint == nil {
 		m.sprintWeeklyRuleBySprint = map[int64]int64{}
 	}
