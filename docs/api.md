@@ -201,6 +201,10 @@ curl --fail-with-body -b 'sb_session=SESSION_ID' \
 - 本人連携は、ログイン中のセッション Cookie で `GET /api/users/me/github`（`{"linked":…}`）を確認し、`POST /api/users/me/github/start` が返す `url` へ移動します。
 - `GET /api/auth/github/callback` は常に 302 です。ログイン成功は `/login`（`returnUrl` があれば付ける）、失敗は `/login?github=failed` か `limited`（`returnUrl` があれば付ける）、連携の結果は `/settings?github=linked`・`conflict`・`failed`・`limited` へ移動します。
 
+### Apple アカウント連携
+
+`GET /api/public-config` の `appleLogin` が `true` のときに使えます。経路と動きは GitHub と同じで、パスとクエリの `github` を `apple` に置き換えます。連携の開始が返す `url` に、アカウントを選ばせる指定はありません。
+
 ### Google アカウント連携
 
 `GET /api/public-config` の `googleClientId` がある場合に Google Identity Services を使用します。各 GET の直後に、応答の `nonce` を指定して取得した Google ID トークンを同じブラウザから `{"idToken":"…"}` として POST します。チャレンジは5分間有効です。失敗時は再取得してください。
