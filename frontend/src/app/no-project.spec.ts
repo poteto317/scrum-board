@@ -160,6 +160,30 @@ describe('no project', () => {
     expect([created, destroyed]).toEqual([2, 1]);
   });
 
+  it('takes the focus the removed screen had, but not from elsewhere', async () => {
+    document.body.append(f.nativeElement);
+    try {
+      session.projects.set([main]);
+      session.bootstrapped.set(true);
+      await open('/backlog');
+      session.syncActiveFromBoard(0);
+      f.detectChanges();
+      await f.whenStable();
+      expect(document.activeElement?.textContent).toBe('プロジェクトがありません。');
+
+      session.projects.set([main]);
+      f.detectChanges();
+      const trigger = f.nativeElement.querySelector('.sidebar-toggle') as HTMLElement;
+      trigger.focus();
+      session.syncActiveFromBoard(0);
+      f.detectChanges();
+      await f.whenStable();
+      expect(document.activeElement).toBe(trigger);
+    } finally {
+      f.nativeElement.remove();
+    }
+  });
+
   it('still asks the sprint detail before leaving while its screen is there', async () => {
     session.projects.set([main]);
     session.bootstrapped.set(true);

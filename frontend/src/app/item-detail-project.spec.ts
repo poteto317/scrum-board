@@ -26,7 +26,6 @@ function card(projectId: number): Item {
   });
 }
 
-
 const testUser = {
   id: 1,
   loginName: 'admin',
@@ -227,5 +226,23 @@ describe('ItemDetail project move', () => {
     const { f } = create(1);
     expect(api.itemByNumber).not.toHaveBeenCalled();
     expect(f.nativeElement.textContent).toContain('指定のプロジェクトが見つかりません。');
+  });
+
+  it('waits for the project list, and sends no switch when there is no project', () => {
+    api.itemByNumber.mockReturnValue(throwError(() => ({ error: { message: '見つかりません' } })));
+    const projects = new Subject<{ projects: [] }>();
+    Object.assign(api, { listProjects: () => projects });
+    query.next(convertToParamMap({ project: '2' }));
+    const session = TestBed.inject(ProjectSession);
+    session.load();
+    const f = TestBed.createComponent(ItemDetail);
+    f.detectChanges();
+    expect(api.itemByNumber).not.toHaveBeenCalled();
+    projects.next({ projects: [] });
+    projects.complete();
+    expect(api.patchBoardSettings).not.toHaveBeenCalled();
+    expect(api.itemByNumber).toHaveBeenCalledWith(3, 2);
+    expect(f.componentInstance.error()).toBe('見つかりません');
+    expect(f.componentInstance.loading()).toBe(false);
   });
 });

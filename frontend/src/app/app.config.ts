@@ -4,6 +4,7 @@ import { provideHttpClient, withInterceptors, withXhr } from '@angular/common/ht
 import { routes } from './app.routes';
 import { credentialsInterceptor } from './credentials.interceptor';
 import { apiWriteInterceptor } from './api-write.interceptor';
+import { projectAccessInterceptor } from './project-access.interceptor';
 import { ProjectUrlSerializer } from './project-url-serializer';
 
 export const appConfig: ApplicationConfig = {
@@ -11,6 +12,9 @@ export const appConfig: ApplicationConfig = {
     provideBrowserGlobalErrorListeners(),
     provideRouter(routes),
     { provide: UrlSerializer, useClass: ProjectUrlSerializer },
-    provideHttpClient(withXhr(), withInterceptors([credentialsInterceptor, apiWriteInterceptor])),
+    provideHttpClient(
+      withXhr(),
+      withInterceptors([credentialsInterceptor, apiWriteInterceptor, projectAccessInterceptor]),
+    ),
   ],
 };

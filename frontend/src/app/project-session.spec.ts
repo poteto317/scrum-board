@@ -4,6 +4,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ProjectSession, PROJECT_NAME_REQUIRED } from './project-session';
 import type { Project } from './models';
+import { ProjectBoardCache } from './project-board-cache';
 
 const main = { id: 1, name: 'メイン', position: 0 };
 const next = { id: 2, name: '次', position: 1 };
@@ -470,5 +471,202 @@ describe('ProjectSession', () => {
     expect(session.switching()).toBe(false);
     expect(session.mutating()).toBe(false);
     expect(session.error()).toBe('');
+  });
+
+  describe('when the server moved to another project', () => {
+    const other = { id: 3, name: '別', position: 2 };
+    let reloaded: number[];
+
+    beforeEach(() => {
+      session.load();
+      flushLoad(1);
+      reloaded = [];
+      session.onSwitched((id) => reloaded.push(id));
+    });
+
+    function flush(projects: Project[], activeProjectId: number) {
+      http.expectOne('/api/projects').flush({ projects });
+      http
+        .expectOne('/api/board/meta')
+        .flush({ columns: [], settings: { cardLayout: 'pack', activeProjectId } });
+    }
+
+    it('follows it, drops the lost project and reloads the screen', () => {
+      const cache = TestBed.inject(ProjectBoardCache);
+      cache.putBoard(1, [], [{ id: 1, name: 'Todo', position: 0 }]);
+      session.error.set('前の失敗');
+      expect(session.followServer(3)).toBe(true);
+      expect(session.followServer(3)).toBe(true); // the next poll: no second request
+      flush([next, other], 3);
+      expect(session.projects().map((p) => p.id)).toEqual([2, 3]);
+      expect(session.activeId()).toBe(3);
+      expect(reloaded).toEqual([3]);
+      expect(session.switching()).toBe(true);
+      expect(cache.getBoard(1)).toBeUndefined();
+      expect(session.error()).toBe('前の失敗');
+    });
+
+    it('does nothing for the same project, a missing id or a deep-link view', () => {
+      expect([session.followServer(1), session.followServer(undefined)]).toEqual([false, false]);
+      session.viewFromDeepLink(2);
+      session.endSwitch();
+      expect(session.followServer(1)).toBe(false);
+    });
+
+    it('becomes empty at once for 0, also in a deep-link view', () => {
+      session.viewFromDeepLink(2);
+      expect(session.followServer(0)).toBe(true);
+      expect(session.hasNoProjects()).toBe(true);
+      expect(session.switching()).toBe(false);
+    });
+
+    it('leaves a deep-link view of a project that is gone', () => {
+      session.viewFromDeepLink(2);
+      session.endSwitch();
+      session.recheck();
+      flush([main], 1);
+      expect(session.activeId()).toBe(1);
+      expect(session.ephemeralActiveView()).toBe(false);
+      expect(reloaded).toEqual([2, 1]);
+    });
+
+    it('keeps a deep-link view while its project is still there', () => {
+      session.viewFromDeepLink(2);
+      session.endSwitch();
+      session.recheck();
+      flush([main, next], 1);
+      expect(session.activeId()).toBe(2);
+      expect(reloaded).toEqual([2]);
+    });
+
+    it.each([
+      [1, 404, true],
+      [1, 400, true],
+      [2, 404, false],
+      [null, 404, false],
+      [1, 403, false],
+      [1, 500, false],
+    ])('a request for project %s answered %d: looks again = %s', (project, status, again) => {
+      session.recheckIfRefused(project, status);
+      expect(http.match('/api/projects')).toHaveLength(again ? 1 : 0);
+      http.match('/api/board/meta');
+    });
+
+    it('takes a listed project when the meta still names the lost one', () => {
+      session.recheck();
+      flush([next, other], 1);
+      expect(session.activeId()).toBe(2);
+    });
+
+    it('tries again after a silent failure', () => {
+      session.followServer(2);
+      http.expectOne('/api/projects').flush({}, { status: 500, statusText: 'x' });
+      http.expectOne('/api/board/meta');
+      expect(session.error()).toBe('');
+      expect(session.activeId()).toBe(1);
+      session.followServer(2);
+      flush([main, next], 2);
+      expect(session.activeId()).toBe(2);
+    });
+
+    it('loads the list again when a board names a project that is not in it', () => {
+      session.syncActiveFromBoard(3);
+      flush([main, next, other], 3);
+      expect(session.projects().map((p) => p.id)).toEqual([1, 2, 3]);
+      expect(session.activeId()).toBe(3);
+    });
+
+    it('loads the list again when a board that was just opened names another project', () => {
+      session.syncActiveFromBoard(2);
+      flush([next, other], 2);
+      expect(session.projects().map((p) => p.id)).toEqual([2, 3]);
+      expect(session.activeId()).toBe(2);
+      expect(reloaded).toEqual([]); // the board already shows project 2
+      session.syncActiveFromBoard(2);
+      http.expectNone('/api/projects');
+    });
+
+    it('does not move while the user is switching', () => {
+      session.recheck();
+      session.switchTo(2).subscribe();
+      flush([main, next], 1);
+      expect(session.activeId()).toBe(2);
+      http
+        .expectOne('/api/board/settings')
+        .flush({ settings: { cardLayout: 'pack', activeProjectId: 2 } });
+      flush([main, next], 2);
+      expect(session.activeId()).toBe(2);
+      expect(reloaded).toEqual([2]);
+    });
+
+    it('does not undo a switch that ended before a slow answer', () => {
+      session.recheck();
+      const [list, meta] = [http.expectOne('/api/projects'), http.expectOne('/api/board/meta')];
+      session.switchTo(2).subscribe();
+      http
+        .expectOne('/api/board/settings')
+        .flush({ settings: { cardLayout: 'pack', activeProjectId: 2 } });
+      session.endSwitch();
+      list.flush({ projects: [main, next] });
+      meta.flush({ columns: [], settings: { cardLayout: 'pack', activeProjectId: 1 } });
+      expect(session.activeId()).toBe(2);
+      flush([main, next], 2); // asked again, now for the state after the switch
+      expect(session.activeId()).toBe(2);
+      expect(reloaded).toEqual([2]);
+    });
+
+    it('does not drop a project created before a slow answer', () => {
+      session.recheck();
+      const [list, meta] = [http.expectOne('/api/projects'), http.expectOne('/api/board/meta')];
+      session.create('別').subscribe();
+      http.expectOne({ method: 'POST', url: '/api/projects' }).flush(other);
+      list.flush({ projects: [main, next] });
+      meta.flush({ columns: [], settings: { cardLayout: 'pack', activeProjectId: 1 } });
+      expect(session.projects().map((p) => p.id)).toEqual([1, 2, 3]);
+      flush([main, next, other], 1);
+      expect(session.projects().map((p) => p.id)).toEqual([1, 2, 3]);
+    });
+
+    it('loads everything again after leaving', () => {
+      session.leave(1, 9).subscribe();
+      expect(session.mutating()).toBe(true);
+      http.expectOne({ method: 'DELETE', url: '/api/projects/1/members/9' }).flush(null);
+      expect(session.mutating()).toBe(false);
+      flush([next], 2);
+      expect(session.activeId()).toBe(2);
+      expect(reloaded).toEqual([2]);
+    });
+
+    it('stays when leaving fails', () => {
+      let message = '';
+      session.leave(1, 9).subscribe({ error: (e) => (message = e.error.message) });
+      http
+        .expectOne('/api/projects/1/members/9')
+        .flush({ message: 'だめ' }, { status: 400, statusText: 'x' });
+      expect(message).toBe('だめ');
+      expect(session.mutating()).toBe(false);
+      expect(session.projects()).toHaveLength(2);
+    });
+
+    it('is empty when no project is left after a delete', () => {
+      session.delete(1);
+      http.expectOne('/api/projects/1').flush(null);
+      http
+        .expectOne('/api/board/meta')
+        .flush({ columns: [], settings: { cardLayout: 'pack', activeProjectId: 0 } });
+      expect(session.hasNoProjects()).toBe(true);
+      expect([session.mutating(), session.switching()]).toEqual([false, false]);
+    });
+  });
+
+  it('whenLoaded waits for a load in progress, also one that fails', () => {
+    const seen: string[] = [];
+    session.whenLoaded().subscribe(() => seen.push('idle'));
+    session.load();
+    session.whenLoaded().subscribe(() => seen.push('loaded'));
+    expect(seen).toEqual(['idle']);
+    http.expectOne('/api/board/meta');
+    http.expectOne('/api/projects').flush({}, { status: 500, statusText: 'x' });
+    expect(seen).toEqual(['idle', 'loaded']);
   });
 });

@@ -20,7 +20,17 @@ import {
 } from '@angular/core';
 import { Location } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
-import { EMPTY, Observable, Subscription, finalize, forkJoin, map, mergeMap, tap } from 'rxjs';
+import {
+  EMPTY,
+  Observable,
+  Subscription,
+  filter,
+  finalize,
+  forkJoin,
+  map,
+  mergeMap,
+  tap,
+} from 'rxjs';
 import { mergeBacklogBoardPoll } from './backlog-board-poll';
 import {
   ConditionalGetResult,
@@ -381,6 +391,9 @@ export class Backlog implements OnInit {
       backlog: this.backlogGetConditional(this.backlogEtag || null),
       board: this.boardMetaGetConditional(this.boardMetaEtag || null),
     }).pipe(
+      filter(
+        ({ board }) => !this.projectSession.switching() && !this.belongsToAnotherProject(board),
+      ),
       tap(({ backlog, board }) => this.rememberEtagsFromOk(backlog, board)),
       map(({ backlog, board }) => mergeBacklogBoardPoll(prev, backlog, board)),
       mergeMap((merged) => (merged ? [merged] : EMPTY)),
@@ -398,6 +411,13 @@ export class Backlog implements OnInit {
     etag?: string | null,
   ): Observable<ConditionalGetResult<{ items: Item[] }>> {
     return resolveBacklogConditional(this.api, undefined, etag);
+  }
+
+  private belongsToAnotherProject(board: ConditionalGetResult<BoardMeta>): boolean {
+    return (
+      board.status === 'ok' &&
+      this.projectSession.followServer(board.body.settings?.activeProjectId)
+    );
   }
 
   private rememberEtagsFromOk(
@@ -440,6 +460,7 @@ export class Backlog implements OnInit {
         next: ({ backlog, board }) => {
           if (generation !== this.backlogLoadGeneration) return;
           if (backlog.status !== 'ok' || board.status !== 'ok') return;
+          if (this.belongsToAnotherProject(board)) return;
           this.rememberEtagsFromOk(backlog, board);
           this.error.set('');
           const normalized = normalizeBoardMeta(board.body);

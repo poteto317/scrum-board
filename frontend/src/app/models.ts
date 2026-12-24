@@ -28,8 +28,17 @@ export interface Project {
   roadmapEdit?: RoadmapEdit;
   /** API は常にキーあり・未設定は null。クライアントの部分オブジェクトでは省略可 */
   repositoryUrl?: string | null;
+  /** 参加者の管理と削除ができるか（作成者と管理者） */
+  canManage?: boolean;
   createdAt?: string;
   updatedAt?: string;
+}
+
+export interface ProjectMember {
+  id: number;
+  loginName: string;
+  displayName: string;
+  isCreator: boolean;
 }
 
 export interface SecurityAuditEvent {
