@@ -102,9 +102,15 @@ export class TrialBanner {
     this.addHeightToHeader();
   }
 
-  end(destination: '/login' | '/signup') {
+  async end(destination: '/login' | '/signup') {
     if (this.ending() || !this.trial.confirmLogout()) return;
     this.ending.set(true);
+    // 未保存の変更があるかは、画面を移るときに確かめられる。ログアウトの後では保存できないので、
+    // 先に、確かめることの無い設定画面へ移る。取りやめたときだけ false になる
+    if ((await this.router.navigateByUrl('/settings')) === false) {
+      this.ending.set(false);
+      return;
+    }
     // ログアウトすると帯が無くなるので、takeUntilDestroyed を付けない
     const leave = () => void this.router.navigateByUrl(destination);
     this.auth.logout().subscribe({ next: leave, error: leave });
