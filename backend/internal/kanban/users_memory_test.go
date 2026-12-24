@@ -81,6 +81,39 @@ func (m *memoryRepo) CreateUser(_ context.Context, in UserCreateInput) (User, er
 	return u, nil
 }
 
+type memorySignUp struct {
+	ipBucket string
+	at       time.Time
+}
+
+func (m *memoryRepo) SignUpUser(ctx context.Context, in UserCreateInput, ipBucket string, quota SignUpQuota, now time.Time) (User, error) {
+	total, fromNetwork := 0, 0
+	for _, s := range m.signups {
+		if s.at.After(signUpWindowStart(now)) {
+			total++
+			if s.ipBucket == ipBucket {
+				fromNetwork++
+			}
+		}
+	}
+	if err := quota.check(fromNetwork, total); err != nil {
+		return User{}, err
+	}
+	var names []string
+	for _, u := range m.users {
+		names = append(names, u.LoginName)
+	}
+	if loginNameUnavailable(in.LoginName, names) {
+		return User{}, ErrLoginNameTaken
+	}
+	in.Role = RoleMember
+	u, err := m.CreateUser(ctx, in)
+	if err == nil {
+		m.signups = append(m.signups, memorySignUp{ipBucket, now})
+	}
+	return u, err
+}
+
 func (m *memoryRepo) ChangeOwnPassword(ctx context.Context, userID int64, currentPassword, newPassword string, now time.Time) (User, error) {
 	if currentPassword == "" || newPassword == "" {
 		return User{}, ErrInvalidUserInput
@@ -202,6 +235,9 @@ func (m *memoryRepo) putSession(s Session) {
 }
 
 func (m *memoryRepo) CreateSession(_ context.Context, userID int64, now time.Time) (Session, error) {
+	if m.createSessionFail != nil {
+		return Session{}, m.createSessionFail
+	}
 	id, err := newSessionID()
 	if err != nil {
 		return Session{}, err
