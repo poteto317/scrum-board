@@ -61,6 +61,8 @@ type AICreditsView struct {
 	Approximate     bool   `json:"approximate"`
 	Period          string `json:"period"`
 	Configured      bool   `json:"configured"`
+	// Daily is what the caller has left today; nil when the caller has no daily limit.
+	Daily *AIDailyView `json:"daily"`
 }
 
 // BuildAICreditsView maps usage counters into the credits API view.

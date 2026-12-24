@@ -62,7 +62,12 @@ func (h handler) replyAICredits(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// configured matches GET /api/ai/usage (chatter wired when ANTHROPIC_API_KEY is set).
-	reply(w, http.StatusOK, BuildAICreditsView(u, h.chatter != nil))
+	view := BuildAICreditsView(u, h.chatter != nil)
+	if view.Daily, err = h.aiDailyView(r.Context()); err != nil {
+		fail(w, err)
+		return
+	}
+	reply(w, http.StatusOK, view)
 }
 
 func parseAICreditLimitJSON(w http.ResponseWriter, raw json.RawMessage) (int64, bool) {

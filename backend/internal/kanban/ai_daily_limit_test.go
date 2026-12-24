@@ -330,3 +330,49 @@ func dailyJSON(t *testing.T, w *httptest.ResponseRecorder) string {
 	}
 	return string(body["daily"])
 }
+
+func TestAICreditsShowWhatIsLeftToday(t *testing.T) {
+	want := func(got, want string) {
+		t.Helper()
+		if got != want {
+			t.Errorf("got  %s\nwant %s", got, want)
+		}
+	}
+	limits := DefaultAILimits()
+	limits.ChatPerDay = 2
+	f := dailyMemory(t, WithAILimits(limits))
+	want(f.creditsDaily(t, f.session), `{"resetAt":"2026-12-25T00:00:00+09:00","chat":{"limit":2,"used":0,"remaining":2},"format":{"limit":20,"used":0,"remaining":20}}`)
+	f.post(f.routes()[0])
+	want(f.creditsDaily(t, f.session), `{"resetAt":"2026-12-25T00:00:00+09:00","chat":{"limit":2,"used":1,"remaining":1},"format":{"limit":20,"used":0,"remaining":20}}`)
+	want(f.creditsDaily(t, HandlerTestSessionID), `null`)
+	want(dailyJSON(t, request(f.h, "PUT", "/api/ai/credits", `{"limitTokens":null}`)), `null`)
+
+	// The day starts at midnight in Tokyo, not in UTC.
+	f.now = time.Date(2026, 12, 24, 14, 59, 59, 0, time.UTC)
+	want(f.creditsDaily(t, f.session), `{"resetAt":"2026-12-25T00:00:00+09:00","chat":{"limit":2,"used":1,"remaining":1},"format":{"limit":20,"used":0,"remaining":20}}`)
+	f.now = f.now.Add(time.Second)
+	want(f.creditsDaily(t, f.session), `{"resetAt":"2026-12-26T00:00:00+09:00","chat":{"limit":2,"used":0,"remaining":2},"format":{"limit":20,"used":0,"remaining":20}}`)
+	f.now = time.Date(2026, 12, 31, 23, 0, 0, 0, tokyo)
+	want(f.creditsDaily(t, f.session), `{"resetAt":"2027-01-01T00:00:00+09:00","chat":{"limit":2,"used":0,"remaining":2},"format":{"limit":20,"used":0,"remaining":20}}`)
+}
+
+func TestAICreditsDailyWithOtherLimits(t *testing.T) {
+	f := dailyMemory(t, WithAILimits(AILimits{ChatPerDay: 1}))
+	for range 3 { // used under a higher limit before
+		if _, err := f.repo.ReserveAIDailyUse(t.Context(), 2, AIDailyChat, "2026-12-24", 5); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := f.creditsDaily(t, f.session); got != `{"resetAt":"2026-12-25T00:00:00+09:00","chat":{"limit":1,"used":3,"remaining":0},"format":null}` {
+		t.Error(got)
+	}
+	f = dailyMemory(t, WithAILimits(AILimits{}))
+	if got := f.creditsDaily(t, f.session); got != `null` {
+		t.Error(got)
+	}
+	f = dailyMemory(t)
+	f.repo.aiDailyErr = errors.New("db")
+	if w := requestWithCookie(f.h, "GET", "/api/ai/credits", "", f.session); w.Code != 500 {
+		t.Fatal(w.Code, w.Body)
+	}
+}
