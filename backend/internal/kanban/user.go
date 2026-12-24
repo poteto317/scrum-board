@@ -54,6 +54,9 @@ type User struct {
 	FirebaseUID       *string   `json:"-"`
 	CreatedAt         time.Time `json:"-"`
 	UpdatedAt         time.Time `json:"-"`
+	// memberOf is read only by the authentication lookups (UserBySessionID, UserByAPIKeyHash).
+	// Elsewhere it is empty: ask canAccessProject only about the caller.
+	memberOf projectAccess
 }
 
 // UserPublic is the list/me JSON shape (no password).
@@ -61,7 +64,7 @@ type UserPublic struct {
 	ID              int64  `json:"id"`
 	LoginName       string `json:"loginName"`
 	DisplayName     string `json:"displayName"`
-	Role            string `json:"role"`
+	Role            string `json:"role,omitempty"` // left out when the caller may not know it
 	Disabled        bool   `json:"disabled"`
 	PasswordExpired bool   `json:"passwordExpired"`
 }
@@ -172,9 +175,12 @@ func userSelectColsAliased(alias string) string {
 }
 
 func (r MySQLRepository) ListUsers(ctx context.Context) ([]User, error) {
-	rows, err := r.DB.QueryContext(ctx, `
-SELECT `+userSelectCols+`
-  FROM users ORDER BY id`)
+	return r.queryUsers(ctx, `SELECT `+userSelectCols+` FROM users ORDER BY id`)
+}
+
+// queryUsers runs a query that selects userSelectCols.
+func (r MySQLRepository) queryUsers(ctx context.Context, query string, args ...any) ([]User, error) {
+	rows, err := r.DB.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -496,7 +502,7 @@ SELECT u.id, u.login_name, u.display_name, u.password_hash, u.role, u.disabled, 
 	if u.Disabled {
 		return User{}, ErrUnauthorized
 	}
-	return u, nil
+	return r.withMemberProjects(ctx, u)
 }
 
 type userScanner interface {

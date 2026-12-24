@@ -306,7 +306,7 @@ func TestMySQLListTrashCarriesTheAccessPolicyOfEachRow(t *testing.T) {
 	if _, ok := got[inside.ID]; !ok {
 		t.Fatal("a row just inside the retention must be listed")
 	}
-	if visible := filterTrashForViewer(listed, &User{ID: author.ID, Role: RoleMember}); len(visible) != 3 {
+	if visible := filterTrashForViewer(listed, &User{ID: author.ID, Role: RoleMember, memberOf: someProjects([]int64{a.ProjectID})}); len(visible) != 3 {
 		t.Fatalf("the author sees %d rows; want 3", len(visible))
 	}
 }

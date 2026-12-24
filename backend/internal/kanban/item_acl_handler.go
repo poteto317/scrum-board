@@ -3,6 +3,7 @@ package kanban
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/http"
 	"slices"
 	"sort"
@@ -75,14 +76,23 @@ func applyViewerACLFlags(item *Item, st ItemACLState, user *User) {
 	item.ACL = &acl
 }
 
+// hiddenByProject answers 404, as for an unknown id, when user may not use the project of item.
+func hiddenByProject(w http.ResponseWriter, item Item, user *User) bool {
+	if user == nil || user.canAccessProject(item.ProjectID) {
+		return false
+	}
+	fail(w, ErrNotFound)
+	return true
+}
+
 func (h handler) requireView(w http.ResponseWriter, r *http.Request, item Item) (ItemACLState, *User, bool) {
 	if pid := scopedProjectID(r.Context()); pid != 0 && item.ProjectID != pid {
 		reply(w, 403, map[string]string{"message": msgForbidden})
 		return ItemACLState{}, nil, false
 	}
-	var userPtr *User
-	if u, ok := CurrentUser(r.Context()); ok {
-		userPtr = &u
+	userPtr := requestUserPtr(r)
+	if hiddenByProject(w, item, userPtr) {
+		return ItemACLState{}, userPtr, false
 	}
 	st, err := h.loadItemACLState(r.Context(), item)
 	if err != nil {
@@ -142,13 +152,13 @@ func (h handler) requireActiveEdit(w http.ResponseWriter, r *http.Request, item 
 }
 
 func (h handler) requireManage(w http.ResponseWriter, r *http.Request, item Item) (*User, bool) {
+	user, ok := requireUser(w, r)
+	if !ok || hiddenByProject(w, item, &user) {
+		return nil, false
+	}
 	st, err := h.loadItemACLState(r.Context(), item)
 	if err != nil {
 		fail(w, err)
-		return nil, false
-	}
-	user, ok := requireUser(w, r)
-	if !ok {
 		return nil, false
 	}
 	if !CanManage(st, &user) {
@@ -216,7 +226,14 @@ func collectRelatedPeerKeys(items []Item) []RelatedPeerKey {
 	return keys
 }
 
+// loadRelatedPeersForView loads the living peers with what CanView takes.
 func (h handler) loadRelatedPeersForView(ctx context.Context, keys []RelatedPeerKey) (map[RelatedPeerKey]Item, error) {
+	peers, err := h.loadRelatedPeersWithTrash(ctx, keys)
+	maps.DeleteFunc(peers, func(_ RelatedPeerKey, peer Item) bool { return peer.DeletedAt != nil })
+	return peers, err
+}
+
+func (h handler) loadRelatedPeersWithTrash(ctx context.Context, keys []RelatedPeerKey) (map[RelatedPeerKey]Item, error) {
 	peers, err := h.repo.ListRelatedPeersForView(ctx, keys)
 	if err != nil {
 		return nil, err
@@ -267,11 +284,15 @@ func visibleRelatedItems(rels []RelatedItem, peers map[RelatedPeerKey]Item, user
 // filterRelatedItemsForViewerBatch drops item-kind related peers the viewer cannot see.
 // Peers are loaded once (chunked) for the whole slice. On error the caller must discard items.
 func (h handler) filterRelatedItemsForViewerBatch(ctx context.Context, items []Item, user *User) error {
+	return filterRelatedItemsByPeers(ctx, items, user, h.loadRelatedPeersForView)
+}
+
+func filterRelatedItemsByPeers(ctx context.Context, items []Item, user *User, load func(context.Context, []RelatedPeerKey) (map[RelatedPeerKey]Item, error)) error {
 	keys := collectRelatedPeerKeys(items)
 	if pid := scopedProjectID(ctx); pid != 0 {
 		keys = slices.DeleteFunc(keys, func(key RelatedPeerKey) bool { return key.ProjectID != pid })
 	}
-	peers, err := h.loadRelatedPeersForView(ctx, keys)
+	peers, err := load(ctx, keys)
 	if err != nil {
 		return err
 	}
@@ -351,7 +372,12 @@ func (h handler) patchItemACL(w http.ResponseWriter, r *http.Request) {
 		in.EditUserIDs = []int64{}
 	}
 	all := append(append([]int64{}, in.ViewUserIDs...), in.EditUserIDs...)
-	if err := ensureUsersExist(r.Context(), h.repo, dedupeIDs(all)); err != nil {
+	allowed, err := h.aclCandidates(r.Context(), item, manager)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if slices.ContainsFunc(all, func(id int64) bool { _, ok := allowed[id]; return !ok }) {
 		reply(w, 400, map[string]string{"message": msgACLInvalid})
 		return
 	}
@@ -377,6 +403,27 @@ func (h handler) patchItemACL(w http.ResponseWriter, r *http.Request) {
 	}
 	attachPRTitles(r.Context(), h.prTitleResolver, &updated)
 	reply(w, 200, updated)
+}
+
+// aclCandidates are the users manager may name in the access lists of item: those manager can see,
+// and those already on the lists, whom manager may no longer see but must be able to leave there.
+func (h handler) aclCandidates(ctx context.Context, item Item, manager *User) (map[int64]struct{}, error) {
+	users, err := h.visibleUsers(ctx, *manager)
+	if err != nil {
+		return nil, err
+	}
+	entries, err := h.repo.ListACLEntriesForItems(ctx, []int64{item.ID})
+	if err != nil {
+		return nil, err
+	}
+	ids := make(map[int64]struct{}, len(users))
+	for _, u := range users {
+		ids[u.ID] = struct{}{}
+	}
+	for _, id := range slices.Concat(entries[item.ID].ViewUserIDs, entries[item.ID].EditUserIDs) {
+		ids[id] = struct{}{}
+	}
+	return ids, nil
 }
 
 // mergeHiddenIntoOrder keeps !CanView cards in their old slots while applying the visible reorder.

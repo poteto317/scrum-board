@@ -168,11 +168,12 @@ func projectAIChatImageETag(meta ProjectAIChatImageMeta) string {
 }
 
 func (h handler) purgeExpiredPendingAIChatImages(w http.ResponseWriter, r *http.Request) {
-	if !h.requireJobRunnerAuth(w, r) {
+	ctx, ok := h.requireJobRunnerAuth(w, r)
+	if !ok {
 		return
 	}
 	cutoff := h.now().UTC().Add(-projectAIChatImagePendingTTL)
-	n, err := h.repo.PurgeExpiredPendingProjectAIChatImages(r.Context(), cutoff)
+	n, err := h.repo.PurgeExpiredPendingProjectAIChatImages(ctx, cutoff)
 	if err != nil {
 		fail(w, err)
 		return

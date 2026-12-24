@@ -376,7 +376,7 @@ func (m *memoryRepo) sprintWithItems(id int64) Sprint {
 		if !ok || !m.living(c) || m.cardProjectID(c) != s.ProjectID {
 			continue
 		}
-		items = append(items, SprintItem{ID: c.ID, Number: c.Number, Title: c.Title, ColumnID: c.ColumnID, ViewAccess: c.ViewAccess, EditAccess: c.EditAccess, CreatedByUserID: c.CreatedByUserID})
+		items = append(items, SprintItem{ID: c.ID, ProjectID: m.cardProjectID(c), Number: c.Number, Title: c.Title, ColumnID: c.ColumnID, ViewAccess: c.ViewAccess, EditAccess: c.EditAccess, CreatedByUserID: c.CreatedByUserID})
 	}
 	s.Items = items
 	s.ItemCount = len(items)
@@ -393,7 +393,7 @@ func (m *memoryRepo) sprintWithACLStubs(id int64) Sprint {
 		if !ok || !m.living(c) || m.cardProjectID(c) != s.ProjectID {
 			continue
 		}
-		items = append(items, SprintItem{ID: c.ID, ViewAccess: c.ViewAccess, EditAccess: c.EditAccess, CreatedByUserID: c.CreatedByUserID})
+		items = append(items, SprintItem{ID: c.ID, ProjectID: m.cardProjectID(c), ViewAccess: c.ViewAccess, EditAccess: c.EditAccess, CreatedByUserID: c.CreatedByUserID})
 	}
 	s.Items = items
 	s.ItemCount = len(items)

@@ -112,6 +112,9 @@ func TestEnsureSessionIDsHashedClearsOnceMySQL(t *testing.T) {
 	if err := r.InitializeSessions(ctx); err != nil {
 		t.Fatal(err)
 	}
+	if err := r.InitializeProjectMembers(ctx); err != nil { // read with every session
+		t.Fatal(err)
+	}
 	mustExec(t, db, `INSERT INTO users (login_name, display_name, password_hash, role, disabled) VALUES ('u','u','x','admin',0)`)
 	mustExec(t, db, `INSERT INTO sessions (id, user_id, expires_at) VALUES ('plaintext-session', 1, DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 1 DAY))`)
 
@@ -157,6 +160,9 @@ func TestPurgeExpiredSessionsMySQL(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := r.EnsureSessionIDsHashed(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.InitializeProjectMembers(ctx); err != nil { // read with every session
 		t.Fatal(err)
 	}
 	mustExec(t, db, `INSERT INTO users (login_name, display_name, password_hash, role, disabled) VALUES ('u','u','x','admin',0)`)

@@ -88,10 +88,11 @@ func (h handler) patchSprintWeeklyRule(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h handler) runWeeklySprints(w http.ResponseWriter, r *http.Request) {
-	if !h.requireJobRunnerAuth(w, r) {
+	ctx, ok := h.requireJobRunnerAuth(w, r)
+	if !ok {
 		return
 	}
-	created, err := h.repo.RunWeeklySprints(r.Context())
+	created, err := h.repo.RunWeeklySprints(ctx)
 	if err != nil {
 		fail(w, err)
 		return

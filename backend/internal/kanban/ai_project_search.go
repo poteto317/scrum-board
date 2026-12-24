@@ -43,10 +43,11 @@ type ItemSearch struct {
 }
 
 // ItemSearchViewer is the logged-in, enabled user a search is for (the project chat has no
-// anonymous callers). The zero value is a member who created nothing and is on no allowlist.
+// anonymous callers). The zero value may view nothing.
 type ItemSearchViewer struct {
-	UserID int64
-	Admin  bool
+	UserID   int64
+	Admin    bool
+	Projects projectAccess
 }
 
 // itemSearchViewer is the viewer of a search run for user.
@@ -54,7 +55,7 @@ func itemSearchViewer(user *User) ItemSearchViewer {
 	if user == nil {
 		return ItemSearchViewer{}
 	}
-	return ItemSearchViewer{UserID: user.ID, Admin: user.Role == RoleAdmin}
+	return ItemSearchViewer{UserID: user.ID, Admin: user.Role == RoleAdmin, Projects: user.projects()}
 }
 
 // itemSearchViewSQL is CanView (item_acl.go) as a condition on items c, for a logged-in,
@@ -62,6 +63,7 @@ func itemSearchViewer(user *User) ItemSearchViewer {
 //   - public and open (an empty value reads as open): every such viewer.
 //   - restricted: an admin, the creator, or a user with a view or edit entry in item_acl_entries.
 //   - any other stored value: nobody.
+//   - whatever the value: only items of the projects the viewer may use.
 //
 // The values are compared byte by byte (the columns' collation ignores case, CanView does not).
 func itemSearchViewSQL(v ItemSearchViewer) (string, []any) {
@@ -70,12 +72,20 @@ func itemSearchViewSQL(v ItemSearchViewer) (string, []any) {
 		everyone   = access + " IN ('" + ViewAccessPublic + "','" + ViewAccessOpen + "','')"
 		restricted = access + "='" + ViewAccessRestricted + "'"
 	)
-	if v.Admin {
-		return "(" + everyone + " OR " + restricted + ")", nil
+	project, args := "", []any(nil)
+	if !v.Projects.all {
+		ids := v.Projects.sortedIDs()
+		if len(ids) == 0 {
+			return "FALSE", nil
+		}
+		project, args = "c.project_id IN ("+placeholders(len(ids))+") AND ", int64Args(ids)
 	}
-	return "(" + everyone + " OR (" + restricted + " AND (c.created_by_user_id=?" +
+	if v.Admin {
+		return "(" + project + "(" + everyone + " OR " + restricted + "))", args
+	}
+	return "(" + project + "(" + everyone + " OR (" + restricted + " AND (c.created_by_user_id=?" +
 		" OR EXISTS (SELECT 1 FROM item_acl_entries e WHERE e.item_id=c.id AND e.user_id=?" +
-		" AND e.capability COLLATE utf8mb4_0900_bin IN ('" + ACLCapabilityView + "','" + ACLCapabilityEdit + "')))))", []any{v.UserID, v.UserID}
+		" AND e.capability COLLATE utf8mb4_0900_bin IN ('" + ACLCapabilityView + "','" + ACLCapabilityEdit + "'))))))", append(args, v.UserID, v.UserID)
 }
 
 func itemSearchFetchLimit(s ItemSearch) int {

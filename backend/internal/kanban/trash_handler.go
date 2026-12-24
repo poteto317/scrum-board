@@ -95,9 +95,11 @@ func (h handler) hardDeleteTrash(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h handler) purgeTrash(w http.ResponseWriter, r *http.Request) {
-	if !h.requireJobRunnerAuth(w, r) {
+	ctx, ok := h.requireJobRunnerAuth(w, r)
+	if !ok {
 		return
 	}
+	r = r.WithContext(ctx)
 	keys, keyErr := h.repo.ListAttachmentObjectKeysForExpiredTrash(r.Context(), 0)
 	if keyErr != nil {
 		slog.Error("list attachment keys before trash purge", "error", keyErr)

@@ -308,7 +308,7 @@ func TestMySQLWeeklyReportSuggestionsFinishedColumnsOnly(t *testing.T) {
 			want[item.Number] = true
 		}
 	}
-	got, err := f.repo.ListWeeklyReportSuggestions(context.Background(), User{ID: 1, LoginName: "admin", DisplayName: "admin"}, weekStart)
+	got, err := f.repo.ListWeeklyReportSuggestions(context.Background(), User{ID: 1, LoginName: "admin", DisplayName: "admin", Role: RoleAdmin}, weekStart)
 	if err != nil {
 		t.Fatal(err)
 	}

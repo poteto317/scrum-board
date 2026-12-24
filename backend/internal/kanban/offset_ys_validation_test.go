@@ -94,8 +94,8 @@ func TestValidateItemOrderOffsetYs(t *testing.T) {
 func TestReorderItemsOffsetYsHandler(t *testing.T) {
 	repo := fresh()
 	seedCards(repo)
-	repo.cards[1] = Item{ID: 1, Number: 1, ColumnID: 1, Title: "a", Position: 0, OffsetY: 10}
-	repo.cards[2] = Item{ID: 2, Number: 2, ColumnID: 1, Title: "b", Position: 1, OffsetY: 20}
+	repo.cards[1] = Item{ID: 1, ProjectID: 1, Number: 1, ColumnID: 1, Title: "a", Position: 0, OffsetY: 10}
+	repo.cards[2] = Item{ID: 2, ProjectID: 1, Number: 2, ColumnID: 1, Title: "b", Position: 1, OffsetY: 20}
 	h := NewHandler(repo)
 
 	w := request(h, "PUT", "/api/items/order", `{"columns":[{"columnId":1,"itemIds":[2,1]}]}`)

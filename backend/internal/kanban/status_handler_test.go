@@ -13,8 +13,8 @@ import (
 func statusRepo() *memoryRepo {
 	r := fresh()
 	r.columns = append(r.columns, Column{ID: 4, Name: "レビュー待ち"}, Column{ID: 5, Name: strings.Repeat("あ", 60)})
-	r.cards[22] = Item{ID: 22, Number: 7, ColumnID: 1, Title: "keep title", Description: "keep description", PRURLs: []string{}, CreatedAt: time.Date(2026, 11, 12, 0, 0, 0, 0, time.UTC)}
-	r.cards[7] = Item{ID: 7, Number: 22, ColumnID: 1, Title: "other card", PRURLs: []string{}}
+	r.cards[22] = Item{ID: 22, ProjectID: 1, Number: 7, ColumnID: 1, Title: "keep title", Description: "keep description", PRURLs: []string{}, CreatedAt: time.Date(2026, 11, 12, 0, 0, 0, 0, time.UTC)}
+	r.cards[7] = Item{ID: 7, ProjectID: 1, Number: 22, ColumnID: 1, Title: "other card", PRURLs: []string{}}
 	return r
 }
 func TestStatusChangeByNumber(t *testing.T) {

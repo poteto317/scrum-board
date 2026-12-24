@@ -48,6 +48,7 @@ func scanTrashEntries(rows *sql.Rows) ([]TrashEntry, []int64, error) {
 			rows.Close()
 			return nil, nil, err
 		}
+		e.ACL.ProjectID = e.ProjectID
 		e.ACL.CreatedByUserID = nullInt64Ptr(createdBy)
 		e.ACL.ViewAccess = NormalizeViewAccess(e.ACL.ViewAccess)
 		if e.ACL.ViewAccess == ViewAccessRestricted || e.ACL.EditAccess == EditAccessRestricted {

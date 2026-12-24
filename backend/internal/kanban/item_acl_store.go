@@ -3,7 +3,6 @@ package kanban
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"maps"
 	"strings"
 )
@@ -113,7 +112,7 @@ func (r MySQLRepository) ListItemACLByIDs(ctx context.Context, ids []int64) (map
 			end = len(ids)
 		}
 		chunk := ids[start:end]
-		q := `SELECT id, view_access, edit_access, created_by_user_id
+		q := `SELECT id, project_id, view_access, edit_access, created_by_user_id
 FROM items WHERE deleted_at IS NULL AND id IN (` + placeholders(len(chunk)) + `)`
 		rows, err := r.DB.QueryContext(ctx, q, int64Args(chunk)...)
 		if err != nil {
@@ -122,7 +121,7 @@ FROM items WHERE deleted_at IS NULL AND id IN (` + placeholders(len(chunk)) + `)
 		for rows.Next() {
 			var it Item
 			var created sql.NullInt64
-			if err := rows.Scan(&it.ID, &it.ViewAccess, &it.EditAccess, &created); err != nil {
+			if err := rows.Scan(&it.ID, &it.ProjectID, &it.ViewAccess, &it.EditAccess, &created); err != nil {
 				rows.Close()
 				return nil, err
 			}
@@ -163,9 +162,9 @@ func (r MySQLRepository) ListRelatedPeersForView(ctx context.Context, keys []Rel
 			placeholders[i] = "(?,?)"
 			args = append(args, k.ProjectID, k.Number)
 		}
-		q := `SELECT c.id, n.item_number, n.project_id, c.view_access, c.edit_access, c.created_by_user_id, c.title
+		q := `SELECT c.id, n.item_number, n.project_id, c.view_access, c.edit_access, c.created_by_user_id, c.title, c.deleted_at
 FROM items c JOIN item_numbers n ON n.item_id=c.id
-WHERE c.deleted_at IS NULL AND (n.project_id, n.item_number) IN (` + strings.Join(placeholders, ",") + `)`
+WHERE (n.project_id, n.item_number) IN (` + strings.Join(placeholders, ",") + `)`
 		rows, err := r.DB.QueryContext(ctx, q, args...)
 		if err != nil {
 			return nil, err
@@ -173,7 +172,7 @@ WHERE c.deleted_at IS NULL AND (n.project_id, n.item_number) IN (` + strings.Joi
 		for rows.Next() {
 			var it Item
 			var created sql.NullInt64
-			if err := rows.Scan(&it.ID, &it.Number, &it.ProjectID, &it.ViewAccess, &it.EditAccess, &created, &it.Title); err != nil {
+			if err := rows.Scan(&it.ID, &it.Number, &it.ProjectID, &it.ViewAccess, &it.EditAccess, &created, &it.Title, &it.DeletedAt); err != nil {
 				rows.Close()
 				return nil, err
 			}
@@ -310,13 +309,4 @@ func filterVisibleItems(items []Item, user *User) []Item {
 		}
 	}
 	return out
-}
-
-func ensureUsersExist(ctx context.Context, r Repository, ids []int64) error {
-	for _, id := range ids {
-		if _, err := r.GetUser(ctx, id); err != nil {
-			return fmt.Errorf("%w: user %d", ErrInvalidACL, id)
-		}
-	}
-	return nil
 }

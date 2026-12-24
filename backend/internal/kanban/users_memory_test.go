@@ -260,7 +260,7 @@ func (m *memoryRepo) UserBySessionID(_ context.Context, sessionID string, now ti
 			if u.Disabled {
 				return User{}, ErrUnauthorized
 			}
-			return u, nil
+			return m.withMemberProjects(u), nil
 		}
 	}
 	return User{}, ErrUnauthorized
@@ -269,11 +269,11 @@ func (m *memoryRepo) UserBySessionID(_ context.Context, sessionID string, now ti
 func (m *memoryRepo) CreateAPIKey(_ context.Context, userID int64, name string) (APIKeyCreated, error) {
 	return m.createAPIKey(userID, 0, name)
 }
-func (m *memoryRepo) CreateProjectAPIKey(_ context.Context, userID, projectID int64, name string) (APIKeyCreated, error) {
+func (m *memoryRepo) CreateProjectAPIKey(ctx context.Context, userID, projectID int64, name string) (APIKeyCreated, error) {
 	if projectID <= 0 {
 		return APIKeyCreated{}, ErrInvalidUserInput
 	}
-	if !m.validProject(projectID) {
+	if !m.usableProject(ctx, projectID) {
 		return APIKeyCreated{}, ErrNotFound
 	}
 	return m.createAPIKey(userID, projectID, name)
@@ -350,6 +350,10 @@ func (m *memoryRepo) UserByAPIKeyHash(_ context.Context, keyHash string) (User, 
 		}
 		for _, u := range m.users {
 			if u.ID == k.UserID {
+				u = m.withMemberProjects(u)
+				if k.ProjectID != 0 && !u.canAccessProject(k.ProjectID) {
+					return User{}, APIKey{}, ErrUnauthorized
+				}
 				return u, k, nil
 			}
 		}
@@ -379,9 +383,6 @@ func (m *memoryRepo) ListRelatedPeersForView(_ context.Context, keys []RelatedPe
 		want[k] = struct{}{}
 	}
 	for _, card := range m.cards {
-		if !m.living(card) {
-			continue
-		}
 		key := RelatedPeerKey{ProjectID: m.cardProjectID(card), Number: card.Number}
 		if _, ok := want[key]; !ok {
 			continue
@@ -389,7 +390,7 @@ func (m *memoryRepo) ListRelatedPeersForView(_ context.Context, keys []RelatedPe
 		out[key] = Item{
 			ID: card.ID, Number: card.Number, ProjectID: key.ProjectID,
 			ViewAccess: card.ViewAccess, EditAccess: card.EditAccess, CreatedByUserID: card.CreatedByUserID,
-			Title: card.Title,
+			Title: card.Title, DeletedAt: card.DeletedAt,
 		}
 	}
 	return out, nil

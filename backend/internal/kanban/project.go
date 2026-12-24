@@ -102,16 +102,18 @@ type settingsQuery interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }
 
-const projectSelectCols = `id, name, position, roadmap_view, roadmap_edit, repository_url, created_at, updated_at`
+const projectSelectCols = `id, name, position, roadmap_view, roadmap_edit, repository_url, created_at, updated_at, created_by_user_id`
 const projectPatchSelectCols = `id, name, position, roadmap_view, roadmap_edit, draw_my_map_embed_url, repository_url, created_at, updated_at`
 
 func scanProjectRow(scan func(dest ...any) error) (Project, error) {
 	var p Project
 	var view, edit string
 	var repo sql.NullString
-	if err := scan(&p.ID, &p.Name, &p.Position, &view, &edit, &repo, &p.CreatedAt, &p.UpdatedAt); err != nil {
+	var creator sql.NullInt64
+	if err := scan(&p.ID, &p.Name, &p.Position, &view, &edit, &repo, &p.CreatedAt, &p.UpdatedAt, &creator); err != nil {
 		return Project{}, err
 	}
+	p.CreatedByUserID = nullInt64Ptr(creator)
 	p.RoadmapView = roadmapViewDefault(view)
 	p.RoadmapEdit = roadmapEditDefault(edit)
 	p.RepositoryURL = nullStringPtr(repo)
@@ -133,7 +135,19 @@ func scanProjectPatchRow(scan func(dest ...any) error) (Project, sql.NullString,
 	return p, embed, repo, nil
 }
 
+// listProjects returns the projects the caller of ctx may use.
 func listProjects(ctx context.Context, q interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}) ([]Project, error) {
+	projects, err := listAllProjects(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	return projectAccessFrom(ctx).filter(projects), nil
+}
+
+// listAllProjects ignores who is asking. Callers must not return the result to the caller of ctx.
+func listAllProjects(ctx context.Context, q interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }) ([]Project, error) {
 	return queryProjects(ctx, q, `SELECT `+projectSelectCols+` FROM projects ORDER BY position, id`)
@@ -182,6 +196,9 @@ func (r MySQLRepository) GetProject(ctx context.Context, id int64) (Project, err
 }
 
 func (r MySQLRepository) GetProjectDrawMyMapEmbedURL(ctx context.Context, id int64) (*string, error) {
+	if !projectAccessFrom(ctx).allows(id) {
+		return nil, ErrNotFound
+	}
 	var raw sql.NullString
 	err := r.DB.QueryRowContext(ctx, `SELECT draw_my_map_embed_url FROM projects WHERE id=?`, id).Scan(&raw)
 	if err != nil {
@@ -191,6 +208,9 @@ func (r MySQLRepository) GetProjectDrawMyMapEmbedURL(ctx context.Context, id int
 }
 
 func (r MySQLRepository) PatchProject(ctx context.Context, id int64, patch ProjectPatch) (Project, error) {
+	if !projectAccessFrom(ctx).allows(id) {
+		return Project{}, ErrNotFound
+	}
 	if patch.Empty() {
 		return Project{}, ErrProject
 	}
@@ -258,9 +278,9 @@ func (r MySQLRepository) PatchProject(ctx context.Context, id int64, patch Proje
 	return p, nil
 }
 
-// ProjectExists reports whether a project row exists (single SELECT 1).
+// ProjectExists reports whether the caller of ctx may use a project with this id (single SELECT 1).
 func (r MySQLRepository) ProjectExists(ctx context.Context, id int64) (bool, error) {
-	if id <= 0 {
+	if !projectAccessFrom(ctx).allows(id) {
 		return false, nil
 	}
 	var one int
@@ -326,7 +346,8 @@ func (r MySQLRepository) CreateProject(ctx context.Context, name string) (Projec
 			return Project{}, err
 		}
 	}
-	p, err := loadProject(ctx, tx, id)
+	// The access of ctx was read before this project existed.
+	p, err := loadAnyProject(ctx, tx, id)
 	if err != nil {
 		return Project{}, err
 	}
@@ -341,6 +362,9 @@ func (r MySQLRepository) UpdateProject(ctx context.Context, id int64, name strin
 }
 
 func (r MySQLRepository) DeleteProject(ctx context.Context, id int64) error {
+	if !projectAccessFrom(ctx).allows(id) {
+		return ErrNotFound
+	}
 	tx, err := r.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -417,6 +441,16 @@ func assertProjectDeletable(ctx context.Context, tx *sql.Tx, id int64) error {
 }
 
 func loadProject(ctx context.Context, q interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, id int64) (Project, error) {
+	if !projectAccessFrom(ctx).allows(id) {
+		return Project{}, ErrNotFound
+	}
+	return loadAnyProject(ctx, q, id)
+}
+
+// loadAnyProject ignores who is asking.
+func loadAnyProject(ctx context.Context, q interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }, id int64) (Project, error) {
 	row := q.QueryRowContext(ctx, `SELECT `+projectSelectCols+` FROM projects WHERE id=?`, id)

@@ -358,7 +358,7 @@ func TestRepositoryNullColumnsBecomePointers(t *testing.T) {
 			user int64
 			want int64
 		}{{f.u1, a.Number}, {f.u2, b.Number}} {
-			got := must(r.ListWeeklyReportSuggestions(ctx, User{ID: c.user}, week))(t)
+			got := must(r.ListWeeklyReportSuggestions(ctx, User{ID: c.user, memberOf: someProjects([]int64{1})}, week))(t)
 			var numbers []int64
 			for _, s := range got {
 				numbers = append(numbers, s.Number)

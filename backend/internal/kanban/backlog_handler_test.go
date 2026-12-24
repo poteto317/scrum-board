@@ -76,9 +76,9 @@ func TestReorderBacklogHandler(t *testing.T) {
 func TestReorderBacklogValidationAndConflict(t *testing.T) {
 	seed := func() *memoryRepo {
 		r := fresh()
-		r.cards[1] = Item{ID: 1, Number: 1, ColumnID: 1, Title: "A", BacklogPosition: 0}
-		r.cards[2] = Item{ID: 2, Number: 2, ColumnID: 1, Title: "B", BacklogPosition: 1}
-		r.cards[3] = Item{ID: 3, Number: 3, ColumnID: 3, Title: "C", BacklogPosition: 2}
+		r.cards[1] = Item{ID: 1, ProjectID: 1, Number: 1, ColumnID: 1, Title: "A", BacklogPosition: 0}
+		r.cards[2] = Item{ID: 2, ProjectID: 1, Number: 2, ColumnID: 1, Title: "B", BacklogPosition: 1}
+		r.cards[3] = Item{ID: 3, ProjectID: 1, Number: 3, ColumnID: 3, Title: "C", BacklogPosition: 2}
 		r.next = 4
 		return r
 	}
@@ -127,8 +127,8 @@ func (r backlogOrderFailureRepo) ReorderBacklog(context.Context, []int64) ([]Ite
 func TestReorderBacklogStorageFailure(t *testing.T) {
 	internalSecret := "internal-mysql-connection-lost-secret"
 	mem := fresh()
-	mem.cards[1] = Item{ID: 1, Number: 1, ColumnID: 1, Title: "A", BacklogPosition: 0}
-	mem.cards[2] = Item{ID: 2, Number: 2, ColumnID: 1, Title: "B", BacklogPosition: 1}
+	mem.cards[1] = Item{ID: 1, ProjectID: 1, Number: 1, ColumnID: 1, Title: "A", BacklogPosition: 0}
+	mem.cards[2] = Item{ID: 2, ProjectID: 1, Number: 2, ColumnID: 1, Title: "B", BacklogPosition: 1}
 	r := backlogOrderFailureRepo{memoryRepo: mem, err: errors.New(internalSecret)}
 	w := request(NewHandler(r), "PUT", "/api/backlog/order", `{"itemIds":[2,1]}`)
 	if w.Code != 500 {
@@ -146,7 +146,7 @@ func TestReorderBacklogStorageFailure(t *testing.T) {
 func seedBacklogCards(n int) *memoryRepo {
 	r := fresh()
 	for i := 1; i <= n; i++ {
-		r.cards[int64(i)] = Item{ID: int64(i), Number: int64(i), ColumnID: 1, Title: string(rune('A' + i - 1)), BacklogPosition: i - 1}
+		r.cards[int64(i)] = Item{ID: int64(i), ProjectID: 1, Number: int64(i), ColumnID: 1, Title: string(rune('A' + i - 1)), BacklogPosition: i - 1}
 	}
 	r.next = int64(n + 1)
 	return r

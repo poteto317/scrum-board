@@ -125,10 +125,18 @@ func (h handler) formatItemDraft(w http.ResponseWriter, r *http.Request, create 
 			h.releaseAIRateLimit(rateUser, rateAt, rateReserved)
 		}
 	}()
-	// Resolve the column before spending money on the AI call.
+	// Resolve the project and the column before spending money on the AI call.
 	var todo Column
 	if create {
-		var err error
+		project, err := h.repo.ActiveProjectID(r.Context())
+		if err != nil {
+			storageFailed(w, "project")
+			return
+		}
+		if project == 0 {
+			fail(w, ErrProject)
+			return
+		}
 		todo, err = h.repo.GetColumnByName(r.Context(), todoColumnName)
 		if err != nil {
 			storageFailed(w, "column")
