@@ -2,6 +2,7 @@ package kanban
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -77,7 +78,7 @@ func parseSearchItemsInput(raw json.RawMessage, columns []Column, labels []Label
 	plan.Search.Terms = splitSearchTerms(in.Query)
 	plan.Search.Assignee = strings.TrimSpace(in.Assignee)
 	plan.Search.ColumnID, plan.UnknownStatus = resolveSearchStatus(in.Status, columns)
-	plan.Search.LabelIDs, plan.UnknownLabel, problem = parseSearchLabels(in.Labels, labels)
+	plan.Search.LabelKeys, plan.UnknownLabel, problem = parseSearchLabels(in.Labels, labels)
 	if problem != "" {
 		return plan, problem
 	}
@@ -140,7 +141,7 @@ func resolveSearchStatus(rawStatus string, columns []Column) (columnID *int64, u
 	return nil, true
 }
 
-func parseSearchLabels(raw json.RawMessage, labels []Label) (labelIDs []int64, unknown bool, problem string) {
+func parseSearchLabels(raw json.RawMessage, labels []Label) (keys []string, unknown bool, problem string) {
 	if len(raw) == 0 {
 		return nil, false, ""
 	}
@@ -151,11 +152,10 @@ func parseSearchLabels(raw json.RawMessage, labels []Label) (labelIDs []int64, u
 	if err := json.Unmarshal(raw, &names); err != nil || names == nil || len(names) > MaxSearchLabelNames {
 		return nil, false, toolErrInvalidInput
 	}
-	labelIDByKey := make(map[string]int64, len(labels))
+	known := make(map[string]struct{}, len(labels))
 	for _, l := range labels {
-		labelIDByKey[LabelNameKey(l.Name)] = l.ID
+		known[LabelNameKey(l.Name)] = struct{}{}
 	}
-	seenIDs := make(map[int64]struct{}, len(names))
 	for _, rawName := range names {
 		s, ok := rawName.(string)
 		if !ok {
@@ -165,21 +165,18 @@ func parseSearchLabels(raw json.RawMessage, labels []Label) (labelIDs []int64, u
 		if key == "" {
 			return nil, false, toolErrInvalidInput
 		}
-		id, found := labelIDByKey[key]
-		if !found {
+		if _, found := known[key]; !found {
 			unknown = true
 			continue
 		}
-		if _, dup := seenIDs[id]; dup {
-			continue
+		if !slices.Contains(keys, key) {
+			keys = append(keys, key)
 		}
-		seenIDs[id] = struct{}{}
-		labelIDs = append(labelIDs, id)
 	}
 	if unknown {
 		return nil, true, ""
 	}
-	return labelIDs, false, ""
+	return keys, false, ""
 }
 
 type searchItemOut struct {
@@ -297,9 +294,18 @@ func unknownStatusResult(columns []Column) searchItemsOut {
 	return searchItemsOut{Items: []searchItemOut{}, AvailableStatuses: names}
 }
 
-// unknownLabelResult answers a label that names no workspace label: nothing found, and the names that exist.
+// unknownLabelResult answers a label that none of the searched projects has: nothing found, and the
+// names that exist, once each.
 func unknownLabelResult(labels []Label) searchItemsOut {
-	names := labelNameList(labels)
+	names := []string{}
+	seen := make(map[string]struct{}, len(labels))
+	for _, l := range labels {
+		key := LabelNameKey(l.Name)
+		if _, dup := seen[key]; !dup {
+			seen[key] = struct{}{}
+			names = append(names, l.Name)
+		}
+	}
 	return searchItemsOut{Items: []searchItemOut{}, AvailableLabels: &names}
 }
 

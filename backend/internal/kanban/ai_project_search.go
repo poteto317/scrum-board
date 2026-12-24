@@ -31,8 +31,9 @@ type ItemSearch struct {
 	DoneFrom, DoneTo *time.Time
 	// SortByDue orders by due date (soonest first, items without one last) instead of by update time.
 	SortByDue bool
-	// LabelIDs keeps only items that carry every one of these labels (AND).
-	LabelIDs []int64
+	// LabelKeys keeps only items that carry every one of these labels (AND). They are LabelNameKeys:
+	// the same name has another id in each project.
+	LabelKeys []string
 	// Viewer is who the search is for: only items this user may view are matched.
 	Viewer ItemSearchViewer
 	// FetchLimit is how many leading rows to read (0 = maxItemSearchMatches+1, capped there).
@@ -165,9 +166,9 @@ func itemSearchFromWhere(projectID int64, s ItemSearch) (string, []any) {
 		b.WriteString(" AND c.done_at<?")
 		args = append(args, s.DoneTo.UTC())
 	}
-	for _, labelID := range s.LabelIDs {
-		b.WriteString(" AND EXISTS (SELECT 1 FROM item_labels il WHERE il.item_id=c.id AND il.label_id=?)")
-		args = append(args, labelID)
+	for _, key := range s.LabelKeys {
+		b.WriteString(" AND EXISTS (SELECT 1 FROM item_labels il JOIN labels l ON l.id=il.label_id WHERE il.item_id=c.id AND l.name_key=?)")
+		args = append(args, key)
 	}
 	for _, term := range s.Terms {
 		pattern := "%" + escapeLike(term) + "%"

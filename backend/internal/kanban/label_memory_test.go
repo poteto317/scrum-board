@@ -98,9 +98,9 @@ func (m *memoryRepo) resolveLabels(ids []int64) ([]Label, error) {
 	return out, nil
 }
 
-func itemHasAllLabels(it Item, ids []int64) bool {
-	for _, id := range ids {
-		if !slices.ContainsFunc(it.Labels, func(l Label) bool { return l.ID == id }) {
+func itemHasAllLabels(it Item, keys []string) bool {
+	for _, key := range keys {
+		if !slices.ContainsFunc(it.Labels, func(l Label) bool { return LabelNameKey(l.Name) == key }) {
 			return false
 		}
 	}
