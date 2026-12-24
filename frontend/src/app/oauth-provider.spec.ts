@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { apple, enabledOAuthProviders, github } from './oauth-provider';
+import { apple, enabledOAuthProviders, github, x } from './oauth-provider';
 
 describe('enabledOAuthProviders', () => {
   it('keeps the configured providers in the order they are shown', () => {
@@ -9,9 +9,8 @@ describe('enabledOAuthProviders', () => {
     expect(enabledOAuthProviders({ ...config, githubLogin: false, appleLogin: true })).toEqual([
       apple,
     ]);
-    expect(enabledOAuthProviders({ ...config, appleLogin: true, githubLogin: true })).toEqual([
-      github,
-      apple,
-    ]);
+    expect(enabledOAuthProviders({ ...config, xLogin: true })).toEqual([x]);
+    const all = { ...config, xLogin: true, appleLogin: true, githubLogin: true };
+    expect(enabledOAuthProviders(all)).toEqual([github, apple, x]);
   });
 });

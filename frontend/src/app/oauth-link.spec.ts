@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { Api } from './api';
 import { NAVIGATE_OUT } from './navigate-out';
 import { OAuthLink } from './oauth-link';
-import { apple, github, type OAuthProvider } from './oauth-provider';
+import { apple, github, type OAuthProvider, x } from './oauth-provider';
 
 function setup(
   opts: {
@@ -103,6 +103,12 @@ describe('OAuthLink', () => {
       'apple',
       'Apple と連携',
       'Apple の画面に出るアカウントが、ご本人のものか確かめてください',
+    ],
+    [
+      x,
+      'x',
+      'X と連携',
+      '違うときは許可せず、X でアカウントを切り替えてからやり直してください。ポストを見る権限も求められますが、読み取りません。',
     ],
   ])('asks about and starts with its own provider ($name)', (provider, key, label, hint) => {
     const { el, button, oauthStatus, oauthLinkStart } = setup({ provider });
