@@ -17,8 +17,17 @@
 
 - `GET /api/projects` は使えるプロジェクトだけを返します。`canManage` が `true` なら、参加者の管理とプロジェクトの削除ができます（作成者と管理者）。
 - `GET /api/projects/{id}/members` で参加者の一覧、`POST` に `{"loginName": "..."}` で追加、`DELETE /api/projects/{id}/members/{userId}` で削除します。自分の id を指定すると、そのプロジェクトから抜けます。作成者は外せません。
+- 管理者以外が作れるプロジェクトは 3 件までです。超えると 409（`code` は `project_limit`）です。参加しているだけのプロジェクトは数えません。
 - 使用中のプロジェクト（`activeProjectId`）は利用者ごとです。使えるプロジェクトが 1 つも無いときは `0` になり、`projectId` を省いた一覧の取得は空、アイテムなどの作成は 400（プロジェクトの作成はできます）、番号や id を指定する操作は 404 です。
 - `GET /api/users` は、管理者以外には自分と同じプロジェクトの参加者だけを返します。
+
+## 会員登録
+
+`POST /api/auth/signup` は、`SIGNUP_ENABLED=true` のときだけ、ログイン無しで使えます。`{"loginName": "...", "password": "...", "displayName": "..."}` を送ると、一般の利用者（`member`）を作り、201 とセッションの Cookie を返します。`displayName` は省略できます。
+
+- `GET /api/public-config` の `signup` が `true` なら有効です。無効なら 403（`signup_disabled`）です。
+- 使えないログイン名は 409（`login_name_taken`）です。ほかの人と似た名前（`taro` と `tar0` など）と、予約した名前（`admin` など）も含みます。
+- 登録できるのは、24 時間で、同じ接続元から 5 人、全体で 100 人（`SIGNUP_DAILY_LIMIT`）までです。超えると 429（`signup_network_limit`、`signup_daily_limit`）です。使えない名前が続くと 429（`signup_attempts`）になり、15 分待つと戻ります。
 
 ## ラベル
 
