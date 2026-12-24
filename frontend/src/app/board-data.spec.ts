@@ -46,6 +46,12 @@ describe('normalizeBoardMeta', () => {
     expect(normalizeBoardMeta(null)).toEqual({ columns: [], settings: { cardLayout: 'pack' } });
   });
 
+  it('keeps activeProjectId 0, which means that no project is usable', () => {
+    const raw = { settings: { cardLayout: 'pack' as const, activeProjectId: 0 } };
+    expect(normalizeBoardMeta(raw).settings.activeProjectId).toBe(0);
+    expect(normalizeBoardData(raw).settings.activeProjectId).toBe(0);
+  });
+
   it('normalizes settings exactly like normalizeBoardData', () => {
     const raw = {
       columns: [],
