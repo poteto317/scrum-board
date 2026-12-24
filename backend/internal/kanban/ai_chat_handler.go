@@ -136,17 +136,11 @@ func (h handler) postAIChat(w http.ResponseWriter, r *http.Request) {
 	if h.rejectIfAICreditLimitReached(w, r, aiChatError) {
 		return
 	}
-	rateUser, rateAt, rateReserved, rateLimited := h.reserveAIRateLimit(r)
-	if rateLimited {
-		writeAIRateLimited(w, aiChatError)
+	use, ok := h.reserveAIUse(w, r, AIDailyChat, aiChatError)
+	if !ok {
 		return
 	}
-	keepRate := false
-	defer func() {
-		if !keepRate {
-			h.releaseAIRateLimit(rateUser, rateAt, rateReserved)
-		}
-	}()
+	defer use.release()
 	release, acquired := h.acquireSlot()
 	if !acquired {
 		aiChatBusy(w)
@@ -175,7 +169,7 @@ func (h handler) postAIChat(w http.ResponseWriter, r *http.Request) {
 		aiChatFailed(w)
 		return
 	}
-	keepRate = true // model call starts; reservation counts even if Chat fails
+	use.count() // model call starts; counts even if Chat fails
 	replyText, inTok, outTok, err := h.chatter.Chat(aiCtx, system, turns)
 	h.applyAIUsageAfterCall(r.Context(), err, inTok, outTok, AIChatEstimateInput(system, turns))
 	if err != nil {

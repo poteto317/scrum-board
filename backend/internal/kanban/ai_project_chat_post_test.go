@@ -62,7 +62,7 @@ func TestAdmitProjectChatKeepsTheReservationOnceTheModelIsCalled(t *testing.T) {
 	if !ok {
 		t.Fatal("not admitted")
 	}
-	a.keepRateReservation()
+	a.use.count()
 	a.release()
 	if tries, releases := lim.counts(); tries != 1 || releases != 0 {
 		t.Fatalf("tries=%d releases=%d", tries, releases)

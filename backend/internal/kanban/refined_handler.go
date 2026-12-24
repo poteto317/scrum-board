@@ -114,17 +114,11 @@ func (h handler) formatItemDraft(w http.ResponseWriter, r *http.Request, create 
 	if h.rejectIfAICreditLimitReached(w, r, refinedError) {
 		return
 	}
-	rateUser, rateAt, rateReserved, rateLimited := h.reserveAIRateLimit(r)
-	if rateLimited {
-		writeAIRateLimited(w, refinedError)
+	use, ok := h.reserveAIUse(w, r, AIDailyFormat, refinedError)
+	if !ok {
 		return
 	}
-	keepRate := false
-	defer func() {
-		if !keepRate {
-			h.releaseAIRateLimit(rateUser, rateAt, rateReserved)
-		}
-	}()
+	defer use.release()
 	// Resolve the project and the column before spending money on the AI call.
 	var project int64
 	var todo Column
@@ -158,7 +152,7 @@ func (h handler) formatItemDraft(w http.ResponseWriter, r *http.Request, create 
 		aiFailed(w)
 		return
 	}
-	keepRate = true // model call starts; reservation counts even if Format fails
+	use.count() // model call starts; counts even if Format fails
 	refined, inTok, outTok, err := h.formatter.Format(aiCtx, draft)
 	h.applyAIUsageAfterCall(r.Context(), err, inTok, outTok, RefinedEstimateInput(draft))
 	if err != nil {

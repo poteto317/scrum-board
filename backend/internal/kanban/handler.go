@@ -24,6 +24,8 @@ type handler struct {
 	linkPreviewResolver *LinkPreviewResolver
 	blobs               BlobStorage
 	rateLimiter         AIRateLimiter
+	// aiDailyLimits is how often a user may use each kind a day (0 = no limit, admins have none).
+	aiDailyLimits map[AIDailyKind]int
 	// memberAdds limits how often a user may add a project member: each try tells whether a login name exists.
 	memberAdds    *slidingLimiter
 	loginAttempts LoginAttemptLimiter
@@ -103,7 +105,7 @@ func WithBlobStorage(store BlobStorage) Option {
 	return func(h *handler) { h.blobs = store }
 }
 
-// WithAILimits applies message/history caps and installs a sliding rate limiter from RatePerMinute (0 = off).
+// WithAILimits applies message/history caps and the daily limits, and installs a sliding rate limiter from RatePerMinute (0 = off).
 // ChatMaxOutputTokens is applied by wiring at aichat.New (the handler does not own the chatter client);
 // the handler keeps it too, to estimate how many project chat model calls the credit left allows.
 // If both WithAILimits and WithAIRateLimiter are used, pass WithAIRateLimiter after this so the custom limiter wins.
@@ -119,6 +121,7 @@ func WithAILimits(l AILimits) Option {
 			h.chatMaxOutputTokens = int64(l.ChatMaxOutputTokens)
 		}
 		h.rateLimiter = NewSlidingAIRateLimiter(l.RatePerMinute)
+		h.aiDailyLimits = l.perDay()
 	}
 }
 
@@ -272,6 +275,7 @@ func NewHandler(repo Repository, opts ...Option) http.Handler {
 		// wire in production via WithPRTitleResolver / WithLinkPreviewResolver.
 	}
 	h.chatMaxOutputTokens = int64(DefaultAIChatMaxOutputTokens)
+	h.aiDailyLimits = DefaultAILimits().perDay()
 	h.etagMemo = newETagMemo()
 	for _, opt := range opts {
 		opt(&h)
