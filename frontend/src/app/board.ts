@@ -102,6 +102,7 @@ import { AddColumnPanel } from './add-column-panel';
 import { AddItemPanel } from './add-item-panel';
 import { AddItemDraft } from './add-item-draft';
 import { CommandMenuList } from './command-menu-list';
+import { Trial } from './trial';
 
 @Component({
   selector: 'app-board',
@@ -218,6 +219,7 @@ export class Board implements OnInit {
     itemTemplates: this.itemTemplates,
     saving: this.saving,
     formError: this.formError,
+    trial: inject(Trial),
   });
   readonly itemForm = this.addDraft.form;
   readonly titleErrorArmed = this.addDraft.titleErrorArmed;

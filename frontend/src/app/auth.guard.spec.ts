@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, UrlSerializer } from '@angular/router';
 import { Api } from './api';
@@ -12,13 +13,27 @@ describe('authGuard', () => {
   it('redirects to /login only on 401', async () => {
     const ensureMe = vi.fn().mockReturnValue(throwError(() => ({ status: 401 })));
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), { provide: AuthSession, useValue: { ensureMe } }],
+      providers: [provideRouter([]), { provide: AuthSession, useValue: { ensureMe, user: () => null } }],
     });
     const result = TestBed.runInInjectionContext(() =>
       authGuard({} as never, { url: '/backlog' } as never),
     );
     const got = await firstValueFrom(result as import('rxjs').Observable<unknown>);
     expect(String(got)).toContain('login');
+  });
+
+  it('tells that a trial ended, without a way back to the page', async () => {
+    const user = signal<unknown>({ id: 1, trialEndsAt: '2026-12-26T05:05:00Z' });
+    // Like the real one, it forgets the user first.
+    const ensureMe = () => throwError(() => (user.set(null), { status: 401 }));
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), { provide: AuthSession, useValue: { ensureMe, user } }],
+    });
+    const result = TestBed.runInInjectionContext(() =>
+      authGuard({} as never, { url: '/backlog' } as never),
+    );
+    const got = await firstValueFrom(result as import('rxjs').Observable<unknown>);
+    expect(String(got)).toBe('/login?trial=ended');
   });
 
   it('redirects expired passwords to /settings', async () => {
@@ -33,7 +48,7 @@ describe('authGuard', () => {
       }),
     );
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), { provide: AuthSession, useValue: { ensureMe } }],
+      providers: [provideRouter([]), { provide: AuthSession, useValue: { ensureMe, user: () => null } }],
     });
     const result = TestBed.runInInjectionContext(() =>
       authGuard({} as never, { url: '/backlog' } as never),
@@ -45,7 +60,7 @@ describe('authGuard', () => {
   it('does not redirect on 5xx', async () => {
     const ensureMe = vi.fn().mockReturnValue(throwError(() => ({ status: 500 })));
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), { provide: AuthSession, useValue: { ensureMe } }],
+      providers: [provideRouter([]), { provide: AuthSession, useValue: { ensureMe, user: () => null } }],
     });
     const result = TestBed.runInInjectionContext(() =>
       authGuard({} as never, { url: '/' } as never),
@@ -66,7 +81,7 @@ describe('authGuard with a project name in the URL', () => {
       providers: [
         provideRouter([]),
         { provide: UrlSerializer, useClass: ProjectUrlSerializer },
-        { provide: AuthSession, useValue: { ensureMe } },
+        { provide: AuthSession, useValue: { ensureMe, user: () => null } },
         { provide: Api, useValue: { listProjects } },
       ],
     });
@@ -102,7 +117,7 @@ describe('guestGuard', () => {
         of({ id: 1, loginName: 'a', displayName: 'a', role: 'admin', disabled: false }),
       );
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), { provide: AuthSession, useValue: { ensureMe } }],
+      providers: [provideRouter([]), { provide: AuthSession, useValue: { ensureMe, user: () => null } }],
     });
     const result = TestBed.runInInjectionContext(() =>
       guestGuard({ queryParamMap: { get: () => '/roadmap?project=3' } } as never, {} as never),

@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { Observable, of, Subject, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Api, AICredits, APIKeyPublic } from './api';
@@ -49,6 +49,7 @@ function setup(opts: {
   boardMeta?: ReturnType<typeof vi.fn>;
   patchBoardSettings?: ReturnType<typeof vi.fn>;
   oauth?: { githubLogin?: boolean; appleLogin?: boolean; xLogin?: boolean };
+  trialEndsAt?: string;
   getSecurityAudit?: ReturnType<typeof vi.fn>;
 } = {}) {
   const getAIUsage = opts.getAIUsage ?? vi.fn(() => of(okUsage));
@@ -93,6 +94,7 @@ function setup(opts: {
     role: (opts.isAdmin ? 'admin' : 'member') as 'admin' | 'member',
     disabled: false,
     passwordExpired: false,
+    trialEndsAt: opts.trialEndsAt,
   });
   TestBed.configureTestingModule({
     imports: [SettingsPage],
@@ -759,6 +761,40 @@ describe('SettingsPage', () => {
       ).checked,
     ).toBe(false);
     expect(f.componentInstance.aiChatReopenMode()).toBe('latest');
+  });
+
+  describe('during a trial', () => {
+    const open = (confirmed: boolean) => {
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(confirmed);
+      const page = setup({ trialEndsAt: '2026-12-26T05:05:00Z', oauth: { githubLogin: true } });
+      vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+      const click = (block: string) =>
+        (page.f.nativeElement.querySelector(`.${block} button`) as HTMLButtonElement).click();
+      return { ...page, confirm, click };
+    };
+    afterEach(() => vi.restoreAllMocks());
+
+    it('shows and asks for nothing that a trial cannot use', () => {
+      const { f, getAIUsage, getAICredits, listAPIKeys } = open(true);
+      const headings = [...f.nativeElement.querySelectorAll('h2')].map((h) => h.textContent);
+      expect(headings).toEqual(['ログアウト', 'サイドバー', 'AI チャット']);
+      expect(f.nativeElement.querySelector('input[type="password"]')).toBeNull();
+      expect(f.nativeElement.querySelector('.page-heading').textContent).toContain('お試しでは');
+      for (const request of [getAIUsage, getAICredits, listAPIKeys]) {
+        expect(request).not.toHaveBeenCalled();
+      }
+    });
+
+    it.each(['logout-block', 'logout-all-block'])('asks before %s', (block) => {
+      const { confirm, click, logout, logoutAll } = open(false);
+      click(block);
+      expect(confirm).toHaveBeenCalledWith(expect.stringContaining('この環境には戻れません。'));
+      expect(logout).not.toHaveBeenCalled();
+      expect(logoutAll).not.toHaveBeenCalled();
+      confirm.mockReturnValue(true);
+      click(block);
+      expect(logout.mock.calls.length + logoutAll.mock.calls.length).toBe(1);
+    });
   });
 
   describe('reopen option labels', () => {

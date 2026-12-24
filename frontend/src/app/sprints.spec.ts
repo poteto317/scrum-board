@@ -3,6 +3,8 @@ import { TestBed } from '@angular/core/testing';
 import { of, Subject, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Api } from './api';
+import type { UserPublic } from './auth';
+import { AuthSession } from './auth-session';
 import { ProjectSession } from './project-session';
 import { Sprint, SprintSummary } from './models';
 import { Sprints, sortSprintSummaries } from './sprints';
@@ -275,6 +277,18 @@ describe('Sprints page', () => {
     f.detectChanges();
     expect(f.componentInstance.weeklyRules()[0]?.enabled).toBe(true);
     f.destroy();
+  });
+
+  it('says on a trial that the weekly sprint is not created', () => {
+    const { f } = setup();
+    const w = { id: 3, projectId: 1, name: 'W', goal: '', enabled: true, createdAt: '', updatedAt: '' };
+    f.componentInstance.weeklyRules.set([w]);
+    f.detectChanges();
+    const text = () => (f.nativeElement as HTMLElement).querySelector('.weekly-rules')!.textContent;
+    expect(text()).not.toContain('お試しでは');
+    TestBed.inject(AuthSession).user.set({ id: 9, trialEndsAt: '2099-01-01T00:00:00Z' } as UserPublic);
+    f.detectChanges();
+    expect(text()).toContain('お試しでは、自動で作成されません。');
   });
 
   it('shows error and not empty copy when GET fails', () => {

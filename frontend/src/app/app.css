@@ -2,7 +2,7 @@
   position: sticky;
   top: 0;
   z-index: 5;
-  min-height: 67px;
+  min-height: var(--app-bar-height);
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
@@ -68,7 +68,7 @@
 .app-body {
   display: flex;
   align-items: stretch;
-  min-height: calc(100vh - 67px);
+  min-height: calc(100vh - var(--app-header-height));
 }
 .app-body.ai-chat-dock-open .app-main {
   padding-right: var(--ai-chat-dock-width);

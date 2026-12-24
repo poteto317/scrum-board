@@ -18,6 +18,8 @@ export type PublicConfig = {
   xLogin?: boolean;
   /** 会員登録を受け付けているときだけ true */
   signup?: boolean;
+  /** お試しを受け付けているときだけ true */
+  trial?: boolean;
   firebase?: FirebasePublicConfig;
 };
 
@@ -47,6 +49,9 @@ export function authApi(http: HttpClient) {
     },
     signUp(input: SignUpInput) {
       return http.post<UserPublic>('/api/auth/signup', input);
+    },
+    startTrial() {
+      return http.post<UserPublic>('/api/auth/trial', {});
     },
     googleChallenge() {
       return http.get<{ nonce: string }>('/api/auth/google/challenge');

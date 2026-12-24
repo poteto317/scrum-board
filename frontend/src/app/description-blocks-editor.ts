@@ -53,6 +53,7 @@ import {
   pasteLinkOverSelection,
 } from './paste-content';
 import { prepareAttachmentUploads } from './prepare-attachment-uploads';
+import { TRIAL_NO_FILES, Trial } from './trial';
 import { uploadImagesInOrder } from './upload-images-in-order';
 
 const DEFAULT_LENGTH_ERROR = `説明は${DESCRIPTION_MAX_LEN}文字以内で入力してください。`;
@@ -69,6 +70,7 @@ export class DescriptionBlocksEditor {
   private readonly destroyRef = inject(DestroyRef);
   private readonly host = inject(ElementRef<HTMLElement>);
   private readonly api = inject(Api);
+  protected readonly trial = inject(Trial);
   private readonly areas = viewChildren<ElementRef<HTMLTextAreaElement>>('blockArea');
   private readonly fileInput = viewChild<ElementRef<HTMLInputElement>>('imageFile');
 
@@ -571,6 +573,10 @@ export class DescriptionBlocksEditor {
   /** 画像を 1 件ずつ順にアップロードし、成功するたびにキャレットの位置へ入れる。 */
   uploadImages(files: readonly File[]): Promise<void> {
     if (!this.imagesEnabled()) return Promise.resolve();
+    if (this.trial.active()) {
+      this.imageError.set(TRIAL_NO_FILES);
+      return Promise.resolve();
+    }
     if (this.imageBusy() || this.uploadGuard) {
       // 黙って捨てない（貼り付け・ドロップは既定の動作を止めているので、何も起きないように見える）。
       this.imageError.set(ATTACHMENT_IMAGE_BUSY_HINT);

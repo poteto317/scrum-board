@@ -1437,7 +1437,7 @@ describe('Backlog item templates', () => {
       imports: [Backlog],
       providers: [
         provideRouter([]),
-        { provide: AuthSession, useValue: { isAdmin: () => true } },
+        { provide: AuthSession, useValue: { isAdmin: () => true, user: () => null } },
         {
           provide: Api,
           useValue: {

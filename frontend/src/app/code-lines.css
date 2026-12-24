@@ -2,7 +2,7 @@
   padding: 30px 40px 48px;
   max-width: 1300px;
   margin: auto;
-  min-height: calc(100vh - 67px);
+  min-height: calc(100vh - var(--app-header-height));
 }
 
 .code-lines-table-wrap {

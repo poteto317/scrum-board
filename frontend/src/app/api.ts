@@ -42,6 +42,7 @@ export class Api {
   readonly me = this.authArea.me;
   readonly login = this.authArea.login;
   readonly signUp = this.authArea.signUp;
+  readonly startTrial = this.authArea.startTrial;
   readonly googleChallenge = this.authArea.googleChallenge;
   readonly googleLogin = this.authArea.googleLogin;
   readonly googleStatus = this.authArea.googleStatus;

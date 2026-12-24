@@ -20,6 +20,7 @@ import { ProjectSession } from './project-session';
 import { bindProjectSwitchReload } from './project-switch-reload';
 import { validateSprintMetaForSave } from './sprint-meta';
 import { SprintCreateDuration, sprintPresetEndDate } from './sprint-duration';
+import { Trial } from './trial';
 
 @Component({
   selector: 'app-sprints',
@@ -31,6 +32,7 @@ import { SprintCreateDuration, sprintPresetEndDate } from './sprint-duration';
 export class Sprints implements OnInit {
   readonly statusLabel = sprintStatusLabel;
 
+  protected readonly trial = inject(Trial);
   private readonly api = inject(Api);
   private readonly projectSession = inject(ProjectSession);
   private readonly destroyRef = inject(DestroyRef);

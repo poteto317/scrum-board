@@ -378,67 +378,69 @@
               </div>
             }
           </div>
-          <div class="card-commands-picker">
-            <div class="section-label">このアイテムで出すコマンド</div>
-            <p class="field-note">カタログから、このアイテムのメニューに出すものを選びます。</p>
-            @if (itemCommands.loadError()) {
-              <p class="form-error" role="status">{{ itemCommands.loadError() }}</p>
-            }
-            <ul class="card-commands-checklist">
-              @for (command of commands.templates(); track command.id) {
-                <li>
-                  <label>
-                    <input
-                      type="checkbox"
-                      [checked]="itemCommands.isSelected(command.id)"
-                      [disabled]="
-                        editLocked() ||
-                        itemCommands.saving() ||
-                        itemCommands.loading() ||
-                        !!itemCommands.loadError()
-                      "
-                      (change)="itemCommands.toggle(command.id, $any($event.target).checked)"
-                    />
-                    {{ command.name }}
-                  </label>
-                </li>
-              } @empty {
-                <li class="field-note">
-                  カタログが空です。
-                  @if (canAdministerCommandTemplates()) {
-                    「コマンドを管理」から追加できます。
-                  } @else {
-                    管理者に追加を依頼してください。
-                  }
-                </li>
+          @if (!trial.active()) {
+            <div class="card-commands-picker">
+              <div class="section-label">このアイテムで出すコマンド</div>
+              <p class="field-note">カタログから、このアイテムのメニューに出すものを選びます。</p>
+              @if (itemCommands.loadError()) {
+                <p class="form-error" role="status">{{ itemCommands.loadError() }}</p>
               }
-            </ul>
-            <div class="form-actions">
-              <button
-                type="button"
-                class="secondary"
-                [disabled]="
-                  editLocked() ||
-                  itemCommands.saving() ||
-                  itemCommands.loading() ||
-                  !!itemCommands.loadError() ||
-                  !item()
-                "
-                (click)="itemCommands.save()"
-              >
-                {{ itemCommands.saving() ? '保存中…' : 'このアイテムに保存' }}
-              </button>
+              <ul class="card-commands-checklist">
+                @for (command of commands.templates(); track command.id) {
+                  <li>
+                    <label>
+                      <input
+                        type="checkbox"
+                        [checked]="itemCommands.isSelected(command.id)"
+                        [disabled]="
+                          editLocked() ||
+                          itemCommands.saving() ||
+                          itemCommands.loading() ||
+                          !!itemCommands.loadError()
+                        "
+                        (change)="itemCommands.toggle(command.id, $any($event.target).checked)"
+                      />
+                      {{ command.name }}
+                    </label>
+                  </li>
+                } @empty {
+                  <li class="field-note">
+                    カタログが空です。
+                    @if (canAdministerCommandTemplates()) {
+                      「コマンドを管理」から追加できます。
+                    } @else {
+                      管理者に追加を依頼してください。
+                    }
+                  </li>
+                }
+              </ul>
+              <div class="form-actions">
+                <button
+                  type="button"
+                  class="secondary"
+                  [disabled]="
+                    editLocked() ||
+                    itemCommands.saving() ||
+                    itemCommands.loading() ||
+                    !!itemCommands.loadError() ||
+                    !item()
+                  "
+                  (click)="itemCommands.save()"
+                >
+                  {{ itemCommands.saving() ? '保存中…' : 'このアイテムに保存' }}
+                </button>
+              </div>
+              <p class="command-templates-status" role="status" aria-live="polite">
+                @if (itemCommands.saving()) {
+                  保存中…
+                } @else if (itemCommands.saveMessage()) {
+                  {{ itemCommands.saveMessage() }}
+                } @else if (itemCommands.isDirty()) {
+                  未保存の変更があります。
+                }
+              </p>
             </div>
-            <p class="command-templates-status" role="status" aria-live="polite">
-              @if (itemCommands.saving()) {
-                保存中…
-              } @else if (itemCommands.saveMessage()) {
-                {{ itemCommands.saveMessage() }}
-              } @else if (itemCommands.isDirty()) {
-                未保存の変更があります。
-              }
-            </p>
-          </div>
+          }
           <div class="solution-property">
             <span class="property-label">ソリューション</span>
             <a

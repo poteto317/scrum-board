@@ -34,6 +34,7 @@ import {
   writeAiChatReopenMode,
 } from './project-ai-chat-reopen-prefs';
 import { createApiKeysSettings } from './api-keys-settings';
+import { Trial } from './trial';
 
 @Component({
   selector: 'app-settings',
@@ -46,6 +47,7 @@ export class SettingsPage implements OnInit {
   private readonly api = inject(Api);
   readonly recentPages = inject(RecentPages);
   readonly auth = inject(AuthSession);
+  protected readonly trial = inject(Trial);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -125,6 +127,8 @@ export class SettingsPage implements OnInit {
   readonly oauthLinks = signal<OAuthProvider[]>([]);
 
   ngOnInit() {
+    // お試しで使えない欄は出さないので、読まない
+    if (this.trial.active()) return;
     this.api.publicConfig().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: cfg => {
         this.googleClientId.set(cfg.googleClientId?.trim() ?? '');
@@ -380,7 +384,7 @@ export class SettingsPage implements OnInit {
 
   /** Logs out this device only. Navigates to /login even on failure (local session is cleared). */
   logout() {
-    if (this.logoutBusy()) return;
+    if (this.logoutBusy() || !this.trial.confirmLogout()) return;
     this.logoutSaving.set(true);
     const done = () => {
       this.logoutSaving.set(false);
@@ -391,7 +395,7 @@ export class SettingsPage implements OnInit {
   }
 
   logoutAllDevices() {
-    if (this.logoutBusy()) return;
+    if (this.logoutBusy() || !this.trial.confirmLogout()) return;
     this.logoutAllError.set('');
     const generation = ++this.logoutAllGeneration;
     this.logoutAllSaving.set(true);

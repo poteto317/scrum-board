@@ -716,6 +716,15 @@ describe('ItemDetail after a move to another project', () => {
     expect(url()).toBe('/other');
   });
 
+  it('hides the choice of commands on a trial, which has none', async () => {
+    const picker = () => harness.routeNativeElement!.querySelector('.card-commands-picker');
+    expect(picker()).not.toBeNull();
+    auth.user.set({ ...user, trialEndsAt: '2099-01-01T00:00:00Z' } as typeof user);
+    await settle();
+    expect(picker()).toBeNull();
+    auth.user.set(user);
+  });
+
   it('keeps the item where it is, and says why, while chosen commands are not saved', async () => {
     const el = harness.routeNativeElement!;
     const note = '「このアイテムで出すコマンド」の変更を保存すると、移せるようになります。';

@@ -20,6 +20,7 @@ describe('ProjectMembers', () => {
       me?: number;
       admin?: boolean;
       canManage?: boolean;
+      trialEndsAt?: string;
       api?: Record<string, unknown>;
     } = {},
   ) {
@@ -35,7 +36,7 @@ describe('ProjectMembers', () => {
         {
           provide: AuthSession,
           useValue: {
-            user: signal({ id: options.me ?? 2 }),
+            user: signal({ id: options.me ?? 2, trialEndsAt: options.trialEndsAt }),
             isAdmin: () => options.admin === true,
           },
         },
@@ -68,6 +69,12 @@ describe('ProjectMembers', () => {
     const notice = () => el.querySelector('[role="status"]')?.textContent;
     return { f, el, api, load, click, buttons, alert, notice };
   }
+
+  it('offers no adding during a trial', async () => {
+    const { el, buttons } = await setup({ trialEndsAt: '2026-12-26T05:05:00Z' });
+    expect(el.querySelector('form')).toBeNull();
+    expect(buttons()).not.toContain('追加');
+  });
 
   it('lets the creator add and remove others, but not themself', async () => {
     const { buttons, el } = await setup();

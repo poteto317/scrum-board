@@ -9,6 +9,9 @@
         アプリ用のアカウントでログインしてください。
       }
     </p>
+    @if (trialOpen()) {
+      <app-trial-start [(busy)]="submitting" />
+    }
     @if (configLoaded()) {
       <form class="login-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
         <label for="login-name">{{ useFirebase ? 'メールアドレス' : 'ログイン名' }}</label>
