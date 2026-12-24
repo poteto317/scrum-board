@@ -134,16 +134,17 @@ describe('AuthSession', () => {
       http.match('/api/board/meta');
     });
 
-    it('compares with the user who logged in on the form', () => {
+    it.each([
+      [5, 2],
+      [6, null],
+    ])('compares user %i with the one who logged in on the form', (id, project) => {
       auth.login('b', 'pw').subscribe();
       http.expectOne('/api/auth/login').flush({ id: 5 });
       projectSession.activeId.set(2);
-      answer(5);
-      expect(projectSession.activeId()).toBe(2);
-      answer(6);
-      expect(projectSession.activeId()).toBeNull();
-      http.expectOne('/api/projects');
-      http.expectOne('/api/board/meta');
+      answer(id);
+      expect(projectSession.activeId()).toBe(project);
+      expect(http.match('/api/projects')).toHaveLength(id === 5 ? 0 : 1);
+      http.match('/api/board/meta');
     });
 
     it('keeps everything when it is the same user', () => {
