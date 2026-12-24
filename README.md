@@ -210,11 +210,11 @@ HTTP API の**契約正本**は [OpenAPI（`docs/openapi.yaml`）](docs/openapi.
 | Method | Path | 目的 |
 | --- | --- | --- |
 | GET | `/api/board` | ボード取得 |
-| POST | `/api/columns` | 列追加 |
+| POST | `/api/columns` | 列追加（`?projectId=` 任意） |
 | PUT | `/api/columns/{id}/projects` | 表示対象を指定（管理者のみ、`{"projectIds":[]}` で共通に戻す） |
 | POST | `/api/items` | アイテム追加 |
 | PUT | `/api/items/order` | アイテム並び替え・列間移動 |
-| PATCH | `/api/board/settings` | ボード設定の部分更新 |
+| PATCH | `/api/board/settings` | ボード設定の部分更新（`?projectId=` 任意） |
 | POST | `/api/items/proofread` | タイトルと説明（4000文字以内）をAIで校正し、保存せずに返す |
 | POST | `/api/items/refined` | AI 整形して Todo 起票 |
 | GET/POST/DELETE | `/api/projects/{id}/ai-chat` | プロジェクト単位の AI チャット（いちばん新しい会話の取得・質問・自分の会話を全部消す。AI はそのプロジェクトのアイテムを検索して答える） |
