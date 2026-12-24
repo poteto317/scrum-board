@@ -69,9 +69,9 @@ npm run build
 
 | ツール | 用途 | 主な引数 |
 |--------|------|----------|
-| `list_projects` | プロジェクト一覧 | なし |
+| `list_projects` | API キーの持ち主が参加しているプロジェクトの一覧（管理者は全件） | なし |
 | `get_board` | 列・アイテム・settings（アイテムの説明は先頭 500 文字まで、`solution` は空文字。全文は `get_item`） | なし |
-| `set_active_project` | アクティブプロジェクト切替（API キーの持ち主だけに効く。その人の画面も切り替わる） | **必須** `activeProjectId` |
+| `set_active_project` | アクティブプロジェクト切替（API キーの持ち主だけに効く。その人の画面も切り替わる。参加しているプロジェクトだけを指定できる） | **必須** `activeProjectId` |
 | `get_item` | 番号で取得 | **必須** `number`；任意 `projectId` |
 | `create_item` | 作成（列名を GET /api/board/meta から id 解決） | **必須** `title`, `description`, `column`；任意 `projectId`, `assignee` |
 | `update_status` | 列名で移動 | **必須** `number`, `status`；任意 `projectId` |
