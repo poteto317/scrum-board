@@ -29,6 +29,14 @@
 - 名前や色の変更と削除ができるのは、そのプロジェクトの参加者と管理者です。それ以外には 404 を返します。
 - プロジェクトを削除すると、そのプロジェクトのラベルも消えます。
 
+## 絞り込みとヘッダーメニュー
+
+`/api/list-filter`（ボードとバックログの絞り込み）と `/api/header-menu`（ヘッダーメニューで隠す項目）は、ログインした利用者の、プロジェクトごとの設定です。ほかの利用者の設定は読めません。
+
+- `?projectId={projectId}` でプロジェクトを指定します。省くと使用中のプロジェクトです。使えないプロジェクトは、存在しない id と同じ 400 になります。
+- 使えるプロジェクトが無い利用者には、`GET` は初期値を返し、`PUT` は 400 になります。
+- 絞り込みの `statusIds` と `labelIds` のうち、そのプロジェクトで使えない列とラベルの id は、保存するときも読むときも除きます。
+
 ## アーカイブ
 
 `GET /api/archive?projectId={projectId}&limit={1..200}&before={itemId}` で閲覧可能なプロジェクト別アーカイブをページ単位で取得します（`limit` 省略時 50、`before` 省略で先頭。応答は `{items, nextBefore}`）。Done・Close から10日経過したアイテムは毎日 03:30（Asia/Tokyo）に自動アーカイブされ、`POST /api/items/{id}/unarchive?projectId={projectId}` で編集権限のあるユーザーが元の列（Done または Close）に戻せます。自動処理は Cloud Scheduler から `POST /api/archive/auto-archive` を呼び出し、`X-Scheduler-Token` を送信します。
