@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -881,5 +882,49 @@ func TestBuildHandlerGitHubLogin(t *testing.T) {
 		ServeHTTP(w, httptest.NewRequest("GET", "/api/public-config", nil))
 	if !strings.Contains(w.Body.String(), `"githubLogin":true`) {
 		t.Fatal(w.Body)
+	}
+}
+
+func TestBuildHandlerSignUp(t *testing.T) {
+	firebase := map[string]string{"FIREBASE_API_KEY": "k", "FIREBASE_AUTH_DOMAIN": "d", "FIREBASE_PROJECT_ID": "p"}
+	for name, tc := range map[string]struct {
+		enabled  string
+		firebase bool
+		open     bool
+	}{
+		"off by default": {},
+		"on":             {enabled: "true", open: true},
+		"with Firebase":  {enabled: "true", firebase: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := map[string]string{"SIGNUP_ENABLED": tc.enabled}
+			if tc.firebase {
+				maps.Copy(env, firebase)
+			}
+			var log bytes.Buffer
+			prev := slog.Default()
+			slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+			t.Cleanup(func() { slog.SetDefault(prev) })
+			h := buildHandler(&smallRepo{}, func(k string) string { return env[k] })
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, httptest.NewRequest("GET", "/api/public-config", nil))
+			if got := strings.Contains(w.Body.String(), `"signup":true`); got != tc.open {
+				t.Errorf("public config: %s", w.Body)
+			}
+			w = httptest.NewRecorder()
+			r := httptest.NewRequest("POST", "/api/auth/signup", strings.NewReader(`{}`))
+			r.Header.Set("Content-Type", "application/json")
+			h.ServeHTTP(w, r)
+			want := http.StatusForbidden
+			if tc.open {
+				want = http.StatusBadRequest
+			}
+			if w.Code != want {
+				t.Errorf("sign-up answers %d, want %d", w.Code, want)
+			}
+			if got := strings.Contains(log.String(), "SIGNUP_ENABLED ignored"); got != tc.firebase {
+				t.Errorf("warned: %v, log %s", got, &log)
+			}
+		})
 	}
 }

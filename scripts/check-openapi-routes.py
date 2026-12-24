@@ -17,6 +17,7 @@ EXEMPT = {
     ("POST", "/api/auth/google"),
     ("GET", "/api/auth/github/start"),
     ("GET", "/api/auth/github/callback"),
+    ("POST", "/api/auth/signup"),
     ("POST", "/api/auth/login"),
     ("POST", "/api/auth/firebase"),
     ("POST", "/api/auth/logout"),

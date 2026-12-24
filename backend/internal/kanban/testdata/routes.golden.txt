@@ -93,6 +93,7 @@ POST /api/auth/google	handler.googleLogin
 POST /api/auth/login	handler.login
 POST /api/auth/logout	handler.logout
 POST /api/auth/logout-all	handler.logoutAll
+POST /api/auth/signup	handler.signUp
 POST /api/code-line-records	codeLineHandler.createCodeLineRecord
 POST /api/columns	handler.createColumn
 POST /api/command-templates	handler.createCommandTemplate

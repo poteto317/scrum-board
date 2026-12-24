@@ -36,7 +36,7 @@ func (h handler) login(w http.ResponseWriter, r *http.Request) {
 		reply(w, 401, map[string]string{"message": msgLoginFailed})
 		return
 	}
-	h.issueSessionAndReply(w, r, user, "login", now)
+	h.issueSessionAndReply(w, r, user, "login", now, http.StatusOK)
 }
 
 // firebaseLogin exchanges a Firebase ID token for sb_session (sessionExempt + Origin guard).
@@ -56,7 +56,7 @@ func (h handler) firebaseLogin(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	h.issueSessionAndReply(w, r, user, "firebase", now)
+	h.issueSessionAndReply(w, r, user, "firebase", now, http.StatusOK)
 }
 
 // verifyFirebaseExchange rate-limits and resolves a linked, non-disabled user from an ID token.
@@ -102,8 +102,8 @@ func (h handler) verifyFirebaseExchange(w http.ResponseWriter, r *http.Request, 
 }
 
 // issueSessionAndReply creates a session cookie and returns UserPublic JSON.
-// Shared by password login and Firebase exchange after credentials are accepted.
-func (h handler) issueSessionAndReply(w http.ResponseWriter, r *http.Request, user User, authMethod string, now time.Time) {
+// Shared by the logins, after credentials are accepted, and by sign-up.
+func (h handler) issueSessionAndReply(w http.ResponseWriter, r *http.Request, user User, authMethod string, now time.Time, status int) {
 	sess, err := h.startSession(r, user, authMethod, now)
 	if err != nil {
 		fail(w, err)
@@ -116,7 +116,7 @@ func (h handler) issueSessionAndReply(w http.ResponseWriter, r *http.Request, us
 		return
 	}
 	setSessionCookie(w, r, sess.ID, sess.ExpiresAt)
-	reply(w, 200, pub)
+	reply(w, status, pub)
 }
 
 // startSession creates the session of an accepted login. The caller sets the cookie.
@@ -291,8 +291,9 @@ func (h handler) changeOwnPasswordAndReissue(w http.ResponseWriter, r *http.Requ
 	return user, true
 }
 
-// registerAuthRoutes registers the sign-in, sign-out, password change and current-user routes.
+// registerAuthRoutes registers the sign-up, sign-in, sign-out, password change and current-user routes.
 func registerAuthRoutes(mux routeRegistrar, h handler) {
+	mux.HandleFunc("POST /api/auth/signup", h.signUp)
 	mux.HandleFunc("POST /api/auth/login", h.login)
 	mux.HandleFunc("POST /api/auth/firebase", h.firebaseLogin)
 	mux.HandleFunc("POST /api/auth/logout", h.logout)

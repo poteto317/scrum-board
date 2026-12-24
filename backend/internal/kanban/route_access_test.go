@@ -35,6 +35,7 @@ var routeAccessTable = map[routeAccess][]string{
 		"POST /api/auth/google",
 		"POST /api/auth/login",
 		"POST /api/auth/logout",
+		"POST /api/auth/signup",
 	},
 	routeJob: {
 		"POST /api/ai-chat-images/purge",

@@ -25,6 +25,9 @@ func (h handler) publicConfig(w http.ResponseWriter, _ *http.Request) {
 	if h.gitHubConfigured() {
 		out["githubLogin"] = true
 	}
+	if h.signUpConfig.Enabled {
+		out["signup"] = true
+	}
 	if h.firebasePublic != nil {
 		out["firebase"] = h.firebasePublic
 	}

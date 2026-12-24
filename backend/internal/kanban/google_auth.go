@@ -83,7 +83,7 @@ func (h handler) googleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.google.attempts.RecordSuccess("", clientIP(r))
-	h.issueSessionAndReply(w, r, user, "google", now)
+	h.issueSessionAndReply(w, r, user, "google", now, http.StatusOK)
 }
 
 func (h handler) googleLink(w http.ResponseWriter, r *http.Request) {
