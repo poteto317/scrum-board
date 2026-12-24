@@ -22,7 +22,7 @@ const (
 	// waits for one of the prTitleMaxConcurrent slots. Both are separate from the request time.
 	prTitleFirstWait = 3 * time.Second
 	prTitleSlotWait  = 4 * time.Second
-	// A real title that cannot be refreshed (deleted PR, private repository) is dropped after this.
+	// A real title that GitHub fails to confirm is dropped after this.
 	prTitleStaleMaxAge = time.Hour
 	prTitleUserAgent   = "scrum-board-kanban"
 	githubPullAPIBase  = "https://api.github.com/repos/"
@@ -70,6 +70,8 @@ func FallbackPRTitle(url string) string {
 //   - A cached label is served even after it expired, and refreshed in the background, so callers
 //     (item polling) do not wait for GitHub; only a never-seen URL waits for its first answer.
 //   - A failed refresh keeps the last real title for up to prTitleStaleMaxAge.
+//   - A title GitHub reports as private is not given out: the token may read it, but the people who
+//     see the label may not. The answer that says so, or that the PR is gone, also drops the last title.
 //   - Simultaneous requests for one URL share a single GitHub request (inflight); the GitHub
 //     requests in progress are bounded by slots.
 //
@@ -137,6 +139,11 @@ func NewPRTitleResolver(rt http.RoundTripper, token ...string) *PRTitleResolver 
 
 type githubPullResponse struct {
 	Title string `json:"title"`
+	Base  struct {
+		Repo struct {
+			Private bool `json:"private"`
+		} `json:"repo"`
+	} `json:"base"`
 }
 
 // Resolve returns the PR title or FallbackPRTitle; never empty for valid PR URLs.
@@ -198,9 +205,18 @@ func (r *PRTitleResolver) startFetch(prURL, fallback string) *titleFlight {
 // (no request slot became free), which is not a GitHub failure and is not cached.
 type fetchResult struct {
 	label     string
-	ok        bool
+	outcome   titleOutcome
 	attempted bool
 }
+
+// titleOutcome is what GitHub said about a PR.
+type titleOutcome int
+
+const (
+	titleFailed titleOutcome = iota // no usable answer: the last title may still be right
+	titleHidden                     // private or gone: the last title must not be shown any more
+	titleFound
+)
 
 // runFetch waits for a request slot, asks GitHub and stores the answer. Whatever happens (a panic
 // included) the URL is released, so later callers are never stuck behind a dead request. When no
@@ -224,17 +240,17 @@ func (r *PRTitleResolver) runFetch(prURL, fallback string, f *titleFlight) {
 	res.attempted = true
 	reqCtx, cancelReq := context.WithTimeout(context.Background(), prTitleAPITimeout)
 	defer cancelReq()
-	res.label, res.ok = r.fetch(reqCtx, prURL, res.label)
+	res.label, res.outcome = r.fetch(reqCtx, prURL, res.label)
 }
 
 // nextCacheEntry decides what to cache after an attempted request: a title is cached for
 // prTitleCacheTTL; a failure for prTitleCacheTTLFailure, keeping the previous real title
-// (stale-if-error) unless GitHub has not confirmed it for prTitleStaleMaxAge.
+// (stale-if-error) unless it is hidden now or GitHub has not confirmed it for prTitleStaleMaxAge.
 func nextCacheEntry(prev cacheTitleEntry, hasPrev bool, res fetchResult, now time.Time) cacheTitleEntry {
-	if res.ok {
+	if res.outcome == titleFound {
 		return cacheTitleEntry{label: res.label, ok: true, okAt: now, expiry: now.Add(prTitleCacheTTL)}
 	}
-	if hasPrev && prev.ok && now.Sub(prev.okAt) < prTitleStaleMaxAge {
+	if res.outcome == titleFailed && hasPrev && prev.ok && now.Sub(prev.okAt) < prTitleStaleMaxAge {
 		return cacheTitleEntry{label: prev.label, ok: true, okAt: prev.okAt, expiry: now.Add(prTitleCacheTTLFailure)}
 	}
 	return cacheTitleEntry{label: res.label, expiry: now.Add(prTitleCacheTTLFailure)}
@@ -279,23 +295,22 @@ func (r *PRTitleResolver) evictExpiredLocked(now time.Time) {
 	}
 }
 
-// fetch asks GitHub for the title: it returns the title and true when GitHub answered with a
-// non-empty one, otherwise the fallback and false.
-func (r *PRTitleResolver) fetch(ctx context.Context, prURL, fallback string) (string, bool) {
+// fetch asks GitHub for the title. The label is the fallback unless the outcome is titleFound.
+func (r *PRTitleResolver) fetch(ctx context.Context, prURL, fallback string) (string, titleOutcome) {
 	parts := prURLPattern.FindStringSubmatch(prURL)
 	if len(parts) != 3 {
-		return fallback, false
+		return fallback, titleFailed
 	}
 	num, ok := pullNumberFromPRURL(prURL)
 	if !ok {
-		return fallback, false
+		return fallback, titleFailed
 	}
 	owner, repo := parts[1], parts[2]
 	apiURL := githubPullAPIBase + owner + "/" + repo + "/pulls/" + num
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiURL, nil)
 	if err != nil {
-		return fallback, false
+		return fallback, titleFailed
 	}
 	req.Header.Set("User-Agent", prTitleUserAgent)
 	if r.token != "" {
@@ -304,22 +319,28 @@ func (r *PRTitleResolver) fetch(ctx context.Context, prURL, fallback string) (st
 
 	res, err := r.client.Do(req)
 	if err != nil {
-		return fallback, false
+		return fallback, titleFailed
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
 		_, _ = io.Copy(io.Discard, res.Body)
-		return fallback, false
+		if res.StatusCode == http.StatusNotFound {
+			return fallback, titleHidden
+		}
+		return fallback, titleFailed
 	}
 	var body githubPullResponse
 	if err := json.NewDecoder(io.LimitReader(res.Body, 64*1024)).Decode(&body); err != nil {
-		return fallback, false
+		return fallback, titleFailed
+	}
+	if body.Base.Repo.Private {
+		return fallback, titleHidden
 	}
 	title := strings.TrimSpace(body.Title)
 	if title == "" {
-		return fallback, false
+		return fallback, titleFailed
 	}
-	return title, true
+	return title, titleFound
 }
 
 // ResolvePRTitleLabel returns a non-empty display label for a PR URL (API title or fallback).
