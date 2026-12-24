@@ -192,10 +192,14 @@ export class ProjectMembers {
       !window.confirm(`${member.displayName} を「${this.project().name}」の参加者から外しますか？`)
     )
       return;
-    this.save(this.api.removeProjectMember(this.projectId(), member.id), () => {
-      this.notice.set(`${member.displayName} を外しました。`);
-      this.focusList();
-    });
+    this.save(
+      this.api.removeProjectMember(this.projectId(), member.id),
+      () => {
+        this.notice.set(`${member.displayName} を外しました。`);
+        this.focusList();
+      },
+      { gone: () => this.focusList() },
+    );
   }
 
   leave(member: ProjectMember): void {
@@ -214,7 +218,7 @@ export class ProjectMembers {
         this.notice.set(`「${name}」から抜けました。`);
         this.focusList();
       },
-      stays,
+      { reload: stays, gone: () => (stays ? this.focusList() : this.left.emit()) },
     );
   }
 
@@ -223,8 +227,15 @@ export class ProjectMembers {
     this.listElement()?.nativeElement.focus();
   }
 
-  /** Runs one change, then reads the list again: other people may have changed it too. */
-  private save<T>(change: Observable<T>, done: (result: T) => void, reload = true): void {
+  /**
+   * Runs one change, then reads the list again: other people may have changed it too.
+   * gone runs instead of done when someone else was faster, and the row is about to go away.
+   */
+  private save<T>(
+    change: Observable<T>,
+    done: (result: T) => void,
+    { reload = true, gone = () => {} }: { reload?: boolean; gone?: () => void } = {},
+  ): void {
     this.saving.set(true);
     this.error.set('');
     this.notice.set('');
@@ -241,6 +252,7 @@ export class ProjectMembers {
           this.error.set(errorMessage(e));
           // Someone else was faster: the member or the whole project is already gone.
           if (e.status === 404) {
+            gone();
             this.reload$.next();
             this.session.recheck();
           }

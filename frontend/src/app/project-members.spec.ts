@@ -151,6 +151,36 @@ describe('ProjectMembers', () => {
     expect(s.el.querySelectorAll('li')).toHaveLength(1);
     expect(s.alert()).toBe('参加者が見つかりません');
     expect(recheck).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(s.el.querySelector('ul'));
+  });
+
+  it.each([true, false])(
+    'moves the focus when the user had been removed before leaving (admin: %s)',
+    async (admin) => {
+      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      const gone = { status: 404, error: { message: '参加者が見つかりません' } };
+      const s = await setup({
+        me: 3,
+        admin,
+        canManage: admin,
+        api: { removeProjectMember: () => throwError(() => gone) },
+      });
+      vi.spyOn(TestBed.inject(ProjectSession), 'recheck').mockReturnValue();
+      let left = 0;
+      s.f.componentInstance.left.subscribe(() => left++);
+      await s.click('このプロジェクトから抜ける');
+      expect(left).toBe(admin ? 0 : 1);
+      expect(document.activeElement === s.el.querySelector('ul')).toBe(admin);
+    },
+  );
+
+  it('leaves the focus in the input when the project is gone while adding', async () => {
+    const gone = { status: 404, error: { message: 'プロジェクトが見つかりません' } };
+    const s = await setup({ api: { addProjectMember: () => throwError(() => gone) } });
+    vi.spyOn(TestBed.inject(ProjectSession), 'recheck').mockReturnValue();
+    s.el.querySelector('input')!.focus();
+    const input = await type(s, 'new');
+    expect(document.activeElement).toBe(input);
   });
 
   it('removes only after a confirmation', async () => {
