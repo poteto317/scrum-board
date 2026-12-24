@@ -1944,7 +1944,7 @@ describe('ItemDetail board meta wiring (#118)', () => {
     expect(api['boardMeta']).toHaveBeenCalledTimes(1);
     // First poll stores ETag from the default mock ("m1").
     await vi.advanceTimersByTimeAsync(5000);
-    expect(api['boardMetaConditional'].mock.calls.at(-1)?.[0]).toBeNull();
+    expect(api['boardMetaConditional'].mock.calls.at(-1)?.[1]).toBeNull();
     api['boardMetaConditional'].mockReturnValue(
       of({
         status: 'ok' as const,
@@ -1956,7 +1956,7 @@ describe('ItemDetail board meta wiring (#118)', () => {
       }),
     );
     await vi.advanceTimersByTimeAsync(5000);
-    expect(api['boardMetaConditional'].mock.calls.at(-1)?.[0]).toBe('"m1"');
+    expect(api['boardMetaConditional'].mock.calls.at(-1)?.[1]).toBe('"m1"');
     expect(api['board']).not.toHaveBeenCalled();
     expect(f.componentInstance.columns().map((c) => c.id)).toEqual([1, 2, 3, 4]);
     f.destroy();

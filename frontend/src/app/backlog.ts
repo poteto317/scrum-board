@@ -109,7 +109,7 @@ export class Backlog implements OnInit {
   /** Template-safe busy flag while active project reload is in flight. */
   readonly projectSwitching = computed(() => this.projectSession.switching());
   private backlogLoadGeneration = 0;
-  /** ETag by resource for fetchKey 0 on this page. */
+  /** ETag by resource for the last load or poll. */
   private backlogEtag = '';
   private boardMetaEtag = '';
   private projectSwitchSub?: Subscription;
@@ -217,6 +217,8 @@ export class Backlog implements OnInit {
   );
   readonly canReorder = computed(
     () =>
+      // The server reorders the backlog of the active project only.
+      !this.projectSession.ephemeralActiveView() &&
       !this.loading() &&
       !this.saving() &&
       !this.reordering() &&
@@ -341,6 +343,7 @@ export class Backlog implements OnInit {
         next: ({ backlog, board }) => {
           if (generation !== this.backlogLoadGeneration) return;
           if (backlog.status !== 'ok' || board.status !== 'ok') return;
+          if (this.belongsToAnotherProject(board)) return;
           this.rememberEtagsFromOk(backlog, board);
           const normalized = normalizeBoardMeta(board.body);
           applyBoardDataWithActiveSync(this.projectSession, normalized, (meta) => {
@@ -375,14 +378,7 @@ export class Backlog implements OnInit {
     if (!useCache) return;
     const activeId = this.projectSession.activeId();
     // Unlike the board, the cache is keyed by project and holds no settings that could name another one.
-    // A deep link views a project other than the saved one, but this fetch is not scoped to it.
-    if (
-      activeId == null ||
-      this.projectSession.switching() ||
-      this.projectSession.ephemeralActiveView()
-    ) {
-      return;
-    }
+    if (activeId == null || this.projectSession.switching()) return;
     const view = this.projectBoardCache.getBacklogView(activeId);
     if (!view) return;
     this.items.set(view.items);
@@ -391,15 +387,18 @@ export class Backlog implements OnInit {
     this.scheduleBacklogScrollRestore();
   }
 
-  /** ETag keys use fetchKey 0 (backlog page does not pass projectId). */
   private pollBacklogBoard(): Observable<{ items: Item[]; columns: Column[] }> {
     const prev = { items: this.items(), columns: this.allColumns() };
+    const generation = this.backlogLoadGeneration;
     return forkJoin({
       backlog: this.backlogGetConditional(this.backlogEtag || null),
       board: this.boardMetaGetConditional(this.boardMetaEtag || null),
     }).pipe(
       filter(
-        ({ board }) => !this.projectSession.switching() && !this.belongsToAnotherProject(board),
+        ({ board }) =>
+          generation === this.backlogLoadGeneration && // else asked before a switch or a reload
+          !this.projectSession.switching() &&
+          !this.belongsToAnotherProject(board),
       ),
       tap(({ backlog, board }) => this.rememberEtagsFromOk(backlog, board)),
       map(({ backlog, board }) => mergeBacklogBoardPoll(prev, backlog, board)),
@@ -411,13 +410,18 @@ export class Backlog implements OnInit {
   private boardMetaGetConditional(
     etag?: string | null,
   ): Observable<ConditionalGetResult<BoardMeta>> {
-    return resolveBoardMetaConditional(this.api, etag);
+    return resolveBoardMetaConditional(this.api, this.projectIdForFetch(), etag);
   }
 
   private backlogGetConditional(
     etag?: string | null,
   ): Observable<ConditionalGetResult<{ items: Item[] }>> {
-    return resolveBacklogConditional(this.api, undefined, etag);
+    return resolveBacklogConditional(this.api, this.projectIdForFetch(), etag);
+  }
+
+  /** The project on screen; the server takes the active one while it is not known yet. */
+  private projectIdForFetch(): number | undefined {
+    return this.projectSession.activeId() ?? undefined;
   }
 
   private belongsToAnotherProject(board: ConditionalGetResult<BoardMeta>): boolean {
@@ -449,6 +453,7 @@ export class Backlog implements OnInit {
     if (cached) {
       this.items.set(cached);
     }
+    this.allColumns.set(this.cachedColumns(activeId));
     this.projectSwitchSub?.unsubscribe();
     this.backlogEtag = '';
     this.boardMetaEtag = '';
@@ -485,10 +490,19 @@ export class Backlog implements OnInit {
       });
   }
 
+  /** A prefetched backlog has no columns, but a prefetched board does. */
+  private cachedColumns(projectId: number | null): Column[] {
+    if (projectId == null) return [];
+    return (
+      this.projectBoardCache.getBacklogView(projectId)?.columns ??
+      this.projectBoardCache.getBoardSnapshot(projectId)?.columns ??
+      []
+    );
+  }
+
   private rememberBacklogCache(items: Item[], columns: Column[]) {
     const activeId = this.projectSession.activeId();
-    // Not while viewing a deep link: the fetch is not scoped to it, so the key would be wrong.
-    if (activeId != null && activeId > 0 && !this.projectSession.ephemeralActiveView()) {
+    if (activeId != null && activeId > 0) {
       this.projectBoardCache.putBacklog(activeId, items, columns);
     }
   }

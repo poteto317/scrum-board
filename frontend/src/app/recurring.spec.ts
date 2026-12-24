@@ -173,6 +173,23 @@ describe('Recurring page', () => {
     f.destroy();
   });
 
+  it('asks for the columns of the project on screen, and offers none of the project before', () => {
+    const held = new Subject<{ columns: { id: number; name: string; position: number }[] }>();
+    const boardMeta = vi.fn((projectId?: number) =>
+      projectId === 1 ? of({ columns: [{ id: 1, name: 'Todo', position: 0 }] }) : held,
+    );
+    const { f, projectSession } = setup({ boardMeta });
+    expect(boardMeta.mock.calls).toEqual([[1]]);
+    expect(f.componentInstance.columns().map((c) => c.id)).toEqual([1]);
+    projectSession.activeId.set(2);
+    f.componentInstance.reloadForProjectSwitch();
+    expect(boardMeta).toHaveBeenLastCalledWith(2);
+    expect(f.componentInstance.columns()).toEqual([]);
+    held.next({ columns: [{ id: 21, name: 'Todo', position: 0 }] });
+    expect(f.componentInstance.columns().map((c) => c.id)).toEqual([21]);
+    f.destroy();
+  });
+
   it('styles only the add-rule and save buttons as primary (#256)', () => {
     const { f } = setup();
     const primary = () =>

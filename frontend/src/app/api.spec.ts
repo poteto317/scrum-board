@@ -33,7 +33,7 @@ describe('Api', () => {
   });
   it('boardMetaConditional sends If-None-Match and maps 304 to notModified', () => {
     let result: unknown;
-    api.boardMetaConditional('"abc"').subscribe((r) => (result = r));
+    api.boardMetaConditional(undefined, '"abc"').subscribe((r) => (result = r));
     const req = http.expectOne('/api/board/meta');
     expect(req.request.headers.get('If-None-Match')).toBe('"abc"');
     req.flush(null, { status: 304, statusText: 'Not Modified', headers: { ETag: '"abc"' } });
@@ -41,7 +41,7 @@ describe('Api', () => {
   });
   it('boardMetaConditional returns ok with the ETag on 200', () => {
     let result: unknown;
-    api.boardMetaConditional(null).subscribe((r) => (result = r));
+    api.boardMetaConditional(undefined, null).subscribe((r) => (result = r));
     const req = http.expectOne('/api/board/meta');
     expect(req.request.headers.has('If-None-Match')).toBe(false);
     req.flush({ columns: [], settings: { cardLayout: 'pack' } }, { headers: { ETag: '"v1"' } });

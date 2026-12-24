@@ -648,7 +648,7 @@ describe('ProjectAiProposalCard: 列の追加', () => {
     await c.apply();
     f.detectChanges();
     expect(api.updateProjectAIProposal).toHaveBeenCalledExactlyOnceWith(1, 1, { state: 'applied' });
-    expect(api.createColumn).toHaveBeenCalledExactlyOnceWith('保留');
+    expect(api.createColumn).toHaveBeenCalledExactlyOnceWith('保留', 1);
     expect(api.updateProjectAIProposal.mock.invocationCallOrder[0]).toBeLessThan(api.createColumn.mock.invocationCallOrder[0]);
     expect(api.itemByNumber).not.toHaveBeenCalled();
     expect(f.nativeElement.textContent).toContain('列を追加しました。');

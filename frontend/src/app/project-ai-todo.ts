@@ -13,7 +13,7 @@ export function createChatTodo(
 ): Observable<{ item: Item; proofreadFailed: boolean }> {
   const firstLine = text.split(/[\r\n]/, 1)[0].trim() || imageOnlyTitle;
   const title = Array.from(firstLine).slice(0, 200).join('').trimEnd();
-  return api.boardMeta().pipe(
+  return api.boardMeta(projectId).pipe(
     take(1),
     switchMap(({ columns }) => {
       if (!isCurrent()) return EMPTY;
