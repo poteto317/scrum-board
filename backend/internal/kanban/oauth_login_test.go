@@ -66,6 +66,27 @@ var oauthCases = []oauthCase{
 			}}
 		},
 	},
+	{
+		name: "x", startPath: "/api/auth/x/start", callbackPath: "/api/auth/x/callback",
+		linkPath: "/api/users/me/x", linkStart: "/api/users/me/x/start",
+		loginFailed: "/login?x=failed", loginFailedReturn: "/login?x=failed&returnUrl=%2Fitems%2F1",
+		loginLimited: "/login?x=limited&returnUrl=%2Fitems%2F1",
+		linked:       "/settings?x=linked", conflict: "/settings?x=conflict",
+		linkFailed: "/settings?x=failed", linkLimited: "/settings?x=limited",
+		loginCookie: "sb_x_login", linkCookie: "sb_x_link",
+		authMethod: `"auth_method":"x"`, linkEvent: `"event":"x.link"`,
+		offMessage: `"Xログインは設定されていません。"`, configFlag: `"xLogin":true`, cancelled: "access_denied",
+		serve: serveFakeX,
+		enable: func(o *oauthTest) []Option {
+			// Settings pasted with spaces around them still work.
+			return []Option{WithXLogin(" cid\n", " sec\n"), func(h *handler) {
+				h.x.webBase, h.x.apiBase = o.fake, o.fake
+				if o.limiter != nil {
+					h.x.attempts = o.limiter
+				}
+			}}
+		},
+	},
 }
 
 func forEachOAuthCase(t *testing.T, run func(*testing.T, oauthCase)) {
@@ -74,7 +95,7 @@ func forEachOAuthCase(t *testing.T, run func(*testing.T, oauthCase)) {
 	}
 }
 
-// oauthTest runs the app against a fake provider. A code is "good." plus the challenge (GitHub) or
+// oauthTest runs the app against a fake provider. A code is "good." plus the challenge (GitHub, X) or
 // nonce (Apple) of the flow it was issued for, which is what ties a code to its flow at the provider.
 type oauthTest struct {
 	oauthCase
@@ -149,6 +170,20 @@ func serveFakeApple(o *oauthTest, w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(map[string]string{"id_token": fakeIDToken(map[string]any{
 		"iss": "https://appleid.apple.com", "aud": "services.id", "exp": o.now.Unix() + 60, "nonce": nonce, "sub": "001.Abc",
 	})})
+}
+
+func serveFakeX(_ *oauthTest, w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/2/users/me" && r.Header.Get("Authorization") == "Bearer tok" {
+		_, _ = w.Write([]byte(`{"data":{"id":"42"}}`))
+		return
+	}
+	id, secret, _ := r.BasicAuth()
+	if id != "cid" || secret != "sec" || r.PostFormValue("code") != "good."+sha256Base64URL(r.PostFormValue("code_verifier")) {
+		w.WriteHeader(400)
+		_, _ = w.Write([]byte(`{"error":"invalid_request"}`))
+		return
+	}
+	_, _ = w.Write([]byte(`{"access_token":"tok"}`))
 }
 
 // oauthFlow is one started login or link.
@@ -246,8 +281,17 @@ func TestOAuthDisabled(t *testing.T) {
 			"no origin": {WithAppleLogin(testAppleConfig())},
 			"no config": {WithAppleLogin(AppleLoginConfig{}), origin},
 		},
+		"x": {
+			"none":         nil,
+			"no origin":    {WithXLogin("cid", "sec")},
+			"no secret":    {WithXLogin("cid", ""), origin},
+			"blank client": {WithXLogin(" \n", "sec"), origin},
+		},
 	}
 	forEachOAuthCase(t, func(t *testing.T, c oauthCase) {
+		if len(options[c.name]) == 0 {
+			t.Fatal("no cases")
+		}
 		for name, opts := range options[c.name] {
 			t.Run(name, func(t *testing.T) {
 				o := &oauthTest{oauthCase: c, h: NewHandler(fresh(), opts...)}
@@ -331,7 +375,7 @@ func TestOAuthLinkThenLogin(t *testing.T) {
 
 // The stored provider names are in people's links and in the README's SQL.
 func TestOAuthStoredProviderNames(t *testing.T) {
-	subjects := map[string]string{"apple": "001.Abc"}
+	subjects := map[string]string{"apple": "001.Abc", "x": "42"}
 	forEachOAuthCase(t, func(t *testing.T, c oauthCase) {
 		subject, ok := subjects[c.name]
 		if !ok {
@@ -414,7 +458,7 @@ func TestOAuthAuditsFailures(t *testing.T) {
 	})
 }
 
-// A code stolen from another flow must not work: PKCE stops it at GitHub, the nonce at Apple.
+// A code stolen from another flow must not work: PKCE stops it at GitHub and X, the nonce at Apple.
 func TestOAuthCodeOfAnotherFlow(t *testing.T) {
 	forEachOAuthCase(t, func(t *testing.T, c oauthCase) {
 		o := newOAuthTest(t, c)
@@ -571,7 +615,7 @@ func TestOAuthRepositoryFailures(t *testing.T) {
 					if len(o.repo.githubIDs)+len(o.repo.oauthSubjects) != 0 {
 						t.Fatal("linked", o.repo.githubIDs, o.repo.oauthSubjects)
 					}
-					// Anyone can make up a session and its state cookie.
+					// Anyone can make up a session and its state cookie, and X charges for each lookup.
 					if step == "expired" && o.calls != 0 {
 						t.Fatal("no user behind the session, but the provider was called", o.calls)
 					}

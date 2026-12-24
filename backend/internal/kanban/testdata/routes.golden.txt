@@ -25,6 +25,8 @@ GET /api/auth/github/callback	oauthLogin.callback
 GET /api/auth/github/start	oauthLogin.loginStart
 GET /api/auth/google/challenge	handler.googleLoginChallenge
 GET /api/auth/me	handler.me
+GET /api/auth/x/callback	oauthLogin.callback
+GET /api/auth/x/start	oauthLogin.loginStart
 GET /api/backlog	handler.backlog
 GET /api/board	handler.board
 GET /api/board/meta	handler.boardMeta
@@ -70,6 +72,7 @@ GET /api/users/me/api-keys	handler.listMyAPIKeys
 GET /api/users/me/apple	oauthLogin.linkStatus
 GET /api/users/me/github	oauthLogin.linkStatus
 GET /api/users/me/google	handler.googleLinkStatus
+GET /api/users/me/x	oauthLogin.linkStatus
 GET /api/weekly-reports	handler.getWeeklyReport
 GET /api/weekly-reports/suggestions	handler.listWeeklyReportSuggestions
 PATCH /api/board/settings	handler.updateBoardSettings
@@ -135,6 +138,7 @@ POST /api/users/me/api-keys/projects/{projectId}	handler.createProjectAPIKey
 POST /api/users/me/apple/start	oauthLogin.linkStart
 POST /api/users/me/github/start	oauthLogin.linkStart
 POST /api/users/me/google	handler.googleLink
+POST /api/users/me/x/start	oauthLogin.linkStart
 PUT /api/ai/credits	handler.putAICredits
 PUT /api/backlog/order	handler.reorderBacklog
 PUT /api/columns/order	handler.reorderColumns

@@ -68,6 +68,7 @@ func buildHandler(repo kanban.Repository, getenv func(string) string, opts ...op
 	handlerOpts := []kanban.Option{kanban.WithGoogleClientID(getenv("GOOGLE_CLIENT_ID"))}
 	handlerOpts = append(handlerOpts, kanban.WithGitHubLogin(getenv("GITHUB_OAUTH_CLIENT_ID"), getenv("GITHUB_OAUTH_CLIENT_SECRET")))
 	handlerOpts = append(handlerOpts, kanban.WithAppleLogin(kanban.ParseAppleLoginConfig(getenv)))
+	handlerOpts = append(handlerOpts, kanban.WithXLogin(getenv("X_LOGIN_CLIENT_ID"), getenv("X_LOGIN_CLIENT_SECRET")))
 	if formatter := newFormatter(getenv, opts...); formatter != nil {
 		handlerOpts = append(handlerOpts, kanban.WithItemFormatter(formatter))
 	}
