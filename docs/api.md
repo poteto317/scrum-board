@@ -5,7 +5,7 @@
 ## 共通: Origin と Content-Type（#172）
 
 - GET・HEAD・OPTIONS 以外の要求は、`Origin` が `PUBLIC_ORIGIN`（未設定ならリクエストの origin）と一致しないと 403（`リクエスト元が不正です。`）になります。`Origin` が無く `Sec-Fetch-Site` が `cross-site` / `same-site` の場合も 403 です。`Origin` も `Sec-Fetch-Site` も無い要求（curl・MCP・定期ジョブ）は検証しません。この 403 は、各 API のエラーの順序より先に判定します。
-- JSON の本文を受け取る API は、`Content-Type: application/json` でないと 415 になります。本文は `{message}` です。`POST /api/items/refined`、アイテムとプロジェクトの ai-chat、`PUT /api/ai/credits` だけは `{code: "unsupported_media_type", message}` です。本文の無い更新（DELETE など）は Content-Type を問いません（ただし定期ジョブの 6 ルート `POST /api/archive/auto-archive`・`POST /api/recurring/run`・`POST /api/trash/purge`・`POST /api/sessions/purge`・`POST /api/sprints/run-weekly`・`POST /api/ai-chat-images/purge` は、本文が無くても `application/json` 必須）。
+- JSON の本文を受け取る API は、`Content-Type: application/json` でないと 415 になります。本文は `{message}` です。`POST /api/items/refined`、アイテムとプロジェクトの ai-chat、`PUT /api/ai/credits` だけは `{code: "unsupported_media_type", message}` です。本文の無い更新（DELETE など）は Content-Type を問いません（ただし定期ジョブの 7 ルート `POST /api/archive/auto-archive`・`POST /api/recurring/run`・`POST /api/trash/purge`・`POST /api/sessions/purge`・`POST /api/sprints/run-weekly`・`POST /api/ai-chat-images/purge`・`POST /api/trials/purge` は、本文が無くても `application/json` 必須）。
 
 ## by-number と列名 status
 
@@ -28,6 +28,20 @@
 - `GET /api/public-config` の `signup` が `true` なら有効です。無効なら 403（`signup_disabled`）です。
 - 使えないログイン名は 409（`login_name_taken`）です。ほかの人と似た名前（`taro` と `tar0` など）と、予約した名前（`admin` など）も含みます。
 - 登録できるのは、24 時間で、同じ接続元から 5 人、全体で 100 人（`SIGNUP_DAILY_LIMIT`）までです。超えると 429（`signup_network_limit`、`signup_daily_limit`）です。使えない名前が続くと 429（`signup_attempts`）になり、15 分待つと戻ります。
+
+## お試し
+
+`POST /api/auth/trial` に `{}` を送ると、`TRIAL_ENABLED=true` のときだけ、ログイン無しで、一時的な利用者と見本のプロジェクトを作り、201 とセッションの Cookie を返します。始めてから 24 時間で使えなくなり、データごと消えます。
+
+- `GET /api/public-config` の `trial` が `true` なら有効です。無効なら 403（`trial_disabled`）です。無効にすると、使っている途中のお試しも 401 になります。
+- 始められるのは、24 時間で、同じ接続元から 5 回、全体で 50 回（`TRIAL_DAILY_LIMIT`）までです。超えると 429（`trial_network_limit`、`trial_daily_limit`）です。途中で失敗した分も数えます。同じ接続元から同時に始めると 503（`trial_busy`）になることがあります。
+- お試しの利用者だけ、`GET /api/auth/me` とログインの応答に `trialEndsAt`（消える時刻）が付きます。
+- 参加者の変更、API キー、外部アカウントの連携、パスワードの変更、添付と画像の追加、`GET /api/ai/usage`、アイテムのコマンドのテンプレートの選択は、403（`trial_forbidden`）です。リンクと PR のタイトルは外部へ取りに行かず、共通のコマンドのテンプレートは空で返します。
+- 変更（`GET` と `HEAD` 以外）は 500 回までです。超えると 429（`trial_write_limit`）です。ログアウト、アイテムの検索、リンクと PR のタイトルの問い合わせは数えません。
+- AI は、「AIに聞く」と、校正・AI での起票を合わせて 3 回までです。超えると 429（`ai_daily_limit`）です。日が変わっても戻らないので、`GET /api/ai/credits` の `daily.resetAt` は空文字です。
+- 定期ルールと毎週のスプリントは設定できますが、定期ジョブはお試しのプロジェクトを飛ばします。
+- お試しの利用者とそのプロジェクトは、管理者の一覧や検索に出ません。
+- `POST /api/trials/purge`（定期ジョブ）は、期限を過ぎたお試しを消し、`{"purged": 件数}` を返します。お試しが無効なときは、期限を待たずにすべて消します。
 
 ## ラベル
 
