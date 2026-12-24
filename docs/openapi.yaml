@@ -3194,6 +3194,7 @@ paths:
     patch:
       summary: ACL 更新
       operationId: patch_api_items_id_acl
+      description: 新しく加えられるのは、`GET /api/users` で見える人だけ。それ以外の id は、存在しない id と同じ 400。
       responses:
         '200':
           description: 成功
@@ -3714,11 +3715,14 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/JsonValue'
-      description: '全プロジェクト ID の順列。集合不一致は 409。requestBody は暫定 JsonValue。'
+      description: '参加している全プロジェクト ID の順列（管理者は全件）。それらが占めている位置の中だけで並べ替え、参加していないプロジェクトの位置は変えない。集合不一致は 409。requestBody は暫定 JsonValue。'
   /api/projects:
     get:
       summary: プロジェクト一覧
       operationId: get_api_projects
+      description: |
+        参加しているプロジェクトだけを返す（管理者は全件）。各項目の `canManage` は、参加者の管理とプロジェクトの削除ができるか（作成者と管理者が true）。
+        ほかの API でも、参加していないプロジェクトは存在しないプロジェクトと同じ応答（経路によって 404 か 400）になる。
       responses:
         '200':
           description: 成功
@@ -3759,7 +3763,7 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/JsonValue'
-      description: ' requestBody は暫定 JsonValue。変更時に具体化する。'
+      description: '作成した人は作成者として記録され、同時に参加者になる。requestBody は暫定 JsonValue。変更時に具体化する。'
   /api/projects/{id}:
     patch:
       summary: プロジェクト更新
@@ -3801,10 +3805,10 @@ paths:
       - cookieAuth: []
       - apiKeyAuth: []
       description: |
-        name の変更はログイン済みユーザーなら誰でも可（従来どおり）。
+        name の変更は参加者なら誰でも可。
         roadmapView（members|public）と roadmapEdit（members|admins）は管理者のみ変更可。未知値は 400。
         drawMyMapEmbedUrl は roadmapEdit に従う（https・許可ホスト・パスに /share/ を含む共有閲覧 URL。空文字でクリア。最大 2048 文字。既定許可ホストは draw-my-map.example。BE は DRAW_MY_MAP_EMBED_HOSTS で上書き可。CSP frame-src は同ホストに固定し deploy 時に揃える）。
-        repositoryUrl は name と同様ログイン済みなら誰でも更新可（https・ホスト非空・userinfo 無し。空文字 "" でクリア。最大 2048 文字。ホスト allowlist 無し）。
+        repositoryUrl は name と同様に参加者なら誰でも更新可（https・ホスト非空・userinfo 無し。空文字 "" でクリア。最大 2048 文字。ホスト allowlist 無し）。
         リクエストで repositoryUrl を省略した場合は未変更。JSON null は未指定と同じ（クリアしない）。クリアは空文字のみ。
         GET /api/projects および PATCH 応答の各 Project は常に repositoryUrl キーを含み、未設定は null。
       requestBody:
@@ -3834,9 +3838,16 @@ paths:
     delete:
       summary: プロジェクト削除
       operationId: delete_api_projects_id
+      description: 作成者と管理者だけが削除できる。
       responses:
         '204':
           description: 削除成功（本文なし）
+        '403':
+          description: 作成者でも管理者でもない参加者
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '404':
           description: 対象なし
           content:
@@ -3849,6 +3860,160 @@ paths:
         required: true
         schema:
           type: integer
+      security:
+      - cookieAuth: []
+      - apiKeyAuth: []
+  /api/projects/{id}/members:
+    get:
+      summary: プロジェクトの参加者の一覧
+      operationId: get_api_projects_id_members
+      description: 参加者と管理者が使える。管理者は、参加者でなければ一覧に出ない。
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [members]
+                properties:
+                  members:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ProjectMember'
+        '401':
+          description: 未認証
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: プロジェクトが無い、または参加していない
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+      - apiKeyAuth: []
+    post:
+      summary: プロジェクトの参加者の追加
+      operationId: post_api_projects_id_members
+      description: 作成者と管理者だけが追加できる。1 人あたり 1 時間に 30 回まで（追加できなかった要求も数える）。
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [loginName]
+              properties:
+                loginName:
+                  type: string
+                  description: 追加する人のログイン名。前後の空白は除く。
+      responses:
+        '200':
+          description: 既に参加者だった（変更なし）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectMember'
+        '201':
+          description: 追加した
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectMember'
+        '400':
+          description: ログイン名が空
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未認証
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 作成者でも管理者でもない参加者
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: プロジェクトが無い、参加していない、またはそのログイン名の人がいない
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: 追加の回数の上限
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+      - apiKeyAuth: []
+  /api/projects/{id}/members/{userId}:
+    delete:
+      summary: プロジェクトの参加者の削除
+      operationId: delete_api_projects_id_members_userid
+      description: |
+        作成者と管理者は参加者を外せる。参加者は自分だけを外せる（抜ける）。作成者は外せない。
+        外れた人は、そのプロジェクトのアイテムなどを使えなくなり、そのプロジェクト用の API キーも 401 になる。
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '204':
+          description: 削除成功（本文なし）
+        '400':
+          description: 作成者は外せない
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未認証
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: ほかの参加者を外そうとした
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: プロジェクトが無い、参加していない、または対象が参加者ではない
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
       - apiKeyAuth: []
@@ -4751,7 +4916,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '404':
-          description: プロジェクトが存在しません
+          description: プロジェクトが存在しない、または参加していない
         '401':
           description: Cookie 無し／無効（API キー のみ不可）
           content:
@@ -6023,6 +6188,8 @@ paths:
     get:
       summary: ユーザー一覧
       operationId: get_api_users
+      description: |
+        管理者には全員を返す。それ以外の人には、自分と、同じプロジェクトの参加者だけを返す。その場合、自分以外の `role` は含まない。
       responses:
         '200':
           description: 成功
@@ -6190,6 +6357,19 @@ components:
       name: X-Scheduler-Token
       description: Cloud Scheduler 向け共有トークン（サーバ環境変数 SCHEDULER_JOB_TOKEN と一致。32 バイト以上が必須で、未満だとサーバーは起動しない）。誤ったトークンは IP 単位で数え、15 分以内に 5 回で 15 分間、トークンでの認証を通さない（正しいトークンも 403。管理者セッションは通る）
   schemas:
+    ProjectMember:
+      type: object
+      required: [id, loginName, displayName, isCreator]
+      properties:
+        id:
+          type: integer
+        loginName:
+          type: string
+        displayName:
+          type: string
+        isCreator:
+          type: boolean
+          description: プロジェクトの作成者か。作成者は参加者から外せない。
     Error:
       type: object
       required:

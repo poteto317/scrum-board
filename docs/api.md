@@ -11,6 +11,15 @@
 
 画面の `ITEM-007` や `/items/7` は公開タスク番号 `7` です。内部 ID とは別です。生成 AI から列を動かすときは内部 ID の `PATCH /api/items/{id}` を推測で使わず、公開番号の status API を使います。
 
+## プロジェクトの参加者
+
+プロジェクトを使えるのは、参加者と管理者だけです。参加していないプロジェクトは、存在しないプロジェクトと同じ応答になります。アイテムの閲覧を「公開」にしても、参加者以外には見えません。
+
+- `GET /api/projects` は使えるプロジェクトだけを返します。`canManage` が `true` なら、参加者の管理とプロジェクトの削除ができます（作成者と管理者）。
+- `GET /api/projects/{id}/members` で参加者の一覧、`POST` に `{"loginName": "..."}` で追加、`DELETE /api/projects/{id}/members/{userId}` で削除します。自分の id を指定すると、そのプロジェクトから抜けます。作成者は外せません。
+- 使用中のプロジェクト（`activeProjectId`）は利用者ごとです。使えるプロジェクトが 1 つも無いときは `0` になり、`projectId` を省いた一覧の取得は空、アイテムなどの作成は 400（プロジェクトの作成はできます）、番号や id を指定する操作は 404 です。
+- `GET /api/users` は、管理者以外には自分と同じプロジェクトの参加者だけを返します。
+
 ## アーカイブ
 
 `GET /api/archive?projectId={projectId}&limit={1..200}&before={itemId}` で閲覧可能なプロジェクト別アーカイブをページ単位で取得します（`limit` 省略時 50、`before` 省略で先頭。応答は `{items, nextBefore}`）。Done・Close から10日経過したアイテムは毎日 03:30（Asia/Tokyo）に自動アーカイブされ、`POST /api/items/{id}/unarchive?projectId={projectId}` で編集権限のあるユーザーが元の列（Done または Close）に戻せます。自動処理は Cloud Scheduler から `POST /api/archive/auto-archive` を呼び出し、`X-Scheduler-Token` を送信します。

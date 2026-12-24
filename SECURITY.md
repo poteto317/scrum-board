@@ -23,10 +23,11 @@ The HTTP API is **not** open. Behavior depends on the layer:
 | Google Identity Services | Optional web OAuth client ID. A signed ID token with a five-minute browser challenge must match a linked Google subject. Linking requires the same application session that started the challenge. No email matching or account creation. |
 | GitHub OAuth | Optional (`GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET`, `PUBLIC_ORIGIN`). Authorization code with PKCE; a ten-minute `HttpOnly`, `SameSite=Lax` state cookie, bound to the session for linking. No scope; the access token is used once and not stored. No email matching or account creation. nginx does not log the callback URL; Cloud Run request logs still record it (the code is single-use and useless without the PKCE verifier and client secret). |
 | Firebase Auth (email/password) | FE obtains an ID token; server verifies with `FIREBASE_PROJECT_ID` (JWKS) and matches `users.firebase_uid`. Unlinked / disabled → 401. Without `FIREBASE_PROJECT_ID` the exchange API returns 503; `GET /api/public-config` omits `firebase` unless `FIREBASE_API_KEY` / `FIREBASE_AUTH_DOMAIN` / `FIREBASE_PROJECT_ID` are all set |
-| User API key | Global keys use `sbk_` + hex. Project keys use `sbk_p_` + hex and a distinct hash input so older servers reject them. Project keys take precedence over session cookies, inherit the issuer’s ACLs and are restricted to an explicit set of routes and one project. Header `X-Api-Key` or `Authorization: Bearer sbk_…`. The MCP server (`mcp/`) sends it as `X-Api-Key` from `SCRUM_BOARD_API_KEY` (and then sends no Basic header); it does not follow redirects, so the key cannot be forwarded to another host (#338). DB stores **SHA-256 hash only** (plaintext shown once on mint). Failures rate-limited like login on **separate counters** (`api_key`). Success is not audited per request. Inherits the user’s role / disabled. All of a user’s keys are revoked on password change / admin reset / disable / logout-all (see Password change) |
+| User API key | Global keys use `sbk_` + hex. Project keys use `sbk_p_` + hex and a distinct hash input so older servers reject them. Project keys take precedence over session cookies, inherit the issuer’s ACLs and are restricted to an explicit set of routes and one project. A project key stops working (401) as soon as its owner is no longer a member of that project. Header `X-Api-Key` or `Authorization: Bearer sbk_…`. The MCP server (`mcp/`) sends it as `X-Api-Key` from `SCRUM_BOARD_API_KEY` (and then sends no Basic header); it does not follow redirects, so the key cannot be forwarded to another host (#338). DB stores **SHA-256 hash only** (plaintext shown once on mint). Failures rate-limited like login on **separate counters** (`api_key`). Success is not audited per request. Inherits the user’s role / disabled. All of a user’s keys are revoked on password change / admin reset / disable / logout-all (see Password change) |
 | COOKIE_ONLY | `POST /api/auth/change-password`, `POST /api/auth/logout-all`, and `/api/users/me/api-keys` CRUD require a valid `sb_session` Cookie; global API key alone → 401, project API key → 403 |
 | Roles | `admin` / `member` (and related checks in handlers) |
-| Item ACL | Per-item view/edit access where configured |
+| Project membership | Members use only the projects they belong to; admins use all of them. Every other project answers like one that does not exist, on every route (`project_outsider_routes_test.go` runs all project routes as an outsider). The creator and admins add and remove members and delete the project; a member can leave, the creator cannot. The user list shows a non-admin only themself and the people they share a project with, without roles. Labels, columns and display settings are still shared by all projects (#401, #402) |
+| Item ACL | Per-item view/edit access where configured, within the project's members: `public` items are not visible outside the project either |
 | CSRF | State-changing requests (not GET/HEAD/OPTIONS) must carry an `Origin` equal to `PUBLIC_ORIGIN` (or, when unset, the request's own origin); without `Origin`, `Sec-Fetch-Site: cross-site`/`same-site` is rejected and non-browser clients (no fetch metadata) pass. JSON bodies require `Content-Type: application/json`. SameSite=Lax cookies remain as a second layer (#172) |
 | Browser entry | HTML and static files load without authentication. Even public items, attachments and roadmaps require authentication. Item ACLs still apply. |
 
@@ -55,7 +56,7 @@ Session-exempt routes are documented in [docs/openapi.yaml](docs/openapi.yaml) (
 
 ### Security audit logging
 
-Privilege-related actions emit structured `slog` events (`msg` = `security audit`) to stdout → Cloud Run → Cloud Logging. Only one event, `auth.password_change`, is also stored in the database (`security_audit_events`; see [Persisted audit events (DB)](#persisted-audit-events-db)); every other event is `slog` only. Search Cloud Logging with `jsonPayload.event="auth.login"` (also `user.create`, `user.update`, `api_key.create`, `api_key.revoke`, `item.acl.update`, `ai.credits.update`, and the WARN `security_audit.persist`).
+Privilege-related actions emit structured `slog` events (`msg` = `security audit`) to stdout → Cloud Run → Cloud Logging. Only one event, `auth.password_change`, is also stored in the database (`security_audit_events`; see [Persisted audit events (DB)](#persisted-audit-events-db)); every other event is `slog` only. Search Cloud Logging with `jsonPayload.event="auth.login"` (also `user.create`, `user.update`, `api_key.create`, `api_key.revoke`, `item.acl.update`, `project.member.add`, `project.member.remove`, `ai.credits.update`, and the WARN `security_audit.persist`).
 
 | event | outcome | When |
 | --- | --- | --- |
@@ -68,6 +69,8 @@ Privilege-related actions emit structured `slog` events (`msg` = `security audit
 | `api_key.create` | `success` | User mints an API key (`key_prefix` only; **no plaintext**) |
 | `api_key.revoke` | `success` | User revokes an API key (`api_key_id`; **no plaintext**) |
 | `item.acl.update` | `success` | Item ACL replaced |
+| `project.member.add` | `success` | A person was added to a project (not when they already were a member). Logs the actor, project and target user IDs and the client IP |
+| `project.member.remove` | `success` | A person was removed from a project or left it. Same attributes |
 | `ai.credits.update` | `success` | AI credit limit set or cleared |
 | `security_audit.persist` | `failure` | Writing an `auth.password_change` row to the database failed (WARN, `error` attribute). |
 
@@ -108,6 +111,12 @@ Cloud Scheduler calls six session-exempt routes (`/api/trash/purge`, `/api/sessi
 - The per-IP key comes from nginx: `deploy/nginx.conf` trusts only Cloud Run's front end (`set_real_ip_from 169.254.0.0/16`, `real_ip_header X-Forwarded-For`, `real_ip_recursive on`), so `$remote_addr` (nginx `limit_req` keys and `X-Real-IP` to the API) is the real client (before #171, production showed `169.254.169.126` for every client). The app's counters bucket IPv6 clients by /64 (one client usually owns a whole /64); nginx `limit_req` still keys per address. Clients sharing one egress IP (NAT, office LAN, carrier-grade NAT) or one IPv6 /64 still share the lock, and clients sharing one address share the `limit_req` budget. If Cloud Run's front-end address range changes, realip stops applying and every client shares one key again; `scripts/check-nginx-real-ip.sh` guards the config, and production access logs should be checked after any deploy that changes `deploy/nginx.conf` (including a request with a spoofed `X-Forwarded-For`) and after platform changes.
 - The login-name part of the pair key is `strings.ToLower(loginName)`, while `users.login_name` uses `utf8mb4_0900_ai_ci` (also ignores accents and width). Spelling variants get separate pair counters, but every failure also counts toward the per-IP key, so variants give no extra attempts per IP.
 - There is no per-account cap across IPs: an attacker with many IPs can try one account 5 times per IP per 15 minutes. This was chosen so that nobody can lock someone else's login from another address (#171). Because IPv6 is bucketed by /64 (see the per-IP key item), rotating addresses inside a /64 does not reset the lock.
+
+### Known limitations of project membership
+
+- `POST /api/projects/{id}/members` answers 404 for an unknown login name, so a project creator can test whether a login name exists. It is limited to 30 tries per person and hour (process-local, like the login counters).
+- An AI answer that is already running when a person is removed is still sent to the end.
+- Rolling back to a version without membership shows every project to every user again and revives the project keys of removed members.
 
 ### Known limitations of CSRF protection
 
