@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -218,4 +219,41 @@ func TestSignUpsOfOneNetworkDoNotRunTogether(t *testing.T) {
 	close(gate.release)
 	wantRefusal(t, <-first, 409, "login_name_taken")
 	wantRefusal(t, signUpFrom(h, "2001:db8::2", signUpBody("jiro")), 409, "login_name_taken")
+}
+
+// heldBody is a request body that arrives only when release is closed.
+type heldBody struct {
+	io.Reader
+	reading, release chan struct{}
+	held             bool
+}
+
+func (b *heldBody) Read(p []byte) (int, error) {
+	if !b.held {
+		b.held = true
+		close(b.reading)
+		<-b.release
+	}
+	return b.Reader.Read(p)
+}
+
+func TestSignUpCountsFailuresWhileTheBodyArrives(t *testing.T) {
+	h := openSignUp(fresh(), 100)
+	if w := signUpFrom(h, "192.0.2.9", signUpBody("taken")); w.Code != 201 {
+		t.Fatal(w.Code, w.Body)
+	}
+	body := &heldBody{Reader: strings.NewReader(signUpBody("other")), reading: make(chan struct{}), release: make(chan struct{})}
+	slow := httptest.NewRecorder()
+	r := httptest.NewRequest("POST", "/api/auth/signup", body)
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("X-Real-IP", "192.0.2.1")
+	done := make(chan struct{})
+	go func() { defer close(done); h.ServeHTTP(slow, r) }()
+	<-body.reading
+	for range 5 {
+		wantRefusal(t, signUpFrom(h, "192.0.2.1", signUpBody("taken")), 409, "login_name_taken")
+	}
+	close(body.release)
+	<-done
+	wantRefusal(t, slow, 429, "signup_attempts")
 }
