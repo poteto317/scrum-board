@@ -190,6 +190,25 @@ describe('ItemDetail after a move to another project', () => {
     (harness.routeNativeElement!.querySelector('#detail-title') as HTMLInputElement | null)
       ?.value ?? detail.form.controls.title.value;
 
+  it('shows the project of the item from the start, and after a move', async () => {
+    const shown = () =>
+      harness.routeNativeElement!.querySelector<HTMLSelectElement>('#detail-project')!.value;
+    expect(shown()).toBe('1');
+    const late = new Subject<Item>(); // so that the field is drawn anew, with the item
+    fake.api.itemByNumber.mockReturnValueOnce(late);
+    await harness.navigateByUrl('/items/3?project=2');
+    await settle();
+    late.next(
+      itemFixture({ id: 99, number: 3, projectId: 2, title: 't', columnId: 21, position: 0 }),
+    );
+    late.complete();
+    await settle();
+    expect(shown()).toBe('2');
+    detail.moveToProject(1);
+    await settle();
+    expect(shown()).toBe('1');
+  });
+
   it('shows the labels, number and URL of the new project', async () => {
     detail.moveToProject(2);
     await settle();
