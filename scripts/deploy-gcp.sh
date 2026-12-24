@@ -19,6 +19,8 @@
 #   the secret is SM mounted),
 #   APPLE_LOGIN_CLIENT_ID, APPLE_LOGIN_TEAM_ID, APPLE_LOGIN_KEY_ID and APPLE_LOGIN_PRIVATE_KEY (all
 #   non-empty → Apple login on; the private key is SM mounted),
+#   X_LOGIN_CLIENT_ID and X_LOGIN_CLIENT_SECRET (both non-empty → X login on; the secret is SM mounted.
+#   X charges for each login: read "X でログインする" in README.md first),
 #   SECRET_ID_*,
 #   RUNTIME_SERVICE_ACCOUNT (full email; skip create; must already exist),
 #   ATTACHMENT_GCS_BUCKET (default ${GCP_PROJECT}-attachments; created if missing; the runtime SA gets
@@ -66,6 +68,7 @@ SECRET_ID_SCHEDULER_JOB_TOKEN="${SECRET_ID_SCHEDULER_JOB_TOKEN:-scrum-board-sche
 SECRET_ID_ANTHROPIC_API_KEY="${SECRET_ID_ANTHROPIC_API_KEY:-scrum-board-anthropic-api-key}"
 SECRET_ID_GITHUB_OAUTH_CLIENT_SECRET="${SECRET_ID_GITHUB_OAUTH_CLIENT_SECRET:-scrum-board-github-oauth-client-secret}"
 SECRET_ID_APPLE_LOGIN_PRIVATE_KEY="${SECRET_ID_APPLE_LOGIN_PRIVATE_KEY:-scrum-board-apple-login-private-key}"
+SECRET_ID_X_LOGIN_CLIENT_SECRET="${SECRET_ID_X_LOGIN_CLIENT_SECRET:-scrum-board-x-login-client-secret}"
 
 GITHUB_OAUTH_CLIENT_ID_TRIMMED="$(printf '%s' "${GITHUB_OAUTH_CLIENT_ID:-}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
 GITHUB_OAUTH_CLIENT_SECRET_TRIMMED="$(printf '%s' "${GITHUB_OAUTH_CLIENT_SECRET:-}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
@@ -85,6 +88,15 @@ if [[ -n "$APPLE_LOGIN_CLIENT_ID_TRIMMED" && -n "$APPLE_LOGIN_TEAM_ID_TRIMMED" &
   MOUNT_APPLE_LOGIN=1
 elif [[ -n "$APPLE_LOGIN_CLIENT_ID_TRIMMED$APPLE_LOGIN_TEAM_ID_TRIMMED$APPLE_LOGIN_KEY_ID_TRIMMED$APPLE_LOGIN_PRIVATE_KEY_TRIMMED" ]]; then
   echo "warning: set all of APPLE_LOGIN_CLIENT_ID, APPLE_LOGIN_TEAM_ID, APPLE_LOGIN_KEY_ID and APPLE_LOGIN_PRIVATE_KEY; Apple login stays off" >&2
+fi
+
+X_LOGIN_CLIENT_ID_TRIMMED="$(printf '%s' "${X_LOGIN_CLIENT_ID:-}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+X_LOGIN_CLIENT_SECRET_TRIMMED="$(printf '%s' "${X_LOGIN_CLIENT_SECRET:-}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+MOUNT_X_LOGIN=0
+if [[ -n "$X_LOGIN_CLIENT_ID_TRIMMED" && -n "$X_LOGIN_CLIENT_SECRET_TRIMMED" ]]; then
+  MOUNT_X_LOGIN=1
+elif [[ -n "$X_LOGIN_CLIENT_ID_TRIMMED$X_LOGIN_CLIENT_SECRET_TRIMMED" ]]; then
+  echo "warning: set both X_LOGIN_CLIENT_ID and X_LOGIN_CLIENT_SECRET; X login stays off" >&2
 fi
 
 ANTHROPIC_API_KEY_TRIMMED="$(printf '%s' "${ANTHROPIC_API_KEY:-}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
@@ -434,6 +446,11 @@ if [[ "$MOUNT_APPLE_LOGIN" -eq 1 ]]; then
   OPT_SECRET_ID+=("$SECRET_ID_APPLE_LOGIN_PRIVATE_KEY")
   OPT_SECRET_VAL+=("$APPLE_LOGIN_PRIVATE_KEY_TRIMMED")
 fi
+if [[ "$MOUNT_X_LOGIN" -eq 1 ]]; then
+  OPT_SECRET_ENV+=(X_LOGIN_CLIENT_SECRET)
+  OPT_SECRET_ID+=("$SECRET_ID_X_LOGIN_CLIENT_SECRET")
+  OPT_SECRET_VAL+=("$X_LOGIN_CLIENT_SECRET_TRIMMED")
+fi
 if [[ "${#OPT_SECRET_ENV[@]}" -ne "${#OPT_SECRET_ID[@]}" || "${#OPT_SECRET_ENV[@]}" -ne "${#OPT_SECRET_VAL[@]}" ]]; then
   echo "error: OPT_SECRET_* parallel arrays length mismatch" >&2
   exit 1
@@ -482,6 +499,9 @@ trap 'rm -f "$ENV_VARS_FILE" "$ENV_YAML_FILE" ${KEYS_STATE_FILE:+"$KEYS_STATE_FI
     echo "APPLE_LOGIN_CLIENT_ID: $(yaml_env_value "$APPLE_LOGIN_CLIENT_ID_TRIMMED")"
     echo "APPLE_LOGIN_TEAM_ID: $(yaml_env_value "$APPLE_LOGIN_TEAM_ID_TRIMMED")"
     echo "APPLE_LOGIN_KEY_ID: $(yaml_env_value "$APPLE_LOGIN_KEY_ID_TRIMMED")"
+  fi
+  if [[ "$MOUNT_X_LOGIN" -eq 1 ]]; then
+    echo "X_LOGIN_CLIENT_ID: $(yaml_env_value "$X_LOGIN_CLIENT_ID_TRIMMED")"
   fi
   if [[ -n "${AI_CHAT_DAILY_LIMIT:-}" ]]; then
     echo "AI_CHAT_DAILY_LIMIT: $(yaml_env_value "$AI_CHAT_DAILY_LIMIT")"
