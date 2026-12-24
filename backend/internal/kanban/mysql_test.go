@@ -74,8 +74,9 @@ func mysqlTestDB(t *testing.T, suffix string) *sql.DB {
 		"weekly_reports",
 		"security_audit_events",
 		"user_github_accounts", "user_google_accounts", "user_api_keys",
-		"users",
+		"project_members",
 		"projects",
+		"users",
 		"board_settings",
 		"board_columns",
 		"board_revision",
@@ -179,6 +180,8 @@ func mysqlTestDB(t *testing.T, suffix string) *sql.DB {
 	if err = repo.InitializeUsers(t.Context()); err != nil {
 		t.Fatal(err)
 	}
+	// InitializeProjectMembers is left out on purpose: it would add whatever 001_schema.sql forgot,
+	// and TestInitializeProjectMembersMySQL compares the two.
 	// project_ai_messages references users, so it comes after InitializeUsers (same order as cmd/server).
 	if err = repo.InitializeProjectAIChat(t.Context()); err != nil {
 		t.Fatal(err)

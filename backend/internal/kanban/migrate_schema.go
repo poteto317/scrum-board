@@ -7,7 +7,8 @@ import (
 
 // マイグレーションが使う、スキーマの存在確認と「無ければ足す」の共通処理。
 // r.DB（接続プール）で実行する。名前付きロックと同じ接続で確かめる必要があるマイグレーション
-// （*sql.Conn を使うもの）は、これを使わない。
+// （*sql.Conn を使うもの）は、これを使わない。ほかのインスタンスを待たせるロックを別の接続で
+// 持っているだけなら、使ってよい（InitializeProjectMembers）。
 
 func (r MySQLRepository) tableExists(ctx context.Context, name string) (bool, error) {
 	var n int
