@@ -2,6 +2,8 @@ package kanban
 
 import (
 	"errors"
+	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -55,18 +57,81 @@ func TestRelatedPeerCreateForbidden(t *testing.T) {
 	}
 }
 
-func TestRelatedPeerRemoveForbidden(t *testing.T) {
-	m, open, secret, _, sess := relatedACLFixture(t)
-	open.RelatedItems = []RelatedItem{{Kind: relatedKindItem, Number: secret.Number, ProjectID: 1, Title: secret.Title}}
+// The caller never saw the hidden peer, so a list without it does not ask to remove it.
+func TestRelatedPeerHiddenIsKept(t *testing.T) {
+	m, open, secret, allowed, sess := relatedACLFixture(t)
+	hidden := RelatedItem{Kind: relatedKindItem, Number: secret.Number, ProjectID: 1, Title: secret.Title}
+	peer := RelatedItem{Kind: relatedKindItem, Number: allowed.Number, ProjectID: 1, Title: allowed.Title}
+	link := RelatedItem{Kind: relatedKindURL, URL: "https://example.com"}
+	open.RelatedItems = []RelatedItem{hidden, peer}
 	m.cards[open.ID] = open
 	h := NewHandler(m)
-	w := requestWithCookie(h, "PATCH", "/api/items/"+strconv.FormatInt(open.ID, 10), `{"relatedItems":[]}`, sess.ID)
-	if w.Code != 403 || !strings.Contains(w.Body.String(), msgEditForbidden) {
-		t.Fatalf("remove: %d %s", w.Code, w.Body)
+	for _, tc := range []struct {
+		body string
+		want []RelatedItem
+	}{
+		{`[{"kind":"url","url":"https://example.com"}]`, []RelatedItem{hidden, link}},
+		{`[]`, []RelatedItem{hidden}},
+	} {
+		w := requestWithCookie(h, "PATCH", "/api/items/"+strconv.FormatInt(open.ID, 10), `{"relatedItems":`+tc.body+`}`, sess.ID)
+		if w.Code != 200 || strings.Contains(w.Body.String(), secretPeerTitle) {
+			t.Fatalf("PATCH %s: %d %s", tc.body, w.Code, w.Body)
+		}
+		got, _ := m.GetItem(t.Context(), open.ID)
+		if !slices.EqualFunc(got.RelatedItems, tc.want, func(a, b RelatedItem) bool {
+			return a.Kind == b.Kind && a.Number == b.Number && a.URL == b.URL
+		}) {
+			t.Errorf("after %s: related = %+v, want %+v", tc.body, got.RelatedItems, tc.want)
+		}
 	}
-	got, _ := m.GetItem(t.Context(), open.ID)
-	if len(got.RelatedItems) != 1 || got.RelatedItems[0].Number != secret.Number {
-		t.Fatalf("related cleared on 403: %+v", got.RelatedItems)
+}
+
+func TestWithHiddenRelatedItems(t *testing.T) {
+	item := func(n int64) RelatedItem { return RelatedItem{Kind: relatedKindItem, Number: n, ProjectID: 1} }
+	numbers := func(items []RelatedItem) (out []int64) {
+		for _, it := range items {
+			out = append(out, it.Number)
+		}
+		return out
+	}
+	for name, tc := range map[string]struct{ before, shown, sent, want []RelatedItem }{
+		"keeps the place":    {[]RelatedItem{item(1), item(2), item(3)}, []RelatedItem{item(1), item(3)}, []RelatedItem{item(3), item(1)}, []RelatedItem{item(3), item(2), item(1)}},
+		"list got shorter":   {[]RelatedItem{item(1), item(2), item(3)}, []RelatedItem{item(1), item(2)}, nil, []RelatedItem{item(3)}},
+		"sent by guessing":   {[]RelatedItem{item(1)}, nil, []RelatedItem{item(1)}, []RelatedItem{item(1)}},
+		"nothing was hidden": {[]RelatedItem{item(1)}, []RelatedItem{item(1)}, nil, nil},
+	} {
+		if got := withHiddenRelatedItems(tc.before, tc.shown, tc.sent); !slices.Equal(numbers(got), numbers(tc.want)) {
+			t.Errorf("%s: %v, want %v", name, numbers(got), numbers(tc.want))
+		}
+	}
+}
+
+// A peer in a project the caller may not use must look like one that does not exist.
+func TestRelatedPeerInAnotherProjectLooksUnknown(t *testing.T) {
+	m, h, outsider := outsiderFixture(t, 2)
+	own, err := m.CreateItem(t.Context(), ItemInput{ColumnID: 1, Title: "own"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const related = `"relatedItems":[{"kind":"item","number":%d,"projectId":%d}]`
+	send := func(method, path, prefix string, number, project int64) string {
+		w := requestWithCookie(h, method, path, `{`+prefix+fmt.Sprintf(related, number, project)+`}`, outsider)
+		return fmt.Sprint(w.Code, w.Body)
+	}
+	for _, r := range []struct{ method, path, prefix string }{
+		{"POST", "/api/items", `"title":"n","columnId":1,`},
+		{"PATCH", fmt.Sprintf("/api/items/%d", own.ID), ""},
+	} {
+		unknown := send(r.method, r.path, r.prefix, 9999, 1)
+		if !strings.HasPrefix(unknown, "400 ") {
+			t.Fatalf("%s with an unknown peer = %s, want 400", r.method, unknown)
+		}
+		if got := send(r.method, r.path, r.prefix, outsiderItem, 2); got != unknown {
+			t.Errorf("%s with a peer in another project = %s, want %s", r.method, got, unknown)
+		}
+	}
+	if w := requestWithCookie(h, "PATCH", fmt.Sprintf("/api/items/%d", own.ID), `{"projectId":2}`, outsider); w.Code != 400 || m.cards[own.ID].ProjectID != 1 {
+		t.Errorf("moving into another project = %d %s, project %d; want 400 and 1", w.Code, w.Body, m.cards[own.ID].ProjectID)
 	}
 }
 
@@ -143,4 +208,3 @@ func TestRelatedPeerAddGetFailureReturns500(t *testing.T) {
 		t.Fatalf("related updated on get fail: %+v", got.RelatedItems)
 	}
 }
-

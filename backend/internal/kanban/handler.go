@@ -815,7 +815,7 @@ func (h handler) createItem(w http.ResponseWriter, r *http.Request) {
 	if !h.prepareCreateItemTemplate(w, r, &in) {
 		return
 	}
-	var valid bool
+	var valid, ok bool
 	in.PRURLs, valid = normalizePRURLs(in.PRURLs)
 	if !valid {
 		invalid(w, msgInvalidPRURL)
@@ -851,7 +851,7 @@ func (h handler) createItem(w http.ResponseWriter, r *http.Request) {
 		invalid(w, msgInvalidSolution)
 		return
 	}
-	if !h.requireEditOnRelatedPeerDiff(w, r, nil, in.RelatedItems) {
+	if in.RelatedItems, ok = h.relatedItemsToSave(w, r, nil, in.RelatedItems); !ok {
 		return
 	}
 	labelIDs, _, labelErr := parseItemLabelIDs(in.LabelIDsRaw)
@@ -902,8 +902,12 @@ func (h handler) updateItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The peer check needs the store, so it runs here, before any message about a later field.
-	if p.RelatedItems != nil && !h.requireEditOnRelatedPeerDiff(w, r, existing.RelatedItems, *p.RelatedItems) {
-		return
+	if p.RelatedItems != nil {
+		related, ok := h.relatedItemsToSave(w, r, existing.RelatedItems, *p.RelatedItems)
+		if !ok {
+			return
+		}
+		p.RelatedItems = &related
 	}
 	if msg != "" {
 		invalid(w, msg)
