@@ -103,6 +103,8 @@ func applyBoardSettingsPatch(current BoardSettings, columns []Column, projects [
 	return next, nil
 }
 
+// loadBoardSettings reads the shared values only: ActiveProjectID is not the choice of the caller.
+// Use loadUserBoardSettings wherever the project in use matters.
 func loadBoardSettings(ctx context.Context, q interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }) (BoardSettings, error) {
@@ -173,13 +175,22 @@ func (r MySQLRepository) PatchBoardSettings(ctx context.Context, patch BoardSett
 	if err != nil {
 		return BoardSettings{}, nil, err
 	}
-	current, err := loadBoardSettings(ctx, tx)
+	current, err := loadUserBoardSettings(ctx, tx)
 	if err != nil {
 		return BoardSettings{}, nil, err
 	}
 	next, err := applyBoardSettingsPatch(current, columns, projects, patch)
 	if err != nil {
 		return BoardSettings{}, nil, err
+	}
+	transitionToPack := current.CardLayout == CardLayoutFree && next.CardLayout == CardLayoutPack
+	if transitionToPack {
+		// Repacking locks the project rows of the moved cards (foreign keys) in board order, and saving
+		// the choice locks one more. Lock all of them in id order first, as CreateProject and
+		// ReorderProjects do, to avoid a deadlock. Without a repack only one project row is locked.
+		if err = lockProjectRowsForShare(ctx, tx); err != nil {
+			return BoardSettings{}, nil, err
+		}
 	}
 	if patch.CardLayout != nil {
 		if *patch.CardLayout != CardLayoutPack && *patch.CardLayout != CardLayoutFree {
@@ -195,7 +206,7 @@ func (r MySQLRepository) PatchBoardSettings(ctx context.Context, patch BoardSett
 		}
 	}
 	if patch.ActiveProjectID != nil {
-		if err = upsertBoardSetting(ctx, tx, settingKeyActiveProjectID, strconv.FormatInt(next.ActiveProjectID, 10)); err != nil {
+		if err = saveActiveProject(ctx, tx, next.ActiveProjectID); err != nil {
 			return BoardSettings{}, nil, err
 		}
 	}
@@ -210,7 +221,6 @@ func (r MySQLRepository) PatchBoardSettings(ctx context.Context, patch BoardSett
 		ActiveProjectID:     resolveActiveProjectID(next.ActiveProjectID, projects),
 		PasswordMaxAgeDays:  next.PasswordMaxAgeDays,
 	}
-	transitionToPack := current.CardLayout == CardLayoutFree && next.CardLayout == CardLayoutPack
 	if !transitionToPack {
 		return settings, nil, tx.Commit()
 	}

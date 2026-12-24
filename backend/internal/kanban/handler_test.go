@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -38,6 +39,7 @@ type memoryRepo struct {
 	cardTemplateIDs          map[int64][]int64
 	defaultTemplateIDs       []int64
 	settings                 BoardSettings
+	userActive               map[int64]int64 // user_active_projects
 	settingsFail             error
 	boardMetaFail            error
 	boardCalls               atomic.Int64
@@ -147,6 +149,7 @@ func fresh() *memoryRepo {
 		nextUserID: 2,
 		sessions:   map[string]Session{},
 		aclEntries: map[int64]ItemACL{},
+		userActive: map[int64]int64{},
 	}
 	m.putSession(Session{ID: HandlerTestSessionID, UserID: 1, ExpiresAt: now.Add(time.Hour), CreatedAt: now})
 	return m
@@ -157,15 +160,15 @@ func (m *memoryRepo) living(c Item) bool {
 
 func (m *memoryRepo) Board(ctx context.Context) (Board, error) {
 	m.boardCalls.Add(1)
-	return m.boardForScope(0)
+	return m.boardForScope(ctx, 0)
 }
 
-func (m *memoryRepo) BoardForProject(_ context.Context, projectID int64) (Board, error) {
+func (m *memoryRepo) BoardForProject(ctx context.Context, projectID int64) (Board, error) {
 	m.boardForProjectCalls.Add(1)
 	if projectID <= 0 || !m.projectExists(projectID) {
 		return Board{}, ErrProject
 	}
-	return m.boardForScope(projectID)
+	return m.boardForScope(ctx, projectID)
 }
 
 // sortedColumns returns a copy of the columns ordered by position, then id.
@@ -180,18 +183,18 @@ func (m *memoryRepo) sortedColumns() []Column {
 	return cols
 }
 
-func (m *memoryRepo) BoardMeta(_ context.Context) (BoardMeta, error) {
+func (m *memoryRepo) BoardMeta(ctx context.Context) (BoardMeta, error) {
 	m.boardMetaCalls.Add(1)
 	if m.boardMetaFail != nil {
 		return BoardMeta{}, m.boardMetaFail
 	}
 	cols := m.sortedColumns()
-	return BoardMeta{Columns: cols, Settings: m.resolvedSettings(cols)}, nil
+	return BoardMeta{Columns: cols, Settings: m.resolvedSettings(ctx, cols)}, nil
 }
 
-func (m *memoryRepo) ActiveProjectID(_ context.Context) (int64, error) {
+func (m *memoryRepo) ActiveProjectID(ctx context.Context) (int64, error) {
 	m.activeIDCalls.Add(1)
-	return m.resolvedActive(), nil
+	return m.resolvedActive(ctx), nil
 }
 
 func (m *memoryRepo) Columns(_ context.Context) ([]Column, error) {
@@ -216,10 +219,10 @@ func boardListShaped(it Item) Item {
 	return listShapedWithLimit(it, boardListDescriptionRunes)
 }
 
-func (m *memoryRepo) boardForScope(itemProjectID int64) (Board, error) {
+func (m *memoryRepo) boardForScope(ctx context.Context, itemProjectID int64) (Board, error) {
 	cols := m.sortedColumns()
-	active := m.resolvedActive()
-	settings := m.resolvedSettings(cols)
+	active := m.resolvedActive(ctx)
+	settings := m.resolvedSettings(ctx, cols)
 	scope, err := resolveItemListScope(active, itemProjectID, m.projects)
 	if err != nil {
 		return Board{}, err
@@ -238,12 +241,12 @@ func (m *memoryRepo) boardForScope(itemProjectID int64) (Board, error) {
 	})
 	return b, nil
 }
-func (m *memoryRepo) PatchBoardSettings(_ context.Context, patch BoardSettingsPatch) (BoardSettings, []Item, error) {
+func (m *memoryRepo) PatchBoardSettings(ctx context.Context, patch BoardSettingsPatch) (BoardSettings, []Item, error) {
 	if m.settingsFail != nil {
 		return BoardSettings{}, nil, m.settingsFail
 	}
 	prev := normalizeCardLayout(m.settings.CardLayout)
-	next, err := applyBoardSettingsPatch(m.settings, m.columns, m.projects, patch)
+	next, err := applyBoardSettingsPatch(m.userSettings(ctx), m.columns, m.projects, patch)
 	if err != nil {
 		return BoardSettings{}, nil, err
 	}
@@ -257,12 +260,16 @@ func (m *memoryRepo) PatchBoardSettings(_ context.Context, patch BoardSettingsPa
 		m.settings.MobileBoardColumnID = next.MobileBoardColumnID
 	}
 	if patch.ActiveProjectID != nil {
-		m.settings.ActiveProjectID = next.ActiveProjectID
+		if u, ok := CurrentUser(ctx); ok {
+			m.userActive[u.ID] = next.ActiveProjectID
+		} else {
+			m.settings.ActiveProjectID = next.ActiveProjectID
+		}
 	}
 	if patch.PasswordMaxAgeDays != nil {
 		m.settings.PasswordMaxAgeDays = next.PasswordMaxAgeDays
 	}
-	settings := m.resolvedSettings(m.columns)
+	settings := m.resolvedSettings(ctx, m.columns)
 	if !(prev == CardLayoutFree && m.settings.CardLayout == CardLayoutPack) {
 		return settings, nil, nil
 	}
@@ -291,7 +298,7 @@ func (m *memoryRepo) PatchBoardSettings(_ context.Context, patch BoardSettingsPa
 	}
 	// Match MySQL PatchBoardSettings: listOrderedCards uses cardListFields (500), not board 160.
 	items := []Item{}
-	scope := m.resolvedActive()
+	scope := m.resolvedActive(ctx)
 	for _, c := range m.cards {
 		if m.living(c) && c.ArchivedAt == nil && m.cardProjectID(c) == scope {
 			items = append(items, listShaped(c))
@@ -303,7 +310,7 @@ func (m *memoryRepo) PatchBoardSettings(_ context.Context, patch BoardSettingsPa
 		}
 		return cmp.Compare(a.ID, b.ID)
 	})
-	return m.resolvedSettings(m.columns), items, nil
+	return m.resolvedSettings(ctx, m.columns), items, nil
 }
 
 func (m *memoryRepo) UpdateBoardSettings(ctx context.Context, in BoardSettings) (BoardSettings, []Item, error) {
@@ -318,10 +325,19 @@ func (m *memoryRepo) UpdateBoardSettings(ctx context.Context, in BoardSettings) 
 	}
 	return m.PatchBoardSettings(ctx, patch)
 }
-func (m *memoryRepo) resolvedActive() int64 {
-	return resolveActiveProjectID(m.settings.ActiveProjectID, m.projects)
+
+// userSettings matches loadUserBoardSettings.
+func (m *memoryRepo) userSettings(ctx context.Context) BoardSettings {
+	settings := m.settings
+	if u, ok := CurrentUser(ctx); ok && m.userActive[u.ID] != 0 {
+		settings.ActiveProjectID = m.userActive[u.ID]
+	}
+	return settings
 }
-func (m *memoryRepo) resolvedSettings(cols []Column) BoardSettings {
+func (m *memoryRepo) resolvedActive(ctx context.Context) int64 {
+	return resolveActiveProjectID(m.userSettings(ctx).ActiveProjectID, m.projects)
+}
+func (m *memoryRepo) resolvedSettings(ctx context.Context, cols []Column) BoardSettings {
 	layout := m.settings.CardLayout
 	if layout == "" {
 		layout = CardLayoutPack
@@ -329,7 +345,7 @@ func (m *memoryRepo) resolvedSettings(cols []Column) BoardSettings {
 	return BoardSettings{
 		CardLayout:          normalizeCardLayout(layout),
 		MobileBoardColumnID: resolveMobileBoardColumnID(m.settings.MobileBoardColumnID, cols),
-		ActiveProjectID:     m.resolvedActive(),
+		ActiveProjectID:     m.resolvedActive(ctx),
 		PasswordMaxAgeDays:  m.settings.PasswordMaxAgeDays,
 	}
 }
@@ -422,11 +438,11 @@ func (m *memoryRepo) compactColumn(columnID, projectID int64) {
 		m.cards[id] = c
 	}
 }
-func (m *memoryRepo) CreateItem(_ context.Context, in ItemInput) (Item, error) {
+func (m *memoryRepo) CreateItem(ctx context.Context, in ItemInput) (Item, error) {
 	if !m.validColumn(in.ColumnID) {
 		return Item{}, ErrColumn
 	}
-	projectID := m.resolvedActive()
+	projectID := m.resolvedActive(ctx)
 	if in.ProjectID != nil {
 		if *in.ProjectID <= 0 || !m.validProject(*in.ProjectID) {
 			return Item{}, ErrProject
@@ -571,7 +587,7 @@ func (m *memoryRepo) UpdateItem(ctx context.Context, id int64, p ItemPatch) (Ite
 	m.cards[id] = c
 	return c, nil
 }
-func (m *memoryRepo) ReorderItems(_ context.Context, orders []ItemColumnOrder) ([]Item, error) {
+func (m *memoryRepo) ReorderItems(ctx context.Context, orders []ItemColumnOrder) ([]Item, error) {
 	if err := validateItemOrder(orders); err != nil {
 		return nil, err
 	}
@@ -590,7 +606,7 @@ func (m *memoryRepo) ReorderItems(_ context.Context, orders []ItemColumnOrder) (
 	for _, order := range orders {
 		listed[order.ColumnID] = struct{}{}
 	}
-	active := m.resolvedActive()
+	active := m.resolvedActive(ctx)
 	existing := map[int64]Item{}
 	for _, c := range m.cards {
 		if !m.living(c) {
@@ -777,19 +793,19 @@ func (m *memoryRepo) ReorderColumns(_ context.Context, columnIDs []int64) ([]Col
 
 func (m *memoryRepo) Backlog(ctx context.Context) ([]Item, error) {
 	m.backlogCalls.Add(1)
-	return m.backlogForScope(0)
+	return m.backlogForScope(ctx, 0)
 }
 
-func (m *memoryRepo) BacklogForProject(_ context.Context, projectID int64) ([]Item, error) {
+func (m *memoryRepo) BacklogForProject(ctx context.Context, projectID int64) ([]Item, error) {
 	m.backlogCalls.Add(1)
 	if projectID <= 0 || !m.projectExists(projectID) {
 		return nil, ErrProject
 	}
-	return m.backlogForScope(projectID)
+	return m.backlogForScope(ctx, projectID)
 }
 
-func (m *memoryRepo) backlogForScope(itemProjectID int64) ([]Item, error) {
-	active := m.resolvedActive()
+func (m *memoryRepo) backlogForScope(ctx context.Context, itemProjectID int64) ([]Item, error) {
+	active := m.resolvedActive(ctx)
 	scope, err := resolveItemListScope(active, itemProjectID, m.projects)
 	if err != nil {
 		return nil, err
@@ -819,9 +835,9 @@ func (m *memoryRepo) projectExists(id int64) bool {
 }
 
 // BacklogOrder mirrors MySQLRepository.BacklogOrder: id and ACL columns only, in backlog order.
-func (m *memoryRepo) BacklogOrder(context.Context) ([]Item, error) {
+func (m *memoryRepo) BacklogOrder(ctx context.Context) ([]Item, error) {
 	m.backlogOrderCalls.Add(1)
-	cards, err := m.backlogForScope(0)
+	cards, err := m.backlogForScope(ctx, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -834,11 +850,11 @@ func (m *memoryRepo) BacklogOrder(context.Context) ([]Item, error) {
 
 // ReorderBacklog validates the whole set first (nothing is written on a mismatch) and returns only the cards
 // whose position changed, ascending by new position. It never calls m.Backlog so call counters stay clean.
-func (m *memoryRepo) ReorderBacklog(_ context.Context, cardIDs []int64) ([]Item, error) {
+func (m *memoryRepo) ReorderBacklog(ctx context.Context, cardIDs []int64) ([]Item, error) {
 	if err := validateBacklogOrder(cardIDs); err != nil {
 		return nil, err
 	}
-	active := m.resolvedActive()
+	active := m.resolvedActive(ctx)
 	living := 0
 	for _, c := range m.cards {
 		if m.living(c) && m.cardProjectID(c) == active {
@@ -1017,6 +1033,7 @@ func (m *memoryRepo) DeleteProject(_ context.Context, id int64) error {
 	if n > 0 || len(m.projects) <= 1 {
 		return ErrProjectConflict
 	}
+	maps.DeleteFunc(m.userActive, func(_, projectID int64) bool { return projectID == id })
 	m.ensureSprints()
 	for sid, s := range m.sprints {
 		if s.ProjectID == id {

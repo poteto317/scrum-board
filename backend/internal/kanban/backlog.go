@@ -23,7 +23,7 @@ func (r MySQLRepository) loadBacklog(ctx context.Context, itemProjectID int64) (
 		return nil, err
 	}
 	defer tx.Rollback()
-	rawSettings, err := loadBoardSettings(ctx, tx)
+	rawSettings, err := loadUserBoardSettings(ctx, tx)
 	if err != nil {
 		return nil, err
 	}

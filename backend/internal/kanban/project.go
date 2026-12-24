@@ -166,7 +166,7 @@ func resolvedActiveProjectID(ctx context.Context, q settingsQuery) (int64, error
 	if err != nil {
 		return 0, err
 	}
-	settings, err := loadBoardSettings(ctx, q)
+	settings, err := loadUserBoardSettings(ctx, q)
 	if err != nil {
 		return 0, err
 	}
