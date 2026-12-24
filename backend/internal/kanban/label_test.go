@@ -110,7 +110,7 @@ func TestLabelsHistoryJSON(t *testing.T) {
 	if got := labelsHistoryJSON(nil); got != "[]" {
 		t.Fatalf("nil labels history: got %q", got)
 	}
-	if got := labelsHistoryJSON([]Label{{ID: 1, Name: "bug", Color: "#ef4444"}, {ID: 2, Name: "api", Color: "#3b82f6"}}); got != `["bug","api"]` {
+	if got := labelsHistoryJSON([]Label{{ID: 1, Name: "bug", Color: "#ef4444"}, {ID: 2, Name: "api", Color: "#3b82f6"}}); got != `["api","bug"]` {
 		t.Fatalf("labels history: got %q", got)
 	}
 }

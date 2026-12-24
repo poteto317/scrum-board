@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -118,6 +119,8 @@ func labelsHistoryJSON(labels []Label) string {
 	for _, l := range labels {
 		names = append(names, l.Name)
 	}
+	// By name, not by id: the same names under other ids are not a change.
+	slices.Sort(names)
 	payload, err := json.Marshal(names)
 	if err != nil {
 		return "[]"
