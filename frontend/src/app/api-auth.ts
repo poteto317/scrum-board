@@ -1,6 +1,7 @@
 import type { HttpClient } from '@angular/common/http';
 import { UserPublic } from './auth';
 import { SecurityAuditEvent } from './models';
+import type { SignUpInput } from './sign-up-input';
 
 export type FirebasePublicConfig = {
   apiKey: string;
@@ -12,6 +13,8 @@ export type PublicConfig = {
   publicOrigin: string;
   googleClientId?: string;
   githubLogin?: boolean;
+  /** 会員登録を受け付けているときだけ true */
+  signup?: boolean;
   firebase?: FirebasePublicConfig;
 };
 
@@ -38,6 +41,9 @@ export function authApi(http: HttpClient) {
     },
     login(loginName: string, password: string) {
       return http.post<UserPublic>('/api/auth/login', { loginName, password });
+    },
+    signUp(input: SignUpInput) {
+      return http.post<UserPublic>('/api/auth/signup', input);
     },
     googleChallenge() {
       return http.get<{ nonce: string }>('/api/auth/google/challenge');
