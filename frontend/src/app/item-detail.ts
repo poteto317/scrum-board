@@ -29,6 +29,7 @@ import {
   combineLatest,
   defer,
   EMPTY,
+  filter,
   finalize,
   forkJoin,
   map,
@@ -211,6 +212,12 @@ export class ItemDetail implements OnInit {
   private projectMoveGeneration = 0;
   readonly confirmDelete = signal(false);
   private readonly routeNumber = signal(0);
+  /** The project the URL names, if it names one. */
+  private routeProjectId: number | null = null;
+  /** The project the item was in when the URL loaded it. */
+  private loadedProjectId = 0;
+  /** The URL is catching up with a moved item: the route change must not reload it. */
+  private replacingUrl = false;
   private readonly copyStatus = new LatestCopyFeedback(this.destroyRef);
   private readonly linkCopy = new CopyLinkFeedback(this.destroyRef, this.copyStatus);
   private readonly commandCopy = new CopyCommandFeedback(this.destroyRef, this.copyStatus);
@@ -305,6 +312,7 @@ export class ItemDetail implements OnInit {
     followProjectLabels(() =>
       this.isAuthenticated() ? scopedProjectId(this.item()?.projectId) : undefined,
     );
+    effect(() => this.followItemUrl());
     this.closeTransition.bind({
       item: () => this.item(),
       columns: () => this.columns(),
@@ -324,6 +332,7 @@ export class ItemDetail implements OnInit {
     effect(() => {
       const card = this.item();
       const locked = this.editLocked();
+      const moving = this.projectSaving();
       if (!card) return;
       if (locked) {
         this.form.disable({ emitEvent: false });
@@ -333,6 +342,8 @@ export class ItemDetail implements OnInit {
         this.relatedItems.labelDraft.disable({ emitEvent: false });
       } else {
         this.form.enable({ emitEvent: false });
+        // A status change could close the item while it moves.
+        if (moving) this.form.controls.columnId.disable({ emitEvent: false });
         this.assignee.draft.enable({ emitEvent: false });
         this.prLinks.draft.enable({ emitEvent: false });
         this.relatedItems.draft.enable({ emitEvent: false });
@@ -423,12 +434,17 @@ export class ItemDetail implements OnInit {
     this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
       this.routeNumber.set(Number(params.get('number')));
     });
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((query) => {
+      const requested = parseProjectQueryParam(query.getAll('project'));
+      this.routeProjectId = requested.kind === 'ok' ? requested.id : null;
+    });
     combineLatest([
       this.route.paramMap,
       this.route.queryParamMap,
       this.reload$.pipe(startWith(undefined)),
     ])
       .pipe(
+        filter(() => !this.replacingUrl),
         switchMap(([params, query]) => {
           this.changed$.next();
           this.itemPollEtag.clear();
@@ -471,6 +487,7 @@ export class ItemDetail implements OnInit {
         this.allColumns.set(meta.columns);
         const normalized = this.normalizeDetailItem(card);
         const projectId = normalized.projectId;
+        this.loadedProjectId = projectId;
         this.autosave.reset(normalized);
         this.labelsSession.syncWithObservedItems([normalized]);
         this.acl.syncFrom(normalized);
@@ -492,6 +509,7 @@ export class ItemDetail implements OnInit {
       fetch: () => {
         const number = this.routeNumber();
         const card = this.item();
+        const moveGeneration = this.projectMoveGeneration;
         const projectId =
           card && card.projectId > 0
             ? card.projectId
@@ -509,15 +527,28 @@ export class ItemDetail implements OnInit {
           map(({ meta, card: cardRes }) => ({
             metaColumns: meta.status === 'ok' ? meta.body.columns : null,
             card: cardRes.status === 'ok' ? cardRes.body : null,
+            moveGeneration,
+            askedProjectId: card?.projectId,
           })),
         );
       },
-      apply: ({ metaColumns, card }) => {
+      apply: ({ metaColumns, card, moveGeneration, askedProjectId }) => {
+        if (
+          moveGeneration !== this.projectMoveGeneration ||
+          askedProjectId !== this.item()?.projectId
+        ) {
+          // Read before a move, by this user or by someone else. Its ETags are remembered already
+          // and would answer 304 from now on.
+          this.itemPollEtag.clear();
+          this.boardMetaEtag = '';
+          return;
+        }
         if (this.autosave.hasChanges() || this.listDragging() || this.busy()) return;
         this.error.set('');
         if (metaColumns) this.allColumns.set(metaColumns);
         if (!card) return;
-        if (card.number !== this.routeNumber()) return;
+        const shown = this.item();
+        if (shown ? card.id !== shown.id : card.number !== this.routeNumber()) return;
         const next = this.normalizeDetailItem(card);
         this.labelsSession.syncWithObservedItems([next]);
         if (this.item() && sameJson(this.item(), next)) return;
@@ -527,6 +558,30 @@ export class ItemDetail implements OnInit {
       ...zoneAwareTimers(this.zone),
     });
     this.destroyRef.onDestroy(stop);
+  }
+
+  /**
+   * An item gets a new number in the project it moves to, and its old one may name another item
+   * there. Keeps the URL on the item shown, without reloading it: drafts stay.
+   */
+  private followItemUrl() {
+    const card = this.item();
+    if (!card || !scopedProjectId(card.projectId)) return;
+    untracked(() => {
+      if (this.replacingUrl) return;
+      const movedAway = (this.routeProjectId ?? this.loadedProjectId) !== card.projectId;
+      if (card.number === this.routeNumber() && !movedAway) return;
+      this.replacingUrl = true;
+      void this.router
+        .navigate(['/items', card.number], {
+          queryParams: { project: card.projectId },
+          replaceUrl: true,
+        })
+        .finally(() => (this.replacingUrl = false));
+      // Commands are saved under the number: a choice not saved yet is dropped, or it would go to
+      // another item. A move of our own waits for it; only a move by someone else gets here.
+      this.itemCommands.load(card.number, scopedProjectId(card.projectId));
+    });
   }
 
   private normalizeDetailItem(card: Item): Item {
@@ -617,12 +672,25 @@ export class ItemDetail implements OnInit {
     return load;
   }
 
+  /**
+   * A move waits for saves whose answer can put back the project or the labels (access replaces the
+   * whole item, labels may adopt a move), and for commands, which are saved under the old number.
+   */
+  readonly moveLocked = computed(
+    () =>
+      this.projectSaving() ||
+      this.itemLabels.saving() ||
+      this.acl.saving() ||
+      this.itemCommands.saving() ||
+      this.itemCommands.isDirty(),
+  );
+
   onProjectChange(event: Event) {
     const select = event.target as HTMLSelectElement;
     const nextId = Number(select.value);
     const card = this.item();
     if (!card || !Number.isFinite(nextId) || nextId <= 0) return;
-    if (nextId === card.projectId || this.projectSaving()) {
+    if (nextId === card.projectId || this.moveLocked()) {
       select.value = String(card.projectId);
       return;
     }
@@ -636,7 +704,7 @@ export class ItemDetail implements OnInit {
    */
   moveToProject(nextId: number, select?: HTMLSelectElement) {
     const card = this.item();
-    if (!card || this.projectSaving()) return;
+    if (!card || this.moveLocked()) return;
     const generation = ++this.projectMoveGeneration;
     this.projectSaving.set(true);
     this.projectMoveError.set('');
@@ -647,6 +715,8 @@ export class ItemDetail implements OnInit {
         const projectId = typeof updated.projectId === 'number' ? updated.projectId : nextId;
         this.autosave.applyProjectSave({
           projectId,
+          number: updated.number ?? card.number,
+          labels: updated.labels,
           updatedAt: updated.updatedAt || card.updatedAt,
         });
         if (this.projectSession.activeId() === projectId) {

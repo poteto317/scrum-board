@@ -558,11 +558,16 @@ describe('server changes to untouched fields', () => {
     edit.reset(initial);
 
     // Non-saving label update does not stick as sideDirty against future remote updates.
-    edit.applyLabelsSave({ labels: [{ id: 1, name: 'Bug', color: '#ef4444' }], updatedAt: 't1' });
+    edit.applyLabelsSave({
+      ...initial,
+      labels: [{ id: 1, name: 'Bug', color: '#ef4444' }],
+      updatedAt: 't1',
+    });
     edit.form.controls.title.setValue('編集中');
     edit.flush(); // starts saving()
     // While saving() is true, concurrent label save marks sideDirty.
     edit.applyLabelsSave({
+      ...initial,
       labels: [
         { id: 1, name: 'Bug', color: '#ef4444' },
         { id: 2, name: 'API', color: '#3b82f6' },

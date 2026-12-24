@@ -168,7 +168,7 @@
           <select
             id="detail-project"
             [value]="'' + item()!.projectId"
-            [disabled]="projectSaving() || editLocked()"
+            [disabled]="moveLocked() || editLocked()"
             (change)="onProjectChange($event)"
           >
             @for (project of projectSession.projects(); track project.id) {
@@ -176,6 +176,11 @@
             }
           </select>
           <p class="field-note">別のプロジェクトへ移すと、そのプロジェクトを表示中にします。</p>
+          @if (itemCommands.isDirty()) {
+            <p class="field-note">
+              「このアイテムで出すコマンド」の変更を保存すると、移せるようになります。
+            </p>
+          }
           @if (projectMoveError()) {
             <p class="form-error" id="detail-project-error" role="alert">
               {{ projectMoveError() }}
@@ -282,7 +287,7 @@
                 [catalogLoaded]="labelsSession.loaded() && !labelsSession.loadError()"
                 [loading]="labelsSession.loading()"
                 [loadError]="labelsSession.loadError()"
-                [disabled]="itemLabels.saving() || editLocked()"
+                [disabled]="itemLabels.saving() || projectSaving() || editLocked()"
                 [canManageCatalog]="!editLocked()"
                 (selectedIdsChange)="itemLabels.updateLabels($event)"
                 (retryLoad)="labelsSession.load({ force: true })"
@@ -665,7 +670,10 @@
             }
           </ul>
           @if (canManage()) {
-            <fieldset class="acl-fieldset" [disabled]="!authReady() || acl.saving()">
+            <fieldset
+              class="acl-fieldset"
+              [disabled]="!authReady() || acl.saving() || projectSaving()"
+            >
               <legend>アクセス</legend>
               <label>
                 閲覧

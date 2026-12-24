@@ -1,0 +1,411 @@
+import { Component, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { Observable, Subject, map, of, throwError } from 'rxjs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Api } from './api';
+import { AuthSession } from './auth-session';
+import { ItemDetail } from './item-detail';
+import { Item, ItemPatch } from './models';
+import { ProjectSession } from './project-session';
+import { itemFixture } from './test/item-fixture';
+
+const user = { id: 1, loginName: 'a', displayName: 'A', role: 'admin' as const, disabled: false };
+const auth = {
+  user: signal(user),
+  status: signal<'authenticated'>('authenticated'),
+  loadError: signal(''),
+  ensureMe: () => of(user),
+  isAdmin: () => true,
+  clearSubject: () => undefined,
+};
+const LABEL = {
+  1: { id: 11, name: 'Bug', color: '#111111' },
+  2: { id: 22, name: 'Bug', color: '#222222' },
+} as Record<number, { id: number; name: string; color: string }>;
+
+@Component({ template: 'board' })
+class OtherScreen {}
+
+/**
+ * Items are found by project and number, and a move gives the item the number 9 and the labels of
+ * the new project, the way the server does once labels belong to projects (#401). Project 2 has an item number 3 of its own.
+ */
+function fakeServer() {
+  const make = (id: number, number: number, projectId: number, title: string) =>
+    itemFixture({
+      id,
+      number,
+      projectId,
+      title,
+      columnId: 1,
+      position: 0,
+      labels: [LABEL[projectId]],
+      canEdit: true,
+      canManage: true,
+    });
+  const items = [make(18, 3, 1, 'mine'), make(99, 3, 2, 'someone else')];
+  let revision = 1;
+  const find = (number: number, projectId?: number) =>
+    items.find((i) => i.number === number && i.projectId === (projectId ?? 1));
+  const server = {
+    change: (id: number, patch: Partial<Item>) => {
+      revision++;
+      Object.assign(
+        items.find((i) => i.id === id)!,
+        patch,
+      );
+    },
+    move: (id: number, projectId: number, number = 9) =>
+      server.change(id, { projectId, number, labels: [LABEL[projectId]] }),
+    columns: [{ id: 1, name: 'Todo', position: 0 }],
+  };
+  const byNumber = (number: number, projectId?: number): Observable<Item> => {
+    const item = find(number, projectId);
+    return item ? of({ ...item }) : throwError(() => ({ status: 404, error: { message: '404' } }));
+  };
+  const meta = () => ({
+    columns: server.columns,
+    settings: { cardLayout: 'pack' as const, activeProjectId: 1 },
+  });
+  const api = {
+    history: () => of({ events: [], nextBefore: 0 }),
+    listComments: () => of({ comments: [], nextBefore: 0 }),
+    board: () => of({ ...meta(), items: [] }),
+    boardMeta: () => of(meta()),
+    boardMetaConditional: (etag?: string | null) => {
+      const now = `"${server.columns.length}"`;
+      return of(
+        etag === now
+          ? { status: 'notModified' as const, etag: now }
+          : { status: 'ok' as const, etag: now, body: meta() },
+      );
+    },
+    itemByNumber: vi.fn(byNumber),
+    itemByNumberConditional: vi.fn((number: number, projectId?: number, etag?: string | null) => {
+      const now = `"${revision}"`;
+      return byNumber(number, projectId).pipe(
+        map((body) =>
+          etag === now
+            ? { status: 'notModified' as const, etag: now }
+            : { status: 'ok' as const, etag: now, body },
+        ),
+      );
+    }),
+    updateItem: vi.fn((id: number, patch: ItemPatch): Observable<Item> => {
+      if (patch.projectId) server.move(id, patch.projectId);
+      else {
+        const { labelIds, ...fields } = patch;
+        const labels = labelIds && Object.values(LABEL).filter((l) => labelIds.includes(l.id));
+        server.change(id, { ...(fields as Partial<Item>), ...(labels ? { labels } : {}) });
+      }
+      return of({ ...items.find((i) => i.id === id)! });
+    }),
+    patchBoardSettings: (p: { activeProjectId: number }) =>
+      of({ settings: { cardLayout: 'pack' as const, activeProjectId: p.activeProjectId } }),
+    listCommandTemplates: () => of({ templates: [] }),
+    listItemCommandTemplatesByNumber: vi.fn(() => of({ templates: [] })),
+    listLabels: vi.fn((projectId: number) => of({ labels: [LABEL[projectId]] })),
+    listUsers: () => of([]),
+    listAttachments: () => of([]),
+  };
+  return { server, api };
+}
+
+const POLL = 5000;
+
+describe('ItemDetail after a move to another project', () => {
+  let fake: ReturnType<typeof fakeServer>;
+  let harness: RouterTestingHarness;
+  let detail: ItemDetail;
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    fake = fakeServer();
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          { path: 'items/:number', component: ItemDetail },
+          { path: 'other', component: OtherScreen },
+        ]),
+        { provide: Api, useValue: fake.api },
+        { provide: AuthSession, useValue: auth },
+      ],
+    });
+    const session = TestBed.inject(ProjectSession);
+    session.projects.set([
+      { id: 1, name: 'P1', position: 0 },
+      { id: 2, name: 'P2', position: 1 },
+    ]);
+    session.activeId.set(1);
+    harness = await RouterTestingHarness.create();
+    detail = await harness.navigateByUrl('/items/3?project=1', ItemDetail);
+    await settle();
+  });
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    vi.useRealTimers();
+  });
+
+  async function settle(ms = 0) {
+    harness.detectChanges();
+    await vi.advanceTimersByTimeAsync(ms);
+    harness.detectChanges();
+  }
+  const url = () => TestBed.inject(Router).url;
+  const labelIds = () => detail.item()?.labels?.map((l) => l.id);
+  const title = () =>
+    (harness.routeNativeElement!.querySelector('#detail-title') as HTMLInputElement | null)
+      ?.value ?? detail.form.controls.title.value;
+
+  it('shows the labels, number and URL of the new project', async () => {
+    detail.moveToProject(2);
+    await settle();
+    expect(labelIds()).toEqual([22]);
+    expect(url()).toBe('/items/9?project=2');
+    expect(fake.api.listLabels).toHaveBeenLastCalledWith(2);
+    expect(fake.api.listItemCommandTemplatesByNumber).toHaveBeenLastCalledWith(9, 2);
+  });
+
+  it('keeps polling the moved item, not the one that has its old number there', async () => {
+    detail.moveToProject(2);
+    await settle();
+    fake.server.change(18, { title: 'renamed later' });
+    await settle(POLL);
+    expect(detail.item()?.id).toBe(18);
+    expect(title()).toBe('renamed later');
+  });
+
+  it('never swaps in another item that answers for the same number', async () => {
+    fake.server.move(18, 2);
+    fake.server.change(99, { projectId: 1 });
+    await settle(POLL);
+    expect(fake.api.itemByNumberConditional).toHaveBeenCalledWith(3, 1, null);
+    expect(detail.item()?.id).toBe(18);
+  });
+
+  it('does not reload, so that a draft survives, and load() asks for the new number', async () => {
+    const loads = fake.api.itemByNumber.mock.calls.length;
+    detail.assignee.draft.setValue('half typed');
+    detail.moveToProject(2);
+    await settle();
+    expect(fake.api.itemByNumber).toHaveBeenCalledTimes(loads);
+    expect(detail.assignee.draft.value).toBe('half typed');
+
+    detail.load();
+    await settle();
+    expect(fake.api.itemByNumber).toHaveBeenLastCalledWith(9, 2);
+    expect(detail.item()?.id).toBe(18);
+  });
+
+  it('follows a move by someone else that a save reports', async () => {
+    fake.server.move(18, 2);
+    detail.form.controls.title.setValue('edited');
+    await settle(700);
+    expect(detail.item()).toMatchObject({ id: 18, projectId: 2, number: 9, title: 'edited' });
+    expect(labelIds()).toEqual([22]);
+    expect(url()).toBe('/items/9?project=2');
+  });
+
+  it('follows a later move by someone else after its own', async () => {
+    detail.moveToProject(2);
+    await settle();
+    fake.server.move(18, 1);
+    detail.form.controls.title.setValue('edited');
+    await settle(700);
+    expect(detail.item()?.projectId).toBe(1);
+    expect(labelIds()).toEqual([11]);
+  });
+
+  it('follows a move by someone else that a label save reports', async () => {
+    fake.server.move(18, 2);
+    detail.itemLabels.updateLabels([]);
+    await settle();
+    expect(detail.item()).toMatchObject({ projectId: 2, number: 9 });
+    expect(labelIds()).toEqual([]);
+  });
+
+  it('does not go back to the old project when a save sent before the move answers later', async () => {
+    const before = { ...detail.item()!, title: 'edited' };
+    const late = new Subject<Item>();
+    fake.api.updateItem.mockReturnValueOnce(late);
+    detail.form.controls.title.setValue('edited');
+    await settle(700);
+    detail.moveToProject(2);
+    await settle();
+    late.next(before);
+    late.complete();
+    await settle();
+    expect(detail.item()).toMatchObject({ projectId: 2, number: 9, title: 'edited' });
+    expect(labelIds()).toEqual([22]);
+  });
+
+  it('drops a poll sent before a move that failed, and gets the change on the next one', async () => {
+    const late = new Subject<{ status: 'ok'; etag: string; body: Item }>();
+    fake.server.change(18, { title: 'changed' });
+    const stale = {
+      status: 'ok' as const,
+      etag: '"2"',
+      body: { ...detail.item()!, title: 'stale' },
+    };
+    fake.api.itemByNumberConditional.mockReturnValueOnce(late);
+    fake.server.columns = [...fake.server.columns, { id: 2, name: 'Doing', position: 1 }];
+    await settle(POLL);
+    fake.api.updateItem.mockReturnValueOnce(
+      throwError(() => ({ status: 409, error: { message: '移動できません' } })),
+    );
+    detail.moveToProject(2);
+    await settle();
+    late.next(stale);
+    late.complete();
+    await settle();
+    expect(detail.item()?.title).toBe('mine');
+    expect(detail.projectMoveError()).toContain('移動できません');
+    expect(detail.columns().map((c) => c.name)).toEqual(['Todo']);
+    await settle(POLL);
+    expect(detail.item()?.title).toBe('changed');
+    expect(detail.columns().map((c) => c.name)).toEqual(['Todo', 'Doing']);
+  });
+
+  it('does not go back when a poll sent before a move by someone else answers later', async () => {
+    const stale = { status: 'ok' as const, etag: '"1"', body: { ...detail.item()! } };
+    const late = new Subject<typeof stale>();
+    fake.api.itemByNumberConditional.mockReturnValueOnce(late);
+    await settle(POLL);
+    fake.server.move(18, 2);
+    detail.itemLabels.updateLabels([]);
+    await settle();
+    late.next(stale);
+    late.complete();
+    await settle();
+    expect(detail.item()).toMatchObject({ projectId: 2, number: 9 });
+    expect(url()).toBe('/items/9?project=2');
+  });
+
+  it.each(['/items/3?project=1', '/items/3'])(
+    'names the new project in %s even when the number stays the same',
+    async (from) => {
+      await harness.navigateByUrl(from);
+      await settle();
+      fake.server.change(99, { number: 50 });
+      fake.server.move(18, 2, 3);
+      detail.form.controls.title.setValue('edited');
+      await settle(700);
+      expect(url()).toBe('/items/3?project=2');
+      detail.load();
+      await settle();
+      expect(detail.item()?.id).toBe(18);
+    },
+  );
+
+  it('replaces the URL once while the replacement is still on its way', async () => {
+    const navigate = vi
+      .spyOn(TestBed.inject(Router), 'navigate')
+      .mockReturnValue(new Promise<boolean>(() => undefined));
+    detail.moveToProject(2);
+    await settle();
+    detail.autosave.item.update((i) => ({ ...i!, title: 'again' }));
+    await settle();
+    expect(navigate).toHaveBeenCalledTimes(1);
+  });
+
+  describe('with a save under way during the move', () => {
+    let late: Subject<Item>;
+    beforeEach(async () => {
+      late = new Subject<Item>();
+      fake.api.updateItem.mockReturnValueOnce(late);
+      detail.form.controls.title.setValue('edited');
+      await settle(700);
+      detail.moveToProject(2);
+      await settle();
+    });
+    async function saveAfterSomeoneMovesItBack() {
+      fake.server.move(18, 1);
+      detail.form.controls.title.setValue('edited again');
+      await settle(700);
+      expect(detail.item()?.projectId).toBe(1);
+      expect(labelIds()).toEqual([11]);
+    }
+
+    it('follows a later move by someone else when that save was dropped', async () => {
+      detail.autosave.dropInFlight();
+      await saveAfterSomeoneMovesItBack();
+    });
+
+    it('follows a later move by someone else when that save failed', async () => {
+      late.error({ status: 500, error: { message: 'x' } });
+      await settle();
+      await saveAfterSomeoneMovesItBack();
+    });
+
+    it('takes the labels of an answer that already knows the move', async () => {
+      late.next({ ...detail.item()!, title: 'edited', labels: [] });
+      late.complete();
+      await settle();
+      expect(labelIds()).toEqual([]);
+    });
+  });
+
+  it('leaves the URL of another screen alone when the move ends there', async () => {
+    const late = new Subject<Item>();
+    fake.api.updateItem.mockReturnValueOnce(late);
+    const moved = { ...detail.item()!, number: 9, projectId: 2 };
+    detail.moveToProject(2);
+    await TestBed.inject(Router).navigateByUrl('/other');
+    await settle();
+    late.next(moved);
+    late.complete();
+    await settle();
+    expect(url()).toBe('/other');
+  });
+
+  it('keeps the item where it is, and says why, while chosen commands are not saved', async () => {
+    const el = harness.routeNativeElement!;
+    const note = '「このアイテムで出すコマンド」の変更を保存すると、移せるようになります。';
+    expect(el.textContent).not.toContain(note);
+    detail.itemCommands.toggle(5, true);
+    await settle();
+    expect(el.querySelector<HTMLSelectElement>('#detail-project')!.disabled).toBe(true);
+    expect(el.textContent).toContain(note);
+    detail.moveToProject(2);
+    expect(fake.api.updateItem).not.toHaveBeenCalled();
+  });
+
+  it('turns off what would overlap, in both directions', async () => {
+    const el = harness.routeNativeElement!;
+    const project = () => el.querySelector<HTMLSelectElement>('#detail-project')!;
+    const status = () => el.querySelector<HTMLSelectElement>('#detail-status')!;
+    const access = () => el.querySelector<HTMLFieldSetElement>('.acl-fieldset')!;
+    const label = () => el.querySelector<HTMLButtonElement>('.picker-option')!;
+    expect([project(), status(), access(), label()].map((e) => e.disabled)).not.toContain(true);
+
+    const move = new Subject<Item>();
+    fake.api.updateItem.mockReturnValueOnce(move);
+    detail.moveToProject(2);
+    await settle();
+    expect([status(), access(), label()].map((e) => e.disabled)).toEqual([true, true, true]);
+    move.error({ error: { message: 'x' } });
+    await settle();
+    expect([project(), status(), access(), label()].map((e) => e.disabled)).not.toContain(true);
+
+    const save = new Subject<Item>();
+    fake.api.updateItem.mockReturnValueOnce(save);
+    detail.itemLabels.updateLabels([]);
+    await settle();
+    expect(project().disabled).toBe(true);
+    save.error({ error: { message: 'x' } });
+    await settle();
+    expect(project().disabled).toBe(false);
+
+    for (const saving of [detail.acl.saving, detail.itemCommands.saving]) {
+      saving.set(true);
+      await settle();
+      expect(project().disabled).toBe(true);
+      saving.set(false);
+      await settle();
+      expect(project().disabled).toBe(false);
+    }
+  });
+});
