@@ -3036,6 +3036,7 @@ describe('Board labels integration', () => {
         title: 'Card',
         description: 'D',
         columnId: 1,
+        projectId: 1,
         labelIds: [10, 20],
       });
       const pickerButtons = Array.from<HTMLButtonElement>(f.nativeElement.querySelectorAll('.picker-option'));

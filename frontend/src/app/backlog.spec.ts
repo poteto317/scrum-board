@@ -394,7 +394,12 @@ describe('Backlog reordering', () => {
       });
       f.componentInstance.addItem();
       f.detectChanges();
-      expect(createItem).toHaveBeenCalledWith({ title: 'New', description: 'd', columnId: 1 });
+      expect(createItem).toHaveBeenCalledWith({
+        title: 'New',
+        description: 'd',
+        columnId: 1,
+        projectId: 1,
+      });
       expect(f.componentInstance.items().at(-1)?.id).toBe(10);
       expect(f.componentInstance.modal()).toBeNull();
     } finally {
@@ -1627,6 +1632,7 @@ describe('Backlog labels integration', () => {
         title: 'NewRow',
         description: '',
         columnId: 1,
+        projectId: 1,
         labelIds: [20],
       });
       f.componentInstance.openItem();

@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { of, Subject } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Api } from './api';
 import { ATTACHMENT_IMAGE_BUSY_HINT } from './attachment-image';
@@ -209,6 +209,27 @@ describe.each(screens)(
       f.componentInstance.reordering.set(true);
       f.componentInstance.addItem();
       expect(api.createItem).toHaveBeenCalledTimes(name === 'Board' ? 0 : 1);
+    });
+
+    it('adds to the project on screen, not to the one the server has as the active one', async () => {
+      api.createItem.mockReturnValue(new Subject<never>());
+      await open();
+      TestBed.inject(ProjectSession).activeId.set(2);
+      await type(title(), 'New');
+      f.componentInstance.addItem();
+      expect(api.createItem).toHaveBeenCalledWith(expect.objectContaining({ projectId: 2 }));
+    });
+
+    it('looks at the projects again when the project on screen is refused', async () => {
+      api.createItem.mockReturnValue(
+        throwError(() => ({ status: 400, error: { message: 'プロジェクトを確認してください。' } })),
+      );
+      await open();
+      const recheck = vi.spyOn(TestBed.inject(ProjectSession), 'recheck');
+      await type(title(), 'New');
+      f.componentInstance.addItem();
+      expect(recheck).toHaveBeenCalledTimes(1);
+      expect(f.componentInstance.formError()).toBe('プロジェクトを確認してください。');
     });
 
     it('reads the labels of the project on screen, once for each', async () => {

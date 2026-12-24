@@ -194,6 +194,7 @@ describe.each([
       title: 'T',
       description: '',
       columnId: 1,
+      projectId: 1,
       labelIds: [7],
     });
   });
