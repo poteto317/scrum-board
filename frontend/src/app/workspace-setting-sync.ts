@@ -1,11 +1,10 @@
-import { DestroyRef, signal, WritableSignal } from '@angular/core';
+import { signal, WritableSignal } from '@angular/core';
 import { Observable } from 'rxjs';
 import { errorMessage } from './api-error';
 
 const SAVE_DEBOUNCE_MS = 300;
 
 export type WorkspaceSettingSyncDeps<K extends string, P, T extends Record<K, P>, R> = {
-  destroyRef: DestroyRef;
   /** The parts that keep a local edit of their own across a load. */
   keys: readonly K[];
   empty: () => T;
@@ -21,8 +20,8 @@ export type WorkspaceSettingSyncDeps<K extends string, P, T extends Record<K, P>
 };
 
 /**
- * What the header menu and the list filter share: loading a workspace setting, keeping the parts
- * edited here, and saving the whole value a short time after the last edit.
+ * One copy of a setting on the server: loads it, keeps the parts edited here, and saves the whole
+ * value a short time after the last edit.
  */
 export class WorkspaceSettingSync<K extends string, P, T extends Record<K, P>, R> {
   readonly value: WritableSignal<T>;
@@ -32,27 +31,37 @@ export class WorkspaceSettingSync<K extends string, P, T extends Record<K, P>, R
   private loadGeneration = 0;
   private saveGeneration = 0;
   private timer?: ReturnType<typeof setTimeout>;
-  /** True when a debounced whole-workspace PUT should run. */
+  /** True when a debounced PUT of the whole value should run. */
   private saveQueued = false;
   /** True after at least one successful GET so PUT never ships empty sibling parts. */
   private hydrated = false;
+  /** The edits made before that GET, to be made again on what it brings. */
+  private earlyEdits: ((value: T) => T)[] = [];
 
   constructor(private readonly deps: WorkspaceSettingSyncDeps<K, P, T, R>) {
     this.value = signal(deps.empty());
     this.loadError = signal('');
     this.saveError = signal('');
     this.confirmed = deps.empty();
-    deps.destroyRef.onDestroy(() => {
-      this.clearTimer();
-      this.saveGeneration++;
-      this.loadGeneration++;
-    });
+  }
+
+  /** Drops a save that waits, and ignores the answers still on their way. */
+  dispose() {
+    this.clearTimer();
+    this.bumpLoadGeneration();
+  }
+
+  /** A loaded value that must not be read again yet: a save has not ended, or its failure is on screen. */
+  unsettled(): boolean {
+    return (
+      this.hydrated && this.loadError() === '' && (this.saveQueued || this.saveError() !== '')
+    );
   }
 
   load(options?: { force?: boolean }) {
     const force = options?.force === true;
     const hadQueuedSave = this.saveQueued || this.timer !== undefined;
-    // Invalidate in-flight PUT so a stale whole-workspace body cannot overwrite a fresher GET.
+    // Invalidate in-flight PUT so a stale body cannot overwrite a fresher GET.
     this.saveGeneration++;
     if (force) {
       this.clearTimer();
@@ -67,10 +76,16 @@ export class WorkspaceSettingSync<K extends string, P, T extends Record<K, P>, R
         const dirtyKeys = keys.filter((key) => !force && this.isDirty(key));
         const next = clone(incoming);
         const confirmed = clone(incoming);
+        const edited = this.hydrated
+          ? this.value()
+          : this.earlyEdits.reduce((value, change) => change(value), clone(incoming));
         for (const key of dirtyKeys) {
-          (next as Record<K, P>)[key] = clonePart(this.value()[key]);
-          (confirmed as Record<K, P>)[key] = clonePart(this.confirmed[key]);
+          (next as Record<K, P>)[key] = clonePart(edited[key]);
+          if (this.hydrated) {
+            (confirmed as Record<K, P>)[key] = clonePart(this.confirmed[key]);
+          }
         }
+        this.earlyEdits = [];
         this.confirmed = confirmed;
         this.value.set(next);
         this.hydrated = true;
@@ -87,11 +102,14 @@ export class WorkspaceSettingSync<K extends string, P, T extends Record<K, P>, R
     });
   }
 
-  /** Call after changing `value`. */
-  edited() {
+  /** Changes `value` and saves it. `change` runs again when the first GET arrives after it. */
+  edit(change: (value: T) => T) {
     if (this.hydrated) {
       this.bumpLoadGeneration();
+    } else {
+      this.earlyEdits.push(change);
     }
+    this.value.update(change);
     this.scheduleSave();
   }
 

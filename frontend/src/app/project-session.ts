@@ -69,6 +69,9 @@ export class ProjectSession {
   readonly ephemeralActiveView = signal(false);
 
   private readonly switched$ = new Subject<number>();
+  private readonly subjectClearedSubject = new Subject<void>();
+  /** Emits after clearSubjectState(): what is kept for each project belongs to the previous user. */
+  readonly subjectCleared$ = this.subjectClearedSubject.asObservable();
   private switchListeners = 0;
   private loadGeneration = 0;
   private readonly loading$ = new BehaviorSubject(false);
@@ -84,6 +87,7 @@ export class ProjectSession {
     this.mutating.set(false);
     this.error.set('');
     this.ephemeralActiveView.set(false);
+    this.subjectClearedSubject.next();
   }
 
   /**

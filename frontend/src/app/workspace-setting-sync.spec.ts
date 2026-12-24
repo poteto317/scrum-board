@@ -6,6 +6,7 @@ import { HeaderMenuItemId, PageKind, WorkspaceHeaderMenu } from './header-menu';
 import { HEADER_MENU_LOAD_FAILURE, HeaderMenuSession } from './header-menu-session';
 import { ListFilter, ListFilterView, WorkspaceListFilters } from './list-filter';
 import { LIST_FILTER_LOAD_FAILURE, ListFilterSession } from './list-filter-session';
+import { ProjectSession } from './project-session';
 
 /**
  * #388: the loading and saving that the header menu and the list filter share, fixed through the
@@ -30,7 +31,6 @@ type Screen = {
   loadError: () => string;
   saveError: () => string;
   draft: () => Draft;
-  setDraft: (draft: Draft) => void;
   read: (part: Part) => string;
   edit: (part: Part, mark: Mark) => void;
   undo: (part: Part, mark: Mark) => void;
@@ -65,7 +65,7 @@ function setUp() {
     return res;
   };
   const get = () => getSource();
-  const put = (body: Draft) => putSource(body);
+  const put = (_projectId: number, body: Draft) => putSource(body);
   vi.useFakeTimers();
   TestBed.configureTestingModule({
     providers: [
@@ -75,6 +75,7 @@ function setUp() {
       },
     ],
   });
+  TestBed.inject(ProjectSession).activeId.set(1);
 }
 
 function tearDown() {
@@ -117,7 +118,6 @@ const headerCase: Case = {
       loadError: () => session.loadError(),
       saveError: () => session.saveError(),
       draft: () => session.prefs(),
-      setDraft: (draft) => session.prefs.set(draft as WorkspaceHeaderMenu),
       read: (part) => session.pagePrefs(part).hiddenIds.join(','),
       edit: (part, mark) => setHidden(part, mark, true),
       undo: (part, mark) => setHidden(part, mark, false),
@@ -139,7 +139,6 @@ const listCase: Case = {
       loadError: () => session.loadError(),
       saveError: () => session.saveError(),
       draft: () => session.filters(),
-      setDraft: (draft) => session.filters.set(draft as WorkspaceListFilters),
       read: (part) => session.filter(part).query,
       edit: (part, mark) => setQuery(part, mark),
       undo: (part) => setQuery(part, ''),
@@ -557,14 +556,6 @@ describe.each([headerCase, listCase])('workspace setting sync: $name', (c) => {
       expect(s.saveError()).toBe('');
     },
   );
-
-  it('26: an outside set of the value signal is what gets saved', async () => {
-    hydrate();
-    s.setDraft(c.response('', D));
-    s.edit('board', A);
-    await wait();
-    expect(sent(puts[0].body, 'backlog')).toBe(D);
-  });
 });
 
 describe('workspace setting sync: header menu only', () => {

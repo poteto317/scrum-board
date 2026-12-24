@@ -80,11 +80,15 @@ export function workspaceApi(http: HttpClient) {
     deleteRecurringRule(id: number) {
       return http.delete<void>(`/api/recurring-rules/${id}`);
     },
-    listFilter() {
-      return http.get<WorkspaceListFiltersInput>('/api/list-filter');
+    listFilter(projectId: number) {
+      return http.get<WorkspaceListFiltersInput>('/api/list-filter', {
+        params: projectParams(projectId),
+      });
     },
-    putListFilter(filter: WorkspaceListFiltersInput) {
-      return http.put<WorkspaceListFiltersInput>('/api/list-filter', filter);
+    putListFilter(projectId: number, filter: WorkspaceListFiltersInput) {
+      return http.put<WorkspaceListFiltersInput>('/api/list-filter', filter, {
+        params: projectParams(projectId),
+      });
     },
     listLabels(projectId: number) {
       return http.get<{ labels: Label[] }>('/api/labels', { params: projectParams(projectId) });
@@ -98,11 +102,15 @@ export function workspaceApi(http: HttpClient) {
     deleteLabel(id: number) {
       return http.delete<void>(`/api/labels/${id}`);
     },
-    headerMenu() {
-      return http.get<WorkspaceHeaderMenu>('/api/header-menu');
+    headerMenu(projectId: number) {
+      return http.get<WorkspaceHeaderMenu>('/api/header-menu', {
+        params: projectParams(projectId),
+      });
     },
-    putHeaderMenu(menu: WorkspaceHeaderMenu) {
-      return http.put<WorkspaceHeaderMenu>('/api/header-menu', menu);
+    putHeaderMenu(projectId: number, menu: WorkspaceHeaderMenu) {
+      return http.put<WorkspaceHeaderMenu>('/api/header-menu', menu, {
+        params: projectParams(projectId),
+      });
     },
     getWeeklyReport(weekStart: string) {
       return http.get<WeeklyReport>('/api/weekly-reports', {

@@ -1,5 +1,6 @@
 import { DestroyRef, Injectable, inject } from '@angular/core';
 import { Api } from './api';
+import { withId } from './id-list';
 import {
   ListFilter,
   ListFilterView,
@@ -11,31 +12,35 @@ import {
   emptyWorkspaceListFilters,
   listFiltersEqual,
 } from './list-filter';
-import { WorkspaceSettingSync } from './workspace-setting-sync';
+import { ProjectSession } from './project-session';
+import { ProjectSettingSync } from './project-setting-sync';
 
 export const LIST_FILTER_LOAD_FAILURE = 'フィルタ設定を読み込めませんでした。再試行してください。';
 export const LIST_FILTER_SAVE_FAILURE = 'フィルタ設定の保存に失敗しました。';
 export const LIST_FILTER_QUERY_MAX = 200;
 
+/** The search word, columns and labels the user filters by, for each project. */
 @Injectable({ providedIn: 'root' })
 export class ListFilterSession {
   private readonly api = inject(Api);
-  private readonly destroyRef = inject(DestroyRef);
-  private readonly sync = new WorkspaceSettingSync<
+  private readonly projectSession = inject(ProjectSession);
+  private readonly sync = new ProjectSettingSync<
     ListFilterView,
     ListFilter,
     WorkspaceListFilters,
     WorkspaceListFiltersInput
   >({
-    destroyRef: this.destroyRef,
+    destroyRef: inject(DestroyRef),
+    projectId: this.projectSession.shownProjectId,
+    subjectCleared$: this.projectSession.subjectCleared$,
     keys: ['board', 'backlog'],
     empty: emptyWorkspaceListFilters,
     clone: cloneWorkspaceListFilters,
     clonePart: cloneListFilter,
     partsEqual: listFiltersEqual,
     fromResponse: (res) => this.stripDeletedLabels(cloneWorkspaceListFilters(res)),
-    get: () => this.api.listFilter(),
-    put: (body) => this.api.putListFilter(body),
+    get: (projectId) => this.api.listFilter(projectId),
+    put: (projectId, body) => this.api.putListFilter(projectId, body),
     loadFailure: LIST_FILTER_LOAD_FAILURE,
     saveFailure: LIST_FILTER_SAVE_FAILURE,
   });
@@ -61,41 +66,24 @@ export class ListFilterSession {
 
   setQuery(view: ListFilterView, query: string) {
     const clipped = [...query].slice(0, LIST_FILTER_QUERY_MAX).join('');
-    this.filters.update((f) => ({
-      ...f,
-      [view]: { ...f[view], query: clipped },
-    }));
-    this.sync.edited();
+    this.editView(view, (f) => ({ ...f, query: clipped }));
   }
 
   toggleStatus(view: ListFilterView, columnId: number) {
-    this.filters.update((f) => {
-      const cur = f[view];
-      const has = cur.statusIds.includes(columnId);
-      return {
-        ...f,
-        [view]: {
-          ...cur,
-          statusIds: has ? cur.statusIds.filter((id) => id !== columnId) : [...cur.statusIds, columnId],
-        },
-      };
-    });
-    this.sync.edited();
+    const on = !this.filter(view).statusIds.includes(columnId);
+    this.editView(view, (f) => ({ ...f, statusIds: withId(f.statusIds, columnId, on) }));
   }
 
   toggleLabel(view: ListFilterView, labelId: number) {
-    this.filters.update((f) => {
-      const cur = f[view];
-      const has = cur.labelIds.includes(labelId);
-      return {
-        ...f,
-        [view]: {
-          ...cur,
-          labelIds: has ? cur.labelIds.filter((id) => id !== labelId) : [...cur.labelIds, labelId],
-        },
-      };
-    });
-    this.sync.edited();
+    const on = !this.filter(view).labelIds.includes(labelId);
+    this.editView(view, (f) => ({
+      ...f,
+      labelIds: withId(f.labelIds, labelId, on && !this.deletedLabelIds.has(labelId)),
+    }));
+  }
+
+  private editView(view: ListFilterView, change: (filter: ListFilter) => ListFilter) {
+    this.sync.edit((f) => ({ ...f, [view]: change(f[view]) }));
   }
 
   /** Remove deleted label from both draft and confirmed filters without marking dirty. */
@@ -124,10 +112,6 @@ export class ListFilterSession {
   }
 
   clear(view: ListFilterView) {
-    this.filters.update((f) => ({
-      ...f,
-      [view]: emptyListFilter(),
-    }));
-    this.sync.edited();
+    this.editView(view, emptyListFilter);
   }
 }

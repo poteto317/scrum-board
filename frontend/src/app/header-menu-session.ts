@@ -1,4 +1,4 @@
-import { DestroyRef, Injectable, inject } from '@angular/core';
+import { DestroyRef, Injectable, computed, inject } from '@angular/core';
 import { Api } from './api';
 import {
   HeaderMenuItemId,
@@ -11,36 +11,43 @@ import {
   isCatalogItemId,
   pagePrefsEqual,
 } from './header-menu';
-import { WorkspaceSettingSync } from './workspace-setting-sync';
+import { withId } from './id-list';
+import { ProjectSession } from './project-session';
+import { ProjectSettingSync } from './project-setting-sync';
 
 export const HEADER_MENU_LOAD_FAILURE = 'メニュー設定を読み込めませんでした。再試行してください。';
 export const HEADER_MENU_SAVE_FAILURE = 'メニュー設定の保存に失敗しました。';
 
+/** The header menu items the user hides, for each project. */
 @Injectable({ providedIn: 'root' })
 export class HeaderMenuSession {
   private readonly api = inject(Api);
-  private readonly destroyRef = inject(DestroyRef);
-  private readonly sync = new WorkspaceSettingSync<
+  private readonly projectSession = inject(ProjectSession);
+  private readonly sync = new ProjectSettingSync<
     PageKind,
     HeaderMenuPagePrefs,
     WorkspaceHeaderMenu,
     WorkspaceHeaderMenu
   >({
-    destroyRef: this.destroyRef,
+    destroyRef: inject(DestroyRef),
+    projectId: this.projectSession.shownProjectId,
+    subjectCleared$: this.projectSession.subjectCleared$,
     keys: ['board', 'backlog', 'itemDetail'],
     empty: emptyWorkspaceHeaderMenu,
     clone: cloneWorkspaceHeaderMenu,
     clonePart: cloneHeaderMenuPagePrefs,
     partsEqual: pagePrefsEqual,
     fromResponse: cloneWorkspaceHeaderMenu,
-    get: () => this.api.headerMenu(),
-    put: (body) => this.api.putHeaderMenu(body),
+    get: (projectId) => this.api.headerMenu(projectId),
+    put: (projectId, body) => this.api.putHeaderMenu(projectId, body),
     loadFailure: HEADER_MENU_LOAD_FAILURE,
     saveFailure: HEADER_MENU_SAVE_FAILURE,
   });
   readonly prefs = this.sync.value;
   readonly loadError = this.sync.loadError;
   readonly saveError = this.sync.saveError;
+  /** False while no project is known: there is nowhere to save then. */
+  readonly editable = computed(() => this.projectSession.shownProjectId() != null);
 
   pagePrefs(pageKind: PageKind) {
     return this.prefs()[pageKind];
@@ -56,17 +63,9 @@ export class HeaderMenuSession {
 
   setHidden(pageKind: PageKind, itemId: HeaderMenuItemId, hidden: boolean) {
     if (!isCatalogItemId(itemId)) return;
-    this.prefs.update((p) => {
-      const cur = p[pageKind];
-      const has = cur.hiddenIds.includes(itemId);
-      let hiddenIds = cur.hiddenIds;
-      if (hidden && !has) {
-        hiddenIds = [...cur.hiddenIds, itemId];
-      } else if (!hidden && has) {
-        hiddenIds = cur.hiddenIds.filter((id) => id !== itemId);
-      }
-      return { ...p, [pageKind]: { hiddenIds } };
-    });
-    this.sync.edited();
+    this.sync.edit((p) => ({
+      ...p,
+      [pageKind]: { hiddenIds: withId<string>(p[pageKind].hiddenIds, itemId, hidden) },
+    }));
   }
 }

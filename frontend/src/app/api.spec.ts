@@ -567,37 +567,37 @@ describe('Api', () => {
     removed.flush(null);
   });
   it('gets and puts header menu', () => {
-    api.headerMenu().subscribe();
-    http.expectOne('/api/header-menu').flush({
+    api.headerMenu(2).subscribe();
+    http.expectOne('/api/header-menu?projectId=2').flush({
       board: { hiddenIds: [] },
       backlog: { hiddenIds: [] },
       itemDetail: { hiddenIds: [] },
     });
     api
-      .putHeaderMenu({
+      .putHeaderMenu(2, {
         board: { hiddenIds: ['open_projects'] },
         backlog: { hiddenIds: [] },
         itemDetail: { hiddenIds: [] },
       })
       .subscribe();
-    const req = http.expectOne('/api/header-menu');
+    const req = http.expectOne('/api/header-menu?projectId=2');
     expect(req.request.method).toBe('PUT');
     expect(req.request.body.board.hiddenIds).toEqual(['open_projects']);
     req.flush(req.request.body);
   });
   it('gets and puts list filter', () => {
-    api.listFilter().subscribe();
-    http.expectOne('/api/list-filter').flush({
+    api.listFilter(2).subscribe();
+    http.expectOne('/api/list-filter?projectId=2').flush({
       board: { query: '', statusIds: [], labelIds: [] },
       backlog: { query: '', statusIds: [], labelIds: [] },
     });
     api
-      .putListFilter({
+      .putListFilter(2, {
         board: { query: 'x', statusIds: [1], labelIds: [3] },
         backlog: { query: '', statusIds: [], labelIds: [] },
       })
       .subscribe();
-    const req = http.expectOne('/api/list-filter');
+    const req = http.expectOne('/api/list-filter?projectId=2');
     expect(req.request.method).toBe('PUT');
     expect(req.request.body).toEqual({
       board: { query: 'x', statusIds: [1], labelIds: [3] },

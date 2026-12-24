@@ -188,17 +188,20 @@ const CALLS: Record<string, ((api: Api) => unknown)[]> = {
   ),
   patchRecurringRule: one((a) => a.patchRecurringRule(12, { enabled: false })),
   deleteRecurringRule: one((a) => a.deleteRecurringRule(12)),
-  listFilter: one((a) => a.listFilter()),
-  putListFilter: one((a) =>
-    a.putListFilter({ board: { query: '', statusIds: [] }, backlog: { query: '', statusIds: [] } }),
+  listFilter: required((a, p) => a.listFilter(p)),
+  putListFilter: required((a, p) =>
+    a.putListFilter(p, {
+      board: { query: '', statusIds: [] },
+      backlog: { query: '', statusIds: [] },
+    }),
   ),
   listLabels: required((a, p) => a.listLabels(p)),
   createLabel: required((a, p) => a.createLabel(p, { name: 'n', color: 'red' })),
   updateLabel: one((a) => a.updateLabel(12, { name: 'n' })),
   deleteLabel: one((a) => a.deleteLabel(12)),
-  headerMenu: one((a) => a.headerMenu()),
-  putHeaderMenu: one((a) =>
-    a.putHeaderMenu({
+  headerMenu: required((a, p) => a.headerMenu(p)),
+  putHeaderMenu: required((a, p) =>
+    a.putHeaderMenu(p, {
       board: { hiddenIds: [] },
       backlog: { hiddenIds: [] },
       itemDetail: { hiddenIds: [] },
@@ -630,9 +633,10 @@ const EXPECTED: Record<string, string[]> = {
   ],
   patchRecurringRule: ['PATCH /api/recurring-rules/12 {"enabled":false}'],
   deleteRecurringRule: ['DELETE /api/recurring-rules/12'],
-  listFilter: ['GET /api/list-filter'],
+  listFilter: ['GET /api/list-filter?projectId=7', 'GET /api/list-filter?projectId=0'],
   putListFilter: [
-    'PUT /api/list-filter {"board":{"query":"","statusIds":[]},"backlog":{"query":"","statusIds":[]}}',
+    'PUT /api/list-filter?projectId=7 {"board":{"query":"","statusIds":[]},"backlog":{"query":"","statusIds":[]}}',
+    'PUT /api/list-filter?projectId=0 {"board":{"query":"","statusIds":[]},"backlog":{"query":"","statusIds":[]}}',
   ],
   listLabels: ['GET /api/labels?projectId=7', 'GET /api/labels?projectId=0'],
   createLabel: [
@@ -641,9 +645,10 @@ const EXPECTED: Record<string, string[]> = {
   ],
   updateLabel: ['PATCH /api/labels/12 {"name":"n"}'],
   deleteLabel: ['DELETE /api/labels/12'],
-  headerMenu: ['GET /api/header-menu'],
+  headerMenu: ['GET /api/header-menu?projectId=7', 'GET /api/header-menu?projectId=0'],
   putHeaderMenu: [
-    'PUT /api/header-menu {"board":{"hiddenIds":[]},"backlog":{"hiddenIds":[]},"itemDetail":{"hiddenIds":[]}}',
+    'PUT /api/header-menu?projectId=7 {"board":{"hiddenIds":[]},"backlog":{"hiddenIds":[]},"itemDetail":{"hiddenIds":[]}}',
+    'PUT /api/header-menu?projectId=0 {"board":{"hiddenIds":[]},"backlog":{"hiddenIds":[]},"itemDetail":{"hiddenIds":[]}}',
   ],
   getWeeklyReport: ['GET /api/weekly-reports?weekStart=2026-01-05'],
   putWeeklyReport: [
