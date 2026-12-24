@@ -57,6 +57,11 @@ export class ItemCommandsSession {
       });
   }
 
+  /** Reads the same item again: its number alone would be looked up in the active project. */
+  reload() {
+    if (this.cardNumber != null) this.load(this.cardNumber, this.cardProjectId);
+  }
+
   toggle(id: number, checked: boolean) {
     this.saveMessage.set('');
     const current = this.selectedIds();
