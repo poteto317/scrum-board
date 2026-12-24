@@ -154,6 +154,12 @@ type boardHead struct {
 	Projects []Project
 }
 
+// scopeToProject keeps the columns usable in projectID, and a mobile column that is one of them.
+func (h *boardHead) scopeToProject(projectID int64) {
+	h.Columns = visibleColumns(h.Columns, projectID)
+	h.Settings.MobileBoardColumnID = resolveMobileBoardColumnID(h.Settings.MobileBoardColumnID, h.Columns)
+}
+
 // loadBoardHead reads columns, settings and projects inside tx and resolves the mobile
 // column and active project. Shared by loadBoard and BoardMeta so the rules live in one place.
 func loadBoardHead(ctx context.Context, tx *sql.Tx) (boardHead, error) {
@@ -178,6 +184,20 @@ func loadBoardHead(ctx context.Context, tx *sql.Tx) (boardHead, error) {
 
 // BoardMeta returns columns and resolved settings without reading items.
 func (r MySQLRepository) BoardMeta(ctx context.Context) (BoardMeta, error) {
+	return r.loadBoardMeta(ctx, 0)
+}
+
+// BoardMetaForProject is BoardMeta with only the columns usable in projectID. The active project in
+// the settings stays the stored one: screens compare it to notice a switch made elsewhere.
+func (r MySQLRepository) BoardMetaForProject(ctx context.Context, projectID int64) (BoardMeta, error) {
+	if projectID <= 0 {
+		return BoardMeta{}, ErrProject
+	}
+	return r.loadBoardMeta(ctx, projectID)
+}
+
+// loadBoardMeta reads the columns of projectID, or every column when it is 0.
+func (r MySQLRepository) loadBoardMeta(ctx context.Context, projectID int64) (BoardMeta, error) {
 	empty := BoardMeta{Columns: []Column{}, Settings: BoardSettings{CardLayout: CardLayoutPack}}
 	tx, err := r.DB.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
@@ -187,6 +207,12 @@ func (r MySQLRepository) BoardMeta(ctx context.Context) (BoardMeta, error) {
 	head, err := loadBoardHead(ctx, tx)
 	if err != nil {
 		return empty, err
+	}
+	if projectID > 0 {
+		if !projectIDExists(head.Projects, projectID) {
+			return empty, ErrProject
+		}
+		head.scopeToProject(projectID)
 	}
 	return BoardMeta{Columns: head.Columns, Settings: head.Settings}, tx.Commit()
 }
@@ -237,12 +263,11 @@ func (r MySQLRepository) loadBoard(ctx context.Context, itemProjectID int64) (Bo
 	if err != nil {
 		return b, err
 	}
+	if itemProjectID > 0 {
+		head.scopeToProject(itemProjectID)
+	}
 	b.Columns = head.Columns
 	b.Settings = head.Settings
-	if itemProjectID > 0 {
-		b.Columns = visibleColumns(head.Columns, itemProjectID)
-		b.Settings.MobileBoardColumnID = resolveMobileBoardColumnID(b.Settings.MobileBoardColumnID, b.Columns)
-	}
 	scope, err := resolveItemListScope(head.Settings.ActiveProjectID, itemProjectID, head.Projects)
 	if err != nil {
 		return b, err

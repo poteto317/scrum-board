@@ -415,18 +415,29 @@ func (h handler) board(w http.ResponseWriter, r *http.Request) {
 }
 
 // boardMeta returns columns and resolved settings without items (no per-item ACL applies).
-// projectId is intentionally not read: columns and settings do not depend on the project.
+// Without projectId it returns every column.
 func (h handler) boardMeta(w http.ResponseWriter, r *http.Request) {
 	ticket, done := h.tryRevisionNotModified(w, r)
 	if done {
 		return
 	}
-	meta, err := h.repo.BoardMeta(r.Context())
+	meta, err := h.boardMetaForRequest(r)
 	if err != nil {
 		fail(w, err)
 		return
 	}
 	ticket.remember(replyJSONWithETag(w, r, meta))
+}
+
+func (h handler) boardMetaForRequest(r *http.Request) (BoardMeta, error) {
+	pid, scoped, err := optionalQueryProjectID(r)
+	if err != nil {
+		return BoardMeta{}, err
+	}
+	if scoped {
+		return h.repo.BoardMetaForProject(r.Context(), pid)
+	}
+	return h.repo.BoardMeta(r.Context())
 }
 
 func (h handler) boardForRequest(r *http.Request) (Board, error) {
@@ -467,22 +478,29 @@ func optionalQueryProjectID(r *http.Request) (projectID int64, ok bool, err erro
 	return pid, true, nil
 }
 
+// usableQueryProjectID is the project of ?projectId=; ok is false when it is omitted. A project the
+// caller may not use is ErrProject, like one that does not exist.
+func (h handler) usableQueryProjectID(r *http.Request) (projectID int64, ok bool, err error) {
+	pid, scoped, err := optionalQueryProjectID(r)
+	if err != nil || !scoped {
+		return 0, false, err
+	}
+	projects, err := h.repo.ListProjects(r.Context())
+	if err != nil {
+		return 0, false, err
+	}
+	if !projectIDExists(projects, pid) {
+		return 0, false, ErrProject
+	}
+	return pid, true, nil
+}
+
 // resolveQueryProjectID is the project of ?projectId=. Without it the active project is used, which
 // is 0 for a caller without any project. A project the caller may not use is ErrProject.
 func (h handler) resolveQueryProjectID(r *http.Request) (int64, error) {
-	pid, scoped, err := optionalQueryProjectID(r)
-	if err != nil {
-		return 0, err
-	}
-	if scoped {
-		projects, err := h.repo.ListProjects(r.Context())
-		if err != nil {
-			return 0, err
-		}
-		if !projectIDExists(projects, pid) {
-			return 0, ErrProject
-		}
-		return pid, nil
+	pid, scoped, err := h.usableQueryProjectID(r)
+	if err != nil || scoped {
+		return pid, err
 	}
 	return h.activeProjectForByNumber(r.Context())
 }
@@ -550,6 +568,11 @@ func (h handler) updateBoardSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.ActiveProjectID != nil && *in.ActiveProjectID <= 0 {
 		invalid(w, "activeProjectId は正のプロジェクト ID を指定してください。")
+		return
+	}
+	// The settings are still shared by all projects: projectId is only checked.
+	if _, _, err := h.usableQueryProjectID(r); err != nil {
+		fail(w, err)
 		return
 	}
 	settings, items, err := h.repo.PatchBoardSettings(r.Context(), in)
@@ -721,6 +744,11 @@ func (h handler) createColumn(w http.ResponseWriter, r *http.Request) {
 	in.Name = strings.TrimSpace(in.Name)
 	if !validColumnName(in.Name) {
 		invalid(w, "列名は1〜60文字で入力してください。")
+		return
+	}
+	// Columns are still shared by all projects: projectId is only checked.
+	if _, _, err := h.usableQueryProjectID(r); err != nil {
+		fail(w, err)
 		return
 	}
 	c, e := h.repo.CreateColumn(r.Context(), in.Name)
