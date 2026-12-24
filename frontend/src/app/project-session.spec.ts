@@ -66,8 +66,62 @@ describe('ProjectSession', () => {
     session.activeId.set(2);
     session.syncActiveFromBoard(undefined, true);
     expect(session.activeId()).toBe(2);
-    session.syncActiveFromBoard(0, true);
-    expect(session.activeId()).toBe(2);
+  });
+
+  it('drops every project when the server reports that none is usable', () => {
+    session.load();
+    flushLoad(2);
+    expect(session.hasNoProjects()).toBe(false);
+    session.viewFromDeepLink(1);
+    session.syncActiveFromBoard(0);
+    expect(session.projects()).toEqual([]);
+    expect(session.activeId()).toBeNull();
+    expect(session.ephemeralActiveView()).toBe(false);
+    expect(session.hasNoProjects()).toBe(true);
+  });
+
+  it('ignores a late 0 while switching', () => {
+    session.projects.set([main, next]);
+    session.activeId.set(1);
+    session.switching.set(true);
+    session.syncActiveFromBoard(0);
+    expect(session.activeId()).toBe(1);
+    expect(session.projects()).toHaveLength(2);
+  });
+
+  it('loads an empty workspace and ends a pending switch', () => {
+    expect(session.hasNoProjects()).toBe(false);
+    session.activeId.set(9);
+    session.switching.set(true);
+    session.load();
+    http.expectOne('/api/projects').flush({ projects: [] });
+    http.expectOne('/api/board/meta').flush({
+      columns: [],
+      settings: { cardLayout: 'pack', activeProjectId: 0 },
+    });
+    expect(session.hasNoProjects()).toBe(true);
+    expect(session.activeId()).toBeNull();
+    expect(session.switching()).toBe(false);
+  });
+
+  it('trusts the project list over a 0 from the separate meta request', () => {
+    session.projects.set([main, next]);
+    session.viewFromDeepLink(1);
+    session.load();
+    flushLoad(0);
+    expect(session.projects()).toHaveLength(2);
+    expect(session.activeId()).toBe(1);
+    expect(session.ephemeralActiveView()).toBe(true);
+  });
+
+  it('does not treat a failed load as an empty workspace', () => {
+    session.load();
+    http.expectOne('/api/board/meta').flush({
+      columns: [],
+      settings: { cardLayout: 'pack', activeProjectId: 0 },
+    });
+    http.expectOne('/api/projects').flush('x', { status: 500, statusText: 'error' });
+    expect(session.hasNoProjects()).toBe(false);
   });
 
   it('clears activeId on clearIfMissing only when it was not a positive id', () => {
