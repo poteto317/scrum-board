@@ -68,6 +68,9 @@
     (selectedIdsChange)="labelIdsChange.emit($event)"
     (retryLoad)="labelsSession.load({ force: true })"
   />
+  @if (labelNotice()) {
+    <p class="pending-hint" role="status">{{ labelNotice() }}</p>
+  }
   @if (error()) {
     <p class="form-error" role="alert">{{ error() }}</p>
   }

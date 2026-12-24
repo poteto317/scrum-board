@@ -607,11 +607,11 @@ describe('Api', () => {
   });
 
   it('lists, creates, updates, and deletes labels', () => {
-    api.listLabels().subscribe();
-    http.expectOne('/api/labels').flush({ labels: [] });
+    api.listLabels(3).subscribe();
+    http.expectOne('/api/labels?projectId=3').flush({ labels: [] });
 
-    api.createLabel({ name: 'Bug', color: '#ef4444' }).subscribe();
-    const postReq = http.expectOne('/api/labels');
+    api.createLabel(3, { name: 'Bug', color: '#ef4444' }).subscribe();
+    const postReq = http.expectOne('/api/labels?projectId=3');
     expect(postReq.request.method).toBe('POST');
     expect(postReq.request.body).toEqual({ name: 'Bug', color: '#ef4444' });
     postReq.flush({ id: 1, name: 'Bug', color: '#ef4444' });

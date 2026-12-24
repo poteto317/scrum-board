@@ -86,11 +86,11 @@ export function workspaceApi(http: HttpClient) {
     putListFilter(filter: WorkspaceListFiltersInput) {
       return http.put<WorkspaceListFiltersInput>('/api/list-filter', filter);
     },
-    listLabels() {
-      return http.get<{ labels: Label[] }>('/api/labels');
+    listLabels(projectId: number) {
+      return http.get<{ labels: Label[] }>('/api/labels', { params: projectParams(projectId) });
     },
-    createLabel(input: LabelInput) {
-      return http.post<Label>('/api/labels', input);
+    createLabel(projectId: number, input: LabelInput) {
+      return http.post<Label>('/api/labels', input, { params: projectParams(projectId) });
     },
     updateLabel(id: number, patch: LabelPatch) {
       return http.patch<Label>(`/api/labels/${id}`, patch);

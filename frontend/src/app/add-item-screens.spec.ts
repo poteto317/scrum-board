@@ -34,7 +34,7 @@ const makeApi = () => ({
     }),
   ),
   listItemCommandTemplatesByNumber: () => of({ templates: [] }),
-  listLabels: () => of({ labels: [{ id: 7, name: 'ui', color: 'red' }] }),
+  listLabels: vi.fn((_projectId: number) => of({ labels: [{ id: 7, name: 'ui', color: 'red' }] })),
   listFilter: () =>
     of({ board: { query: '', statusIds: [] }, backlog: { query: '', statusIds: [] } }),
   putListFilter: (f: unknown) => of(f),
@@ -209,6 +209,39 @@ describe.each(screens)(
       f.componentInstance.reordering.set(true);
       f.componentInstance.addItem();
       expect(api.createItem).toHaveBeenCalledTimes(name === 'Board' ? 0 : 1);
+    });
+
+    it('reads the labels of the project on screen, once for each', async () => {
+      await open();
+      expect(api.listLabels.mock.calls).toEqual([[1]]);
+      TestBed.inject(ProjectSession).activeId.set(2);
+      await settle();
+      expect(api.listLabels.mock.calls).toEqual([[1], [2]]);
+    });
+
+    it('drops the chosen labels when the project changes, and says so until opened again', async () => {
+      const notice = 'プロジェクトを切り替えたため、ラベルの選択を外しました。';
+      await openFilled();
+      TestBed.inject(ProjectSession).activeId.set(2);
+      await settle();
+      expect(f.componentInstance.newItemLabelIds()).toEqual([]);
+      expect(q('.modal [role="status"]').textContent).toContain(notice);
+      f.componentInstance.chooseNewItemLabels([5]);
+      await settle();
+      expect(f.componentInstance.newItemLabelIds()).toEqual([5]);
+      expect(q('.modal').textContent).not.toContain(notice);
+
+      TestBed.inject(ProjectSession).activeId.set(1);
+      await settle();
+      expect(q('.modal').textContent).toContain(notice);
+      f.componentInstance.openItem();
+      await settle();
+      expect(q('.modal').textContent).not.toContain(notice);
+
+      // Nothing chosen, nothing to say.
+      TestBed.inject(ProjectSession).activeId.set(2);
+      await settle();
+      expect(q('.modal').textContent).not.toContain(notice);
     });
 
     it('forgets everything of the previous time when opened again', async () => {

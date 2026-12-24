@@ -81,7 +81,7 @@ import { normalizeLabels } from './label';
 import { LabelBadges } from './label-badges';
 import { LabelPicker } from './label-picker';
 import { LabelManagerDialog } from './label-manager-dialog';
-import { LabelsSession } from './labels-session';
+import { LabelsSession, followProjectLabels } from './labels-session';
 import { ItemLabels } from './item-labels';
 import { scopedProjectId } from './api-query';
 import { parseProjectQueryParam, PROJECT_QUERY_NOT_FOUND } from './project-query';
@@ -197,7 +197,6 @@ export class ItemDetail implements OnInit {
   );
   /** L-463: /me 未確定 or 編集不可ならサイド操作も止める。 */
   readonly editLocked = computed(() => !this.authReady() || !this.canEdit());
-  private labelsLoadTriggered = false;
   /** Admin-only: catalog CRUD, defaults, and apply-all. */
   readonly canAdministerCommandTemplates = computed(() => this.authReady() && this.auth.isAdmin());
   private readonly allColumns = signal<Column[]>([]);
@@ -302,16 +301,10 @@ export class ItemDetail implements OnInit {
       applyLabelsSave: (updated) => this.autosave.applyLabelsSave(updated),
       cancel$: this.changed$,
     });
-    effect(() => {
-      if (!this.isAuthenticated()) {
-        this.labelsLoadTriggered = false;
-        return;
-      }
-      if (!this.labelsLoadTriggered) {
-        this.labelsLoadTriggered = true;
-        untracked(() => this.labelsSession.load());
-      }
-    });
+    // The item's own project, which may not be the active one.
+    followProjectLabels(() =>
+      this.isAuthenticated() ? scopedProjectId(this.item()?.projectId) : undefined,
+    );
     this.closeTransition.bind({
       item: () => this.item(),
       columns: () => this.columns(),

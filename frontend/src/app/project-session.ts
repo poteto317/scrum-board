@@ -48,6 +48,10 @@ export class ProjectSession {
   readonly bootstrapped = signal(false);
   /** True once the load has shown that the user has no project. A failed load is not "none" (L-001). */
   readonly hasNoProjects = computed(() => this.bootstrapped() && this.projects().length === 0);
+  /** The project on screen: undefined while not known yet, null when none is usable. */
+  readonly shownProjectId = computed<number | null | undefined>(() =>
+    this.hasNoProjects() ? null : (this.activeId() ?? undefined),
+  );
   /** True from the start of a project switch until board/backlog reload ends. */
   readonly switching = signal(false);
   /**

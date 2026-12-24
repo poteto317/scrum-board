@@ -86,7 +86,7 @@ import { appliedListFilter, itemMatchesFilter, listFilterActive } from './list-f
 import { ListFilterBar } from './list-filter-bar';
 import { ListFilterSession } from './list-filter-session';
 import { LabelBadges } from './label-badges';
-import { LabelsSession } from './labels-session';
+import { LabelsSession, followProjectLabels } from './labels-session';
 import { autoScrollPageVertically, pageScrollElement } from './page-scroll';
 import { applyBoardDataWithActiveSync } from './board-active-sync';
 import { ProjectBoardCache } from './project-board-cache';
@@ -223,6 +223,7 @@ export class Board implements OnInit {
   readonly itemForm = this.addDraft.form;
   readonly titleErrorArmed = this.addDraft.titleErrorArmed;
   readonly newItemLabelIds = this.addDraft.labelIds;
+  readonly newItemLabelNotice = this.addDraft.labelNotice;
   readonly createPending = this.addDraft.pending;
   readonly pendingFiles = this.createPending.pendingFiles;
   readonly pendingHint = this.createPending.pendingHint;
@@ -338,12 +339,18 @@ export class Board implements OnInit {
     return this.grouped().get(id ?? -1)?.length ?? 0;
   });
 
+  constructor() {
+    followProjectLabels(
+      () => this.projectSession.shownProjectId(),
+      () => this.addDraft.dropLabels(),
+    );
+  }
+
   ngOnInit() {
     this.aiChat.setBoard();
     this.bindBoardMobileMedia();
     this.load({ useCache: true });
     this.listFilter.load();
-    this.labelsSession.load();
     this.labelsSession.changes$
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((change) => this.applyCatalogLabelChange(change));
@@ -712,6 +719,10 @@ export class Board implements OnInit {
 
   removeCreatePendingAt(index: number) {
     this.addDraft.removeFile(index);
+  }
+
+  chooseNewItemLabels(ids: number[]) {
+    this.addDraft.chooseLabels(ids);
   }
 
   addColumn() {

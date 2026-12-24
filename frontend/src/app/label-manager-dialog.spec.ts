@@ -18,6 +18,7 @@ describe('LabelManagerDialog', () => {
     });
     http = TestBed.inject(HttpTestingController);
     session = TestBed.inject(LabelsSession);
+    session.use(1);
   });
 
   afterEach(() => {
@@ -32,7 +33,7 @@ describe('LabelManagerDialog', () => {
     fx.componentInstance.closed.subscribe(() => closedCount++);
     fx.detectChanges();
 
-    http.expectOne('/api/labels').flush({
+    http.expectOne('/api/labels?projectId=1').flush({
       labels: [{ id: 1, name: 'Bug', color: '#ef4444' }],
     });
     fx.detectChanges();
@@ -72,13 +73,15 @@ describe('LabelManagerDialog', () => {
     fx.detectChanges();
     expect(fx.nativeElement.textContent).toContain('読み込み中');
 
-    http.expectOne('/api/labels').flush({ message: 'net err' }, { status: 500, statusText: 'Err' });
+    http
+      .expectOne('/api/labels?projectId=1')
+      .flush({ message: 'net err' }, { status: 500, statusText: 'Err' });
     fx.detectChanges();
     expect(fx.nativeElement.textContent).toContain('net err');
     expect(fx.nativeElement.textContent).not.toContain('登録されているラベルはありません。');
 
     (fx.nativeElement.querySelector('.mgr-load-error button') as HTMLButtonElement).click();
-    http.expectOne('/api/labels').flush({ labels: [] });
+    http.expectOne('/api/labels?projectId=1').flush({ labels: [] });
     fx.detectChanges();
     expect(fx.nativeElement.textContent).toContain('登録されているラベルはありません。');
     fx.destroy();
@@ -89,7 +92,7 @@ describe('LabelManagerDialog', () => {
     let closedCount = 0;
     fx.componentInstance.closed.subscribe(() => closedCount++);
     fx.detectChanges();
-    http.expectOne('/api/labels').flush({ labels: [] });
+    http.expectOne('/api/labels?projectId=1').flush({ labels: [] });
     fx.detectChanges();
 
     // Blank name -> client validation error, no POST.
@@ -97,7 +100,7 @@ describe('LabelManagerDialog', () => {
     (fx.nativeElement.querySelector('.mgr-create-form .mgr-submit-btn') as HTMLButtonElement).click();
     fx.detectChanges();
     expect(fx.componentInstance.actionError()).toContain('ラベル名は1〜40文字');
-    http.expectNone('/api/labels');
+    http.expectNone('/api/labels?projectId=1');
 
     // Valid create -> POST /api/labels and reset form.
     fx.componentInstance.createForm.controls.name.setValue('Ops');
@@ -107,7 +110,7 @@ describe('LabelManagerDialog', () => {
     fx.nativeElement.querySelector('dialog')!.dispatchEvent(new Event('cancel'));
     expect(closedCount).toBe(0);
 
-    http.expectOne({ method: 'POST', url: '/api/labels' }).flush({
+    http.expectOne({ method: 'POST', url: '/api/labels?projectId=1' }).flush({
       id: 7,
       name: 'Ops',
       color: '#3b82f6',
@@ -132,5 +135,36 @@ describe('LabelManagerDialog', () => {
     fx.detectChanges();
     expect(session.labels()).toEqual([]);
     fx.destroy();
+  });
+
+  it('closes when another project is shown, so that a typed name does not land there', () => {
+    const fx = TestBed.createComponent(LabelManagerDialog);
+    let closed = 0;
+    fx.componentInstance.closed.subscribe(() => closed++);
+    fx.detectChanges();
+    http.expectOne('/api/labels?projectId=1').flush({ labels: [] });
+    session.use(2);
+    fx.detectChanges();
+    http.expectOne('/api/labels?projectId=2').flush({ labels: [] });
+    expect(closed).toBe(1);
+  });
+
+  it('waits, and stays open, when it opens before the project is known', () => {
+    http.expectOne('/api/labels?projectId=1');
+    session.clear();
+    const fx = TestBed.createComponent(LabelManagerDialog);
+    let closed = 0;
+    fx.componentInstance.closed.subscribe(() => closed++);
+    fx.detectChanges();
+    expect(fx.nativeElement.textContent).toContain('ラベルを読み込み中…');
+    session.use(1);
+    fx.detectChanges();
+    http.expectOne('/api/labels?projectId=1').flush({ labels: [] });
+    expect(closed).toBe(0);
+
+    session.use(2);
+    fx.detectChanges();
+    http.expectOne('/api/labels?projectId=2').flush({ labels: [] });
+    expect(closed).toBe(1);
   });
 });
