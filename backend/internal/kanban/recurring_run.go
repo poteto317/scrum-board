@@ -24,12 +24,13 @@ func (r MySQLRepository) RunRecurring(ctx context.Context) (created, skipped, fa
 	return created, skipped, failed, nil
 }
 
-// listEnabledRecurringRules is RunRecurring-only (not project-scoped CRUD list).
+// listEnabledRecurringRules is RunRecurring-only (not project-scoped CRUD list). It leaves out the rules of
+// trials: anyone could create hundreds of them, and they would keep the job from the others.
 func listEnabledRecurringRules(ctx context.Context, db *sql.DB) ([]RecurringRule, error) {
 	rows, err := db.QueryContext(ctx, `
 SELECT id, project_id, name, title, description, cron, timezone, column_id, enabled,
        last_fired_at, created_at, updated_at, interval_weeks, interval_start
-FROM recurring_rules WHERE enabled=1
+FROM recurring_rules WHERE enabled=1 AND project_id NOT IN (`+trialProjectsSQL+`)
 ORDER BY id ASC`)
 	if err != nil {
 		return nil, err

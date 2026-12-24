@@ -40,6 +40,8 @@ type handler struct {
 	signUpConfig   SignUpConfig
 	signUpAttempts LoginAttemptLimiter
 	signUps        *inFlight[string] // by network
+	trialConfig    TrialConfig
+	trials         *inFlight[string] // by network
 	// schedulerAttempts limits X-Scheduler-Token failures per client IP (same thresholds, separate counters).
 	schedulerAttempts LoginAttemptLimiter
 	// checkPassword compares a bcrypt hash; injectable so tests can pin "always compare once" (L-085).
@@ -278,6 +280,7 @@ func NewHandler(repo Repository, opts ...Option) http.Handler {
 		schedulerAttempts: NewMemoryLoginAttemptLimiter(),
 		signUpAttempts:    NewMemoryLoginAttemptLimiter(),
 		signUps:           newInFlight[string](),
+		trials:            newInFlight[string](),
 		checkPassword:     CheckPassword,
 		credSuccessCache:  newCredentialSuccessCache(),
 		messageMax:        maxAIChatMessageLen,
@@ -322,6 +325,7 @@ func registerAllRoutes(mux routeRegistrar, h handler) {
 	registerBoardRoutes(mux, h)
 	registerItemRoutes(mux, h)
 	registerAuthRoutes(mux, h)
+	registerTrialRoutes(mux, h)
 	registerGoogleRoutes(mux, h)
 	registerGitHubRoutes(mux, h)
 	registerAppleRoutes(mux, h)
@@ -633,7 +637,7 @@ func (h handler) getItem(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	attachPRTitles(r.Context(), h.prTitleResolver, &c)
+	attachPRTitles(r.Context(), h.prTitlesFor(r), &c)
 	ticket.remember(replyJSONWithETag(w, r, c))
 }
 func (h handler) activeProjectForByNumber(ctx context.Context) (int64, error) {
@@ -702,7 +706,7 @@ func (h handler) getItemByNumber(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	attachPRTitles(r.Context(), h.prTitleResolver, &card)
+	attachPRTitles(r.Context(), h.prTitlesFor(r), &card)
 	ticket.remember(replyJSONWithETag(w, r, card))
 }
 func (h handler) batchPRTitles(w http.ResponseWriter, r *http.Request) {
@@ -749,7 +753,7 @@ func (h handler) batchPRTitles(w http.ResponseWriter, r *http.Request) {
 		}
 		titles[url] = FallbackPRTitle(url)
 	}
-	for i, label := range resolvePRTitleLabels(r.Context(), h.prTitleResolver, allowedURLs) {
+	for i, label := range resolvePRTitleLabels(r.Context(), h.prTitlesFor(r), allowedURLs) {
 		titles[allowedURLs[i]] = label
 	}
 	reply(w, 200, map[string]map[string]string{"titles": titles})

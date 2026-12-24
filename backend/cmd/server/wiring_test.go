@@ -991,3 +991,34 @@ func TestBuildHandlerSignUp(t *testing.T) {
 		})
 	}
 }
+
+func TestBuildHandlerTrial(t *testing.T) {
+	for name, tc := range map[string]struct {
+		env  map[string]string
+		open bool
+	}{
+		"off by default": {},
+		"on":             {map[string]string{"TRIAL_ENABLED": "true"}, true},
+		"with Firebase":  {map[string]string{"TRIAL_ENABLED": "true", "FIREBASE_API_KEY": "k", "FIREBASE_AUTH_DOMAIN": "d", "FIREBASE_PROJECT_ID": "p"}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := buildHandler(&smallRepo{}, func(k string) string { return tc.env[k] })
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, httptest.NewRequest("GET", "/api/public-config", nil))
+			if got := strings.Contains(w.Body.String(), `"trial":true`); got != tc.open {
+				t.Errorf("public config: %s", w.Body)
+			}
+			w = httptest.NewRecorder()
+			r := httptest.NewRequest("POST", "/api/auth/trial", strings.NewReader(`{"x":1}`))
+			r.Header.Set("Content-Type", "application/json")
+			h.ServeHTTP(w, r)
+			want := http.StatusForbidden
+			if tc.open {
+				want = http.StatusBadRequest
+			}
+			if w.Code != want {
+				t.Errorf("starting a trial answers %d, want %d", w.Code, want)
+			}
+		})
+	}
+}

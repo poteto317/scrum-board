@@ -108,7 +108,7 @@ func TestSearchItemsAndGetItemLabelsSingleCrossProjectAndACL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.member = f.repo.withMemberProjects(f.member) // p2 was created after the fixture
+	f.member = f.repo.withProjectAccess(f.member) // p2 was created after the fixture
 	labels := func(projectID int64, names ...string) (ids []int64) {
 		for _, name := range names {
 			ids = append(ids, must(f.repo.CreateLabel(ctx, projectID, LabelInput{Name: name, Color: "#ef4444"}))(t).ID)

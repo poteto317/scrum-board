@@ -12,7 +12,7 @@ import (
 func TestHistoryHidesRelatedItemsTheViewerCannotSee(t *testing.T) {
 	m, _, secret, allowed, _ := relatedACLFixture(t)
 	h := handler{repo: m}
-	member := m.withMemberProjects(m.users[1])
+	member := m.withProjectAccess(m.users[1])
 	hidden := RelatedItem{Kind: relatedKindItem, Number: secret.Number, ProjectID: 1}
 	shown := RelatedItem{Kind: relatedKindItem, Number: allowed.Number, ProjectID: 1}
 	related := func(before, after []RelatedItem) HistoryChange {
@@ -42,7 +42,7 @@ func TestHistoryHidesRelatedItemsTheViewerCannotSee(t *testing.T) {
 		t.Errorf("as a member = %+v, %v\nwant %+v", got, err, want)
 	}
 
-	admin := m.withMemberProjects(m.users[0])
+	admin := m.withProjectAccess(m.users[0])
 	got, err = h.historyForViewer(t.Context(), events[:4], &admin)
 	if err != nil || !reflect.DeepEqual(got, events[:4]) {
 		t.Errorf("as an admin = %+v, %v\nwant %+v", got, err, events[:4])

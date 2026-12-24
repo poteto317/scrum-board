@@ -186,7 +186,7 @@ func TestProjectMembersAreSeededOnceMySQL(t *testing.T) {
 		t.Fatalf("members = %d, want 6", got)
 	}
 	for _, u := range []User{a, b} {
-		u, err := r.withMemberProjects(t.Context(), u)
+		u, err := r.withProjectAccess(t.Context(), u)
 		if err != nil {
 			t.Fatal(err)
 		}

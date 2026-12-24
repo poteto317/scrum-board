@@ -5,7 +5,7 @@ import (
 	"net/http"
 )
 
-// accountRefusal is an answer to a sign-up that did not create an account.
+// accountRefusal is an answer to a sign-up or a trial that did not create an account.
 type accountRefusal struct {
 	status  int
 	code    string

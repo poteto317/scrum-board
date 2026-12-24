@@ -55,6 +55,11 @@ type User struct {
 	FirebaseUID       *string   `json:"-"`
 	CreatedAt         time.Time `json:"-"`
 	UpdatedAt         time.Time `json:"-"`
+	// Trial is set for a temporary account, by the lookup of a session only (UserBySessionID): nothing else
+	// logs one in.
+	Trial *Trial `json:"-"`
+	// trialProjects are what an admin does not see. Read like memberOf.
+	trialProjects map[int64]struct{}
 	// memberOf is read only by the authentication lookups (UserBySessionID, UserByAPIKeyHash).
 	// Elsewhere it is empty: ask canAccessProject only about the caller.
 	memberOf projectAccess
@@ -68,16 +73,21 @@ type UserPublic struct {
 	Role            string `json:"role,omitempty"` // left out when the caller may not know it
 	Disabled        bool   `json:"disabled"`
 	PasswordExpired bool   `json:"passwordExpired"`
+	TrialEndsAt     string `json:"trialEndsAt,omitempty"` // RFC 3339; only for a trial
 }
 
 func (u User) Public() UserPublic {
-	return UserPublic{
+	pub := UserPublic{
 		ID:          u.ID,
 		LoginName:   u.LoginName,
 		DisplayName: u.DisplayName,
 		Role:        u.Role,
 		Disabled:    u.Disabled,
 	}
+	if u.Trial != nil {
+		pub.TrialEndsAt = u.Trial.EndsAt.UTC().Format(time.RFC3339)
+	}
+	return pub
 }
 
 // Session is a DB-backed login cookie row.
@@ -175,8 +185,10 @@ func userSelectColsAliased(alias string) string {
 	return strings.Join(parts, ", ")
 }
 
+// ListUsers leaves out the trials.
 func (r MySQLRepository) ListUsers(ctx context.Context) ([]User, error) {
-	return r.queryUsers(ctx, `SELECT `+userSelectCols+` FROM users ORDER BY id`)
+	return r.queryUsers(ctx, `SELECT `+userSelectCols+` FROM users
+ WHERE NOT `+trialUserSQL("users.id")+` ORDER BY id`)
 }
 
 // queryUsers runs a query that selects userSelectCols.
@@ -350,6 +362,9 @@ SELECT `+userSelectCols+`
 		}
 		return User{}, err
 	}
+	if err := notTrialUser(ctx, tx, id); err != nil {
+		return User{}, err
+	}
 	next := cur
 	if patch.DisplayName != nil {
 		name := strings.TrimSpace(*patch.DisplayName)
@@ -499,11 +514,13 @@ func (r MySQLRepository) PurgeExpiredSessions(ctx context.Context, now time.Time
 
 func (r MySQLRepository) UserBySessionID(ctx context.Context, sessionID string, now time.Time) (User, error) {
 	row := r.DB.QueryRowContext(ctx, `
-SELECT u.id, u.login_name, u.display_name, u.password_hash, u.role, u.disabled, u.password_changed_at, u.firebase_uid, u.created_at, u.updated_at
+SELECT `+userSelectColsAliased("u")+`, t.created_at, t.expires_at
   FROM sessions s
   JOIN users u ON u.id = s.user_id
- WHERE s.id = ? AND s.expires_at > ?`, sessionIDHash(sessionID), now)
-	u, err := scanUser(row)
+  LEFT JOIN trial_users t ON t.user_id = u.id
+ WHERE s.id = ? AND s.expires_at > ? AND (t.expires_at IS NULL OR t.expires_at > ?)`, sessionIDHash(sessionID), now, now)
+	var started, ends sql.NullTime
+	u, err := scanUser(row, &started, &ends)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, ErrUnauthorized
 	}
@@ -513,7 +530,10 @@ SELECT u.id, u.login_name, u.display_name, u.password_hash, u.role, u.disabled, 
 	if u.Disabled {
 		return User{}, ErrUnauthorized
 	}
-	return r.withMemberProjects(ctx, u)
+	if ends.Valid {
+		u.Trial = &Trial{StartedAt: started.Time, EndsAt: ends.Time}
+	}
+	return r.withProjectAccess(ctx, u)
 }
 
 type userScanner interface {
@@ -532,11 +552,12 @@ func applyUserScan(u *User, disabled int, firebase sql.NullString) {
 	u.FirebaseUID = nullStringPtr(firebase)
 }
 
-func scanUser(s userScanner) (User, error) {
+// scanUser reads userSelectCols, and the columns selected after them into extra.
+func scanUser(s userScanner, extra ...any) (User, error) {
 	var u User
 	var disabled int
 	var firebase sql.NullString
-	if err := s.Scan(userScanDest(&u, &disabled, &firebase)...); err != nil {
+	if err := s.Scan(append(userScanDest(&u, &disabled, &firebase), extra...)...); err != nil {
 		return User{}, err
 	}
 	applyUserScan(&u, disabled, firebase)

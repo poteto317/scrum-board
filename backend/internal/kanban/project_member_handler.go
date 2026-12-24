@@ -110,6 +110,10 @@ func (h handler) addProjectMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	added, err := h.repo.AddProjectMember(r.Context(), id, user.ID)
+	if errors.Is(err, ErrNotFound) { // a trial, or the user or the project is gone
+		failNotFound(w, err, "ユーザーが見つかりません。")
+		return
+	}
 	if err != nil {
 		failProject(w, err)
 		return

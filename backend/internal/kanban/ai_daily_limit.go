@@ -17,12 +17,35 @@ func nextTokyoMidnight(t time.Time) time.Time {
 	return time.Date(y, m, d+1, 0, 0, 0, 0, tokyo)
 }
 
-// aiDailyLimitFor is the user's limit for kind; 0 means none. Admins have none.
-func (h handler) aiDailyLimitFor(u User, kind AIDailyKind) int {
-	if u.Role == RoleAdmin {
-		return 0
+// trialAILimit is how often a trial may use the AI, all kinds together.
+const trialAILimit = 3
+
+// aiAllowance is how often a user may use the AI for one kind of work, and how the uses are counted.
+type aiAllowance struct {
+	countAs AIDailyKind
+	day     string    // the day the uses are kept under
+	limit   int       // 0 means none
+	resetAt time.Time // zero when used up is used up
+}
+
+// aiAllowanceFor returns the allowance of u. Admins have no limit. A trial keeps the day it started, so its
+// uses do not start again from zero at midnight, and the limits of the environment do not matter to it.
+func (h handler) aiAllowanceFor(u User, kind AIDailyKind, now time.Time) aiAllowance {
+	if u.Trial != nil {
+		return aiAllowance{countAs: aiTrial, day: tokyoDay(u.Trial.StartedAt), limit: trialAILimit}
 	}
-	return h.aiDailyLimits[kind]
+	a := aiAllowance{countAs: kind, day: tokyoDay(now), limit: h.aiDailyLimits[kind], resetAt: nextTokyoMidnight(now)}
+	if u.Role == RoleAdmin {
+		a.limit = 0
+	}
+	return a
+}
+
+func (a aiAllowance) refusal() string {
+	if a.countAs == aiTrial {
+		return fmt.Sprintf("お試しで AI を使えるのは %d 回までです。", a.limit)
+	}
+	return aiDailyLimitMessage(a.countAs, a.limit, a.resetAt)
 }
 
 // aiDailyReservation is one use counted before the model is called. The zero value holds nothing.
@@ -40,22 +63,20 @@ func (h handler) reserveAIDailyUse(w http.ResponseWriter, r *http.Request, kind 
 	if !ok {
 		return aiDailyReservation{}, true
 	}
-	limit := h.aiDailyLimitFor(u, kind)
-	if limit == 0 {
+	a := h.aiAllowanceFor(u, kind, h.now())
+	if a.limit == 0 {
 		return aiDailyReservation{}, true
 	}
-	now := h.now()
-	day := tokyoDay(now)
-	allowed, err := h.repo.ReserveAIDailyUse(r.Context(), u.ID, kind, day, limit)
+	allowed, err := h.repo.ReserveAIDailyUse(r.Context(), u.ID, a.countAs, a.day, a.limit)
 	if err != nil {
 		fail(w, err)
 		return aiDailyReservation{}, false
 	}
 	if !allowed {
-		writeErr(w, http.StatusTooManyRequests, "ai_daily_limit", aiDailyLimitMessage(kind, limit, nextTokyoMidnight(now)))
+		writeErr(w, http.StatusTooManyRequests, "ai_daily_limit", a.refusal())
 		return aiDailyReservation{}, false
 	}
-	return aiDailyReservation{repo: h.repo, userID: u.ID, kind: kind, day: day}, true
+	return aiDailyReservation{repo: h.repo, userID: u.ID, kind: a.countAs, day: a.day}, true
 }
 
 func aiDailyLimitMessage(kind AIDailyKind, limit int, reset time.Time) string {
@@ -88,7 +109,7 @@ type AIDailyQuota struct {
 
 // AIDailyView is the caller's part of the AICreditsView. A kind without a limit is nil.
 type AIDailyView struct {
-	ResetAt string        `json:"resetAt"`
+	ResetAt string        `json:"resetAt"` // empty when the uses never come back (a trial)
 	Chat    *AIDailyQuota `json:"chat"`
 	Format  *AIDailyQuota `json:"format"`
 }
@@ -99,20 +120,23 @@ func (h handler) aiDailyView(ctx context.Context) (*AIDailyView, error) {
 	if !ok {
 		return nil, nil
 	}
-	chat, format := h.aiDailyLimitFor(u, AIDailyChat), h.aiDailyLimitFor(u, AIDailyFormat)
-	if chat == 0 && format == 0 {
+	now := h.now()
+	chat, format := h.aiAllowanceFor(u, AIDailyChat, now), h.aiAllowanceFor(u, AIDailyFormat, now)
+	if chat.limit == 0 && format.limit == 0 {
 		return nil, nil
 	}
-	now := h.now()
-	uses, err := h.repo.AIDailyUses(ctx, u.ID, tokyoDay(now))
+	uses, err := h.repo.AIDailyUses(ctx, u.ID, chat.day) // the day is the same for both
 	if err != nil {
 		return nil, err
 	}
-	return &AIDailyView{
-		ResetAt: tokyoTime(nextTokyoMidnight(now)),
-		Chat:    newAIDailyQuota(chat, uses[AIDailyChat]),
-		Format:  newAIDailyQuota(format, uses[AIDailyFormat]),
-	}, nil
+	view := &AIDailyView{
+		Chat:   newAIDailyQuota(chat.limit, uses[chat.countAs]),
+		Format: newAIDailyQuota(format.limit, uses[format.countAs]),
+	}
+	if !chat.resetAt.IsZero() {
+		view.ResetAt = tokyoTime(chat.resetAt)
+	}
+	return view, nil
 }
 
 func newAIDailyQuota(limit, used int) *AIDailyQuota {

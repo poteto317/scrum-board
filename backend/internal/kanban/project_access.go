@@ -10,8 +10,9 @@ import (
 // projectAccess is the set of projects a caller may use. The zero value allows none, so a caller
 // whose projects were never read is refused.
 type projectAccess struct {
-	all bool
-	ids map[int64]struct{}
+	all    bool
+	except map[int64]struct{} // with all
+	ids    map[int64]struct{} // without all
 }
 
 func allProjects() projectAccess { return projectAccess{all: true} }
@@ -28,8 +29,12 @@ func (a projectAccess) allows(id int64) bool {
 	if id <= 0 {
 		return false
 	}
+	if a.all {
+		_, left := a.except[id]
+		return !left
+	}
 	_, member := a.ids[id]
-	return a.all || member
+	return member
 }
 
 // filter returns the projects a allows, in the same order, and leaves projects as it is.
@@ -42,18 +47,26 @@ func (a projectAccess) sortedIDs() []int64 {
 	return slices.Sorted(maps.Keys(a.ids))
 }
 
+// exceptIDs lists the projects left out of all.
+func (a projectAccess) exceptIDs() []int64 {
+	return slices.Sorted(maps.Keys(a.except))
+}
+
 // key is a comparable form of a.
 func (a projectAccess) key() string {
 	if a.all {
+		if len(a.except) > 0 {
+			return "all but " + fmt.Sprint(a.exceptIDs())
+		}
 		return "all"
 	}
 	return fmt.Sprint(a.sortedIDs())
 }
 
-// projects are the projects of u: every one for an admin, otherwise those u is a member of.
+// projects are the projects of u: for an admin every one but those of trials, otherwise those u is a member of.
 func (u User) projects() projectAccess {
 	if u.Role == RoleAdmin {
-		return allProjects()
+		return projectAccess{all: true, except: u.trialProjects}
 	}
 	return u.memberOf
 }

@@ -83,6 +83,8 @@ func buildHandler(repo kanban.Repository, getenv func(string) string, opts ...op
 		handlerOpts = append(handlerOpts, kanban.WithFirebasePublicConfig(firebase))
 	}
 	handlerOpts = append(handlerOpts, kanban.WithSignUp(signUpConfig(getenv, firebase != nil)))
+	// Unlike sign-up, a trial needs no later login: it stays available with Firebase.
+	handlerOpts = append(handlerOpts, kanban.WithTrial(kanban.ParseTrialConfig(getenv)))
 	if projectID := strings.TrimSpace(getenv("FIREBASE_PROJECT_ID")); projectID != "" {
 		handlerOpts = append(handlerOpts, kanban.WithFirebaseTokenVerifier(kanban.NewGoogleFirebaseVerifier(projectID)))
 	}

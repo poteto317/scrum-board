@@ -30,6 +30,7 @@ func dropUsersTables(t *testing.T, db *sql.DB) {
 	mustExec(t, db, `DROP TABLE IF EXISTS user_active_projects`)
 	mustExec(t, db, `DROP TABLE IF EXISTS user_ai_daily_usage`)
 	mustExec(t, db, `DROP TABLE IF EXISTS user_signups`)
+	mustExec(t, db, `DROP TABLE IF EXISTS trial_users`)
 	mustExec(t, db, `DROP TABLE IF EXISTS user_list_filters, user_header_menus`)
 	mustExec(t, db, `DROP TABLE IF EXISTS user_github_accounts, user_oauth_accounts`)
 	mustExec(t, db, `DROP TABLE IF EXISTS user_google_accounts`)
@@ -118,6 +119,9 @@ func TestEnsureSessionIDsHashedClearsOnceMySQL(t *testing.T) {
 	if err := r.InitializeProjectMembers(ctx); err != nil { // read with every session
 		t.Fatal(err)
 	}
+	if err := r.InitializeTrialUsers(ctx); err != nil { // so is this
+		t.Fatal(err)
+	}
 	mustExec(t, db, `INSERT INTO users (login_name, display_name, password_hash, role, disabled) VALUES ('u','u','x','admin',0)`)
 	mustExec(t, db, `INSERT INTO sessions (id, user_id, expires_at) VALUES ('plaintext-session', 1, DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 1 DAY))`)
 
@@ -166,6 +170,9 @@ func TestPurgeExpiredSessionsMySQL(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := r.InitializeProjectMembers(ctx); err != nil { // read with every session
+		t.Fatal(err)
+	}
+	if err := r.InitializeTrialUsers(ctx); err != nil { // so is this
 		t.Fatal(err)
 	}
 	mustExec(t, db, `INSERT INTO users (login_name, display_name, password_hash, role, disabled) VALUES ('u','u','x','admin',0)`)

@@ -100,6 +100,7 @@ POST /api/auth/login	handler.login
 POST /api/auth/logout	handler.logout
 POST /api/auth/logout-all	handler.logoutAll
 POST /api/auth/signup	handler.signUp
+POST /api/auth/trial	handler.startTrial
 POST /api/code-line-records	codeLineHandler.createCodeLineRecord
 POST /api/columns	handler.createColumn
 POST /api/command-templates	handler.createCommandTemplate
@@ -132,6 +133,7 @@ POST /api/sprints/run-weekly	handler.runWeeklySprints
 POST /api/sprints/{id}/activate	handler.activateSprint
 POST /api/sprints/{id}/complete	handler.completeSprint
 POST /api/trash/purge	handler.purgeTrash
+POST /api/trials/purge	handler.purgeTrials
 POST /api/users	handler.createUser
 POST /api/users/me/api-keys	handler.createMyAPIKey
 POST /api/users/me/api-keys/projects/{projectId}	handler.createProjectAPIKey

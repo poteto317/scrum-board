@@ -19,7 +19,7 @@ func joinProjects(t *testing.T, r MySQLRepository, u User, projects ...int64) Us
 			t.Fatal(err)
 		}
 	}
-	u, err := r.withMemberProjects(t.Context(), u)
+	u, err := r.withProjectAccess(t.Context(), u)
 	if err != nil {
 		t.Fatal(err)
 	}

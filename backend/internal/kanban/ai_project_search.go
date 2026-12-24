@@ -74,6 +74,9 @@ func itemSearchViewSQL(v ItemSearchViewer) (string, []any) {
 		restricted = access + "='" + ViewAccessRestricted + "'"
 	)
 	project, args := "", []any(nil)
+	if except := v.Projects.exceptIDs(); v.Projects.all && len(except) > 0 {
+		project, args = "c.project_id NOT IN ("+placeholders(len(except))+") AND ", int64Args(except)
+	}
 	if !v.Projects.all {
 		ids := v.Projects.sortedIDs()
 		if len(ids) == 0 {

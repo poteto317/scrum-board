@@ -40,6 +40,7 @@ var routeAccessTable = map[routeAccess][]string{
 		"POST /api/auth/login",
 		"POST /api/auth/logout",
 		"POST /api/auth/signup",
+		"POST /api/auth/trial",
 	},
 	routeJob: {
 		"POST /api/ai-chat-images/purge",
@@ -48,6 +49,7 @@ var routeAccessTable = map[routeAccess][]string{
 		"POST /api/sessions/purge",
 		"POST /api/sprints/run-weekly",
 		"POST /api/trash/purge",
+		"POST /api/trials/purge",
 	},
 	routeAdmin: {
 		"DELETE /api/command-templates/{id}",

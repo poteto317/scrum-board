@@ -43,8 +43,11 @@ func auditUserCreate(actorID int64, clientIP string, created User) {
 	)
 }
 
-// The event of the accounts people create themselves.
-const signUpEvent = "auth.signup"
+// The events of the accounts people create themselves.
+const (
+	signUpEvent = "auth.signup"
+	trialEvent  = "auth.trial"
+)
 
 func auditAccountCreated(event string, created User, clientIP string) {
 	securityAudit(slog.LevelInfo, event, "success",

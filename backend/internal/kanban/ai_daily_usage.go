@@ -8,6 +8,7 @@ type AIDailyKind string
 const (
 	AIDailyChat   AIDailyKind = "chat"   // a message to the project chat or the item chat
 	AIDailyFormat AIDailyKind = "format" // proofreading, or filing an item with the AI
+	aiTrial       AIDailyKind = "trial"  // any of them, in a trial; see aiAllowance
 )
 
 // The table keeps one row per user and kind, holding the uses of the last day the user used the AI.
