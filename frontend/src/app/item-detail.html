@@ -214,6 +214,11 @@
               <option [ngValue]="column.id">{{ column.name }}</option>
             }
           </select>
+          @if (autosave.columnRefused()) {
+            <p class="form-error" id="detail-status-refused" role="alert">
+              ステータスを保存できなかったため、元に戻しました。選び直してください。
+            </p>
+          }
           <p class="field-note">ステータスを選ぶと自動保存され、<br />ボード上の列が変わります。</p>
           @if (closeTransition.showingReasonField()) {
             <label for="detail-close-reason">Close理由</label>

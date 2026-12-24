@@ -40,6 +40,8 @@ export class ItemAutosave {
     columnId: new FormControl(0, { nonNullable: true, validators: [Validators.min(1)] }),
     closeReason: new FormControl('', { nonNullable: true, validators: [trimmedTextLimit(2000)] }),
   });
+  /** The chosen status was refused and taken back; true until another one is chosen. */
+  readonly columnRefused = signal(false);
   private timer?: ReturnType<typeof setTimeout>;
   private maxTimer?: ReturnType<typeof setTimeout>;
   private request?: Subscription;
@@ -61,6 +63,9 @@ export class ItemAutosave {
       const control = this.form.controls[field] as FormControl<string | number>;
       control.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => this.edits[field]++);
     }
+    this.form.controls.columnId.valueChanges
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.columnRefused.set(false));
     this.form.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
       this.changed.set(true);
       this.schedule();
@@ -121,6 +126,7 @@ export class ItemAutosave {
     this.retryFields.clear();
     this.sideDirty.clear();
     this.error.set('');
+    this.columnRefused.set(false);
     this.changed.set(false);
     if (item)
       this.form.reset(
@@ -210,6 +216,18 @@ export class ItemAutosave {
   private adoptColumn(columnId: number) {
     this.retryFields.delete('columnId');
     this.form.controls.columnId.setValue(columnId, { emitEvent: false });
+  }
+  /**
+   * The server refused a save with this column. Someone else may have moved the item to another
+   * project, and then the column is wrong for good: go back to the saved one, so that polling can
+   * show the move, and send the other fields again without it.
+   */
+  private giveUpColumn(sent: number) {
+    if (this.form.controls.columnId.value !== sent) return; // another one was chosen since
+    this.adoptColumn(this.item()!.columnId);
+    this.error.set(''); // nothing to retry about the column; another field reports its own error
+    this.columnRefused.set(true);
+    if (this.hasChanges()) this.schedule();
   }
   /** Merge dueAt side save without string `?? ''` (L-002: keep null). */
   applyDueSave(updated: Pick<Item, 'dueAt' | 'updatedAt'>) {
@@ -379,6 +397,7 @@ export class ItemAutosave {
         this.clearTimers();
         this.error.set(errorMessage(error));
         this.resolveWaiters();
+        if (error?.status === 400 && 'columnId' in patch) this.giveUpColumn(patch.columnId!);
       },
       complete: () => {
         if (generation !== this.generation) return;
