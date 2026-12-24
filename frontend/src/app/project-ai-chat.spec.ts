@@ -3681,6 +3681,26 @@ describe('今日の残り件数', () => {
     'AIに聞くのは1日20件までです。12月25日0時（日本時間）から、また使えます。';
   const refused = { status: 429, error: { code: 'ai_daily_limit', message: refusedMessage } };
   const daily = (f: Fixture) => f.nativeElement.querySelector('#ai-chat-daily');
+  const errorOf = (f: Fixture) =>
+    f.nativeElement.querySelector('p.ai-chat-error')?.textContent?.trim();
+  const picture = (id: number) => ({
+    id,
+    contentType: 'image/png',
+    contentUrl: `/api/x/${id}`,
+    previewUrl: `blob:p${id}`,
+  });
+  const paste = (c: ProjectAiChat, count: number) => {
+    const files = Array.from(
+      { length: count },
+      (_, i) => new File(['x'], `${i}.png`, { type: 'image/png' }),
+    );
+    c.onComposePaste({
+      defaultPrevented: false,
+      preventDefault: () => undefined,
+      clipboardData: { getData: () => '', items: [], files },
+    } as unknown as ClipboardEvent);
+  };
+
   beforeEach(() => {
     setAiChatReopenModeReadOverrideForTests('latest');
     URL.createObjectURL = vi.fn(() => 'blob:new');
@@ -3812,5 +3832,124 @@ describe('今日の残り件数', () => {
         '今日のAIでの校正の上限に達したため、原文でTodo #5 を作成しました。',
       );
     }
+  });
+
+  it('断られた文、待機中の文、画像を戻し、待機中の送信は行わない', () => {
+    const reply = new Subject<ProjectAIChatPostResponse>();
+    const postProjectAIChat = vi.fn(() => reply);
+    const { f, c } = setup({ postProjectAIChat });
+    c.pendingImages.set([picture(1)]);
+    c.draft.set('一');
+    c.send();
+    c.pendingImages.set([picture(2), picture(3), picture(4), picture(5)]);
+    c.draft.set('二');
+    c.send();
+    c.draft.set('打ちかけ');
+    reply.error(refused);
+    f.detectChanges();
+    expect(c.draft()).toBe('一\n二\n打ちかけ');
+    expect(c.pendingImages().map((i) => i.id)).toEqual([1, 2, 3, 4]);
+    expect(c.queuedCount()).toBe(0);
+    expect(c.sending()).toBe(false);
+    expect(postProjectAIChat).toHaveBeenCalledOnce();
+    expect(errorOf(f)).toBe(`${refusedMessage}添付は4件までのため、1件を外しました。`);
+    expect(vi.mocked(URL.revokeObjectURL).mock.calls).toEqual([['blob:p5']]);
+    expect(bodies(f)).toEqual(['要約して', '要約です']);
+  });
+
+  it('戻した画像を、もう一度送れる', () => {
+    const reply = new Subject<ProjectAIChatPostResponse>();
+    const postProjectAIChat = vi.fn().mockReturnValueOnce(reply).mockReturnValue(of(posted));
+    const { c } = setup({ postProjectAIChat });
+    c.pendingImages.set([picture(1)]);
+    c.draft.set('見て');
+    c.send();
+    reply.error(refused);
+    c.send();
+    expect(postProjectAIChat).toHaveBeenCalledTimes(2);
+    expect(postProjectAIChat.mock.calls[1]).toEqual(postProjectAIChat.mock.calls[0]);
+  });
+
+  it('編集の再送信が断られたら、編集中に戻る', () => {
+    const reply = new Subject<ProjectAIChatPostResponse>();
+    const { c } = setup({ postProjectAIChat: vi.fn(() => reply) });
+    c.startEdit(m1);
+    c.draft.set('直した');
+    c.send();
+    expect(c.editing()).toBe(false);
+    reply.error(refused);
+    expect(c.draft()).toBe('直した');
+    expect(c.editingFromMessageId()).toBe(m1.id);
+  });
+
+  it.each(['ai_busy', 'ai_rate_limit', 'ai_credit_limit'])('%s では戻さず、待機中の送信を続ける', (code) => {
+    const reply = new Subject<ProjectAIChatPostResponse>();
+    const postProjectAIChat = vi.fn().mockReturnValueOnce(reply).mockReturnValue(of(posted));
+    const { c } = setup({ postProjectAIChat });
+    for (const message of ['一', '二']) {
+      c.draft.set(message);
+      c.send();
+    }
+    reply.error({ status: 429, error: { code, message: 'x' } });
+    expect(c.draft()).toBe('');
+    expect(postProjectAIChat).toHaveBeenCalledTimes(2);
+  });
+
+  it('アップロードの途中で画像が戻っても、添付は 4 件を超えない', async () => {
+    const reply = new Subject<ProjectAIChatPostResponse>();
+    const upload = new Subject<{ id: number; contentType: string; contentUrl: string }>();
+    const uploadProjectAIChatImage = vi.fn(() => upload);
+    const { f, c } = setup({ postProjectAIChat: vi.fn(() => reply), uploadProjectAIChatImage });
+    c.pendingImages.set([1, 2, 3, 4].map(picture));
+    c.draft.set('一');
+    c.send();
+    paste(c, 1);
+    await vi.waitFor(() => expect(uploadProjectAIChatImage).toHaveBeenCalledOnce());
+    reply.error(refused);
+    upload.next({ id: 9, contentType: 'image/png', contentUrl: '/api/x/9' });
+    upload.complete();
+    await vi.waitFor(() => expect(c.imageBusy()).toBe(false));
+    f.detectChanges();
+    expect(c.pendingImages().map((i) => i.id)).toEqual([1, 2, 3, 4]);
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+    expect(errorOf(f)).toBe(`${refusedMessage}添付は4件までのため、1件を外しました。`);
+  });
+
+  it('アップロードの案内が後から出ても、断られた理由を消さない', async () => {
+    const reply = new Subject<ProjectAIChatPostResponse>();
+    const upload = new Subject<{ id: number; contentType: string; contentUrl: string }>();
+    const uploadProjectAIChatImage = vi.fn(() => upload);
+    const { f, c } = setup({ postProjectAIChat: vi.fn(() => reply), uploadProjectAIChatImage });
+    c.draft.set('一');
+    c.send();
+    paste(c, 1);
+    await vi.waitFor(() => expect(uploadProjectAIChatImage).toHaveBeenCalledOnce());
+    reply.error(refused);
+    upload.error({ status: 500, error: { error: 'アップロードの失敗' } });
+    await vi.waitFor(() => expect(c.imageBusy()).toBe(false));
+    f.detectChanges();
+    expect(errorOf(f)?.startsWith(refusedMessage)).toBe(true);
+    expect(errorOf(f)?.length).toBeGreaterThan(refusedMessage.length);
+  });
+
+  it('画像のアップロード中に編集の再送信が断られたら、画像を送れる新しいメッセージとして戻す', async () => {
+    const reply = new Subject<ProjectAIChatPostResponse>();
+    const upload = new Subject<{ id: number; contentType: string; contentUrl: string }>();
+    const uploadProjectAIChatImage = vi.fn(() => upload);
+    const postProjectAIChat = vi.fn(() => reply);
+    const { c } = setup({ postProjectAIChat, uploadProjectAIChatImage });
+    c.startEdit(m1);
+    c.draft.set('直した');
+    c.send();
+    paste(c, 1);
+    await vi.waitFor(() => expect(uploadProjectAIChatImage).toHaveBeenCalledOnce());
+    reply.error(refused);
+    upload.next({ id: 9, contentType: 'image/png', contentUrl: '/api/x/9' });
+    upload.complete();
+    await vi.waitFor(() => expect(c.imageBusy()).toBe(false));
+    expect(c.draft()).toBe('直した');
+    expect(c.editing()).toBe(false);
+    c.send();
+    expect(postProjectAIChat).toHaveBeenLastCalledWith(1, '直した', 5, 3, undefined, false, [9]);
   });
 });

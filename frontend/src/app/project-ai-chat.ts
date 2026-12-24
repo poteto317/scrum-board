@@ -35,7 +35,7 @@ import { errorMessage, isNotFound } from './api-error';
 import { AuthSession } from './auth-session';
 import { ProjectSession } from './project-session';
 import { blockedReason, isComposeBlocked, isLowRemaining } from './ai-credits-state';
-import { dailyQuotaMessage, isDailyQuotaUsedUp } from './ai-daily-quota';
+import { dailyQuotaMessage, isDailyLimitError, isDailyQuotaUsedUp } from './ai-daily-quota';
 import { AI_LOW_REMAINING_MESSAGE } from './ai-unavailable-copy';
 import {
   isAiChatAttachableType,
@@ -69,6 +69,7 @@ import {
   PROJECT_AI_QUEUED_SEND_DROPPED_SWITCH,
   applyCommentConfirm,
   applyDescriptionConfirm,
+  droppedAttachmentsMessage,
   queuedSendCountMessage,
   todoCreatedMessage,
 } from './project-ai-chat-copy';
@@ -80,6 +81,7 @@ import {
   sameChatScope,
   type ChatScope,
 } from './project-ai-chat-rules';
+import { restoreRefusedSends } from './project-ai-chat-restore';
 import { ProjectAiConversationList } from './project-ai-conversation-list';
 import { ProjectAiProposalCard } from './project-ai-proposal-card';
 import { attachImagesFailureMessage, autoApplyTargets, replaceProposal } from './project-ai-proposal-rules';
@@ -688,12 +690,18 @@ export class ProjectAiChat implements OnChanges {
     const scope = this.scope();
     const generation = ++this.imageUploadGeneration;
     const stillCurrent = () => generation === this.imageUploadGeneration && this.stillCurrent(scope);
+    let dropped = 0;
     try {
       const result = await uploadAiChatComposeImages(files, {
         remainingSlots: AI_CHAT_IMAGE_TURN_MAX - this.pendingImages().length,
         upload: (file) => this.api.uploadProjectAIChatImage(scope.projectId, file),
         stillCurrent,
         onUploaded: (uploaded, file) => {
+          // アップロードの間に、断られた送信の画像が戻っていることがある
+          if (this.pendingImages().length >= AI_CHAT_IMAGE_TURN_MAX) {
+            dropped++;
+            return;
+          }
           this.pendingImages.update((list) => [
             ...list,
             {
@@ -705,10 +713,17 @@ export class ProjectAiChat implements OnChanges {
           ]);
         },
       });
-      if (stillCurrent() && result.message) this.error.set(result.message);
+      // アップロードの間に、送信が断られた理由が入っていることがある
+      if (stillCurrent()) this.error.update((error) => error + result.message);
+      if (stillCurrent() && dropped) this.addDroppedAttachmentsError(dropped);
     } finally {
       if (stillCurrent()) this.imageBusy.set(false);
     }
+  }
+
+  private addDroppedAttachmentsError(dropped: number) {
+    const message = droppedAttachmentsMessage(AI_CHAT_IMAGE_TURN_MAX, dropped);
+    this.error.update((error) => error + message);
   }
 
   selectConversation(conversationId: number) {
@@ -856,6 +871,33 @@ export class ProjectAiChat implements OnChanges {
     this.queuedCount.set(this.sendQueue.length);
   }
 
+  /**
+   * 1 日の上限で断られた文と、待機中の文（どれも断られる）を入力欄に戻す。
+   * ほかの失敗では戻さない（すぐに送り直せる）。画像のプレビューは入力欄が引き継ぐ。
+   */
+  private restoreRefused(job: QueuedSend) {
+    const sends = [job, ...this.sendQueue].map(({ text, replaceFrom, pendingForStream }) => ({
+      text,
+      replaceFrom,
+      images: pendingForStream ?? [],
+    }));
+    this.sendQueue = [];
+    this.syncQueuedCount();
+    const restored = restoreRefusedSends(
+      sends,
+      { draft: this.draft(), images: this.pendingImages() },
+      AI_CHAT_IMAGE_TURN_MAX,
+    );
+    this.draft.set(restored.draft);
+    this.pendingImages.set(restored.images);
+    // アップロード中の画像は、終わると入力欄に並ぶ。編集の再送信では画像を送れない
+    this.editingFromMessageId.set(this.imageBusy() ? null : restored.editingFrom);
+    if (restored.dropped.length) {
+      clearPendingChatImages(restored.dropped);
+      this.addDroppedAttachmentsError(restored.dropped.length);
+    }
+  }
+
   /** After a stream settles, start the next queued send if still valid. */
   private drainSendQueue() {
     while (this.sendQueue.length > 0) {
@@ -946,6 +988,10 @@ export class ProjectAiChat implements OnChanges {
             this.restorePreStreamMessages();
             this.onSendFailed(job.sentTo, err);
             this.loadCredits(scope, { keep: true });
+            if (isDailyLimitError(err) && sameConversation(job.sentTo, this.conversationId())) {
+              this.restoreRefused(job);
+              return;
+            }
             this.releaseJobPreviews(job);
             // The stream uses fetch, so projectAccessInterceptor does not see it.
             this.projectSession.recheckIfRefused(
