@@ -168,7 +168,7 @@
           <select
             id="detail-project"
             [value]="'' + item()!.projectId"
-            [disabled]="moveLocked() || editLocked()"
+            [disabled]="moveLocked() || statusUnsaved() || editLocked()"
             (change)="onProjectChange($event)"
           >
             @for (project of projectSession.projects(); track project.id) {
@@ -180,6 +180,9 @@
             <p class="field-note">
               「このアイテムで出すコマンド」の変更を保存すると、移せるようになります。
             </p>
+          }
+          @if (statusUnsaved() && autosave.error()) {
+            <p class="field-note">ステータスを保存できると、移せるようになります。</p>
           }
           @if (projectMoveError()) {
             <p class="form-error" id="detail-project-error" role="alert">
