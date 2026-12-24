@@ -377,7 +377,6 @@ export class Board implements OnInit {
         // Always refresh cache: local mutations may match poll JSON while cache is stale.
         this.rememberBoardCache(d);
         if (sameJson(this.data(), d)) return;
-        // Do not sync activeProjectId from poll — only initial load / post-switch reload.
         this.data.set(d);
         this.scheduleCardHeightMeasure();
       },
@@ -444,6 +443,11 @@ export class Board implements OnInit {
     return this.boardGetConditional(projectId, etag).pipe(
       filter(
         (r): r is Extract<ConditionalGetResult<BoardData>, { status: 'ok' }> => r.status === 'ok',
+      ),
+      filter(
+        (r) =>
+          !this.projectSession.switching() &&
+          !this.projectSession.followServer(r.body.settings?.activeProjectId),
       ),
       tap((r) => {
         if (r.etag) this.boardEtags.set(key, r.etag);
@@ -581,6 +585,7 @@ export class Board implements OnInit {
         next: (r) => {
           if (generation !== this.boardLoadGeneration) return;
           if (r.status !== 'ok') return;
+          if (this.projectSession.followServer(r.body.settings?.activeProjectId)) return;
           if (r.etag) this.boardEtags.set(key, r.etag);
           this.error.set('');
           applyBoardDataWithActiveSync(

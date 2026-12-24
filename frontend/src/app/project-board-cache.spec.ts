@@ -454,4 +454,24 @@ describe('ProjectBoardCache', () => {
       expect(cache.revision()).toBe(rev);
     });
   });
+
+  it('retain drops the snapshots of other projects, also from a refresh in flight', () => {
+    const cache = new ProjectBoardCache();
+    for (const id of [1, 2]) {
+      cache.putBoard(id, [item(id, id)], cols);
+      cache.putBacklog(id, [item(id, id)], cols);
+    }
+    const held = new Subject<{ items: Item[]; columns: Column[] }>();
+    cache.refreshOthers({ board: () => held } as unknown as Api, fetcher, 2, [1]);
+    cache.retain([2]);
+    held.next({ items: [item(9, 1)], columns: cols });
+    held.complete();
+    expect([cache.getBoard(1), cache.getBacklog(1), cache.getBacklogView(1)]).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    expect(cache.getBoard(2)).toHaveLength(1);
+    expect(cache.getBacklogView(2)?.items).toHaveLength(1);
+  });
 });

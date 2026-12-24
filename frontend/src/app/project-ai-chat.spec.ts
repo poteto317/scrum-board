@@ -179,6 +179,7 @@ function setup(
 ) {
   const user = signal<User | null>(opts.user === undefined ? userOf(1) : opts.user);
   const activeId = signal<number | null>(1);
+  const recheckIfRefused = vi.fn();
   const stubs = {
     boardMeta: vi.fn(() => of(todoMeta)),
     proofreadItem: vi.fn(() => of({ title: '校正後', description: '整えた説明' })),
@@ -205,7 +206,7 @@ function setup(
       provideRouter([]),
       { provide: Api, useValue: stubs },
       { provide: AuthSession, useValue: { user, isAdmin: () => false } },
-      { provide: ProjectSession, useValue: { activeId } },
+      { provide: ProjectSession, useValue: { activeId, recheckIfRefused } },
     ],
   });
   const f = TestBed.createComponent(ProjectAiChat);
@@ -221,7 +222,7 @@ function setup(
     f.componentRef.setInput('initialConversationId', opts.initialConversationId);
   }
   f.detectChanges();
-  return { f, c, user, activeId, api: stubs, shown, sendingEvents };
+  return { f, c, user, activeId, recheckIfRefused, api: stubs, shown, sendingEvents };
 }
 
 type Fixture = { nativeElement: HTMLElement };
@@ -1556,6 +1557,16 @@ describe('ProjectAiChat', () => {
       expect(c.conversationId()).toBe(4);
       expect(c.draft()).toBe('');
       expect(c.sending()).toBe(false);
+    });
+
+    it('tells the session when the project refuses the message', () => {
+      const refused = { status: 404, error: { message: '見つかりません。' } };
+      const { c, recheckIfRefused } = setup({
+        postProjectAIChat: vi.fn(() => throwError(() => refused)),
+      });
+      c.draft.set('hi');
+      c.send();
+      expect(recheckIfRefused.mock.calls).toEqual([[1, 404]]);
     });
 
     it('drops the error, but ends sending, when another conversation is shown by then', () => {

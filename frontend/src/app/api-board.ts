@@ -11,6 +11,7 @@ import {
   Item,
   Column,
   Project,
+  ProjectMember,
   RoadmapEdit,
   RoadmapView,
 } from './models';
@@ -84,6 +85,15 @@ export function boardApi(http: HttpClient) {
     },
     reorderProjects(projectIds: number[]) {
       return http.put<{ projects: Project[] }>('/api/projects/order', { projectIds });
+    },
+    listProjectMembers(id: number) {
+      return http.get<{ members: ProjectMember[] }>(`/api/projects/${id}/members`);
+    },
+    addProjectMember(id: number, loginName: string) {
+      return http.post<ProjectMember>(`/api/projects/${id}/members`, { loginName });
+    },
+    removeProjectMember(id: number, userId: number) {
+      return http.delete<void>(`/api/projects/${id}/members/${userId}`);
     },
     setColumnProjects(id: number, projectIds: number[]) {
       return http.put<Column>(`/api/columns/${id}/projects`, { projectIds });

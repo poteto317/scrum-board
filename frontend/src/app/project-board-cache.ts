@@ -57,6 +57,22 @@ export class ProjectBoardCache {
     this.bumpRevision();
   }
 
+  /** Drop the snapshots of every project that is not in projectIds. */
+  retain(projectIds: readonly number[]): void {
+    const kept = new Set(projectIds);
+    let changed = false;
+    for (const id of new Set([...this.boardSnapshots.keys(), ...this.backlogItems.keys()])) {
+      if (kept.has(id)) continue;
+      this.boardSnapshots.delete(id);
+      this.backlogItems.delete(id);
+      this.backlogColumns.delete(id);
+      this.snapshotEtag.delete(id);
+      this.bumpBoardWriteGen(id); // a refresh in flight must not put it back
+      changed = true;
+    }
+    if (changed) this.bumpRevision();
+  }
+
   /** Reflect a renamed/recolored label across every cached board/backlog snapshot. */
   syncUpdatedLabel(label: Label): void {
     this.applyCatalogLabelChange({ kind: 'updated', label });

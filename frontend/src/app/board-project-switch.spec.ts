@@ -8,6 +8,7 @@ import { normalizeBoardData } from './board-data';
 import { BoardData, Item } from './models';
 import { ProjectBoardCache } from './project-board-cache';
 import { ProjectSession } from './project-session';
+import { ANSWER_MS, fakeProjectServer } from './test/fake-project-server';
 import { itemFixture } from './test/item-fixture';
 
 const POLL_MS = 5000;
@@ -359,5 +360,103 @@ describe('Board project switch', () => {
       'B2',
     ]);
     f.destroy();
+  });
+
+  it.each([
+    [2, [2, 'B']],
+    [0, [null, 'A']],
+  ])('follows a poll that names project %d', async (polled, expected) => {
+    vi.useFakeTimers();
+    let answer = boardFor(1, 'A');
+    const board = vi.fn(() => of(answer));
+    TestBed.configureTestingModule({
+      imports: [Board],
+      providers: [
+        provideRouter([]),
+        {
+          provide: Api,
+          useValue: {
+            board,
+            listProjects: () => of({ projects: [{ id: 2, name: '次', position: 1 }] }),
+            listCommandTemplates: () => of({ templates: [] }),
+            listItemCommandTemplatesByNumber: () => of({ templates: [] }),
+            listLabels: () => of({ labels: [] }),
+            listFilter: () => of({ board: { query: '', statusIds: [] }, backlog: { query: '', statusIds: [] } }),
+          },
+        },
+      ],
+    });
+    const session = TestBed.inject(ProjectSession);
+    session.projects.set([{ id: 1, name: 'メイン', position: 0 }]);
+    session.bootstrapped.set(true);
+    const f = TestBed.createComponent(Board);
+    f.detectChanges();
+    await f.whenStable();
+    const cache = TestBed.inject(ProjectBoardCache);
+
+    answer = { ...boardFor(2, 'B'), settings: { cardLayout: 'pack', activeProjectId: polled } };
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect([session.activeId(), f.componentInstance.data().items[0].title]).toEqual(expected);
+    expect(session.switching()).toBe(false);
+    expect(cache.getBoard(1)).toBeUndefined();
+  });
+
+  describe('with answers that take time', () => {
+    async function open() {
+      vi.useFakeTimers();
+      const { server, api } = fakeProjectServer();
+      TestBed.configureTestingModule({
+        imports: [Board],
+        providers: [provideRouter([]), { provide: Api, useValue: api }],
+      });
+      const session = TestBed.inject(ProjectSession);
+      session.projects.set([1, 2, 3].map((id) => ({ id, name: `P${id}`, position: id })));
+      session.activeId.set(1);
+      session.bootstrapped.set(true);
+      const f = TestBed.createComponent(Board);
+      f.detectChanges();
+      await vi.advanceTimersByTimeAsync(ANSWER_MS);
+      const shown = () => [session.activeId(), f.componentInstance.data().items[0]?.title];
+      expect(shown()).toEqual([1, 'P1']);
+      api.boardConditional.mockClear();
+      return { server, api, session, shown };
+    }
+
+    it('moves with a later poll when the list could not be loaded', async () => {
+      const { server, api, shown } = await open();
+      server.active = 2;
+      server.listFails = true;
+      await vi.advanceTimersByTimeAsync(POLL_MS);
+      expect(api.listProjects).toHaveBeenCalledTimes(1);
+      expect(shown()).toEqual([1, 'P1']);
+
+      server.listFails = false;
+      await vi.advanceTimersByTimeAsync(POLL_MS + 3 * ANSWER_MS);
+      expect(shown()).toEqual([2, 'P2']);
+    });
+
+    it('drops a reload that already belongs to another project', async () => {
+      const { server, session, shown } = await open();
+      session.switchTo(2).subscribe();
+      await vi.advanceTimersByTimeAsync(ANSWER_MS); // saved; the reload is on its way
+      server.active = 3; // switched in another tab
+      await vi.advanceTimersByTimeAsync(ANSWER_MS);
+      expect(shown()).toEqual([2, 'P1']);
+      expect(TestBed.inject(ProjectBoardCache).getBoard(2)).toBeUndefined();
+
+      await vi.advanceTimersByTimeAsync(5 * ANSWER_MS);
+      expect(shown()).toEqual([3, 'P3']);
+      expect(session.switching()).toBe(false);
+    });
+
+    it('ignores a poll answered while the user is switching', async () => {
+      const { server, api, session, shown } = await open();
+      server.revision++; // someone changed an item, so the poll gets a body and not a 304
+      while (!api.boardConditional.mock.calls.length) await vi.advanceTimersByTimeAsync(ANSWER_MS);
+      session.switchTo(2).subscribe(); // the poll, still for project 1, is answered first
+      await vi.advanceTimersByTimeAsync(3 * ANSWER_MS);
+      expect(api.listProjects).not.toHaveBeenCalled();
+      expect(shown()).toEqual([2, 'P2']);
+    });
   });
 });

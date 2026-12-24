@@ -1,11 +1,12 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { defer, EMPTY, Observable, Subject, forkJoin, throwError } from 'rxjs';
-import { catchError, map, tap } from 'rxjs';
+import { BehaviorSubject, defer, EMPTY, Observable, Subject, forkJoin, throwError } from 'rxjs';
+import { catchError, filter, map, take, tap } from 'rxjs';
 import { Api } from './api';
 import { errorMessage } from './api-error';
 import { normalizeBoardMeta } from './board-data';
 import { fetchBoardMeta } from './conditional-get';
 import { Project } from './models';
+import { ProjectBoardCache } from './project-board-cache';
 
 export const PROJECT_NAME_REQUIRED = 'プロジェクト名を1〜80文字で入力してください。';
 
@@ -40,6 +41,7 @@ export function parseActiveProjectId(value: unknown): number | null {
 @Injectable({ providedIn: 'root' })
 export class ProjectSession {
   private readonly api = inject(Api);
+  private readonly boardCache = inject(ProjectBoardCache);
   readonly projects = signal<Project[]>([]);
   readonly activeId = signal<number | null>(null);
   /** True after the first successful load (projects + activeId hydrate). */
@@ -65,10 +67,12 @@ export class ProjectSession {
   private readonly switched$ = new Subject<number>();
   private switchListeners = 0;
   private loadGeneration = 0;
+  private readonly loading$ = new BehaviorSubject(false);
 
   /** Reset workspace project state when the authenticated subject changes. */
   clearSubjectState(): void {
     this.loadGeneration++;
+    this.loading$.next(false);
     this.projects.set([]);
     this.activeId.set(null);
     this.bootstrapped.set(false);
@@ -97,7 +101,12 @@ export class ProjectSession {
     if (this.ephemeralActiveView()) return;
     const next = parseActiveProjectId(activeProjectId);
     if (next != null) {
+      const previous = this.activeId();
       this.activeId.set(next);
+      // Moved by the server: the user may have been removed from the previous project.
+      const moved = previous != null && previous !== next;
+      const list = this.projects();
+      if (moved || (list.length > 0 && !list.some((p) => p.id === next))) this.recheck();
       return;
     }
     if (!clearIfMissing) return;
@@ -107,6 +116,7 @@ export class ProjectSession {
   }
 
   private enterNoProjects(): void {
+    this.boardCache.retain([]);
     this.projects.set([]);
     this.activeId.set(null);
     this.ephemeralActiveView.set(false);
@@ -114,14 +124,72 @@ export class ProjectSession {
     this.switching.set(false);
   }
 
+  /**
+   * Compare the active project named by a board answer with the one on screen, and move there when
+   * they differ: the user was removed from the project, or switched in another tab. Returns true
+   * when the answer belongs to another project than the one on screen, so the caller must drop it
+   * (with its ETag, or the next poll would get a 304 and never learn of the move).
+   */
+  followServer(activeProjectId: unknown): boolean {
+    if (activeProjectId === 0) {
+      this.enterNoProjects();
+      return true;
+    }
+    if (this.ephemeralActiveView()) return false;
+    const next = parseActiveProjectId(activeProjectId);
+    const current = this.activeId();
+    if (next == null || current == null || next === current) return false;
+    this.recheck();
+    return true;
+  }
+
+  /**
+   * Load again after a sign that the list or the active project is out of date. Silent: messages on
+   * screen stay, and a failure is left to the next sign.
+   */
+  recheck(): void {
+    if (this.bootstrapped() && !this.loading$.value) this.fetchWorkspace(true);
+  }
+
+  /**
+   * Look at the list again when a request naming the project on screen failed the way a project the
+   * user was removed from does: 404, or 400 where the project is a parameter. Both also have other
+   * causes, and then the list just stays the same.
+   */
+  recheckIfRefused(projectId: number | null, status: number): void {
+    if (projectId != null && projectId === this.activeId() && (status === 404 || status === 400)) {
+      this.recheck();
+    }
+  }
+
+  /** Emits once, at once or when the load in progress has ended (even if it failed). */
+  whenLoaded(): Observable<void> {
+    return this.loading$.pipe(
+      filter((loading) => !loading),
+      take(1),
+      map(() => undefined),
+    );
+  }
+
   load(): void {
+    this.fetchWorkspace(false);
+  }
+
+  private fetchWorkspace(silent: boolean): void {
     const generation = ++this.loadGeneration;
+    const before = this.workspaceState();
+    this.loading$.next(true);
     forkJoin({
       projects: this.api.listProjects(),
       meta: fetchBoardMeta(this.api),
     }).subscribe({
       next: ({ projects, meta }) => {
         if (generation !== this.loadGeneration) return;
+        // The user switched, created, ... meanwhile: the answer may be from before that (L-860).
+        if (this.bootstrapped() && this.workspaceState().some((v, i) => v !== before[i])) {
+          this.fetchWorkspace(silent);
+          return;
+        }
         const list = sortProjects(projects.projects ?? []);
         if (list.length === 0) {
           this.enterNoProjects();
@@ -130,18 +198,47 @@ export class ProjectSession {
           // The list decides "none" here. Parse first, so that a 0 from the separate meta GET
           // counts as missing and does not empty the list.
           const metaActiveId = normalizeBoardMeta(meta).settings.activeProjectId;
-          this.syncActiveFromBoard(parseActiveProjectId(metaActiveId), true);
-          this.projects.set(list);
+          this.adoptProjects(list, parseActiveProjectId(metaActiveId));
         }
         this.bootstrapped.set(true);
-        this.error.set('');
+        if (!silent) this.error.set('');
+        this.loading$.next(false);
       },
       error: (e) => {
         if (generation !== this.loadGeneration) return;
         // Leave the previous list in place. A failed load is not an empty workspace (L-001).
-        this.error.set(errorMessage(e));
+        if (!silent) this.error.set(errorMessage(e));
+        this.loading$.next(false);
       },
     });
+  }
+
+  /** Everything a change by the user replaces; `projects` is a new array after each one. */
+  private workspaceState(): readonly unknown[] {
+    return [this.projects(), this.activeId(), this.ephemeralActiveView(), this.switching()];
+  }
+
+  /** Take over a non-empty list. The screens reload when the project on screen changes with it. */
+  private adoptProjects(list: Project[], serverActiveId: number | null): void {
+    const previous = this.activeId();
+    let next = serverActiveId;
+    const lost = previous != null && !list.some((p) => p.id === previous);
+    if (lost && !this.switching()) {
+      this.ephemeralActiveView.set(false);
+      // The two GETs are separate: the meta may still name the project that is gone.
+      if (!list.some((p) => p.id === next)) next = list[0].id;
+    }
+    this.syncActiveFromBoard(next, true);
+    this.projects.set(list);
+    this.boardCache.retain(list.map((p) => p.id));
+    const current = this.activeId();
+    if (previous != null && current != null && current !== previous) this.reloadScreens(current);
+  }
+
+  /** Have the screens reload for `id`. `switching` stays true until one calls `endSwitch()`. */
+  private reloadScreens(id: number): void {
+    this.switching.set(this.switchListeners > 0);
+    this.switched$.next(id);
   }
 
   /**
@@ -243,6 +340,25 @@ export class ProjectSession {
     });
   }
 
+  /** Leave a project. The server then decides which project is active, so everything is loaded again. */
+  leave(id: number, userId: number): Observable<void> {
+    return defer(() => {
+      if (this.switching() || this.mutating()) return EMPTY;
+      this.mutating.set(true);
+      this.error.set('');
+      return this.api.removeProjectMember(id, userId).pipe(
+        tap(() => {
+          this.mutating.set(false);
+          this.load();
+        }),
+        catchError((e) => {
+          this.mutating.set(false);
+          return throwError(() => e);
+        }),
+      );
+    });
+  }
+
   /**
    * Delete is allowed in the UI when at least two projects remain.
    * The server still rejects a project that has items (409). This method does
@@ -268,16 +384,17 @@ export class ProjectSession {
         this.switching.set(true);
         fetchBoardMeta(this.api).subscribe({
           next: (meta) => {
-            const next = parseActiveProjectId(
-              normalizeBoardMeta(meta).settings.activeProjectId,
-            );
-            this.activeId.set(next);
-            this.mutating.set(false);
-            if (next == null || this.switchListeners === 0) {
-              this.switching.set(false);
+            const raw = normalizeBoardMeta(meta).settings.activeProjectId;
+            if (raw === 0) {
+              this.enterNoProjects();
+              this.mutating.set(false);
               return;
             }
-            this.switched$.next(next);
+            const next = parseActiveProjectId(raw);
+            this.activeId.set(next);
+            this.mutating.set(false);
+            if (next == null) this.switching.set(false);
+            else this.reloadScreens(next);
           },
           error: (e) => {
             this.error.set(errorMessage(e));
@@ -326,11 +443,7 @@ export class ProjectSession {
     this.switching.set(true);
     this.error.set('');
     this.activeId.set(id);
-    if (this.switchListeners === 0) {
-      this.switching.set(false);
-      return;
-    }
-    this.switched$.next(id);
+    this.reloadScreens(id);
   }
 
   /**
@@ -373,11 +486,7 @@ export class ProjectSession {
       map((res) => resolvedActiveFromSettings(res.settings?.activeProjectId, id)),
       tap((next) => {
         this.activeId.set(next);
-        if (this.switchListeners === 0) {
-          this.switching.set(false);
-        } else {
-          this.switched$.next(next);
-        }
+        this.reloadScreens(next);
       }),
       catchError((err) => {
         this.activeId.set(previous);

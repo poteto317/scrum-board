@@ -33,6 +33,7 @@ import {
 import { createChatTodoWithImages } from './project-ai-todo';
 import { errorMessage, isNotFound } from './api-error';
 import { AuthSession } from './auth-session';
+import { ProjectSession } from './project-session';
 import { blockedReason, isComposeBlocked, isLowRemaining } from './ai-credits-state';
 import { AI_LOW_REMAINING_MESSAGE } from './ai-unavailable-copy';
 import {
@@ -144,6 +145,7 @@ export class ProjectAiChat implements OnChanges {
   private readonly api = inject(Api);
   private readonly injector = inject(Injector);
   private readonly auth = inject(AuthSession);
+  private readonly projectSession = inject(ProjectSession);
   private readonly inputRef = viewChild<ElementRef<HTMLTextAreaElement>>('messageInput');
   private readonly messageList = viewChild<ElementRef<HTMLElement>>('messageList');
   private readonly proposalCards = viewChildren(ProjectAiProposalCard);
@@ -924,6 +926,11 @@ export class ProjectAiChat implements OnChanges {
             this.restorePreStreamMessages();
             this.releaseJobPreviews(job);
             this.onSendFailed(job.sentTo, err);
+            // The stream uses fetch, so projectAccessInterceptor does not see it.
+            this.projectSession.recheckIfRefused(
+              scope.projectId,
+              (err as { status?: number }).status ?? 0,
+            );
             this.drainSendQueue();
           },
         },

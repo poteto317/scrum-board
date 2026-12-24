@@ -24,8 +24,10 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ReactiveFormsModule } from '@angular/forms';
 import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList } from '@angular/cdk/drag-drop';
 import {
+  Observable,
   catchError,
   combineLatest,
+  defer,
   EMPTY,
   finalize,
   forkJoin,
@@ -584,12 +586,28 @@ export class ItemDetail implements OnInit {
         }),
         finalize(() => this.loading.set(false)),
       );
-    if (projectId > 0 && projectId !== this.projectSession.activeId()) {
+    return this.projectSession.whenLoaded().pipe(
+      switchMap(() =>
+        this.withProjectShown(
+          projectId,
+          defer(() => settleLoad(load$())),
+        ),
+      ),
+    );
+  }
+
+  /** Switch to the item's project first when another one is shown. */
+  private withProjectShown<T>(projectId: number, load: Observable<T>): Observable<T> {
+    if (
+      projectId > 0 &&
+      projectId !== this.projectSession.activeId() &&
+      !this.projectSession.hasNoProjects() // the switch could only fail
+    ) {
       // Temporary listener so switchTo keeps switching until endSwitch (L-037).
       // Do not leave a permanent onSwitched — that would block header switches.
       const releaseListener = this.projectSession.onSwitched(() => undefined);
       return this.projectSession.switchTo(projectId).pipe(
-        switchMap(() => settleLoad(load$())),
+        switchMap(() => load),
         catchError((error) => {
           this.error.set(errorMessage(error));
           this.loading.set(false);
@@ -603,7 +621,7 @@ export class ItemDetail implements OnInit {
         }),
       );
     }
-    return settleLoad(load$());
+    return load;
   }
 
   onProjectChange(event: Event) {
