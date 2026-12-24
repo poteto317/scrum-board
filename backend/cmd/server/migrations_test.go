@@ -34,6 +34,7 @@ var startupOrder = []string{
 	"InitializePRLinks",
 	"InitializeRelatedItems",
 	"InitializeLabels",
+	"InitializeLabelProjects",
 	"InitializeNumbers",
 	"InitializeAssignee",
 	"InitializeCloseReason",

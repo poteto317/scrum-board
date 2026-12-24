@@ -14,8 +14,8 @@ import (
 )
 
 const (
-	// MaxWorkspaceLabels caps the labels of the whole workspace (keeps lists and AI prompts small).
-	MaxWorkspaceLabels = 200
+	// MaxProjectLabels caps creating labels in one project (keeps lists and AI prompts small).
+	MaxProjectLabels = 200
 	// MaxLabelNameRunes is the label name limit in Unicode scalars (the FE uses the same number).
 	MaxLabelNameRunes = 40
 	// MaxItemLabelInputLen caps the raw labelIds array of POST/PATCH items (before de-duplication).
@@ -32,13 +32,16 @@ var (
 	ErrLabelDuplicate = errors.New("duplicate label")
 	ErrLabelLimit     = errors.New("label limit")
 	ErrUnknownLabel   = errors.New("unknown label")
+	// ErrLabelMoveLimit: moving the item would have to create labels the target project has no room for.
+	ErrLabelMoveLimit = errors.New("label limit of the target project")
 )
 
-// Label is the workspace-wide label definition.
+// Label is a label definition of one project.
 type Label struct {
-	ID    int64  `json:"id"`
-	Name  string `json:"name"`
-	Color string `json:"color"`
+	ID        int64  `json:"id"`
+	ProjectID int64  `json:"-"`
+	Name      string `json:"name"`
+	Color     string `json:"color"`
 }
 
 // LabelInput is the body of POST /api/labels (already normalized by the handler).
@@ -51,6 +54,32 @@ type LabelInput struct {
 type LabelPatch struct {
 	Name  *string `json:"name"`
 	Color *string `json:"color"`
+}
+
+// planLabelMove finds what an item with the attached labels carries in a project that has the labels
+// there: the ids of those with the same names, and the labels to create for the other names.
+func planLabelMove(attached, there []Label) (ids []int64, missing []LabelInput, err error) {
+	idByKey := make(map[string]int64, len(there))
+	for _, l := range there {
+		idByKey[LabelNameKey(l.Name)] = l.ID
+	}
+	seen := map[string]bool{}
+	for _, l := range attached {
+		key := LabelNameKey(l.Name)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		if id, ok := idByKey[key]; ok {
+			ids = append(ids, id)
+		} else {
+			missing = append(missing, LabelInput{Name: l.Name, Color: l.Color})
+		}
+	}
+	if len(missing) > 0 && len(there)+len(missing) > MaxProjectLabels {
+		return nil, nil, ErrLabelMoveLimit
+	}
+	return ids, missing, nil
 }
 
 var labelColorPattern = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)

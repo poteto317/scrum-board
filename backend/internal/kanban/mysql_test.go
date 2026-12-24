@@ -131,6 +131,9 @@ func mysqlTestDB(t *testing.T, suffix string) *sql.DB {
 	if err = (MySQLRepository{DB: db}).InitializeLabels(t.Context()); err != nil {
 		t.Fatal(err)
 	}
+	if err = (MySQLRepository{DB: db}).InitializeLabelProjects(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 	if err = (MySQLRepository{DB: db}).InitializeDueAt(t.Context()); err != nil {
 		t.Fatal(err)
 	}

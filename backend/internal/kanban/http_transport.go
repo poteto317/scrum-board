@@ -13,6 +13,7 @@ import (
 const (
 	msgLabelDuplicate = "同じ名前のラベルがすでにあります。"
 	msgLabelLimit     = "ラベルは200件までです。"
+	msgLabelMoveLimit = "移動先のラベルが上限の200件を超えるため、移動できません。移動先のラベルを減らすか、このアイテムのラベルを外してから移してください。"
 	msgLabelUnknown   = "ラベルを確認してください。"
 )
 
@@ -62,6 +63,8 @@ func fail(w http.ResponseWriter, err error) {
 		reply(w, 400, map[string]string{"message": msgLabelUnknown})
 	case errors.Is(err, ErrLabelDuplicate):
 		reply(w, 409, map[string]string{"message": msgLabelDuplicate})
+	case errors.Is(err, ErrLabelMoveLimit):
+		reply(w, 409, map[string]string{"message": msgLabelMoveLimit})
 	case errors.Is(err, ErrLabelLimit):
 		reply(w, 409, map[string]string{"message": msgLabelLimit})
 	case errors.Is(err, ErrColumnMismatch):

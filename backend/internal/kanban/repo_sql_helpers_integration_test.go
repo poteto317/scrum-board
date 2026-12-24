@@ -106,8 +106,8 @@ func TestRepositoryInListsKeepSQLAndRows(t *testing.T) {
 	na, nb, nn := node(a.ID, "na"), node(b.ID, "nb"), node(n.ID, "nn")
 
 	// Labels, related items, PR links, history evidence, ACL.
-	l1 := must(r.CreateLabel(ctx, LabelInput{Name: "l1", Color: "#000000"}))(t).ID
-	l2 := must(r.CreateLabel(ctx, LabelInput{Name: "l2", Color: "#000000"}))(t).ID
+	l1 := must(r.CreateLabel(ctx, 1, LabelInput{Name: "l1", Color: "#000000"}))(t).ID
+	l2 := must(r.CreateLabel(ctx, 1, LabelInput{Name: "l2", Color: "#000000"}))(t).ID
 	for i, pair := range [][2]int64{{a.ID, l1}, {b.ID, l2}, {n.ID, l1}} {
 		mustExec(t, db, `INSERT INTO item_labels(item_id, label_id) VALUES(?,?)`, pair[0], pair[1])
 		url := []string{"https://example.com/a", "https://example.com/b", "https://example.com/n"}[i]
@@ -212,12 +212,13 @@ func TestRepositoryInListsKeepSQLAndRows(t *testing.T) {
 			}
 			return ids, err
 		}, []int64{l1, l2}},
-		{"verifyLabels", []string{"SELECT id FROM labels WHERE id IN (?,?) FOR SHARE"}, func(t *testing.T) (any, error) {
+		{"verifyLabels", []string{"SELECT id FROM labels WHERE project_id=? AND id IN (?,?) FOR SHARE"}, func(t *testing.T) (any, error) {
 			return inRolledBackTx(t, db, func(tx *sql.Tx) (bool, error) {
-				if err := verifyLabelsExistForShareTx(ctx, tx, []int64{l1, l2}); err != nil {
+				if err := verifyLabelsForShareTx(ctx, tx, 1, []int64{l1, l2}); err != nil {
 					return false, err
 				}
-				return errors.Is(verifyLabelsExistForShareTx(ctx, tx, []int64{l1, 9999}), ErrUnknownLabel), nil
+				return errors.Is(verifyLabelsForShareTx(ctx, tx, 1, []int64{l1, 9999}), ErrUnknownLabel) &&
+					errors.Is(verifyLabelsForShareTx(ctx, tx, 2, []int64{l1, l2}), ErrUnknownLabel), nil
 			})
 		}, true},
 		{"prURLLinkedItemIDs", []string{"l.pr_url IN (?,?,?)\n", "h.evidence_url IN (?,?,?)\n"}, func(t *testing.T) (any, error) {

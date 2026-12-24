@@ -30,6 +30,10 @@ var outsiderCases = map[string]outsiderCase{
 	"DELETE /api/items/by-number/{number}/attachments/{id}":              {path: "/api/items/by-number/{N}/attachments/{X}?projectId={P}"},
 	"DELETE /api/items/by-number/{number}/comments/{id}":                 {path: "/api/items/by-number/{N}/comments/{X}?projectId={P}"},
 	"DELETE /api/items/{id}":                                             {path: "/api/items/{X}"},
+	"DELETE /api/labels/{id}":                                            {path: "/api/labels/{X}"},
+	"GET /api/labels":                                                    {path: "/api/labels?projectId={P}"},
+	"PATCH /api/labels/{id}":                                             {path: "/api/labels/{X}", body: `{"name":"x"}`},
+	"POST /api/labels":                                                   {path: "/api/labels?projectId={P}", body: `{"name":"x","color":"#ef4444"}`},
 	"DELETE /api/perf-records/{id}":                                      {path: "/api/perf-records/{X}?projectId={P}"},
 	"DELETE /api/projects/{id}":                                          {path: "/api/projects/{EMPTY}"},
 	"DELETE /api/projects/{id}/ai-chat":                                  {path: "/api/projects/{P}/ai-chat"},
@@ -144,9 +148,12 @@ func outsiderFixture(t *testing.T, caller int64) (*memoryRepo, http.Handler, str
 	m.members = map[int64][]int64{1: {1}, 2: {1}, 3: {2, 3, 4}}
 	m.userActive[1] = 2
 
+	m.labels = []Label{{ID: outsiderItem, ProjectID: 2, Name: outsiderSecret, Color: "#ef4444"}}
+	m.nextLabelID = outsiderItem + 1
+
 	item := func(id int64, change func(*Item)) {
 		it := Item{ID: id, Number: id, ColumnID: 1, ProjectID: 2, Title: outsiderSecret, Description: outsiderSecret,
-			ViewAccess: ViewAccessPublic, EditAccess: EditAccessOpen, CreatedAt: now, UpdatedAt: now, PRURLs: []string{outsiderPRURL}}
+			ViewAccess: ViewAccessPublic, EditAccess: EditAccessOpen, CreatedAt: now, UpdatedAt: now, PRURLs: []string{outsiderPRURL}, Labels: cloneLabels(m.labels)}
 		if change != nil {
 			change(&it)
 		}

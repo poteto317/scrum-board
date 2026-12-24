@@ -35,6 +35,7 @@ func migrationSteps(repo kanban.MySQLRepository, getenv func(string) string) []m
 		{"InitializePRLinks", repo.InitializePRLinks},
 		{"InitializeRelatedItems", repo.InitializeRelatedItems},
 		{"InitializeLabels", repo.InitializeLabels},
+		{"InitializeLabelProjects", repo.InitializeLabelProjects},
 		{"InitializeNumbers", repo.InitializeNumbers},
 		// Assignee column must exist before history baseline scans cardFields.
 		{"InitializeAssignee", repo.InitializeAssignee},

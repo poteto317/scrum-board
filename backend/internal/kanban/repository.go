@@ -29,7 +29,7 @@ func dbError(err error) error {
 	if errors.As(err, &m) {
 		switch m.Number {
 		case 1062:
-			if strings.Contains(m.Message, "uq_labels_name_key") {
+			if strings.Contains(m.Message, "uq_labels_project_name_key") {
 				return ErrLabelDuplicate
 			}
 			if strings.Contains(m.Message, "item_related_items") ||
@@ -405,7 +405,7 @@ VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, in.ColumnID, projectID, in.Title, in.Des
 		return Item{}, err
 	}
 	if len(in.LabelIDs) > 0 {
-		if err = insertItemLabelsTx(ctx, tx, id, in.LabelIDs); err != nil {
+		if err = insertItemLabelsTx(ctx, tx, id, projectID, in.LabelIDs); err != nil {
 			return Item{}, err
 		}
 	}
@@ -582,10 +582,14 @@ func (r MySQLRepository) UpdateItem(ctx context.Context, id int64, p ItemPatch) 
 			return Item{}, err
 		}
 	}
-	if p.LabelIDs != nil {
-		if err = replaceItemLabelsTx(ctx, tx, id, *p.LabelIDs); err != nil {
-			return Item{}, err
-		}
+	switch {
+	case p.LabelIDs != nil:
+		err = replaceItemLabelsTx(ctx, tx, id, c.ProjectID, *p.LabelIDs)
+	case projectChanged:
+		err = moveItemLabelsTx(ctx, tx, id, c.ProjectID)
+	}
+	if err != nil {
+		return Item{}, err
 	}
 	if columnChanged && !projectChanged {
 		if err = compactColumnPositions(ctx, tx, sourceColumnID, sourceProjectID, r.measure.compact); err != nil {
