@@ -459,7 +459,7 @@ func (m *memoryRepo) CreateItem(ctx context.Context, in ItemInput) (Item, error)
 	if urls == nil {
 		urls = []string{}
 	}
-	labels, err := m.resolveLabels(in.LabelIDs)
+	labels, err := m.resolveLabels(projectID, in.LabelIDs)
 	if err != nil {
 		return Item{}, err
 	}
@@ -508,11 +508,19 @@ func (m *memoryRepo) UpdateItem(ctx context.Context, id int64, p ItemPatch) (Ite
 	if p.ProjectID != nil && (*p.ProjectID <= 0 || !m.usableProject(ctx, *p.ProjectID)) {
 		return c, ErrProject
 	}
-	var newLabels []Label
-	if p.LabelIDs != nil {
-		if newLabels, err = m.resolveLabels(*p.LabelIDs); err != nil {
-			return c, err
-		}
+	labelProject := m.cardProjectID(c)
+	if p.ProjectID != nil {
+		labelProject = *p.ProjectID
+	}
+	newLabels := c.Labels
+	switch {
+	case p.LabelIDs != nil:
+		newLabels, err = m.resolveLabels(labelProject, *p.LabelIDs)
+	case labelProject != m.cardProjectID(c):
+		newLabels, err = m.moveLabels(ctx, c.Labels, labelProject)
+	}
+	if err != nil {
+		return c, err
 	}
 	sourceColumn := c.ColumnID
 	sourceProject := m.cardProjectID(c)
@@ -572,9 +580,7 @@ func (m *memoryRepo) UpdateItem(ctx context.Context, id int64, p ItemPatch) (Ite
 	if p.Assignee != nil {
 		c.Assignee = *p.Assignee
 	}
-	if p.LabelIDs != nil {
-		c.Labels = newLabels
-	}
+	c.Labels = newLabels
 	if p.CloseReason != nil {
 		c.CloseReason = *p.CloseReason
 	}
@@ -1115,6 +1121,7 @@ func (m *memoryRepo) DeleteProject(ctx context.Context, id int64) error {
 			delete(m.sprintItems, sid)
 		}
 	}
+	m.labels = slices.DeleteFunc(m.labels, func(l Label) bool { return l.ProjectID == id })
 	next := make([]Project, 0, len(m.projects)-1)
 	for _, p := range m.projects {
 		if p.ID != id {

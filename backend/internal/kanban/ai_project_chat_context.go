@@ -55,7 +55,11 @@ func buildProjectChatSystem(projectName string, now time.Time, columns []Column,
 		names[i] = promptLabel(c.Name)
 	}
 	b.WriteString(fencedBlock(strings.Join(names, "\n")))
-	b.WriteString("\nラベル（labels に使える名前）:\n")
+	if crossProject {
+		b.WriteString("\nこのプロジェクトのラベル（labels に使える名前。ほかのプロジェクトのラベルの名前も使える）:\n")
+	} else {
+		b.WriteString("\nラベル（labels に使える名前）:\n")
+	}
 	labelNames := make([]string, 0, len(labels))
 	for _, l := range labels {
 		labelNames = append(labelNames, promptLabel(l.Name))

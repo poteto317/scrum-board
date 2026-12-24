@@ -74,11 +74,11 @@ func TestListFilterMySQLLabelIDsAndMigration(t *testing.T) {
 	db := mysqlTestDB(t, "")
 	r := MySQLRepository{DB: db}
 	ctx := context.Background()
-	l1, err := r.CreateLabel(ctx, LabelInput{Name: "bug", Color: "#ef4444"})
+	l1, err := r.CreateLabel(ctx, 1, LabelInput{Name: "bug", Color: "#ef4444"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	l2, err := r.CreateLabel(ctx, LabelInput{Name: "api", Color: "#3b82f6"})
+	l2, err := r.CreateLabel(ctx, 1, LabelInput{Name: "api", Color: "#3b82f6"})
 	if err != nil {
 		t.Fatal(err)
 	}

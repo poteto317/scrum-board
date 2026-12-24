@@ -213,7 +213,11 @@ func (f *toolFixture) execCross(user User, projectID int64, cross bool) *project
 	for _, p := range f.repo.projects {
 		names[p.ID] = p.Name
 	}
-	return newProjectToolExecutor(f.repo, projectID, &user, f.repo.sortedColumns(), f.repo.labels, cross, names)
+	labels := f.repo.labels
+	if !cross {
+		labels = f.repo.projectLabels(projectID)
+	}
+	return newProjectToolExecutor(f.repo, projectID, &user, f.repo.sortedColumns(), labels, cross, names)
 }
 
 func runTool(t *testing.T, e *projectToolExecutor, name, input string) string {

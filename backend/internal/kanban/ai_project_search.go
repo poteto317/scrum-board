@@ -167,7 +167,7 @@ func itemSearchFromWhere(projectID int64, s ItemSearch) (string, []any) {
 		args = append(args, s.DoneTo.UTC())
 	}
 	for _, key := range s.LabelKeys {
-		b.WriteString(" AND EXISTS (SELECT 1 FROM item_labels il JOIN labels l ON l.id=il.label_id WHERE il.item_id=c.id AND l.name_key=?)")
+		b.WriteString(" AND EXISTS (SELECT 1 FROM item_labels il JOIN labels l ON l.id=il.label_id WHERE il.item_id=c.id AND l.project_id=c.project_id AND l.name_key=?)")
 		args = append(args, key)
 	}
 	for _, term := range s.Terms {

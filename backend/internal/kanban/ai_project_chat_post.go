@@ -322,7 +322,7 @@ type projectChatInput struct {
 	system       string
 	turns        []ChatTurn         // the history for the model, ending with the new message
 	columns      []Column           // read once: used by the prompt and by the tools' status filter
-	labels       []Label            // read once: used by the prompt and by search_items labels filter
+	searchLabels []Label            // the labels search_items knows: of every usable project when crossProject is set
 	history      []ProjectAIMessage // the conversation's stored messages as they were before this message
 	crossProject bool
 	projectNames map[int64]string
@@ -336,7 +336,7 @@ func (h handler) loadProjectChatInput(ctx context.Context, project Project, user
 	if err != nil {
 		return projectChatInput{}, err
 	}
-	labels, err := h.repo.ListLabels(ctx)
+	labels, err := h.repo.ListLabels(ctx, project.ID)
 	if err != nil {
 		return projectChatInput{}, err
 	}
@@ -374,7 +374,14 @@ func (h handler) loadProjectChatInput(ctx context.Context, project Project, user
 	if err != nil {
 		return projectChatInput{}, err
 	}
-	return newProjectChatInput(project.Name, h.now(), columns, labels, focus, history, req.Message, currentImages, pastImages, h.historyTurns, cross, names), nil
+	in := newProjectChatInput(project.Name, h.now(), columns, labels, focus, history, req.Message, currentImages, pastImages, h.historyTurns, cross, names)
+	if cross {
+		// The prompt lists the labels of this project only; the search takes those of every project it covers.
+		if in.searchLabels, err = h.repo.ListUsableLabels(ctx); err != nil {
+			return projectChatInput{}, err
+		}
+	}
+	return in, nil
 }
 
 // projectChatNameMap returns project id→name for tool results. Cross-project loads all
@@ -406,7 +413,7 @@ func newProjectChatInput(projectName string, now time.Time, columns []Column, la
 		system:       buildProjectChatSystem(projectName, now, columns, labels, focus, crossProject),
 		turns:        turns,
 		columns:      columns,
-		labels:       labels,
+		searchLabels: labels,
 		history:      history,
 		crossProject: crossProject,
 		projectNames: projectNames,
@@ -475,7 +482,7 @@ type projectChatAnswer struct {
 // askProjectChat runs the model with the tools and records the usage. On a failure it
 // answers the request itself (ok is false) and nothing may be stored.
 func (h handler) askProjectChat(chatCtx context.Context, w http.ResponseWriter, stream *projectChatSSE, r *http.Request, projectID int64, user *User, in projectChatInput, maxModelCalls int) (projectChatAnswer, bool) {
-	tools := newProjectToolExecutor(h.repo, projectID, user, in.columns, in.labels, in.crossProject, in.projectNames)
+	tools := newProjectToolExecutor(h.repo, projectID, user, in.columns, in.searchLabels, in.crossProject, in.projectNames)
 	chatTools := projectChatTools(in.crossProject)
 	var text string
 	var inTok, outTok int64

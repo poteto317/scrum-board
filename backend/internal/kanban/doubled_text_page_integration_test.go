@@ -15,7 +15,7 @@ func TestMySQLListLivingItemsAfter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	label, err := r.CreateLabel(ctx, LabelInput{Name: fmt.Sprintf("living-%d", time.Now().UnixNano()), Color: "#336699"})
+	label, err := r.CreateLabel(ctx, project.ID, LabelInput{Name: fmt.Sprintf("living-%d", time.Now().UnixNano()), Color: "#336699"})
 	if err != nil {
 		t.Fatal(err)
 	}

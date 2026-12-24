@@ -128,11 +128,11 @@ func TestParseStoredListFilterCorrupt(t *testing.T) {
 
 func TestListFilterLabelIDsRoundTripAndValidation(t *testing.T) {
 	repo := fresh()
-	l1, err := repo.CreateLabel(context.Background(), LabelInput{Name: "bug", Color: "#ef4444"})
+	l1, err := repo.CreateLabel(context.Background(), 1, LabelInput{Name: "bug", Color: "#ef4444"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	l2, err := repo.CreateLabel(context.Background(), LabelInput{Name: "api", Color: "#3b82f6"})
+	l2, err := repo.CreateLabel(context.Background(), 1, LabelInput{Name: "api", Color: "#3b82f6"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -21,7 +21,12 @@ func labelPathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 }
 
 func (h handler) listLabels(w http.ResponseWriter, r *http.Request) {
-	labels, err := h.repo.ListLabels(r.Context())
+	projectID, err := h.resolveQueryProjectID(r)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	labels, err := h.repo.ListLabels(r.Context(), projectID)
 	if err != nil {
 		fail(w, err)
 		return
@@ -33,6 +38,11 @@ func (h handler) listLabels(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h handler) createLabel(w http.ResponseWriter, r *http.Request) {
+	projectID, err := h.resolveQueryProjectID(r)
+	if err != nil {
+		fail(w, err)
+		return
+	}
 	var in LabelInput
 	if !decode(w, r, &in) {
 		return
@@ -47,7 +57,7 @@ func (h handler) createLabel(w http.ResponseWriter, r *http.Request) {
 		invalid(w, msgLabelColor)
 		return
 	}
-	created, err := h.repo.CreateLabel(r.Context(), LabelInput{Name: name, Color: color})
+	created, err := h.repo.CreateLabel(r.Context(), projectID, LabelInput{Name: name, Color: color})
 	if err != nil {
 		failLabel(w, err)
 		return

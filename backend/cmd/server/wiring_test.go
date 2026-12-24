@@ -476,7 +476,11 @@ func (r *projectChatRepo) Columns(context.Context) ([]kanban.Column, error) {
 	return []kanban.Column{{ID: 1, Name: "Todo"}}, nil
 }
 
-func (r *projectChatRepo) ListLabels(context.Context) ([]kanban.Label, error) {
+func (r *projectChatRepo) ListLabels(context.Context, int64) ([]kanban.Label, error) {
+	return []kanban.Label{}, nil
+}
+
+func (r *projectChatRepo) ListUsableLabels(context.Context) ([]kanban.Label, error) {
 	return []kanban.Label{}, nil
 }
 

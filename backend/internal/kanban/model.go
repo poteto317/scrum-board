@@ -352,10 +352,15 @@ type Repository interface {
 	ClearRoadmapVerifiedIfNeededForItems(context.Context, []int64) error
 	ListRoadmapEdges(context.Context, int64) ([]RoadmapNodeEdge, error)
 	ReplaceRoadmapEdges(context.Context, int64, []RoadmapEdgeInput) ([]RoadmapNodeEdge, error)
-	ListLabels(context.Context) ([]Label, error)
-	CreateLabel(context.Context, LabelInput) (Label, error)
-	UpdateLabel(context.Context, int64, LabelPatch) (Label, error)
-	DeleteLabel(context.Context, int64) error
+	// ListLabels returns the labels of one project, none when the caller may not use it.
+	ListLabels(ctx context.Context, projectID int64) ([]Label, error)
+	// ListUsableLabels returns the labels of every project the caller may use.
+	ListUsableLabels(ctx context.Context) ([]Label, error)
+	// CreateLabel fails with ErrProject when the caller may not use the project.
+	CreateLabel(ctx context.Context, projectID int64, in LabelInput) (Label, error)
+	// UpdateLabel and DeleteLabel fail with ErrNotFound for a label of a project the caller may not use.
+	UpdateLabel(ctx context.Context, id int64, p LabelPatch) (Label, error)
+	DeleteLabel(ctx context.Context, id int64) error
 	ListItemCommandTemplates(context.Context, int64) ([]CommandTemplate, error)
 	ReplaceItemCommandTemplates(context.Context, int64, []int64) ([]CommandTemplate, error)
 	ListCommandTemplateDefaults(context.Context) ([]int64, error)

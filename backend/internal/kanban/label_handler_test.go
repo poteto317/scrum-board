@@ -33,7 +33,7 @@ func TestLabelCRUDEndpoints(t *testing.T) {
 		}
 	}
 
-	// Non-admin member can create/list/patch/delete labels (workspace-wide, same as projects/board_columns).
+	// Non-admin member can create/list/patch/delete labels.
 	w := requestWithCookie(h, "POST", "/api/labels", `{"name":"  Bug   Fix ","color":"#EF4444"}`, "member-session")
 	if w.Code != 201 {
 		t.Fatalf("member create label: %d %s", w.Code, w.Body.String())
@@ -66,7 +66,7 @@ func TestLabelCRUDEndpoints(t *testing.T) {
 		}
 	}
 
-	// Second label for duplicate-on-PATCH 409 check, then delete it before workspace limit loop.
+	// Second label for duplicate-on-PATCH 409 check, then delete it before project limit loop.
 	wOther := request(h, "POST", "/api/labels", `{"name":"Other","color":"#22c55e"}`)
 	if wOther.Code != 201 {
 		t.Fatalf("create second label: %d %s", wOther.Code, wOther.Body.String())
@@ -124,9 +124,9 @@ func TestLabelCRUDEndpoints(t *testing.T) {
 		t.Fatalf("unexpected labels list: %+v", listRes.Labels)
 	}
 
-	// 200 workspace limit -> 409.
-	for i := 1; i < MaxWorkspaceLabels; i++ {
-		if _, err := repo.CreateLabel(context.Background(), LabelInput{Name: fmt.Sprintf("tag-%d", i), Color: "#64748b"}); err != nil {
+	// 200 labels in the project -> 409.
+	for i := 1; i < MaxProjectLabels; i++ {
+		if _, err := repo.CreateLabel(context.Background(), 1, LabelInput{Name: fmt.Sprintf("tag-%d", i), Color: "#64748b"}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -159,7 +159,7 @@ func TestItemLabelsCreateUpdateReflectACLAndHistory(t *testing.T) {
 
 	var labels []Label
 	for i := 0; i < 21; i++ {
-		l, err := repo.CreateLabel(context.Background(), LabelInput{Name: fmt.Sprintf("L%02d", i+1), Color: "#3b82f6"})
+		l, err := repo.CreateLabel(context.Background(), 1, LabelInput{Name: fmt.Sprintf("L%02d", i+1), Color: "#3b82f6"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -298,3 +298,95 @@ func TestItemLabelsCreateUpdateReflectACLAndHistory(t *testing.T) {
 }
 
 func ptrInt64(v int64) *int64 { return &v }
+
+// Two members of both projects: only the project of a label decides.
+func TestLabelRoutesArePerProject(t *testing.T) {
+	m := fresh()
+	session := memberSession(t, m)
+	p2 := must(m.CreateProject(t.Context(), "二"))(t).ID
+	m.members = map[int64][]int64{2: {1, p2}}
+	h := NewHandler(m)
+	send := func(method, path, body string, want int) string {
+		t.Helper()
+		w := requestWithCookie(h, method, path, body, session)
+		if w.Code != want {
+			t.Fatalf("%s %s %s = %d %s, want %d", method, path, body, w.Code, w.Body, want)
+		}
+		return w.Body.String()
+	}
+	id := func(body string) (v struct {
+		ID     int64
+		Labels []Label
+	}) {
+		t.Helper()
+		if err := json.Unmarshal([]byte(body), &v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	second := fmt.Sprintf("/api/labels?projectId=%d", p2)
+	a := id(send("POST", "/api/labels", `{"name":"Bug","color":"#ef4444"}`, 201)).ID // the active project
+	b := id(send("POST", second, `{"name":"bug","color":"#3b82f6"}`, 201)).ID
+	if got := send("POST", second, `{"name":"BUG","color":"#3b82f6"}`, 409); !strings.Contains(got, msgLabelDuplicate) {
+		t.Errorf("duplicate = %s", got)
+	}
+	if got := send("GET", "/api/labels", "", 200); strings.Contains(got, `"bug"`) || strings.Contains(got, "roject") || got != send("GET", "/api/labels?projectId=1", "", 200) {
+		t.Errorf("labels of the active project = %s", got)
+	}
+	for _, bad := range []string{"0", "x", "", "9999", "1&projectId=1"} {
+		send("GET", "/api/labels?projectId="+bad, "", 400)
+		send("POST", "/api/labels?projectId="+bad, `{"name":"n","color":"#ef4444"}`, 400)
+	}
+
+	use := func(projectID int64) {
+		t.Helper()
+		send("PATCH", "/api/board/settings", fmt.Sprintf(`{"activeProjectId":%d}`, projectID), 200)
+	}
+	use(p2)
+	added := id(send("POST", "/api/labels", `{"name":"added","color":"#ef4444"}`, 201)).ID
+	if got := send("GET", "/api/labels", "", 200); !strings.Contains(got, `"added"`) || got != send("GET", second, "", 200) {
+		t.Errorf("labels after changing the active project = %s", got)
+	}
+	send("DELETE", fmt.Sprintf("/api/labels/%d", added), "", 204)
+	use(1)
+
+	item := id(send("POST", "/api/items", fmt.Sprintf(`{"title":"x","columnId":1,"projectId":1,"labelIds":[%d]}`, a), 201)).ID
+	inB := id(send("POST", "/api/items", fmt.Sprintf(`{"title":"y","columnId":1,"projectId":%d,"labelIds":[%d]}`, p2, b), 201)).ID
+	path := fmt.Sprintf("/api/items/%d", item)
+	for _, bad := range []struct{ method, path, body string }{
+		{"POST", "/api/items", fmt.Sprintf(`{"title":"x","columnId":1,"projectId":1,"labelIds":[%d]}`, b)},
+		{"PATCH", path, fmt.Sprintf(`{"labelIds":[%d]}`, b)},
+		{"PATCH", path, fmt.Sprintf(`{"projectId":%d,"labelIds":[%d]}`, p2, a)},
+	} {
+		if got := send(bad.method, bad.path, bad.body, 400); !strings.Contains(got, msgLabelUnknown) {
+			t.Errorf("%s = %s", bad.body, got)
+		}
+	}
+	send("PATCH", fmt.Sprintf("/api/labels/%d", a), `{"name":"Renamed"}`, 200)
+	send("DELETE", fmt.Sprintf("/api/labels/%d", a), "", 204)
+	if got := id(send("GET", fmt.Sprintf("/api/items/%d", inB), "", 200)).Labels; len(got) != 1 || got[0].Name != "bug" {
+		t.Errorf("the label of the other project = %+v", got)
+	}
+
+	for i := 1; i < MaxProjectLabels; i++ {
+		must(m.CreateLabel(t.Context(), p2, LabelInput{Name: fmt.Sprintf("full-%d", i), Color: "#64748b"}))(t)
+	}
+	c := id(send("POST", "/api/labels", `{"name":"new here","color":"#ef4444"}`, 201)).ID
+	send("PATCH", path, fmt.Sprintf(`{"labelIds":[%d]}`, c), 200)
+	if got := send("PATCH", path, fmt.Sprintf(`{"projectId":%d}`, p2), 409); !strings.Contains(got, msgLabelMoveLimit) {
+		t.Errorf("move into a full project = %s", got)
+	}
+}
+
+func TestLabelRoutesWithoutAnyProject(t *testing.T) {
+	m := fresh()
+	session := memberSession(t, m)
+	m.members = map[int64][]int64{}
+	h := NewHandler(m)
+	if w := requestWithCookie(h, "GET", "/api/labels", "", session); w.Code != 200 || strings.TrimSpace(w.Body.String()) != `{"labels":[]}` {
+		t.Errorf("GET = %d %s", w.Code, w.Body)
+	}
+	if w := requestWithCookie(h, "POST", "/api/labels", `{"name":"x","color":"#ef4444"}`, session); w.Code != 400 {
+		t.Errorf("POST = %d %s", w.Code, w.Body)
+	}
+}
