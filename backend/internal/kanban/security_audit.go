@@ -43,16 +43,19 @@ func auditUserCreate(actorID int64, clientIP string, created User) {
 	)
 }
 
-func auditSignUpSuccess(created User, clientIP string) {
-	securityAudit(slog.LevelInfo, "auth.signup", "success",
+// The event of the accounts people create themselves.
+const signUpEvent = "auth.signup"
+
+func auditAccountCreated(event string, created User, clientIP string) {
+	securityAudit(slog.LevelInfo, event, "success",
 		"client_ip", clientIP,
 		"target_user_id", created.ID,
 		"login_name", created.LoginName,
 	)
 }
 
-func auditSignUpRefused(code, clientIP string) {
-	securityAudit(slog.LevelWarn, "auth.signup", "failure", "reason", code, "client_ip", clientIP)
+func auditAccountRefused(event, code, clientIP string) {
+	securityAudit(slog.LevelWarn, event, "failure", "reason", code, "client_ip", clientIP)
 }
 
 // auditUserUpdateIfNeeded emits user.update when a privilege-related field actually changed.

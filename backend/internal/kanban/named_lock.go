@@ -36,3 +36,28 @@ func acquireNamedLock(ctx context.Context, conn *sql.Conn, name string, waitSeco
 		}
 	}, nil
 }
+
+// withNamedLockTx runs fn in a transaction while it holds the named lock, and commits when fn returns
+// nil. It returns errNamedLockBusy when the lock stays taken. The transaction uses the connection of the
+// lock: waiting for a second one could take them all.
+func withNamedLockTx(ctx context.Context, db *sql.DB, name string, waitSeconds int, fn func(*sql.Tx) error) error {
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	release, err := acquireNamedLock(ctx, conn, name, waitSeconds)
+	if err != nil {
+		return err
+	}
+	defer release()
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := fn(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
