@@ -8,6 +8,7 @@
 - ワークスペース内のプロジェクトでボード／バックログの表示を切り替え（ヘッダーで作成・改名・空プロジェクトの削除、詳細から所属移動）。列とその並び順、カードの配置、携帯の画面で最初に開く列はプロジェクトごと
 - プロジェクトごとの参加者（プロジェクト画面の「参加者」で確認・追加・削除。参加していないプロジェクトは見えない。管理者は全プロジェクトを扱える）
 - 会員登録（任意。`SIGNUP_ENABLED=true` のときだけ、誰でもアカウントを作れる。[会員登録](#会員登録)）。管理者以外が作れるプロジェクトは 1 人 3 件まで
+- お試し（任意。`TRIAL_ENABLED=true` のときだけ、誰でもアカウント無しで、見本のデータが入った自分専用の環境を 24 時間使える。[お試し](#お試し)）
 - 任意のステータス列をプロジェクトの末尾へ追加（プロジェクト内で同名不可・1〜60文字）
 - アイテムの追加（追加ダイアログにステータス選択は無く常に Todo）、詳細表示、編集、削除
 - 詳細画面でステータスを選択して移動（移動先列の末尾へ）
@@ -147,6 +148,7 @@ Goの環境変数（ホストで`go run`する場合、ルートの`.env`は自�
 | `ANTHROPIC_MODEL` | 空（`claude-haiku-5-5`。`effort`に対応したモデルのみ） |
 | `AI_CHAT_DAILY_LIMIT` / `AI_FORMAT_DAILY_LIMIT` | `20`（1 人 1 日の「AIに聞く」の件数と、校正・AI 起票の件数。`0` は上限なし。[docs/ai-ops-limits.md](docs/ai-ops-limits.md)） |
 | `SIGNUP_ENABLED` / `SIGNUP_DAILY_LIMIT` | 空（無効）／ `100`（会員登録の可否と、24 時間に登録できる人数。[会員登録](#会員登録)） |
+| `TRIAL_ENABLED` / `TRIAL_DAILY_LIMIT` | 空（無効）／ `50`（お試しの可否と、24 時間に始められる数。[お試し](#お試し)） |
 | `AI_RATE_LIMIT_PER_MINUTE` ほか | 既定オフ／長さ・maxTokens 上書きは [docs/ai-ops-limits.md](docs/ai-ops-limits.md) |
 | `ATTACHMENT_GCS_BUCKET` | 空（未設定なら画像・動画のアップロードは503。ローカルテストは MemoryBlobStorage）。Cloud Run では `deploy-gcp.sh` が作成・権限付与・設定する（詳細はスクリプトの冒頭） |
 
@@ -374,11 +376,11 @@ docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysqldump
 
 URLは起動時に `backend/internal/kanban/pr_link.go` が準備する補助表 `item_pr_links` に保存します（1アイテム複数行）。既存のアイテム・番号は変更しません。既存DBの更新では、APIを停止してバックアップを取り、新しいAPIとWebへ切り替えてください。起動時に旧スキーマ（1アイテム1行）から自動移行します。MySQLボリュームの削除や再初期化は不要です。古いAPIに戻してもURLデータは補助表に残りますが、古い画面では表示できません。
 
-更新前のバックアップから復元する場合は、ダンプに含まれない補助表が取り残されないよう、復元の前にAPIを止めて補助表を削除してください。取り残された行は、復元で戻ったアイテムやその後に作ったアイテムと内部IDが重なり、別のアイテムにPR URLや番号が付くおそれがあります。`project_members`（プロジェクトの参加者）と`user_active_projects`（利用者ごとの使用中のプロジェクト）、`user_ai_daily_usage`（利用者ごとのAIの今日の件数）、`user_signups`（自分で登録した利用者）、`user_oauth_accounts`（Apple と X のアカウントの連携）に残った行も、内部IDが重なった別のプロジェクトや利用者に適用されるおそれがあります。`project_board_settings`（プロジェクトごとの表示の設定）、`user_list_filters`（絞り込み）、`user_header_menus`（ヘッダーメニュー）に行が残ると、復元した設定より優先されます。更新後に保存したPR URLは失われ、番号は次のAPI起動時に作成日時・内部ID順で採番し直されます。
+更新前のバックアップから復元する場合は、ダンプに含まれない補助表が取り残されないよう、復元の前にAPIを止めて補助表を削除してください。取り残された行は、復元で戻ったアイテムやその後に作ったアイテムと内部IDが重なり、別のアイテムにPR URLや番号が付くおそれがあります。`project_members`（プロジェクトの参加者）と`user_active_projects`（利用者ごとの使用中のプロジェクト）、`user_ai_daily_usage`（利用者ごとのAIの今日の件数）、`user_signups`（自分で登録した利用者）、`user_oauth_accounts`（Apple と X のアカウントの連携）に残った行も、内部IDが重なった別のプロジェクトや利用者に適用されるおそれがあります。`trial_users`（お試しの利用者）に行が残ると、内部IDが重なった本物の利用者が、お試しとして消されるおそれがあります。`project_board_settings`（プロジェクトごとの表示の設定）、`user_list_filters`（絞り込み）、`user_header_menus`（ヘッダーメニュー）に行が残ると、復元した設定より優先されます。更新後に保存したPR URLは失われ、番号は次のAPI起動時に作成日時・内部ID順で採番し直されます。
 
 ```sh
 docker compose stop api
-docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --default-character-set=utf8mb4 -uroot "$MYSQL_DATABASE" -e "SET FOREIGN_KEY_CHECKS=0; DROP TABLE IF EXISTS item_history, item_pr_links, item_numbers, item_number_sequence, project_members, user_active_projects, user_ai_daily_usage, user_signups, user_oauth_accounts, project_board_settings, user_list_filters, user_header_menus;"'
+docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --default-character-set=utf8mb4 -uroot "$MYSQL_DATABASE" -e "SET FOREIGN_KEY_CHECKS=0; DROP TABLE IF EXISTS item_history, item_pr_links, item_numbers, item_number_sequence, project_members, user_active_projects, user_ai_daily_usage, user_signups, trial_users, user_oauth_accounts, project_board_settings, user_list_filters, user_header_menus;"'
 docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --default-character-set=utf8mb4 -uroot' < backups/<更新前のダンプ>.sql
 docker compose start api
 ```
@@ -528,6 +530,9 @@ export ADMIN_INITIAL_PASSWORD='STRONG_ADMIN_INITIAL_PASSWORD'  # 初期 admin。
 # 任意: 会員登録を有効にするときだけ（先に「会員登録」の節を読む）。渡さずにデプロイすると無効に戻る
 # export SIGNUP_ENABLED=true
 # export SIGNUP_DAILY_LIMIT=100
+# 任意: お試しを有効にするときだけ（先に「お試し」の節を読む）。渡さずにデプロイすると無効に戻り、使っている途中のお試しも止まる
+# export TRIAL_ENABLED=true
+# export TRIAL_DAILY_LIMIT=50
 # 任意: SM リソース名の上書き
 # export SECRET_ID_DB_PASSWORD=...
 # export SECRET_ID_ADMIN_INITIAL_PASSWORD=...
@@ -566,7 +571,7 @@ gcloud projects get-iam-policy "$GCP_PROJECT" \
 #   --filter="bindings.role:roles/secretmanager.secretAccessor AND bindings.members:serviceAccount:${RUNTIME_SA}"
 ```
 
-アーカイブ・ゴミ箱 purge・セッション purge・recurring run の Cloud Scheduler ジョブは、デプロイ時には作成・実行されません。ゴミ箱 purge のジョブは、ゴミ箱の一覧が削除をしないため、実質必須です（#130）。セッション purge（`POST /api/sessions/purge`、ensure-sessions-purge-scheduler.sh、既定 03:20 Asia/Tokyo）はログイン時の機会削除もあるため必須ではありませんが、ログインが稀な環境では推奨です。 AIチャット未リンク画像 purge（`POST /api/ai-chat-images/purge`、ensure-ai-chat-images-purge-scheduler.sh、既定 03:40 Asia/Tokyo、TTL 24h）はログイン時掃除が無いため推奨です。ほかのジョブは必要なものだけ、デプロイ後に同じ `GCP_PROJECT` / `GCP_REGION` と Cloud Run の `SCHEDULER_JOB_TOKEN`、`PUBLIC_ORIGIN` を設定して個別スクリプトを実行してください（各 ensure スクリプト先頭でも `cloudscheduler.googleapis.com` を enable します。§1 の一覧は初回セットアップ用）。アーカイブは毎日 03:30（Asia/Tokyo）です。ゴミ箱 purge のジョブが無い環境では、保持期間（30 日）を過ぎた行は一覧に出なくなりますが、DB と添付の実体には残ります（ゴミ箱の一覧は読み取りだけで、削除しません）。
+アーカイブ・ゴミ箱 purge・セッション purge・recurring run の Cloud Scheduler ジョブは、デプロイ時には作成・実行されません。ゴミ箱 purge のジョブは、ゴミ箱の一覧が削除をしないため、実質必須です（#130）。セッション purge（`POST /api/sessions/purge`、ensure-sessions-purge-scheduler.sh、既定 03:20 Asia/Tokyo）はログイン時の機会削除もあるため必須ではありませんが、ログインが稀な環境では推奨です。 AIチャット未リンク画像 purge（`POST /api/ai-chat-images/purge`、ensure-ai-chat-images-purge-scheduler.sh、既定 03:40 Asia/Tokyo、TTL 24h）はログイン時掃除が無いため推奨です。お試しの purge（`POST /api/trials/purge`、ensure-trials-purge-scheduler.sh、既定 毎時 10 分）は、`TRIAL_ENABLED=true` にするなら必須です（[お試し](#お試し)）。ほかのジョブは必要なものだけ、デプロイ後に同じ `GCP_PROJECT` / `GCP_REGION` と Cloud Run の `SCHEDULER_JOB_TOKEN`、`PUBLIC_ORIGIN` を設定して個別スクリプトを実行してください（各 ensure スクリプト先頭でも `cloudscheduler.googleapis.com` を enable します。§1 の一覧は初回セットアップ用）。アーカイブは毎日 03:30（Asia/Tokyo）です。ゴミ箱 purge のジョブが無い環境では、保持期間（30 日）を過ぎた行は一覧に出なくなりますが、DB と添付の実体には残ります（ゴミ箱の一覧は読み取りだけで、削除しません）。
 
 `SCHEDULER_JOB_TOKEN` は **32 バイト以上**（空白なし）が必須です。`openssl rand -hex 32` で作れます。短い値だとサーバーが起動に失敗し、`deploy-gcp.sh` と ensure スクリプトは gcloud を呼ぶ前に止まります（#337）。既存の Secret Manager の値が短くないかは、値を表示せずに長さだけで確かめます（32 より小さければ新しい版を作ってから再デプロイ）。
 
@@ -753,3 +758,44 @@ FROM user_signups s JOIN users u ON u.id = s.user_id ORDER BY s.created_at;
 1. `SIGNUP_ENABLED` を外してデプロイし、登録を止める。
 2. 登録した人を無効にする: `UPDATE users SET disabled = 1 WHERE id IN (SELECT user_id FROM user_signups);`
 3. 前の版へ戻す。
+
+### お試し
+
+`TRIAL_ENABLED=true` にすると、ログイン画面に「登録せずに試す」が出て、誰でもアカウント無しで試せます。押すたびに、その人専用の一時的な利用者と見本のプロジェクトを作り、24 時間で消します。既定は無効です。会員登録やほかのログインの設定とは関係なく使えます。
+
+有効にする手順:
+
+1. `TRIAL_ENABLED=true` を渡して `scripts/deploy-gcp.sh` を実行する。環境変数はデプロイのたびに置き換わるので、有効にしておく間は毎回渡す。
+2. 掃除のジョブを作る。画面で「24時間で消えます」と案内するので、**必ず**作る。ほかの定期ジョブと同じ `SCHEDULER_JOB_TOKEN` が Cloud Run に設定されていることを確かめ、同じ値を `export` してから実行する（取り出し方は、上の Cloud Scheduler の説明にある）。
+
+   ```sh
+   GCP_PROJECT=... PUBLIC_ORIGIN="$SERVICE_URL" ./scripts/ensure-trials-purge-scheduler.sh
+   ```
+
+始められるのは、24 時間で、同じ接続元から 5 回、全体で 50 回（`TRIAL_DAILY_LIMIT`、1〜1000）までです。1 つのお試しで、変更は 500 回、AI は合わせて 3 回までです。
+
+お試しでは、添付と画像の追加、参加者の追加、API キー、外部アカウントの連携、パスワードの変更、リンクと PR のタイトルの取得、共通のコマンドのテンプレート、AI の全体の使用量は使えません。定期ルールと毎週のスプリントは設定できますが、実行はしません。お試しの利用者とそのプロジェクトは、管理者の一覧や検索には出ません。
+
+**公開する前に決めること。**
+
+- AI の費用: AI への依頼は、最大で 1 日に 150 件（50 × 3）増えます。全体の上限は累計で、ほかの利用者と共通です。お試しの依頼で使い切ると、全員の AI が止まります。
+- 接続元の数え方: 学校や会社などの 1 つの回線からは、24 時間で 6 人目から始められません。
+
+調べるとき（順に、始めた日ごとの数、期限を 2 時間以上過ぎて残っている数、AI を使った回数）:
+
+```sql
+SELECT DATE(created_at) AS day_utc, COUNT(*) FROM trial_users GROUP BY day_utc ORDER BY day_utc;
+SELECT COUNT(*) FROM trial_users WHERE expires_at < UTC_TIMESTAMP() - INTERVAL 2 HOUR;
+SELECT COALESCE(SUM(used), 0) FROM user_ai_daily_usage WHERE kind = 'trial';
+```
+
+消したお試しは数に入りません。2 つ目が 0 でなければ、掃除のジョブが動いているかを確かめてください。
+
+止めるときは、`TRIAL_ENABLED` を外してデプロイします。使っている途中のお試しもすぐに止まり、次の掃除で、期限を待たずにすべて消えます。
+
+この機能より前の版へ戻すときは、次の順に行います。前の版には、お試しの期限と制限が無く、お試しのプロジェクトが管理者の一覧に出ます。
+
+1. `TRIAL_ENABLED` を外してデプロイする。
+2. `POST /api/trials/purge` を呼び（掃除のジョブを手動で実行する）、`SELECT COUNT(*) FROM trial_users;` が 0 になったことを確かめる。
+3. 掃除のジョブ（`scrum-board-trials-purge`）を止める。前の版には、この経路が無い。
+4. 前の版へ戻す。

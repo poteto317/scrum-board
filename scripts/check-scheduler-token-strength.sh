@@ -2,7 +2,7 @@
 # Fail if a script that wires SCHEDULER_JOB_TOKEN into Cloud Scheduler or Secret Manager (#337) stops
 # rejecting a weak token before it touches gcloud/docker. The server refuses to start with a token under
 # 32 bytes, so a short value would otherwise only fail after the deploy.
-# Runs the 5 ensure-*-scheduler.sh scripts and deploy-gcp.sh against stubbed gcloud/docker/openssl:
+# Runs the 6 ensure-*-scheduler.sh scripts and deploy-gcp.sh against stubbed gcloud/docker/openssl:
 #   (a) a 31-byte token exits non-zero with the fixed strength message, and never prints the value
 #   (b) no stub is called
 #   (c) a 32-byte token does not get the strength message, and the script goes on to its next step
@@ -19,7 +19,7 @@ fail() {
   exit 1
 }
 
-SCRIPTS="ensure-trash-purge-scheduler.sh ensure-sessions-purge-scheduler.sh ensure-ai-chat-images-purge-scheduler.sh ensure-archive-scheduler.sh ensure-recurring-run-scheduler.sh deploy-gcp.sh"
+SCRIPTS="ensure-trash-purge-scheduler.sh ensure-sessions-purge-scheduler.sh ensure-ai-chat-images-purge-scheduler.sh ensure-trials-purge-scheduler.sh ensure-archive-scheduler.sh ensure-recurring-run-scheduler.sh deploy-gcp.sh"
 for s in $SCRIPTS; do
   [ -f "$ROOT/scripts/$s" ] || fail "missing scripts/$s"
 done
