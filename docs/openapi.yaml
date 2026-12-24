@@ -1740,7 +1740,7 @@ paths:
                   items:
                     type: integer
                     minimum: 1
-                  description: 付与するラベル ID の配列（生配列は最大 64 件、重複除去後最大 20 件）
+                  description: 付与するラベル ID の配列。アイテムのプロジェクトのラベルだけを指定できる（生配列は最大 64 件、重複除去後最大 20 件）
               additionalProperties: false
   /api/items/by-number/{number}:
     get:
@@ -3086,6 +3086,7 @@ paths:
     patch:
       summary: アイテム部分更新
       operationId: patch_api_items_id
+      description: projectId を変えると、labelIds を省いたときは、付いているラベルを移動先の同じ名前のラベルに替える（無ければ同じ名前と色で作る）。
       responses:
         '200':
           description: 更新後のアイテム
@@ -3118,7 +3119,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '409':
-          description: アーカイブ済みアイテムなど状態上編集できない場合
+          description: アーカイブ済みアイテムなど状態上編集できない場合。移動でラベルを作ると、移動先が 200 件を超える場合
           content:
             application/json:
               schema:
@@ -3166,7 +3167,7 @@ paths:
                   items:
                     type: integer
                     minimum: 1
-                  description: 更新後のラベル ID の配列（生配列は最大 64 件、重複除去後最大 20 件、空配列で全解除）
+                  description: 更新後のラベル ID の配列。アイテムのプロジェクト（projectId も送るなら移動先）のラベルだけを指定できる（生配列は最大 64 件、重複除去後最大 20 件、空配列で全解除）
               additionalProperties: false
               description: ACL キーは不可（専用 /acl）。空オブジェクトは 400。
     delete:
@@ -3314,7 +3315,15 @@ paths:
     get:
       summary: ラベル一覧取得
       operationId: get_api_labels
-      description: ワークスペース全体で共有されるラベル定義を ID 昇順で返す（最大 200 件）。
+      description: プロジェクトのラベル定義を ID 昇順で返す。使えるプロジェクトが無い利用者が projectId を省くと空の一覧を返す。
+      parameters:
+      - name: projectId
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+        description: ラベルのプロジェクト。省略すると使用中のプロジェクト。
       responses:
         '200':
           description: 成功
@@ -3329,6 +3338,12 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/Label'
+        '400':
+          description: projectId が不正、または使えないプロジェクト
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '401':
           description: 未認証
           content:
@@ -3341,7 +3356,15 @@ paths:
     post:
       summary: ラベル作成
       operationId: post_api_labels
-      description: 新しいラベルを作成する。空白圧縮・制御文字拒否のうえ最大 40 スカラー、色は `#rrggbb`（小文字正規化）。同名（正規化キー一致）は 409、上限 200 件超過も 409。
+      description: プロジェクトに新しいラベルを作成する。空白圧縮・制御文字拒否のうえ最大 40 スカラー、色は `#rrggbb`（小文字正規化）。同じプロジェクトの同名（正規化キー一致）は 409、プロジェクトごとの上限 200 件超過も 409。
+      parameters:
+      - name: projectId
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+        description: ラベルのプロジェクト。省略すると使用中のプロジェクト。
       responses:
         '201':
           description: 作成されたラベル
@@ -3350,7 +3373,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Label'
         '400':
-          description: 不正な入力
+          description: 不正な入力。projectId が不正か、使えないプロジェクトの場合と、使えるプロジェクトが無いのに省いた場合を含む
           content:
             application/json:
               schema:
@@ -3390,7 +3413,7 @@ paths:
     patch:
       summary: ラベル更新
       operationId: patch_api_labels_id
-      description: ラベルの名前・色を部分更新する。空オブジェクトや null は 400。
+      description: ラベルの名前・色を部分更新する。ラベルのプロジェクトの参加者と管理者が使える。空オブジェクトや null は 400。
       parameters:
       - name: id
         in: path
@@ -3418,7 +3441,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '404':
-          description: ラベルが見つからない
+          description: ラベルが見つからない（使えないプロジェクトのラベルを含む）
           content:
             application/json:
               schema:
@@ -3472,7 +3495,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '404':
-          description: ラベルが見つからない
+          description: ラベルが見つからない（使えないプロジェクトのラベルを含む）
           content:
             application/json:
               schema:
@@ -3838,7 +3861,7 @@ paths:
     delete:
       summary: プロジェクト削除
       operationId: delete_api_projects_id
-      description: 作成者と管理者だけが削除できる。
+      description: 作成者と管理者だけが削除できる。プロジェクトのラベルも消える。
       responses:
         '204':
           description: 削除成功（本文なし）
@@ -4244,6 +4267,7 @@ paths:
         （`search_items`: キーワード・ステータス・ラベル等でアイテム検索、`get_item`: ラベルを含むアイテムを開く）で調べてから答える。既定ではツールの対象は URL のプロジェクトに限り、
         呼び出したユーザーが閲覧できるアイテムだけを返す（ゴミ箱は対象外、アーカイブ済みは含む）。
         `crossProjectSearch: true` のとき、読取ツールだけをアイテム単位の `CanView` を満たす全プロジェクトへ広げる（提案・適用・会話所属は URL プロジェクトのまま）。
+        `search_items` のラベルは名前で指定する。指定できるのは、検索するプロジェクトにあるラベルの名前。
         保存するのは、ユーザーのメッセージと最後の回答だけ。失敗したときは履歴に足さない。アイテムは書き換えない。
 
         `focusItemNumber` は、アイテム詳細から送るときに付ける。URL プロジェクトの番号で引けて、呼び出したユーザーが閲覧できるときだけ、
