@@ -322,6 +322,63 @@ paths:
                   url: {type: string}
         '401': {description: ログインが必要}
         '503': {description: GitHub未設定}
+  /api/auth/apple/start:
+    get:
+      operationId: get_api_auth_apple_start
+      summary: Appleログインを開始する
+      security: []
+      parameters:
+      - {name: returnUrl, in: query, required: false, schema: {type: string, maxLength: 512}}
+      responses:
+        '302': {description: stateのCookieを付けてAppleの認可画面へ}
+        '503': {description: Apple未設定}
+  /api/auth/apple/callback:
+    get:
+      operationId: get_api_auth_apple_callback
+      summary: Appleの認可結果を受けてログインまたは連携を完了する
+      security: []
+      parameters:
+      - {name: code, in: query, required: false, schema: {type: string}}
+      - {name: state, in: query, required: false, schema: {type: string}}
+      - {name: error, in: query, required: false, schema: {type: string}}
+      responses:
+        '302': {description: 常に画面へリダイレクトする。結果はクエリのappleで伝える}
+  /api/users/me/apple:
+    get:
+      operationId: get_api_users_me_apple
+      summary: 本人のApple連携状態を取得する
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: 連携状態
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [linked]
+                properties:
+                  linked: {type: boolean}
+        '401': {description: ログインが必要}
+        '503': {description: Apple未設定}
+  /api/users/me/apple/start:
+    post:
+      operationId: post_api_users_me_apple_start
+      summary: 本人のApple連携を開始する
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: stateのCookieを付けて認可画面のURLを返す
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url]
+                properties:
+                  url: {type: string}
+        '401': {description: ログインが必要}
+        '503': {description: Apple未設定}
   /api/auth/firebase:
     post:
       summary: Firebase ID トークン交換（セッション Cookie 発行）
@@ -4907,7 +4964,7 @@ paths:
       responses:
         '200':
           description: >-
-            成功。Google 設定時のみ `googleClientId`、GitHub ログイン設定時のみ `githubLogin: true`、会員登録が有効なときのみ `signup: true` を返す。`publicOrigin` に加え、FIREBASE_API_KEY / FIREBASE_AUTH_DOMAIN / FIREBASE_PROJECT_ID
+            成功。Google 設定時のみ `googleClientId`、GitHub ログイン設定時のみ `githubLogin: true`、Apple ログイン設定時のみ `appleLogin: true`、会員登録が有効なときのみ `signup: true` を返す。`publicOrigin` に加え、FIREBASE_API_KEY / FIREBASE_AUTH_DOMAIN / FIREBASE_PROJECT_ID
             が揃うときだけ `firebase: { apiKey, authDomain, projectId }` を含む（欠けるときはキー省略）。
           content:
             application/json:
