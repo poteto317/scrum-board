@@ -1,4 +1,4 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { defer, EMPTY, Observable, Subject, forkJoin, throwError } from 'rxjs';
 import { catchError, map, tap } from 'rxjs';
 import { Api } from './api';
@@ -44,6 +44,8 @@ export class ProjectSession {
   readonly activeId = signal<number | null>(null);
   /** True after the first successful load (projects + activeId hydrate). */
   readonly bootstrapped = signal(false);
+  /** True once the load has shown that the user has no project. A failed load is not "none" (L-001). */
+  readonly hasNoProjects = computed(() => this.bootstrapped() && this.projects().length === 0);
   /** True from the start of a project switch until board/backlog reload ends. */
   readonly switching = signal(false);
   /**
@@ -55,7 +57,8 @@ export class ProjectSession {
   readonly error = signal('');
   /**
    * True while `activeId` was set from a board URL deep link without PATCH.
-   * Poll / board GET must use `activeId`; syncActiveFromBoard must not rewind.
+   * Poll / board GET must use `activeId`; syncActiveFromBoard must not rewind,
+   * except for 0 (no usable project), which clears it.
    */
   readonly ephemeralActiveView = signal(false);
 
@@ -81,12 +84,17 @@ export class ProjectSession {
    * 既に正の `activeId` があるとき、欠落ではクリアしない（起動の二重 GET で消さない）。
    * `switching` 中は no-op（L-860）: switchTo 直後の遅延 GET が旧 activeProjectId で巻き戻さない。
    * GET 成功＝常に active 反映、ではない。
+   * サーバの 0 は欠落と違い「使えるプロジェクトが無い」なので、一覧ごと空にする。
    */
   syncActiveFromBoard(activeProjectId: unknown, clearIfMissing = false): void {
-    if (this.ephemeralActiveView()) return;
     // While switchTo is in flight, a late board GET (initial load / poll) must not
     // rewind activeId to the previous project (L-860 / deep-link race).
     if (this.switching()) return;
+    if (activeProjectId === 0) {
+      this.enterNoProjects();
+      return;
+    }
+    if (this.ephemeralActiveView()) return;
     const next = parseActiveProjectId(activeProjectId);
     if (next != null) {
       this.activeId.set(next);
@@ -98,6 +106,14 @@ export class ProjectSession {
     this.activeId.set(null);
   }
 
+  private enterNoProjects(): void {
+    this.projects.set([]);
+    this.activeId.set(null);
+    this.ephemeralActiveView.set(false);
+    // The view that would call endSwitch() is removed together with the last project.
+    this.switching.set(false);
+  }
+
   load(): void {
     const generation = ++this.loadGeneration;
     forkJoin({
@@ -106,9 +122,17 @@ export class ProjectSession {
     }).subscribe({
       next: ({ projects, meta }) => {
         if (generation !== this.loadGeneration) return;
-        // Resolve activeId before projects; header select mounts only after bootstrapped.
-        this.syncActiveFromBoard(normalizeBoardMeta(meta).settings.activeProjectId, true);
-        this.projects.set(sortProjects(projects.projects ?? []));
+        const list = sortProjects(projects.projects ?? []);
+        if (list.length === 0) {
+          this.enterNoProjects();
+        } else {
+          // Resolve activeId before projects; header select mounts only after bootstrapped.
+          // The list decides "none" here. Parse first, so that a 0 from the separate meta GET
+          // counts as missing and does not empty the list.
+          const metaActiveId = normalizeBoardMeta(meta).settings.activeProjectId;
+          this.syncActiveFromBoard(parseActiveProjectId(metaActiveId), true);
+          this.projects.set(list);
+        }
         this.bootstrapped.set(true);
         this.error.set('');
       },
