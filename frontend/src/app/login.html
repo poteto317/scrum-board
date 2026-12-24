@@ -4,9 +4,9 @@
     <h1>ログイン<span class="heading-dot">.</span></h1>
     <p class="login-lead">
       @if (useFirebase) {
-        Firebase アカウント（メール＋パスワード）でサインインしてください。
+        Firebase アカウント（メール＋パスワード）でログインしてください。
       } @else {
-        アプリ用のアカウントでサインインしてください。
+        アプリ用のアカウントでログインしてください。
       }
     </p>
     @if (configLoaded()) {
@@ -30,14 +30,14 @@
         }
         <button class="primary" type="submit" [disabled]="submitting()">ログイン</button>
       </form>
-      @if (githubLogin()) {
+      @for (provider of oauthLogins(); track provider.key) {
         <button
           type="button"
-          class="secondary github-login"
+          class="secondary oauth-login"
           [disabled]="submitting()"
-          (click)="loginWithGitHub()"
+          (click)="loginWith(provider)"
         >
-          GitHub でログイン
+          {{ provider.loginLabel }}
         </button>
       }
       @if (googleClientId(); as clientId) {
