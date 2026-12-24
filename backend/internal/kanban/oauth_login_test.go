@@ -373,6 +373,29 @@ func TestOAuthLinkThenLogin(t *testing.T) {
 	})
 }
 
+func TestOAuthLinkEndsWithTheSession(t *testing.T) {
+	forEachOAuthCase(t, func(t *testing.T, c oauthCase) {
+		serve, sessionEnds := c.serve, false
+		c.serve = func(o *oauthTest, w http.ResponseWriter, r *http.Request) {
+			if sessionEnds { // a logout while the provider is being called
+				if err := o.repo.DeleteSession(r.Context(), HandlerTestSessionID); err != nil {
+					t.Error(err)
+				}
+			}
+			serve(o, w, r)
+		}
+		o := newOAuthTest(t, c)
+		f := o.start(t, HandlerTestSessionID)
+		sessionEnds = true
+		if _, to := o.callback(f.good(), HandlerTestSessionID, f.cookie); to != c.linkFailed || o.calls == 0 {
+			t.Fatal(to, o.calls)
+		}
+		if len(o.repo.githubIDs)+len(o.repo.oauthSubjects) != 0 {
+			t.Fatal("linked", o.repo.githubIDs, o.repo.oauthSubjects)
+		}
+	})
+}
+
 // The stored provider names are in people's links and in the README's SQL.
 func TestOAuthStoredProviderNames(t *testing.T) {
 	subjects := map[string]string{"apple": "001.Abc", "x": "42"}

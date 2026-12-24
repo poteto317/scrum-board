@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"time"
 )
 
 // errOAuthLinkConflict: the user or the outside account is linked already.
@@ -132,12 +133,10 @@ func (o oauthLogin) callback(w http.ResponseWriter, r *http.Request) {
 		reject()
 		return
 	}
-	var linkTo User
 	if link {
-		// Anyone can make up a session and its state cookie, so look the user up before calling the
-		// provider: X charges for each lookup.
-		var err error
-		if linkTo, err = o.repo.UserBySessionID(r.Context(), session, now); err != nil {
+		// Anyone can make up a session and its state cookie, so check it before calling the provider:
+		// X charges for each lookup. linkAccount checks again, as the session can end meanwhile.
+		if _, err := o.repo.UserBySessionID(r.Context(), session, now); err != nil {
 			finish("failed")
 			return
 		}
@@ -149,7 +148,7 @@ func (o oauthLogin) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if link {
-		finish(o.linkAccount(r, linkTo.ID, subject))
+		finish(o.linkAccount(r, session, subject, now))
 		return
 	}
 	user, err := p.accounts.user(r.Context(), subject)
@@ -179,10 +178,14 @@ func loginLocation(returnURL string) string {
 	return "/login?returnUrl=" + url.QueryEscape(returnURL)
 }
 
-// linkAccount links the outside account to the user and returns the result to show.
-func (o oauthLogin) linkAccount(r *http.Request, userID int64, subject string) string {
+// linkAccount links the outside account to the session's user and returns the result to show.
+func (o oauthLogin) linkAccount(r *http.Request, session, subject string, now time.Time) string {
 	p := o.provider
-	err := p.accounts.link(r.Context(), userID, subject)
+	actor, err := o.repo.UserBySessionID(r.Context(), session, now)
+	if err != nil {
+		return "failed"
+	}
+	err = p.accounts.link(r.Context(), actor.ID, subject)
 	if errors.Is(err, errOAuthLinkConflict) {
 		return "conflict"
 	}
@@ -191,6 +194,6 @@ func (o oauthLogin) linkAccount(r *http.Request, userID int64, subject string) s
 		return "failed"
 	}
 	p.attempts.RecordSuccess("", clientIP(r))
-	securityAudit(slog.LevelInfo, p.key+".link", "success", "actor_user_id", userID, "client_ip", clientIP(r))
+	securityAudit(slog.LevelInfo, p.key+".link", "success", "actor_user_id", actor.ID, "client_ip", clientIP(r))
 	return "linked"
 }
