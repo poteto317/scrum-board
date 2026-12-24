@@ -205,6 +205,10 @@ curl --fail-with-body -b 'sb_session=SESSION_ID' \
 
 `GET /api/public-config` の `appleLogin` が `true` のときに使えます。経路と動きは GitHub と同じで、パスとクエリの `github` を `apple` に置き換えます。連携の開始が返す `url` に、アカウントを選ばせる指定はありません。
 
+### X アカウント連携
+
+`GET /api/public-config` の `xLogin` が `true` のときに使えます。経路と動きは GitHub と同じで、パスとクエリの `github` を `x` に置き換えます。連携の開始が返す `url` に、アカウントを選ばせる指定はありません。
+
 ### Google アカウント連携
 
 `GET /api/public-config` の `googleClientId` がある場合に Google Identity Services を使用します。各 GET の直後に、応答の `nonce` を指定して取得した Google ID トークンを同じブラウザから `{"idToken":"…"}` として POST します。チャレンジは5分間有効です。失敗時は再取得してください。
