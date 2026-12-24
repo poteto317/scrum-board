@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Api } from './api';
 import { App } from './app';
 import { AuthSession } from './auth-session';
+import { ProjectSession } from './project-session';
 import { HeaderMenu } from './header-menu.component';
 
 @Component({ standalone: true, template: '' })
@@ -117,6 +118,24 @@ describe('HeaderMenu component', () => {
     const group = f.nativeElement.querySelector('[aria-label="メニュー設定"]');
     expect(group?.getAttribute('role')).toBe('group');
     expect(group?.querySelector('input[type="checkbox"]')).toBeTruthy();
+  });
+
+  it('cannot change the settings while there is no project to save them for', () => {
+    const { f } = setup();
+    trigger(f).click();
+    f.detectChanges();
+    const settingsBtn = [...f.nativeElement.querySelectorAll('[role="menuitem"]')].find(
+      (el: Element) => el.textContent?.includes('メニュー設定'),
+    ) as HTMLButtonElement;
+    settingsBtn.click();
+    const box = () => f.nativeElement.querySelector('input[type="checkbox"]') as HTMLInputElement;
+    const projects = TestBed.inject(ProjectSession);
+    projects.activeId.set(1);
+    f.detectChanges();
+    expect(box().disabled).toBe(false);
+    projects.clearSubjectState();
+    f.detectChanges();
+    expect(box().disabled).toBe(true);
   });
 
   it('settings list CSS resets global form styles on labels and checkboxes (card143)', () => {

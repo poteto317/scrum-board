@@ -6,6 +6,7 @@ import {
   HEADER_MENU_LOAD_FAILURE,
   HeaderMenuSession,
 } from './header-menu-session';
+import { ProjectSession } from './project-session';
 
 const emptyWs = {
   board: { hiddenIds: [] as string[] },
@@ -21,6 +22,7 @@ describe('HeaderMenuSession', () => {
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting()],
     });
+    TestBed.inject(ProjectSession).activeId.set(1);
     session = TestBed.inject(HeaderMenuSession);
     http = TestBed.inject(HttpTestingController);
   });
@@ -33,7 +35,7 @@ describe('HeaderMenuSession', () => {
 
   it('loads all pageKinds into drafts', () => {
     session.load();
-    http.expectOne('/api/header-menu').flush({
+    http.expectOne('/api/header-menu?projectId=1').flush({
       board: { hiddenIds: ['open_trash'] },
       backlog: { hiddenIds: [] },
       itemDetail: { hiddenIds: ['item_history'] },
@@ -45,7 +47,7 @@ describe('HeaderMenuSession', () => {
 
   it('sets loadError on GET failure', () => {
     session.load();
-    http.expectOne('/api/header-menu').flush({ message: 'x' }, { status: 500, statusText: 'err' });
+    http.expectOne('/api/header-menu?projectId=1').flush({ message: 'x' }, { status: 500, statusText: 'err' });
     expect(session.loadError()).toBe(HEADER_MENU_LOAD_FAILURE);
     expect(session.pagePrefs('board').hiddenIds).toEqual([]);
   });
@@ -53,10 +55,10 @@ describe('HeaderMenuSession', () => {
   it('debounces PUT with all three keys', async () => {
     vi.useFakeTimers();
     session.load();
-    http.expectOne('/api/header-menu').flush(emptyWs);
+    http.expectOne('/api/header-menu?projectId=1').flush(emptyWs);
     session.setHidden('board', 'open_projects', true);
     await vi.advanceTimersByTimeAsync(300);
-    const req = http.expectOne('/api/header-menu');
+    const req = http.expectOne('/api/header-menu?projectId=1');
     expect(req.request.method).toBe('PUT');
     expect(req.request.body).toEqual({
       board: { hiddenIds: ['open_projects'] },
@@ -71,14 +73,14 @@ describe('HeaderMenuSession', () => {
   it('keeps hidden ids that are no longer in the catalog when saving again', async () => {
     vi.useFakeTimers();
     session.load();
-    http.expectOne('/api/header-menu').flush({
+    http.expectOne('/api/header-menu?projectId=1').flush({
       board: { hiddenIds: ['open_archive', 'open_recurring'] },
       backlog: { hiddenIds: [] },
       itemDetail: { hiddenIds: [] },
     });
     session.setHidden('board', 'open_projects', true);
     await vi.advanceTimersByTimeAsync(300);
-    const req = http.expectOne('/api/header-menu');
+    const req = http.expectOne('/api/header-menu?projectId=1');
     expect(req.request.body.board.hiddenIds).toEqual([
       'open_archive',
       'open_recurring',
@@ -91,13 +93,13 @@ describe('HeaderMenuSession', () => {
     vi.useFakeTimers();
     session.setHidden('board', 'open_projects', true);
     await vi.advanceTimersByTimeAsync(300);
-    http.expectNone('/api/header-menu');
+    http.expectNone('/api/header-menu?projectId=1');
   });
 
   it('PUT failure reverts to confirmed', async () => {
     vi.useFakeTimers();
     session.load();
-    http.expectOne('/api/header-menu').flush({
+    http.expectOne('/api/header-menu?projectId=1').flush({
       board: { hiddenIds: [] },
       backlog: { hiddenIds: [] },
       itemDetail: { hiddenIds: ['item_favorite'] },
@@ -105,7 +107,7 @@ describe('HeaderMenuSession', () => {
     session.setHidden('itemDetail', 'item_favorite', false);
     await vi.advanceTimersByTimeAsync(300);
     http
-      .expectOne('/api/header-menu')
+      .expectOne('/api/header-menu?projectId=1')
       .flush({ message: 'x' }, { status: 500, statusText: 'err' });
     expect(session.pagePrefs('itemDetail').hiddenIds).toEqual(['item_favorite']);
     expect(session.saveError()).not.toBe('');
@@ -115,7 +117,7 @@ describe('HeaderMenuSession', () => {
     vi.useFakeTimers();
     session.setHidden('board', 'open_users', true);
     session.load();
-    http.expectOne('/api/header-menu').flush({
+    http.expectOne('/api/header-menu?projectId=1').flush({
       board: { hiddenIds: [] },
       backlog: { hiddenIds: ['open_trash'] },
       itemDetail: { hiddenIds: [] },
@@ -126,7 +128,7 @@ describe('HeaderMenuSession', () => {
 
   it('ignores stale GET after local edits', () => {
     session.load();
-    const req = http.expectOne('/api/header-menu');
+    const req = http.expectOne('/api/header-menu?projectId=1');
     session.setHidden('backlog', 'open_projects', true);
     req.flush(emptyWs);
     expect(session.pagePrefs('backlog').hiddenIds).toEqual(['open_projects']);
@@ -135,13 +137,13 @@ describe('HeaderMenuSession', () => {
   it('in-flight PUT does not rewind newer draft', async () => {
     vi.useFakeTimers();
     session.load();
-    http.expectOne('/api/header-menu').flush(emptyWs);
+    http.expectOne('/api/header-menu?projectId=1').flush(emptyWs);
     session.setHidden('board', 'open_projects', true);
     await vi.advanceTimersByTimeAsync(300);
-    const first = http.expectOne('/api/header-menu');
+    const first = http.expectOne('/api/header-menu?projectId=1');
     session.setHidden('board', 'open_trash', true);
     await vi.advanceTimersByTimeAsync(300);
-    const second = http.expectOne('/api/header-menu');
+    const second = http.expectOne('/api/header-menu?projectId=1');
     first.flush({
       board: { hiddenIds: ['open_projects'] },
       backlog: emptyWs.backlog,
@@ -158,7 +160,7 @@ describe('HeaderMenuSession', () => {
   it('retryLoad forces GET even when dirty', () => {
     session.setHidden('board', 'open_projects', true);
     session.retryLoad();
-    http.expectOne('/api/header-menu').flush({
+    http.expectOne('/api/header-menu?projectId=1').flush({
       board: { hiddenIds: [] },
       backlog: emptyWs.backlog,
       itemDetail: emptyWs.itemDetail,
@@ -168,7 +170,16 @@ describe('HeaderMenuSession', () => {
 
   it('does not auto-PUT on load', () => {
     session.load();
-    http.expectOne('/api/header-menu').flush(emptyWs);
-    http.expectNone('/api/header-menu');
+    http.expectOne('/api/header-menu?projectId=1').flush(emptyWs);
+    http.expectNone('/api/header-menu?projectId=1');
+  });
+
+  it('can be edited only when there is a project to save it for', () => {
+    const projects = TestBed.inject(ProjectSession);
+    expect(session.editable()).toBe(true);
+    projects.clearSubjectState();
+    expect(session.editable()).toBe(false);
+    projects.bootstrapped.set(true);
+    expect(session.editable()).toBe(false);
   });
 });

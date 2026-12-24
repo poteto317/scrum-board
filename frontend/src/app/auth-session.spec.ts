@@ -7,6 +7,7 @@ import { Api } from './api';
 import { AuthSession } from './auth-session';
 import { BoardConditionalFetcher } from './board-conditional-fetcher';
 import { LabelsSession } from './labels-session';
+import { ListFilterSession } from './list-filter-session';
 import { ProjectBoardCache } from './project-board-cache';
 import { ProjectSession } from './project-session';
 import { itemFixture } from './test/item-fixture';
@@ -90,5 +91,66 @@ describe('AuthSession', () => {
     expect(labelsSession.loaded()).toBe(false);
     expect(auth.user()).toBeNull();
     expect(auth.status()).toBe('anonymous');
+  });
+
+  describe('when ensureMe answers', () => {
+    const answer = (id: number) => {
+      auth.ensureMe().subscribe();
+      http.expectOne('/api/auth/me').flush({ id });
+    };
+
+    beforeEach(() => {
+      answer(3);
+      projectSession.activeId.set(1);
+      labelsSession.loaded.set(true);
+      TestBed.inject(ListFilterSession).setQuery('board', 'private');
+    });
+
+    it('drops everything of the previous user when it is someone else, and loads the projects', () => {
+      answer(4);
+      expect(auth.user()?.id).toBe(4);
+      expect(auth.status()).toBe('authenticated');
+      expect(projectSession.activeId()).toBeNull();
+      expect(labelsSession.loaded()).toBe(false);
+      expect(TestBed.inject(ListFilterSession).filter('board').query).toBe('');
+      http.expectOne('/api/projects');
+      http.expectOne('/api/board/meta');
+      // The next check of the same user asks the server again.
+      answer(4);
+    });
+
+    it.each([
+      [4, null, ''],
+      [3, 1, 'private'],
+    ])('after a 401, compares user %i with the last one', (id, project, query) => {
+      auth.ensureMe().subscribe({ error: () => {} });
+      http.expectOne('/api/auth/me').flush({}, { status: 401, statusText: 'Unauthorized' });
+      expect(auth.user()).toBeNull();
+      answer(id);
+      expect(auth.user()?.id).toBe(id);
+      expect(projectSession.activeId()).toBe(project);
+      expect(TestBed.inject(ListFilterSession).filter('board').query).toBe(query);
+      expect(http.match('/api/projects')).toHaveLength(id === 3 ? 0 : 1);
+      http.match('/api/board/meta');
+    });
+
+    it('compares with the user who logged in on the form', () => {
+      auth.login('b', 'pw').subscribe();
+      http.expectOne('/api/auth/login').flush({ id: 5 });
+      projectSession.activeId.set(2);
+      answer(5);
+      expect(projectSession.activeId()).toBe(2);
+      answer(6);
+      expect(projectSession.activeId()).toBeNull();
+      http.expectOne('/api/projects');
+      http.expectOne('/api/board/meta');
+    });
+
+    it('keeps everything when it is the same user', () => {
+      answer(3);
+      expect(projectSession.activeId()).toBe(1);
+      expect(labelsSession.loaded()).toBe(true);
+      expect(TestBed.inject(ListFilterSession).filter('board').query).toBe('private');
+    });
   });
 });

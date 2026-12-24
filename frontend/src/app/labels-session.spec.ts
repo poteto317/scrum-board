@@ -81,10 +81,9 @@ describe('LabelsSession', () => {
       .expectOne('/api/labels?projectId=1')
       .flush({ labels: [{ id: 1, name: 'Bug', color: '#ef4444' }] });
     cache.putBoard(1, [itemWithLabels([{ id: 1, name: 'Bug', color: '#ef4444' }])], cols);
-    filterSession.filters.set({
-      board: { query: '', statusIds: [], labelIds: [1] },
-      backlog: { query: '', statusIds: [], labelIds: [1] },
-    });
+    filterSession.toggleLabel('board', 1);
+    filterSession.toggleLabel('backlog', 1);
+    expect(filterSession.filter('board').labelIds).toEqual([1]);
 
     const events: unknown[] = [];
     session.changes$.subscribe((e) => events.push(e));

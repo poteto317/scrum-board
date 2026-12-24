@@ -6,6 +6,7 @@ import {
   LIST_FILTER_LOAD_FAILURE,
   ListFilterSession,
 } from './list-filter-session';
+import { ProjectSession } from './project-session';
 
 const emptyWs = {
   board: { query: '', statusIds: [] as number[], labelIds: [] as number[] },
@@ -20,6 +21,7 @@ describe('ListFilterSession', () => {
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting()],
     });
+    TestBed.inject(ProjectSession).activeId.set(1);
     session = TestBed.inject(ListFilterSession);
     http = TestBed.inject(HttpTestingController);
   });
@@ -32,7 +34,7 @@ describe('ListFilterSession', () => {
 
   it('loads both views into drafts', () => {
     session.load();
-    http.expectOne('/api/list-filter').flush({
+    http.expectOne('/api/list-filter?projectId=1').flush({
       board: { query: 'hi', statusIds: [1], labelIds: [3] },
       backlog: { query: '', statusIds: [2] },
     });
@@ -43,7 +45,7 @@ describe('ListFilterSession', () => {
 
   it('sets loadError on GET failure without treating as empty success', () => {
     session.load();
-    http.expectOne('/api/list-filter').flush({ message: 'x' }, { status: 500, statusText: 'err' });
+    http.expectOne('/api/list-filter?projectId=1').flush({ message: 'x' }, { status: 500, statusText: 'err' });
     expect(session.loadError()).toBe(LIST_FILTER_LOAD_FAILURE);
     expect(session.filter('board')).toEqual({ query: '', statusIds: [], labelIds: [] });
   });
@@ -51,14 +53,14 @@ describe('ListFilterSession', () => {
   it('board edits do not change backlog draft', async () => {
     vi.useFakeTimers();
     session.load();
-    http.expectOne('/api/list-filter').flush({
+    http.expectOne('/api/list-filter?projectId=1').flush({
       board: { query: '', statusIds: [] },
       backlog: { query: '', statusIds: [1] },
     });
     session.setQuery('board', 'only-board');
     expect(session.filter('backlog')).toEqual({ query: '', statusIds: [1], labelIds: [] });
     await vi.advanceTimersByTimeAsync(300);
-    const req = http.expectOne('/api/list-filter');
+    const req = http.expectOne('/api/list-filter?projectId=1');
     expect(req.request.body).toEqual({
       board: { query: 'only-board', statusIds: [], labelIds: [] },
       backlog: { query: '', statusIds: [1], labelIds: [] },
@@ -69,13 +71,13 @@ describe('ListFilterSession', () => {
   it('clear affects only one view', async () => {
     vi.useFakeTimers();
     session.load();
-    http.expectOne('/api/list-filter').flush({
+    http.expectOne('/api/list-filter?projectId=1').flush({
       board: { query: 'b', statusIds: [2], labelIds: [10] },
       backlog: { query: 'k', statusIds: [1] },
     });
     session.clear('board');
     await vi.advanceTimersByTimeAsync(300);
-    const req = http.expectOne('/api/list-filter');
+    const req = http.expectOne('/api/list-filter?projectId=1');
     expect(req.request.body.board).toEqual({ query: '', statusIds: [], labelIds: [] });
     expect(req.request.body.backlog).toEqual({ query: 'k', statusIds: [1], labelIds: [] });
     req.flush(req.request.body);
@@ -85,7 +87,7 @@ describe('ListFilterSession', () => {
     vi.useFakeTimers();
     session.setQuery('board', 'keep');
     session.load();
-    http.expectOne('/api/list-filter').flush({
+    http.expectOne('/api/list-filter?projectId=1').flush({
       board: { query: 'server-board', statusIds: [] },
       backlog: { query: 'server-backlog', statusIds: [1] },
     });
@@ -97,12 +99,12 @@ describe('ListFilterSession', () => {
     vi.useFakeTimers();
     session.setQuery('board', 'keep');
     session.load();
-    http.expectOne('/api/list-filter').flush({
+    http.expectOne('/api/list-filter?projectId=1').flush({
       board: { query: 'server-board', statusIds: [] },
       backlog: { query: 'server-backlog', statusIds: [1] },
     });
     await vi.advanceTimersByTimeAsync(300);
-    const req = http.expectOne('/api/list-filter');
+    const req = http.expectOne('/api/list-filter?projectId=1');
     expect(req.request.method).toBe('PUT');
     expect(req.request.body.board.query).toBe('keep');
     expect(req.request.body.backlog.query).toBe('server-backlog');
@@ -111,24 +113,24 @@ describe('ListFilterSession', () => {
 
   it('does not auto-PUT on load', () => {
     session.load();
-    http.expectOne('/api/list-filter').flush({
+    http.expectOne('/api/list-filter?projectId=1').flush({
       board: emptyWs.board,
       backlog: { query: '', statusIds: [1] },
     });
-    http.expectNone('/api/list-filter');
+    http.expectNone('/api/list-filter?projectId=1');
   });
 
   it('PUT failure reverts drafts to confirmed', async () => {
     vi.useFakeTimers();
     session.load();
-    http.expectOne('/api/list-filter').flush({
+    http.expectOne('/api/list-filter?projectId=1').flush({
       board: { query: 'ok', statusIds: [1] },
       backlog: { query: '', statusIds: [1] },
     });
     session.setQuery('board', 'bad');
     await vi.advanceTimersByTimeAsync(300);
     http
-      .expectOne('/api/list-filter')
+      .expectOne('/api/list-filter?projectId=1')
       .flush({ message: 'x' }, { status: 500, statusText: 'err' });
     expect(session.filter('board')).toEqual({ query: 'ok', statusIds: [1], labelIds: [] });
     expect(session.filter('backlog')).toEqual({ query: '', statusIds: [1], labelIds: [] });
@@ -137,7 +139,7 @@ describe('ListFilterSession', () => {
 
   it('ignores stale GET after user edits', () => {
     session.load();
-    const req = http.expectOne('/api/list-filter');
+    const req = http.expectOne('/api/list-filter?projectId=1');
     session.setQuery('board', 'typed');
     req.flush({
       board: { query: 'server', statusIds: [] },
@@ -149,10 +151,10 @@ describe('ListFilterSession', () => {
   it('debounces PUT with both views', async () => {
     vi.useFakeTimers();
     session.load();
-    http.expectOne('/api/list-filter').flush(emptyWs);
+    http.expectOne('/api/list-filter?projectId=1').flush(emptyWs);
     session.setQuery('board', 'ab');
     await vi.advanceTimersByTimeAsync(300);
-    const req = http.expectOne('/api/list-filter');
+    const req = http.expectOne('/api/list-filter?projectId=1');
     expect(req.request.method).toBe('PUT');
     expect(req.request.body).toEqual({
       board: { query: 'ab', statusIds: [], labelIds: [] },
@@ -165,14 +167,14 @@ describe('ListFilterSession', () => {
     vi.useFakeTimers();
     session.setQuery('board', 'early');
     await vi.advanceTimersByTimeAsync(300);
-    http.expectNone('/api/list-filter');
+    http.expectNone('/api/list-filter?projectId=1');
     session.load();
-    http.expectOne('/api/list-filter').flush({
+    http.expectOne('/api/list-filter?projectId=1').flush({
       board: { query: '', statusIds: [] },
       backlog: { query: 'kept', statusIds: [1] },
     });
     await vi.advanceTimersByTimeAsync(300);
-    const req = http.expectOne('/api/list-filter');
+    const req = http.expectOne('/api/list-filter?projectId=1');
     expect(req.request.body).toEqual({
       board: { query: 'early', statusIds: [], labelIds: [] },
       backlog: { query: 'kept', statusIds: [1], labelIds: [] },
@@ -183,13 +185,13 @@ describe('ListFilterSession', () => {
   it('in-flight PUT does not rewind a newer draft', async () => {
     vi.useFakeTimers();
     session.load();
-    http.expectOne('/api/list-filter').flush(emptyWs);
+    http.expectOne('/api/list-filter?projectId=1').flush(emptyWs);
     session.setQuery('board', 'one');
     await vi.advanceTimersByTimeAsync(300);
-    const first = http.expectOne('/api/list-filter');
+    const first = http.expectOne('/api/list-filter?projectId=1');
     session.setQuery('board', 'two');
     await vi.advanceTimersByTimeAsync(300);
-    const second = http.expectOne('/api/list-filter');
+    const second = http.expectOne('/api/list-filter?projectId=1');
     first.flush({
       board: { query: 'one', statusIds: [] },
       backlog: emptyWs.backlog,
@@ -209,7 +211,7 @@ describe('ListFilterSession', () => {
   it('retryLoad forces GET even when dirty', () => {
     session.setQuery('board', 'draft');
     session.retryLoad();
-    http.expectOne('/api/list-filter').flush({
+    http.expectOne('/api/list-filter?projectId=1').flush({
       board: { query: 'server', statusIds: [] },
       backlog: emptyWs.backlog,
     });
@@ -219,20 +221,20 @@ describe('ListFilterSession', () => {
   it('toggles labelIds and prunes deleted label from drafts without extra PUT', async () => {
     vi.useFakeTimers();
     session.load();
-    http.expectOne('/api/list-filter').flush({
+    http.expectOne('/api/list-filter?projectId=1').flush({
       board: { query: '', statusIds: [], labelIds: [5] },
       backlog: { query: '', statusIds: [], labelIds: [5, 7] },
     });
     session.toggleLabel('board', 7);
     expect(session.filter('board').labelIds).toEqual([5, 7]);
     await vi.advanceTimersByTimeAsync(300);
-    const req = http.expectOne('/api/list-filter');
+    const req = http.expectOne('/api/list-filter?projectId=1');
     expect(req.request.body.board.labelIds).toEqual([5, 7]);
     req.flush(req.request.body);
 
     session.pruneDeletedLabel(5);
     await vi.advanceTimersByTimeAsync(300);
-    http.expectNone('/api/list-filter');
+    http.expectNone('/api/list-filter?projectId=1');
     expect(session.filter('board').labelIds).toEqual([7]);
     expect(session.filter('backlog').labelIds).toEqual([7]);
   });
@@ -240,7 +242,7 @@ describe('ListFilterSession', () => {
   it('does not resurrect pruned label when an in-flight GET or PUT completes later', async () => {
     vi.useFakeTimers();
     session.load();
-    const inFlightGet = http.expectOne('/api/list-filter');
+    const inFlightGet = http.expectOne('/api/list-filter?projectId=1');
 
     // Label 5 was deleted while GET is in flight.
     session.pruneDeletedLabel(5);
@@ -254,7 +256,7 @@ describe('ListFilterSession', () => {
     // In-flight PUT containing label 7 finishes after label 7 is also deleted -> 7 must not return.
     session.toggleLabel('board', 8);
     await vi.advanceTimersByTimeAsync(300);
-    const inFlightPut = http.expectOne('/api/list-filter');
+    const inFlightPut = http.expectOne('/api/list-filter?projectId=1');
     session.pruneDeletedLabel(7);
     inFlightPut.flush({
       board: { query: '', statusIds: [], labelIds: [7, 8] },

@@ -26,11 +26,14 @@ export class AuthSession {
   /** In-flight only — successful /me is not cached so guards re-validate dead sessions. */
   private meInflight: Observable<UserPublic | null> | null = null;
   private meGeneration = 0;
+  /** Whose data the sessions hold. A 401 empties `user` but leaves that data here. */
+  private subjectId: number | null = null;
 
   /** Clears FE auth/users state on logout or subject switch. */
   clearSubject() {
     this.meGeneration++;
     this.meInflight = null;
+    this.subjectId = null;
     this.user.set(null);
     this.status.set('anonymous');
     this.loadError.set('');
@@ -50,9 +53,14 @@ export class AuthSession {
     this.meInflight = this.api.me().pipe(
       tap((user) => {
         if (generation !== this.meGeneration) return;
+        // Someone else logged in, in another tab: nothing of the previous user may stay here.
+        const replaced = this.subjectId != null && this.subjectId !== user.id;
+        if (replaced) this.clearSubject();
+        this.subjectId = user.id;
         this.user.set(user);
         this.status.set('authenticated');
         this.loadError.set('');
+        if (replaced) this.projectSession.load();
       }),
       map((user) => user),
       catchError((err) => {
@@ -94,6 +102,7 @@ export class AuthSession {
     return request.pipe(
       tap((user) => {
         this.clearSubject();
+        this.subjectId = user.id;
         this.user.set(user);
         this.status.set('authenticated');
         this.loadError.set('');
