@@ -111,12 +111,15 @@ export class AddItemDraft {
     formError.set('');
     const value = this.form.getRawValue();
     const labelIds = this.labelIds();
+    const shownProjectId = projectSession.shownProjectId();
     this.form.disable({ emitEvent: false });
     api
       .createItem({
         ...value,
         title: value.title.trim(),
         columnId: todoId,
+        // The project on screen may differ from the one the server has as the active one.
+        ...(shownProjectId ? { projectId: shownProjectId } : {}),
         ...(labelIds.length > 0 ? { labelIds } : {}),
       })
       .pipe(
@@ -140,7 +143,11 @@ export class AddItemDraft {
             onFailure: (message) => this.attachError.set(message),
           });
         },
-        error: (e) => formError.set(errorMessage(e)),
+        error: (e) => {
+          formError.set(errorMessage(e));
+          // The project goes in the body, where the interceptor does not look for it.
+          projectSession.recheckIfRefused(shownProjectId ?? null, e?.status);
+        },
       });
   }
 }
