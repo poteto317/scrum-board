@@ -28,8 +28,8 @@ type ToolRunner func(ctx context.Context, call ToolCall) (result string, err err
 //
 // It calls the model at most maxModelCalls times; the last call must not use tools. inTok and
 // outTok are the totals over every call, including what was spent before a failure. inTok is
-// the recorded input total: Anthropic input_tokens plus exclusive cache_creation /
-// cache_read tokens when the implementation reports them. When run returns an error, that
+// the recorded input total, cached input included (Anthropic reports that apart from
+// input_tokens, OpenAI as a part of it). When run returns an error, that
 // error is returned as is, with the usage of the calls completed so far.
 //
 // Estimating is the implementation's job: a call that failed without reported usage must add

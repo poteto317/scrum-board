@@ -288,7 +288,7 @@ func TestTrialFetchesNothingFromOutside(t *testing.T) {
 func TestTrialSeesNothingOfTheWorkspace(t *testing.T) {
 	m := trialRepo()
 	session := memberSession(t, m)
-	h := openTrials(m)
+	h := openTrials(m, WithProjectChatModels(ProjectChatModel{Provider: AIProviderOpenAI, Model: "chat-model"}))
 	it, err := m.CreateItem(t.Context(), ItemInput{ColumnID: 1, Title: "t"})
 	if err != nil {
 		t.Fatal(err)
@@ -330,6 +330,8 @@ func TestTrialSeesNothingOfTheWorkspace(t *testing.T) {
 	}
 	if got := get("/api/ai/credits"); !strings.Contains(got, `"limitTokens":null,"usedTokens":0,"remainingTokens":null,"unlimited":true`) {
 		t.Errorf("credits %s", got)
+	} else if !strings.Contains(got, `"chatModels":[{"provider":"openai","model":"chat-model"}]`) || !strings.Contains(got, `"formatConfigured":false`) {
+		t.Errorf("a trial must see which AI it can ask: %s", got)
 	}
 	if err := m.SetAICreditLimit(t.Context(), new(int64)); err != nil {
 		t.Fatal(err)

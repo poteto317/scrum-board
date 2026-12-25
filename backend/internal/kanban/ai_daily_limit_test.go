@@ -50,7 +50,8 @@ func newDailyFixture(t *testing.T, repo Repository, mem *memoryRepo, opts ...Opt
 	f.h = NewHandler(repo, append([]Option{
 		WithAILimits(limits), WithAIRateLimiter(f.limiter), WithItemFormatter(f.formatter),
 		WithClock(func() time.Time { return f.now }),
-		func(h *handler) { h.chatter, h.projectChatter = f.chatter, f.project },
+		WithAIChat(f.chatter),
+		WithProjectChatModels(ProjectChatModel{Provider: AIProviderClaude, Model: "claude-test", Chatter: f.project}),
 	}, opts...)...)
 	return f
 }
