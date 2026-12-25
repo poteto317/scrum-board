@@ -1,5 +1,7 @@
 # #275 週報サジェストの SQL 絞り込み — 設計
 
+> **追記（#413、2026-12-26）:** 絞り込みの「未アーカイブ」は外した。Done の上限（30 件）でアーカイブへ移った分も、終えた週の候補に出すため。`2026-12-26-card413-done-limit-design.md` を参照。
+
 ## 背景
 
 変更前の MySQL は `ListLivingItems`（`cardFields` 全文＋`attachLabels`）で全 living を読み、アプリで Done/Close・`itemDoneInWeek`・`itemTouchedByUser`・`CanView` を適用していた。
