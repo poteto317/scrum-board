@@ -24,8 +24,10 @@ type handler struct {
 	firebaseVerifier    FirebaseTokenVerifier
 	prTitleResolver     *PRTitleResolver
 	linkPreviewResolver *LinkPreviewResolver
-	blobs               BlobStorage
-	rateLimiter         AIRateLimiter
+	// Use prTitlesFor and linkPreviewsFor, which put a resolver and its limit together.
+	prTitleLimit, linkTitleLimit *titleFetchLimit
+	blobs                        BlobStorage
+	rateLimiter                  AIRateLimiter
 	// aiDailyLimits is how often a user may use each kind a day (0 = no limit, admins have none).
 	aiDailyLimits map[AIDailyKind]int
 	// sharedAILimit is AILimits.SelfSignUpPerDay.
@@ -275,6 +277,9 @@ func NewHandler(repo Repository, opts ...Option) http.Handler {
 		rateLimiter:   NewNoopAIRateLimiter(),
 		loginAttempts: NewMemoryLoginAttemptLimiter(),
 		memberAdds:    newSlidingLimiter(memberAddsPerHour, time.Hour),
+
+		prTitleLimit:   newPRTitleFetchLimit(),
+		linkTitleLimit: newTitleFetchLimit("link"),
 
 		apiKeyAttempts:    NewMemoryLoginAttemptLimiter(),
 		firebaseAttempts:  NewMemoryLoginAttemptLimiter(),
