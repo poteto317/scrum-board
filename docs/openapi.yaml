@@ -1793,6 +1793,7 @@ paths:
       description: |
         指定期間（weekStart から 7 日間）に完了列（Done・Close）に入り、当該週に更新され、
         作成者または assignee がログインユーザーに一致する閲覧可能アイテムのタイトル候補。
+        Done の上限（30件）を超えてアーカイブされたアイテムも含む。
       parameters:
       - name: weekStart
         in: query
@@ -6707,7 +6708,7 @@ paths:
       - apiKeyAuth: []
   /api/archive/auto-archive:
     post:
-      summary: Done・Closeから10日経過したアイテムを自動アーカイブ（セッション免除）
+      summary: Done・Closeから10日経過したアイテムと、Doneの30件を超えた古いアイテムを自動アーカイブ（セッション免除）
       operationId: post_api_archive_auto_archive
       responses:
         '200':

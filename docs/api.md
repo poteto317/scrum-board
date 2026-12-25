@@ -82,7 +82,7 @@
 
 ## アーカイブ
 
-`GET /api/archive?projectId={projectId}&limit={1..200}&before={itemId}` で閲覧可能なプロジェクト別アーカイブをページ単位で取得します（`limit` 省略時 50、`before` 省略で先頭。応答は `{items, nextBefore}`）。Done・Close から10日経過したアイテムは毎日 03:30（Asia/Tokyo）に自動アーカイブされ、`POST /api/items/{id}/unarchive?projectId={projectId}` で編集権限のあるユーザーが元の列（Done または Close）に戻せます。自動処理は Cloud Scheduler から `POST /api/archive/auto-archive` を呼び出し、`X-Scheduler-Token` を送信します。
+`GET /api/archive?projectId={projectId}&limit={1..200}&before={itemId}` で閲覧可能なプロジェクト別アーカイブをページ単位で取得します（`limit` 省略時 50、`before` 省略で先頭。応答は `{items, nextBefore}`）。Done・Close から10日経過したアイテムは毎日 03:30（Asia/Tokyo）に自動アーカイブされます。Done はプロジェクトごとに30件までで、作成・移動・復元でアイテムが Done に入ると、超えた分が、終わった時刻の古い順にその場でアーカイブされます（1回に100件まで。残りは次の操作、サーバーの起動時、毎日の処理で移ります）。アーカイブされたアイテムは、`POST /api/items/{id}/unarchive?projectId={projectId}` で編集権限のあるユーザーが元の列（Done または Close）に戻せます。自動処理は Cloud Scheduler から `POST /api/archive/auto-archive` を呼び出し、`X-Scheduler-Token` を送信します。
 
 ## プロジェクトの AI チャット
 
