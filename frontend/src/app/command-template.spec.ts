@@ -16,9 +16,7 @@ describe('resolveCommand', () => {
   });
 
   it('exports the empty-menu and copy messages', () => {
-    expect(COMMAND_ITEM_MENU_EMPTY).toBe(
-      'このアイテムにコマンドがありません。詳細画面で選べます。',
-    );
+    expect(COMMAND_ITEM_MENU_EMPTY).toBe('このアイテムにコマンドがありません。');
     expect(COPY_COMMAND_SUCCESS).toBe('コマンドをコピーしました');
     expect(COPY_COMMAND_FAILURE).toBe('コマンドをコピーできませんでした');
   });
