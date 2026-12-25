@@ -52,6 +52,7 @@ var routeAccessTable = map[routeAccess][]string{
 		"POST /api/trials/purge",
 	},
 	routeAdmin: {
+		"GET /api/ai/usage",
 		"DELETE /api/command-templates/{id}",
 		"DELETE /api/item-templates/{id}",
 		"GET /api/security-audit",
@@ -90,7 +91,6 @@ var routeAccessTable = map[routeAccess][]string{
 	},
 	routeShared: {
 		"GET /api/ai/credits",
-		"GET /api/ai/usage",
 		"GET /api/command-template-defaults",
 		"GET /api/command-templates",
 		"GET /api/users",

@@ -130,7 +130,7 @@ func TestTrialRouteLists(t *testing.T) {
 		"GET /api/users/me/x", "POST /api/users/me/x/start",
 		"POST /api/auth/change-password",
 		"POST /api/items/by-number/{number}/attachments", "POST /api/items/by-number/{number}/attachments/from-ai-chat-images", "POST /api/projects/{id}/ai-chat-images",
-		"GET /api/ai/usage", "PUT /api/items/by-number/{number}/command-templates",
+		"PUT /api/items/by-number/{number}/command-templates",
 	}
 	uncounted := []string{"POST /api/auth/logout-all", "POST /api/item-search", "POST /api/link-previews", "POST /api/pr-titles"}
 	for name, lists := range map[string][2][]string{"forbidden": {trialForbiddenRoutes, forbidden}, "uncounted": {trialUncountedRoutes, uncounted}} {
@@ -321,10 +321,10 @@ func TestTrialSeesNothingOfTheWorkspace(t *testing.T) {
 			t.Errorf("a member gets %s from %s", got, path)
 		}
 	}
-	if got := get("/api/ai/credits"); !strings.Contains(got, "98765") || !strings.Contains(got, "4322") {
-		t.Errorf("a member gets %s", got)
-	}
 	asTrial(m, 2, time.Now())
+	if w := requestWithCookie(h, "GET", "/api/ai/usage", "", session); w.Code != 403 {
+		t.Errorf("usage of the workspace: %d %s", w.Code, w.Body)
+	}
 	for path, empty := range lists {
 		if got := get(path); got != empty {
 			t.Errorf("%s: %s", path, got)

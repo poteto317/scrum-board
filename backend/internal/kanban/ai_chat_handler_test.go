@@ -108,7 +108,7 @@ func TestAIChatAuthAndACL(t *testing.T) {
 		t.Fatalf("member without edit: %d %s", w.Code, w.Body.String())
 	}
 	w = requestWithCookie(h, "GET", "/api/ai/usage", "", "member-session")
-	if w.Code != 200 {
+	if w.Code != 403 {
 		t.Fatalf("member usage: %d", w.Code)
 	}
 }
