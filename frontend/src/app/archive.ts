@@ -189,7 +189,7 @@ export class Archive implements OnInit {
 
   /**
    * Done が30件のときに解除すると、代わりに最も古いアイテムがアーカイブへ移る。それを一覧の先頭に出す。
-   * 読み込み済みの続きは残す。失敗しても解除は済んでいるので、エラーは出さない。
+   * 読み込み済みの続きは、先頭のページとつながるときだけ残す。失敗しても解除は済んでいるので、エラーは出さない。
    */
   private refreshFirstPage(generation: number) {
     this.api.listArchivedItems(this.projectSession.activeId() ?? undefined).subscribe({
@@ -197,10 +197,19 @@ export class Archive implements OnInit {
         if (generation !== this.actionGeneration) return;
         const first = (res.items ?? []).map((item) => normalizeItem(item));
         const firstIds = new Set(first.map((row) => row.id));
-        const rest = this.items().filter((row) => !firstIds.has(row.id));
+        const rows = this.items();
+        const rest = rows.filter((row) => !firstIds.has(row.id));
+        const next = res.nextBefore ?? 0;
+        if (next && rest.length === rows.length) {
+          // 重なりが無いと、間に未取得のアイテムがありうる。先頭から読み直し、応答待ちの続きは捨てる
+          this.loadGeneration++;
+          this.items.set(first);
+          this.nextBefore.set(next);
+          return;
+        }
         this.items.set(first.concat(rest));
         // 続きが残っていれば、カーソルは続きの末尾のまま
-        if (!rest.length) this.nextBefore.set(res.nextBefore ?? 0);
+        if (!rest.length) this.nextBefore.set(next);
       },
       error: () => undefined,
     });
