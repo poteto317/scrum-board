@@ -7,6 +7,7 @@ import { Api, AICredits, APIKeyPublic } from './api';
 import { RecentPages } from './recent-pages';
 import { AuthSession } from './auth-session';
 import {
+  AI_EXHAUSTED_MEMBER_MESSAGE,
   AI_EXHAUSTED_MESSAGE,
   AI_LOW_REMAINING_MESSAGE,
   AI_UNCONFIGURED_MESSAGE,
@@ -14,7 +15,6 @@ import {
 import {
   AI_CREDITS_APPROXIMATE_NOTE,
   AI_CREDITS_EXHAUSTED_ADMIN,
-  AI_CREDITS_EXHAUSTED_MEMBER,
   AI_CREDITS_LIMIT_INVALID,
   SELF_SIGNUP_DAILY_LABEL,
   selfSignUpDailyNotice,
@@ -218,6 +218,7 @@ describe('SettingsPage', () => {
 
   it('keeps settings unconfigured copy aligned with AI_UNCONFIGURED_MESSAGE', () => {
     const { f } = setup({
+      isAdmin: true,
       getAIUsage: vi.fn(() =>
         of({ requestCount: 0, inputTokens: 0, outputTokens: 0, configured: false }),
       ),
@@ -229,7 +230,7 @@ describe('SettingsPage', () => {
   });
 
   it('shows usage when configured', () => {
-    const { f, getAIUsage } = setup();
+    const { f, getAIUsage } = setup({ isAdmin: true });
     expect(getAIUsage).toHaveBeenCalled();
     expect(f.componentInstance.usage()?.requestCount).toBe(2);
     expect(f.nativeElement.textContent).toContain('設定済み');
@@ -237,13 +238,14 @@ describe('SettingsPage', () => {
   });
 
   it('loads usage and credits in parallel', () => {
-    const { getAIUsage, getAICredits } = setup();
+    const { getAIUsage, getAICredits } = setup({ isAdmin: true });
     expect(getAIUsage).toHaveBeenCalled();
     expect(getAICredits).toHaveBeenCalled();
   });
 
   it('shows credit remaining used limit period and approximate note', () => {
     const { f } = setup({
+      isAdmin: true,
       getAICredits: vi.fn(() =>
         of(credits({ remainingTokens: 123, usedTokens: 77, limitTokens: 200 })),
       ),
@@ -258,6 +260,7 @@ describe('SettingsPage', () => {
 
   it('shows 上限なし for unlimited remaining and limit', () => {
     const { f } = setup({
+      isAdmin: true,
       getAICredits: vi.fn(() =>
         of(
           credits({
@@ -307,12 +310,61 @@ describe('SettingsPage', () => {
     expect(status?.textContent).toContain(AI_LOW_REMAINING_MESSAGE);
   });
 
+  describe('for a member', () => {
+    const daily = {
+      resetAt: '2026-12-26T00:00:00+09:00',
+      chat: { limit: 20, used: 3, remaining: 17 },
+      format: { limit: 20, used: 0, remaining: 20 },
+    };
+    const hidden = { limitTokens: null, usedTokens: 0, remainingTokens: null, unlimited: true };
+    const section = (partial: Partial<AICredits>) => {
+      const { f, getAIUsage } = setup({ getAICredits: vi.fn(() => of(credits(partial))) });
+      expect(getAIUsage).not.toHaveBeenCalled();
+      const root = f.nativeElement as HTMLElement;
+      expect(root.querySelector('#ai-usage-heading')).toBeNull();
+      return root.querySelector('[aria-labelledby="ai-credits-heading"]') as HTMLElement;
+    };
+    const lines = (el: HTMLElement) =>
+      [...el.querySelectorAll('.own-daily li')].map((li) => li.textContent!.trim());
+
+    it('shows what the member has left today and nothing of the whole workspace', () => {
+      const el = section({ ...hidden, daily });
+      expect(el.querySelector('h2')!.textContent).toBe('AI の残り');
+      expect(lines(el)).toEqual(['AIに聞く: 今日はあと17件', 'AIでの校正: 今日はあと20件']);
+      expect(el.querySelector('.usage-grid, .approximate-note, .credits-edit')).toBeNull();
+    });
+
+    it('says that there is no limit when the server sends none', () => {
+      expect(lines(section({ ...hidden, daily: null }))).toEqual([
+        'AIに聞く: 1日の上限なし',
+        'AIでの校正: 1日の上限なし',
+      ]);
+    });
+
+    it('shows only the reason while the AI cannot be used', () => {
+      const exhausted = section({ ...hidden, unlimited: false, remainingTokens: 0, daily });
+      expect(exhausted.textContent).toContain(AI_EXHAUSTED_MEMBER_MESSAGE);
+      expect(lines(exhausted)).toEqual([]);
+      TestBed.resetTestingModule();
+      const unconfigured = section({ ...hidden, configured: false, daily });
+      expect(unconfigured.textContent).toContain('ANTHROPIC_API_KEY');
+      expect(unconfigured.querySelector('.own-daily')).toBeNull();
+    });
+  });
+
+  it('shows an admin the whole workspace, not the own daily uses', () => {
+    const { f } = setup({ isAdmin: true });
+    expect(f.nativeElement.querySelector('#ai-credits-heading').textContent).toBe('AIクレジット');
+    expect(f.nativeElement.querySelector('#ai-usage-heading')).not.toBeNull();
+    expect(f.nativeElement.querySelector('.own-daily')).toBeNull();
+  });
+
   it('shows member exhausted copy without edit UI', () => {
     const { f } = setup({
       isAdmin: false,
       getAICredits: vi.fn(() => of(credits({ remainingTokens: 0 }))),
     });
-    expect(f.nativeElement.textContent).toContain(AI_CREDITS_EXHAUSTED_MEMBER);
+    expect(f.nativeElement.textContent).toContain(AI_EXHAUSTED_MEMBER_MESSAGE);
     expect(f.nativeElement.textContent).not.toContain('上限トークン');
     expect(f.nativeElement.querySelector('.credits-edit')).toBeNull();
   });
@@ -324,7 +376,7 @@ describe('SettingsPage', () => {
         of(credits({ unlimited: false, remainingTokens: null, limitTokens: 1000 })),
       ),
     });
-    expect(f.nativeElement.textContent).toContain(AI_CREDITS_EXHAUSTED_MEMBER);
+    expect(f.nativeElement.textContent).toContain(AI_EXHAUSTED_MEMBER_MESSAGE);
   });
 
   it('shows admin exhausted copy with edit UI', () => {
@@ -385,12 +437,13 @@ describe('SettingsPage', () => {
       ),
     });
     expect(f.nativeElement.textContent).toContain('ANTHROPIC_API_KEY');
-    expect(f.nativeElement.textContent).not.toContain(AI_CREDITS_EXHAUSTED_MEMBER);
+    expect(f.nativeElement.textContent).not.toContain(AI_EXHAUSTED_MEMBER_MESSAGE);
     expect(f.nativeElement.textContent).not.toContain(AI_CREDITS_EXHAUSTED_ADMIN);
   });
 
   it('keeps usage visible when credits fail', () => {
     const { f } = setup({
+      isAdmin: true,
       getAICredits: vi.fn(() => throwError(() => ({ status: 500, error: { message: 'c-fail' } }))),
     });
     expect(f.componentInstance.usage()?.requestCount).toBe(2);
@@ -399,6 +452,7 @@ describe('SettingsPage', () => {
 
   it('keeps credits visible when usage fails', () => {
     const { f } = setup({
+      isAdmin: true,
       getAIUsage: vi.fn(() => throwError(() => ({ status: 401, error: { message: '要ログイン' } }))),
       getAICredits: vi.fn(() => of(credits({ remainingTokens: 42 }))),
     });
@@ -408,6 +462,7 @@ describe('SettingsPage', () => {
 
   it('shows error when usage load fails', () => {
     const { f } = setup({
+      isAdmin: true,
       getAIUsage: vi.fn(() => throwError(() => ({ status: 401, error: { message: '要ログイン' } }))),
     });
     expect(f.componentInstance.error()).toBeTruthy();

@@ -1,5 +1,9 @@
 import type { BlockedReason } from './ai-credits-state';
-import { AI_EXHAUSTED_MESSAGE, AI_UNCONFIGURED_MESSAGE } from './ai-unavailable-copy';
+import {
+  AI_EXHAUSTED_MEMBER_MESSAGE,
+  AI_EXHAUSTED_MESSAGE,
+  AI_UNCONFIGURED_MESSAGE,
+} from './ai-unavailable-copy';
 import { COMMENT_BODY_MAX } from './item-comments';
 
 /** プロジェクトの AI チャットの判定（DOM・API・signal に触れない） */
@@ -43,8 +47,8 @@ export function isSendKey(
 }
 
 /** 入力を止めている理由の文言。止めていなければ空文字 */
-export function blockedReasonMessage(reason: BlockedReason | null): string {
+export function blockedReasonMessage(reason: BlockedReason | null, isAdmin: boolean): string {
   if (reason === 'unconfigured') return AI_UNCONFIGURED_MESSAGE;
-  if (reason === 'exhausted') return AI_EXHAUSTED_MESSAGE;
+  if (reason === 'exhausted') return isAdmin ? AI_EXHAUSTED_MESSAGE : AI_EXHAUSTED_MEMBER_MESSAGE;
   return '';
 }

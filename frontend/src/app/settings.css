@@ -75,6 +75,11 @@
 .low-remaining strong {
   font-weight: 700;
 }
+.own-daily {
+  margin: 0;
+  padding-left: 1.25rem;
+  line-height: 1.8;
+}
 .approximate-note {
   margin: 0.75rem 0 1rem;
   color: var(--muted);
