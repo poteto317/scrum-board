@@ -172,7 +172,11 @@ func (w limitsWorld) item(t *testing.T, projectID int64) Item {
 }
 
 func (w limitsWorld) attach(u User, itemID int64) error {
-	_, err := w.r.CreateAttachment(asUser(context.Background(), u), NewMemoryBlobStorage(), itemID, "description", nil, "a.png", "image/png",
+	return w.attachWith(context.Background(), NewMemoryBlobStorage(), u, itemID)
+}
+
+func (w limitsWorld) attachWith(ctx context.Context, blobs BlobStorage, u User, itemID int64) error {
+	_, err := w.r.CreateAttachment(asUser(ctx, u), blobs, itemID, "description", nil, "a.png", "image/png",
 		int64(len(pngBytes())), bytes.NewReader(pngBytes()), &u.ID)
 	return err
 }

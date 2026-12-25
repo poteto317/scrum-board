@@ -393,7 +393,12 @@ func (r MySQLRepository) CreateAttachment(
 	finalKey := attachmentObjectKey(itemID, id)
 
 	if err = blobs.Put(ctx, finalKey, bytes.NewReader(data), size, contentType); err != nil {
-		_, _ = r.DB.ExecContext(ctx, `DELETE FROM item_attachments WHERE id=?`, id)
+		// Also when ctx was cancelled, which is one reason for Put to fail.
+		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		if _, derr := r.DB.ExecContext(cleanupCtx, `DELETE FROM item_attachments WHERE id=?`, id); derr != nil {
+			slog.Error("delete attachment row after failed put", "id", id, "error", derr)
+		}
 		if errors.Is(err, ErrBlobStorageUnavailable) {
 			return Attachment{}, err
 		}
