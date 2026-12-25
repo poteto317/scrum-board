@@ -15,6 +15,9 @@ type AILimits struct {
 	// Uses per user and day; 0 = no limit.
 	ChatPerDay   int
 	FormatPerDay int
+	// SelfSignUpPerDay is the daily limit that sign-ups and trials share, all kinds together; 0 = no limit.
+	// "Self sign-up" includes trials. The handler and the repository call it the shared limit.
+	SelfSignUpPerDay int
 }
 
 // DefaultAIChatMaxOutputTokens is the chat Completions maxTokens default (format uses a separate constant).
@@ -22,6 +25,8 @@ const DefaultAIChatMaxOutputTokens = 4096
 
 // defaultAIDailyLimit is how often a user may use each AIDailyKind a day.
 const defaultAIDailyLimit = 20
+
+const defaultAISelfSignUpDailyLimit = 200
 
 // Hard caps so a mistyped env cannot allocate unbounded hit slices or request huge completions.
 const (
@@ -41,6 +46,7 @@ func DefaultAILimits() AILimits {
 		ChatMaxOutputTokens: DefaultAIChatMaxOutputTokens,
 		ChatPerDay:          defaultAIDailyLimit,
 		FormatPerDay:        defaultAIDailyLimit,
+		SelfSignUpPerDay:    defaultAISelfSignUpDailyLimit,
 	}
 }
 
@@ -84,6 +90,11 @@ func ParseAILimits(getenv func(string) string) AILimits {
 		out.FormatPerDay = v
 	} else if warn != "" {
 		slog.Warn("AI_FORMAT_DAILY_LIMIT ignored; using default", "reason", warn, "default", out.FormatPerDay)
+	}
+	if v, ok, warn := parseOptionalBoundedInt(getenv("AI_SELF_SIGNUP_DAILY_LIMIT"), maxAIDailyLimitEnv); ok {
+		out.SelfSignUpPerDay = v
+	} else if warn != "" {
+		slog.Warn("AI_SELF_SIGNUP_DAILY_LIMIT ignored; using default", "reason", warn, "default", out.SelfSignUpPerDay)
 	}
 	return out
 }

@@ -28,6 +28,8 @@ type handler struct {
 	rateLimiter         AIRateLimiter
 	// aiDailyLimits is how often a user may use each kind a day (0 = no limit, admins have none).
 	aiDailyLimits map[AIDailyKind]int
+	// sharedAILimit is AILimits.SelfSignUpPerDay.
+	sharedAILimit int
 	// memberAdds limits how often a user may add a project member: each try tells whether a login name exists.
 	memberAdds    *slidingLimiter
 	loginAttempts LoginAttemptLimiter
@@ -134,7 +136,7 @@ func WithAILimits(l AILimits) Option {
 			h.chatMaxOutputTokens = int64(l.ChatMaxOutputTokens)
 		}
 		h.rateLimiter = NewSlidingAIRateLimiter(l.RatePerMinute)
-		h.aiDailyLimits = l.perDay()
+		h.aiDailyLimits, h.sharedAILimit = l.perDay(), l.SelfSignUpPerDay
 	}
 }
 
@@ -291,7 +293,7 @@ func NewHandler(repo Repository, opts ...Option) http.Handler {
 		// wire in production via WithPRTitleResolver / WithLinkPreviewResolver.
 	}
 	h.chatMaxOutputTokens = int64(DefaultAIChatMaxOutputTokens)
-	h.aiDailyLimits = DefaultAILimits().perDay()
+	h.aiDailyLimits, h.sharedAILimit = DefaultAILimits().perDay(), DefaultAILimits().SelfSignUpPerDay
 	h.etagMemo = newETagMemo()
 	for _, opt := range opts {
 		opt(&h)

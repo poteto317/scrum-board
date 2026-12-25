@@ -67,6 +67,9 @@ type AICreditsView struct {
 	FormatConfigured bool `json:"formatConfigured"`
 	// Daily is what the caller has left today; nil when the caller has no daily limit.
 	Daily *AIDailyView `json:"daily"`
+	// SelfSignUpDaily is today's count of sign-ups and trials together; nil for everyone but admins, and
+	// when there is nothing to show (see selfSignUpDailyView).
+	SelfSignUpDaily *AIDailyQuota `json:"selfSignUpDaily"`
 }
 
 // BuildAICreditsView maps usage counters into the credits API view.

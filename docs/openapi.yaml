@@ -2649,6 +2649,7 @@ paths:
         アプリ内トークン上限到達時も 429（`ai_credit_limit`）。
         利用者別レート制限が有効なとき超過は 429（`ai_rate_limit`）。既定ではレート制限オフ。
         1 人ごとの 1 日の上限（既定 20 件。プロジェクトのチャットと合計。admin は対象外）に達すると 429（`ai_daily_limit`）。
+        自分で登録した人とお試しの人の、全員の合計の 1 日の上限（既定 200 件。AI の全機能の合計）に達すると 429（`ai_shared_daily_limit`）。
         本文・コメントは変更しない。空／過長／未知フィールドは 400。
       responses:
         '200':
@@ -2702,7 +2703,8 @@ paths:
           description: |
             同時実行上限（code=ai_busy）、アプリ内トークン上限到達（code=ai_credit_limit）、
             利用者別レート制限超過（code=ai_rate_limit。メッセージ「AIの利用頻度が高すぎます。少し待って再試行してください。」）、
-            または 1 人ごとの 1 日の上限（code=ai_daily_limit。プロジェクトのチャットと合計で数える。メッセージに、いつからまた使えるかを書く）。
+            1 人ごとの 1 日の上限（code=ai_daily_limit。プロジェクトのチャットと合計で数える。メッセージに、いつからまた使えるかを書く）、
+            または自分で登録した人とお試しの人の、全員の合計の 1 日の上限（code=ai_shared_daily_limit）。
             レート制限は `AI_RATE_LIMIT_PER_MINUTE` が正のときのみ有効（既定オフ）。
           content:
             application/json:
@@ -2824,7 +2826,7 @@ paths:
     get:
       summary: AI 利用上限と残量（アプリ内トークン予算）
       operationId: get_api_ai_credits
-      description: ログイン済みなら可。usedTokens は input+output の累計。unlimited のとき limitTokens／remainingTokens は null。configured は、チャットに使える AI の鍵（ANTHROPIC_API_KEY か OPENAI_API_KEY）が 1 つでもあるか（usage と同じ）。chatModels は「AIに聞く」で選べるもの、formatConfigured は校正と AI での起票が使えるか（お試しの利用者にも同じ値を返す）。approximate は常に true。daily は呼び出した人の今日の残り件数。お試しの利用者には全体の量を出さず（usedTokens は 0、上限と残量は null。使い切ったときだけ unlimited が false で remainingTokens が 0）、daily はお試しの間に使える 3 回の残り。
+      description: ログイン済みなら可。usedTokens は input+output の累計。unlimited のとき limitTokens／remainingTokens は null。configured は、チャットに使える AI の鍵（ANTHROPIC_API_KEY か OPENAI_API_KEY）が 1 つでもあるか（usage と同じ）。chatModels は「AIに聞く」で選べるもの、formatConfigured は校正と AI での起票が使えるか（お試しの利用者にも同じ値を返す）。approximate は常に true。daily は呼び出した人の今日の残り件数。selfSignUpDaily は、自分で登録した人とお試しの人の今日の合計で、admin 以外には null。お試しの利用者には全体の量を出さず（usedTokens は 0、上限と残量は null。使い切ったときだけ unlimited が false で remainingTokens が 0）、daily はお試しの間に使える 3 回の残り。
       responses:
         '200':
           description: 残量ビュー
@@ -3201,8 +3203,9 @@ paths:
         '415': {description: Content-Type 不正}
         '429':
           description: |
-            利用制限（code=ai_busy／ai_credit_limit／ai_rate_limit／ai_daily_limit）。
+            利用制限（code=ai_busy／ai_credit_limit／ai_rate_limit／ai_daily_limit／ai_shared_daily_limit）。
             ai_daily_limit は 1 人ごとの 1 日の上限で、`/api/items/refined` と合計で数える（既定 20 件。admin は対象外）。
+            ai_shared_daily_limit は自分で登録した人とお試しの人の、全員の合計の 1 日の上限（既定 200 件）。
           content:
             application/json:
               schema:
@@ -3242,7 +3245,8 @@ paths:
           description: |
             同時実行上限（code=ai_busy）、アプリ内トークン上限到達（code=ai_credit_limit）、
             利用者別レート制限超過（code=ai_rate_limit。メッセージ「AIの利用頻度が高すぎます。少し待って再試行してください。」）、
-            または 1 人ごとの 1 日の上限（code=ai_daily_limit。`/api/items/proofread` と合計で数える。メッセージに、いつからまた使えるかを書く）。
+            1 人ごとの 1 日の上限（code=ai_daily_limit。`/api/items/proofread` と合計で数える。メッセージに、いつからまた使えるかを書く）、
+            または自分で登録した人とお試しの人の、全員の合計の 1 日の上限（code=ai_shared_daily_limit）。
             レート制限は `AI_RATE_LIMIT_PER_MINUTE` が正のときのみ有効（既定オフ）。
           content:
             application/json:
@@ -4590,7 +4594,7 @@ paths:
         保存はターン完了後。提案は `done` の `assistant.proposals` に含む。
 
         エラーの順序: 401 → 415 → 400（本文）→ 400／404（プロジェクト）→ 404（会話）→ 503 → 429 `ai_credit_limit` →
-        429 `ai_busy`（同じユーザーのプロジェクトチャットが実行中）→ 429 `ai_rate_limit` → 429 `ai_daily_limit` → 429 `ai_busy`（同時実行の枠なし）→ 502／500。
+        429 `ai_busy`（同じユーザーのプロジェクトチャットが実行中）→ 429 `ai_rate_limit` → 429 `ai_daily_limit` → 429 `ai_shared_daily_limit` → 429 `ai_busy`（同時実行の枠なし）→ 502／500。
         `code` が付くのは 415・429・502 と、500 のうち `server_error`（回答の保存の失敗、ツールの中のデータベースの失敗）、
         503 のうち `ai_not_configured`。モデルを呼ぶ前のデータベースの失敗の 500 と、50 秒の制限時間に達したときの 503
         （「処理がタイムアウトしました。」。ストリームの要求では付かない）は `message` だけ。400・401・404 も `message` だけ。
@@ -4667,6 +4671,7 @@ paths:
             アプリ内トークン上限到達（code=ai_credit_limit）、
             利用者別レート制限超過（code=ai_rate_limit。ユーザーのメッセージ 1 件につき 1 回分）、
             1 人ごとの 1 日の上限（code=ai_daily_limit。アイテムのチャットと合計で数える。既定 20 件。admin は対象外）、
+            自分で登録した人とお試しの人の、全員の合計の 1 日の上限（code=ai_shared_daily_limit。既定 200 件）、
             または混雑（code=ai_busy。同じユーザーのプロジェクトチャットが実行中、もしくは全機能で共有する同時実行の枠が無い）。
           content:
             application/json:
@@ -6993,6 +6998,7 @@ components:
           - ai_credit_limit
           - ai_rate_limit
           - ai_daily_limit
+          - ai_shared_daily_limit
           - ai_busy
           - ai_failed
           - server_error
@@ -7048,6 +7054,7 @@ components:
       - chatModels
       - formatConfigured
       - daily
+      - selfSignUpDaily
       properties:
         limitTokens:
           description: 上限。unlimited のとき null
@@ -7091,6 +7098,13 @@ components:
           oneOf:
           - $ref: '#/components/schemas/AIDaily'
           - type: 'null'
+        selfSignUpDaily:
+          description: |
+            自分で登録した人とお試しの人の、全員の合計の今日の件数（AI_SELF_SIGNUP_DAILY_LIMIT）。admin 以外には null。
+            上限が無いときと、会員登録もお試しも無効で今日の件数が 0 のときも null。
+          oneOf:
+          - $ref: '#/components/schemas/AIDailyQuota'
+          - type: 'null'
       additionalProperties: false
     AIChatModel:
       type: object
@@ -7113,6 +7127,7 @@ components:
       - resetAt
       - chat
       - format
+      - sharedUsedUp
       properties:
         resetAt:
           description: 件数が 0 に戻る時刻（次の日本時間 0 時）。お試しの利用者は戻らないので空文字
@@ -7132,6 +7147,9 @@ components:
           oneOf:
           - $ref: '#/components/schemas/AIDailyQuota'
           - type: 'null'
+        sharedUsedUp:
+          type: boolean
+          description: 自分で登録した人とお試しの人の、合計の上限に達したか（呼び出した人が対象のとき。ほかの人には常に false）
       additionalProperties: false
     AIDailyQuota:
       type: object
