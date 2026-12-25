@@ -142,7 +142,8 @@ Decide on these before opening sign-up; none of them matters while it is off.
 - A version from before these limits does not apply them; while both versions run, uploads through the two do not wait for each other.
 - The server fetches at most 60 link titles and 60 PR titles per person and hour, and 1,000 PR titles per hour for all people together. Admins have no limit and do not count toward the total. It counts in memory, per instance and since its start. A few people can use up the shared limit, which leaves the others with `owner/repo#number`; link titles have no shared limit, but at most 8 are fetched at the same time.
 - A PR title is not shown once GitHub reports the repository as private. A title seen while it was public can be shown until an hour after it was last confirmed: the server asks again after 10 minutes, but only when someone needs the title, and that request still gets the old one. So does everyone while GitHub does not answer or the limit is reached.
-- The overall AI usage and the command templates are visible to every user.
+- Only admins see the overall AI usage and its limit. The others learn only that nothing is left.
+- The command templates are visible to admins and to the members of projects created by an admin; a project without a recorded creator counts as one. That includes a sign-up who was invited to such a project. Making someone an admin also shows them to the members of that person's projects.
 - Recurring rules of a disabled user keep running.
 
 ### Known limitations of project membership

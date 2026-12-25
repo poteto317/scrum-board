@@ -63,6 +63,19 @@ docker compose up -d --build
 
 **絞り込みとヘッダーメニューについて:** ボードとバックログの絞り込みと、ヘッダーメニューで隠す項目は、利用者ごと・プロジェクトごとの設定です。この版を入れて最初に起動したとき、全員で共有していた設定を、そのときの利用者が使えるプロジェクトのそれぞれに写します。その後は、互いに影響しません。
 
+**コマンドのテンプレートの見える範囲について:** この版から、共通のコマンドのテンプレートは、管理者と、管理者が作ったプロジェクトの参加者だけに見えます。会員登録を使わない環境でも変わります。見えなくなる人は、公開の前に次で調べられます（会員登録した人は除いています）。引き続き使ってもらうときは、管理者が作ったプロジェクトの参加者に加えてください。
+
+```sql
+SELECT u.id, u.login_name, u.display_name FROM users u
+WHERE u.role <> 'admin' AND u.disabled = 0
+  AND NOT EXISTS (SELECT 1 FROM user_signups s WHERE s.user_id = u.id)
+  AND NOT EXISTS (SELECT 1 FROM trial_users t WHERE t.user_id = u.id)
+  AND NOT EXISTS (
+    SELECT 1 FROM project_members m JOIN projects p ON p.id = m.project_id
+    LEFT JOIN users creator ON creator.id = p.created_by_user_id
+    WHERE m.user_id = u.id AND (creator.id IS NULL OR creator.role = 'admin'));
+```
+
 **認証について:** ブラウザではアプリのログイン画面で認証し、Cookie セッションを使います。初期管理者のログイン名はシード時の `AUTH_USER`、初期パスワードは `ADMIN_INITIAL_PASSWORD` です。変更後は現在のパスワードを使ってください。Firebase 設定時はメールアドレスとパスワードでログインします。CLI はユーザー API キーを推奨します。ブラウザ・API ともに Basic 認証は使用できません。各 API の認証要件は [OpenAPI](docs/openapi.yaml) を参照してください。Compose はローカル専用です。
 
 - アプリ: http://localhost:4200
@@ -247,12 +260,12 @@ HTTP API の**契約正本**は [OpenAPI（`docs/openapi.yaml`）](docs/openapi.
 | GET | `/api/archive?projectId={id}&limit=&before=` | プロジェクト別アーカイブ一覧（既定 limit 50・応答 `{items,nextBefore}`） |
 | POST | `/api/items/{id}/unarchive?projectId={id}` | アーカイブ解除して元の列（Done または Close）へ戻す |
 | POST | `/api/archive/auto-archive` | Done・Closeから10日経過したアイテムを自動アーカイブ（Scheduler token または管理者セッション） |
-| GET | `/api/command-templates` | コマンドテンプレート一覧 |
+| GET | `/api/command-templates` | コマンドテンプレート一覧（管理者と、管理者が作ったプロジェクトの参加者。ほかの人には空） |
 | POST | `/api/command-templates` | コマンドテンプレート追加 |
 | PATCH | `/api/command-templates/{id}` | コマンドテンプレート更新 |
 | DELETE | `/api/command-templates/{id}` | コマンドテンプレート削除 |
-| GET/PUT | `/api/items/by-number/{n}/command-templates` | アイテムの表示セット |
-| GET/PUT | `/api/command-template-defaults` | 新規アイテム初期テンプレート |
+| GET/PUT | `/api/items/by-number/{n}/command-templates` | アイテムの表示セット（テンプレートを見られない人には、GET は空、PUT は 403） |
+| GET/PUT | `/api/command-template-defaults` | 新規アイテム初期テンプレート（見られない人には空。PUT は管理者のみ） |
 | POST | `/api/command-templates/apply-to-all-items` | 全アイテム表示セット置換 |
 | GET | `/api/health` | 起動確認 |
 
@@ -774,6 +787,8 @@ WHERE a.provider = 'x' AND u.login_name = '<ログイン名>';
 - 管理者以外が作ったプロジェクトに入れられるのは、アイテムが 2,000 件（アーカイブとゴミ箱を含む）、繰り返しルールが 20 件（止めているルールを含む）まで。
 - 1 人が保存できる添付は、管理者以外が作ったプロジェクトの分を合わせて 100 MiB まで（アーカイブとゴミ箱のアイテムの分と、「AIに聞く」の画像と動画を含む）。送っていない画像と動画は、1 日たつと消します（次に画像を送るときか、容量が足りないとき）。
 - 非公開リポジトリの PR のタイトルは表示しない。
+- AI の全体の使用量と上限は、管理者だけが見られる。ほかの人には、自分の今日の残りと、使えないときの理由だけを見せる。
+- 共通のコマンドのテンプレートは、管理者と、管理者が作ったプロジェクトの参加者だけが見て選べる（作成者の記録が無い古いプロジェクトは、管理者が作ったものとして扱う）。
 - リンクの題名と PR のタイトルを外部へ取りに行くのは、1 人につき 1 時間に各 60 回まで。PR のタイトルは、管理者以外の全員の合計でも 1 時間に 1,000 回まで。管理者には、この上限が無い。取ってから 10 分以内の題名を使う分は数えない。
 
 **公開する前に決めること。** 次の点は、知らない人が使うと困ることがあります。
@@ -785,7 +800,7 @@ WHERE a.provider = 'x' AND u.login_name = '<ログイン名>';
 - ゴミ箱の掃除: ゴミ箱のアイテムは 30 日で画面から消えますが、掃除のジョブ（`POST /api/trash/purge`）が動くまで、件数と添付の上限に数えます。公開するときは、このジョブを必ず作ってください。
 - 上限に達したとき: 参加者 1 人が、プロジェクトのアイテムとルールの枠を使い切れます。見える人を絞ったアイテムは、プロジェクトの作成者にも見えず消せないので、管理者が消します。繰り返しルールは、画面に知らせずに止まります（ログに `recurring run skipped: item limit` が出ます）。
 - 題名の取得が上限に達したとき: 画面には知らせません。取ってある題名は 1 時間まで表示し、無ければ PR は `owner/repo#番号`、リンクはホスト名で表示します。PR が 11 件以上あるアイテムを開いたままにすると、10 分ごとの取り直しで 60 回に達します。ログには、1 人の上限は `title fetches: person limit reached`（`kind` が `pr` か `link`、`user_id` が利用者の ID）、全員の合計は `title fetches: shared limit reached` が、1 時間に 1 回まで出ます。回数はサーバーのインスタンスごとに数えるので、2 台で動いている間は最大で 2 倍になります。直近の 1 時間にどちらのログも無いのに番号のままの PR は、非公開か削除済みか、GitHub から取れていないと考えられます（お試しの利用者と、アイテムの 51 件目以降の PR は、いつも番号です）。
-- 全員に見えるもの: AI の全体の使用量と、コマンドのテンプレート。
+- コマンドのテンプレート: 管理者のプロジェクトに招待した人には、会員登録した人でも見えます。登録した人を管理者にすると、その人のプロジェクトの参加者にも見えます。管理者を一般の利用者に戻すと、その人のプロジェクトだけに参加している人には見えなくなります。
 
 登録した人の一覧:
 
