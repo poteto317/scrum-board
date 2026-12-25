@@ -31,20 +31,20 @@
           <button
             class="primary"
             type="button"
-            (click)="activate()"
-            [disabled]="activating() || projectSwitching() || savingMeta() || savingMembers()"
+            (click)="runAfterMetaSaved('activate')"
+            [disabled]="activating() || projectSwitching() || savingMembers()"
           >
-            {{ activating() ? '開始中…' : '開始' }}
+            {{ activating() || waitingAction() ? '開始中…' : '開始' }}
           </button>
         }
         @if (s.status === 'active') {
           <button
             class="primary"
             type="button"
-            (click)="openComplete()"
-            [disabled]="completing() || projectSwitching() || savingMeta() || savingMembers()"
+            (click)="runAfterMetaSaved('openComplete')"
+            [disabled]="completing() || projectSwitching() || savingMembers()"
           >
-            完了
+            {{ waitingAction() ? '保存中…' : '完了' }}
           </button>
         }
       </div>
@@ -135,7 +135,9 @@
             class="secondary"
             type="button"
             (click)="saveMembers()"
-            [disabled]="!membersDirty() || savingMembers() || projectSwitching()"
+            [disabled]="
+              !membersDirty() || savingMembers() || projectSwitching() || waitingAction() !== null
+            "
           >
             {{ savingMembers() ? '保存中…' : 'メンバーを保存' }}
           </button>
