@@ -65,6 +65,9 @@ var outsiderCases = map[string]outsiderCase{
 	"GET /api/perf-records":                                              {path: "/api/perf-records?projectId={P}"},
 	"GET /api/perf-records/{id}":                                         {path: "/api/perf-records/{X}?projectId={P}"},
 	"GET /api/projects/{id}/ai-chat":                                     {path: "/api/projects/{P}/ai-chat"},
+	"GET /api/projects/{id}/invitations":                                 {path: "/api/projects/{P}/invitations"},
+	"POST /api/projects/{id}/invitations":                                {path: "/api/projects/{P}/invitations", body: `{"loginName":"nobody"}`},
+	"DELETE /api/projects/{id}/invitations/{invitationId}":               {path: "/api/projects/{P}/invitations/{X}"},
 	"GET /api/projects/{id}/members":                                     {path: "/api/projects/{P}/members"},
 	"GET /api/projects/{id}/ai-chat-images/{iid}/content":                {path: "/api/projects/{P}/ai-chat-images/{X}/content"},
 	"GET /api/projects/{id}/ai-conversations":                            {path: "/api/projects/{P}/ai-conversations"},
@@ -380,6 +383,9 @@ func seedOutsiderRecords(t *testing.T, m *memoryRepo, ctx context.Context, owner
 	_, err = m.CreateItemTemplate(ctx, 2, ItemTemplateInput{Name: outsiderSecret})
 	must(err)
 	_, err = m.CreateRoadmapNode(ctx, 2, RoadmapNodeInput{Title: outsiderSecret})
+	must(err)
+	m.nextInvitationID = id - 1
+	_, _, err = m.InviteToProject(ctx, 2, 1, outsiderSecret+"-guest", time.Now())
 	must(err)
 
 	now, end := time.Now().UTC(), "2027-01-10"

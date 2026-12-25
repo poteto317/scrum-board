@@ -26,7 +26,7 @@ func dropUsersTables(t *testing.T, db *sql.DB) {
 	mustExec(t, db, `DROP TABLE IF EXISTS project_ai_conversations`)
 	mustExec(t, db, `ALTER TABLE items DROP FOREIGN KEY fk_items_created_by`)
 	mustExec(t, db, `ALTER TABLE projects DROP FOREIGN KEY fk_projects_created_by`)
-	mustExec(t, db, `DROP TABLE IF EXISTS project_members`)
+	mustExec(t, db, `DROP TABLE IF EXISTS project_invitations, project_members`)
 	mustExec(t, db, `DROP TABLE IF EXISTS user_active_projects`)
 	mustExec(t, db, `DROP TABLE IF EXISTS user_ai_daily_usage`)
 	mustExec(t, db, `DROP TABLE IF EXISTS user_signups`)

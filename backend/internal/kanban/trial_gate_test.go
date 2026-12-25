@@ -121,6 +121,8 @@ func TestTrialRouteLists(t *testing.T) {
 	// From the design, so that taking one out of the code is noticed.
 	forbidden := []string{
 		"POST /api/projects/{id}/members", "DELETE /api/projects/{id}/members/{userId}",
+		"GET /api/projects/{id}/invitations", "POST /api/projects/{id}/invitations", "DELETE /api/projects/{id}/invitations/{invitationId}",
+		"GET /api/invitations", "POST /api/invitations/{id}/accept", "POST /api/invitations/{id}/decline",
 		"GET /api/users/me/api-keys", "POST /api/users/me/api-keys", "POST /api/users/me/api-keys/projects/{projectId}", "DELETE /api/users/me/api-keys/{id}",
 		"GET /api/users/me/google", "POST /api/users/me/google",
 		"GET /api/users/me/github", "POST /api/users/me/github/start",
