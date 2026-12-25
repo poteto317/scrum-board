@@ -342,16 +342,6 @@
     flex-basis: 237px;
   }
 }
-.mobile-column-select {
-  display: inline-flex;
-  align-items: center;
-  min-width: 0;
-}
-.mobile-column-select select {
-  max-width: min(100%, 220px);
-  font: inherit;
-  padding: 6px 10px;
-}
 
 @media (max-width: 700px) {
   .board-page {

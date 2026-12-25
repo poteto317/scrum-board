@@ -427,13 +427,13 @@ describe('Board project switch', () => {
     }
 
     it.each([
-      ['its cached columns and settings', true, ['Todo', 'Cached'], 'free', 50],
-      ['no columns and the default settings without a cache', false, [], 'pack', 0],
-    ])('starts a switch with %s', async (_, cached, names, layout, mobileColumn) => {
+      ['its cached columns and settings', true, ['Todo', 'Cached'], 'free'],
+      ['no columns and the default settings without a cache', false, [], 'pack'],
+    ])('starts a switch with %s', async (_, cached, names, layout) => {
       const { session, board, columns, settle } = await open();
       board.data.update((d) => ({
         ...d,
-        settings: { ...d.settings, cardLayout: cached ? 'pack' : 'free', mobileBoardColumnId: 11 },
+        settings: { ...d.settings, cardLayout: cached ? 'pack' : 'free' },
       }));
       expect(columns()).toEqual(['Todo', 'Only P1']);
       const cols = [
@@ -443,7 +443,6 @@ describe('Board project switch', () => {
       if (cached)
         TestBed.inject(ProjectBoardCache).putBoard(2, [], cols, {
           cardLayout: 'free',
-          mobileBoardColumnId: 50,
           activeProjectId: 3, // stale
         });
       session.switchTo(2).subscribe();
@@ -452,7 +451,6 @@ describe('Board project switch', () => {
       expect(board.data().settings).toEqual({
         cardLayout: layout,
         activeProjectId: 1,
-        mobileBoardColumnId: mobileColumn,
       });
       await settle();
       expect(columns()).toEqual(['Todo', 'Only P2']);

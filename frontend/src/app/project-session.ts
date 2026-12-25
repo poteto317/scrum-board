@@ -20,8 +20,8 @@ export function parseActiveProjectId(value: unknown): number | null {
 /**
  * Project list and the active project for the workspace.
  *
- * `switching` is the only busy flag for a project switch. Board layout and
- * mobile-column saves keep using `settingsSaving` on the board.
+ * `switching` is the only busy flag for a project switch. Board layout
+ * saves keep using `settingsSaving` on the board.
  *
  * switchTo (L-842, L-040):
  * 1. Set `switching` true before the optimistic `activeId` write.
