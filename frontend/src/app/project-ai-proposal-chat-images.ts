@@ -5,7 +5,7 @@ import { serverErrorMessage } from './api-error';
 export type AttachChatImagesResult = {
   /** How many uploads failed (0 = all ok or nothing to attach). */
   failed: number;
-  /** The server's own explanation when the whole request was rejected (e.g. storage not configured). */
+  /** The server's own explanation, for the whole request or for the first image it refused. */
   reason?: string;
 };
 
@@ -21,7 +21,7 @@ export async function attachProposalChatImages(
     const res = await firstValueFrom(
       api.attachmentsFromAIChatImages(itemNumber, sourceImageIds, projectId),
     );
-    return { failed: res.failed ?? 0 };
+    return { failed: res.failed ?? 0, reason: res.message };
   } catch (err) {
     return { failed: sourceImageIds.length, reason: serverErrorMessage(err) };
   }

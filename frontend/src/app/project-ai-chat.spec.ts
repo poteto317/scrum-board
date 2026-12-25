@@ -3496,7 +3496,7 @@ describe('チャットからTodoを作成', () => {
   });
 
   it('画像のみでもTodoを作成し、コピー中の連打を防ぎ部分失敗を通知する', () => {
-    const result = new Subject<{ attached: number; failed: number }>();
+    const result = new Subject<{ attached: number; failed: number; message?: string }>();
     const copy = vi.fn(() => result);
     const { f, c, api } = setup({ attachmentsFromAIChatImages: copy });
     const revoke = vi.fn();
@@ -3516,10 +3516,10 @@ describe('チャットからTodoを作成', () => {
       expect(copy).toHaveBeenCalledExactlyOnceWith(348, [42, 43], 1);
       expect(c.composeInactive()).toBe(true);
       expect(revoke).not.toHaveBeenCalled();
-      result.next({ attached: 1, failed: 1 });
+      result.next({ attached: 1, failed: 1, message: '上限です。' });
       f.detectChanges();
       expect(text(f)).toContain('#348');
-      expect(text(f)).toContain('失敗');
+      expect(text(f)).toContain('上限です。 チャット画像の添付に 1 件失敗しました。');
       expect(c.pendingImages()).toEqual([]);
       expect(revoke).toHaveBeenCalledTimes(2);
       expect(todoToggle(f).checked).toBe(false);

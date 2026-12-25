@@ -1,7 +1,9 @@
 import { catchError, EMPTY, map, type Observable, of, switchMap, take, throwError } from 'rxjs';
 import type { Api } from './api';
 import type { Item } from './models';
+import { serverErrorMessage } from './api-error';
 import { type AIDailyLimit, dailyLimitOf } from './ai-daily-quota';
+import type { AttachChatImagesResult } from './project-ai-proposal-chat-images';
 import { TODO_COLUMN_MISSING, todoColumnId } from './todo-column';
 
 export type CreatedTodo = {
@@ -73,15 +75,17 @@ export function createChatTodoWithImages(
   imageIds: number[],
   isCurrent: () => boolean,
   proofread = true,
-): Observable<CreatedTodo & { failed: number }> {
+): Observable<CreatedTodo & AttachChatImagesResult> {
   const fallback = imageIds.length ? '画像付きTodo' : '';
   return createChatTodo(api, projectId, text, isCurrent, fallback, proofread).pipe(
     switchMap((created) => {
       if (!isCurrent()) return EMPTY;
       if (!imageIds.length) return of({ ...created, failed: 0 });
       return api.attachmentsFromAIChatImages(created.item.number, imageIds, projectId).pipe(
-        map(({ failed }) => ({ ...created, failed })),
-        catchError(() => of({ ...created, failed: imageIds.length })),
+        map(({ failed, message }) => ({ ...created, failed, reason: message })),
+        catchError((err) =>
+          of({ ...created, failed: imageIds.length, reason: serverErrorMessage(err) }),
+        ),
       );
     }),
   );

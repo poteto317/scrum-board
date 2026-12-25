@@ -100,7 +100,7 @@ export function itemApi(http: HttpClient) {
         .pipe(map((res) => res.attachments ?? []));
     },
     attachmentsFromAIChatImages(number: number, imageIds: number[], projectId?: number) {
-      return http.post<{ attached: number; failed: number }>(
+      return http.post<{ attached: number; failed: number; message?: string }>(
         `/api/items/by-number/${number}/attachments/from-ai-chat-images`,
         { imageIds },
         projectQuery(projectId),

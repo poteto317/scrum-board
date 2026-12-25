@@ -22,6 +22,11 @@ describe('attachProposalChatImages', () => {
     expect(api.attachmentsFromAIChatImages).toHaveBeenCalledWith(7, [11, 22], 1);
   });
 
+  it('returns why the server refused an image', async () => {
+    const api = apiWith(of({ attached: 1, failed: 1, message: '上限です。' }));
+    expect(await attachProposalChatImages(api, 1, 7, [11, 22])).toEqual({ failed: 1, reason: '上限です。' });
+  });
+
   it('counts every image as failed and keeps the server reason when the request is rejected', async () => {
     const rejected = new HttpErrorResponse({
       status: 503,
