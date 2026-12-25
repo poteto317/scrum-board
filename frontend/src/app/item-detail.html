@@ -97,28 +97,30 @@
                 <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
               </svg>
             </button>
-            <div class="copy-command">
-              <button
-                type="button"
-                class="copy-command-button"
-                aria-haspopup="menu"
-                [attr.aria-expanded]="commandMenuOpen() ? 'true' : 'false'"
-                (click)="toggleCommandMenu($event)"
-              >
-                コマンド
+            @if (showCommands()) {
+              <div class="copy-command">
+                <button
+                  type="button"
+                  class="copy-command-button"
+                  aria-haspopup="menu"
+                  [attr.aria-expanded]="commandMenuOpen() ? 'true' : 'false'"
+                  (click)="toggleCommandMenu($event)"
+                >
+                  コマンド
+                </button>
+                @if (commandMenuOpen()) {
+                  <app-command-menu-list
+                    [templates]="itemCommands.templates()"
+                    [loading]="itemCommands.loading()"
+                    [error]="itemCommands.loadError()"
+                    (picked)="copyCommand($event.template, $event.event)"
+                  />
+                }
+              </div>
+              <button type="button" class="manage-commands" (click)="openCommandManager()">
+                {{ canAdministerCommandTemplates() ? 'コマンドを管理' : 'コマンド一覧' }}
               </button>
-              @if (commandMenuOpen()) {
-                <app-command-menu-list
-                  [templates]="itemCommands.templates()"
-                  [loading]="itemCommands.loading()"
-                  [error]="itemCommands.loadError()"
-                  (picked)="copyCommand($event.template, $event.event)"
-                />
-              }
-            </div>
-            <button type="button" class="manage-commands" (click)="openCommandManager()">
-              {{ canAdministerCommandTemplates() ? 'コマンドを管理' : 'コマンド一覧' }}
-            </button>
+            }
           </div>
         </div>
       </div>
@@ -378,7 +380,7 @@
               </div>
             }
           </div>
-          @if (!trial.active()) {
+          @if (showCommands()) {
             <div class="card-commands-picker">
               <div class="section-label">このアイテムで出すコマンド</div>
               <p class="field-note">カタログから、このアイテムのメニューに出すものを選びます。</p>
@@ -404,14 +406,13 @@
                     </label>
                   </li>
                 } @empty {
-                  <li class="field-note">
-                    カタログが空です。
-                    @if (canAdministerCommandTemplates()) {
-                      「コマンドを管理」から追加できます。
-                    } @else {
-                      管理者に追加を依頼してください。
-                    }
-                  </li>
+                  @if (commands.listError()) {
+                    <li class="form-error"><span role="status">{{ commands.listError() }}</span></li>
+                  } @else {
+                    <li class="field-note">
+                      カタログが空です。「コマンドを管理」から追加できます。
+                    </li>
+                  }
                 }
               </ul>
               <div class="form-actions">
