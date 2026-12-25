@@ -348,6 +348,8 @@ type Repository interface {
 	// ListLivingItemsAfter returns up to limit living (not deleted, not archived) items
 	// with id > afterID in ascending id order. limit <= 0 is an error.
 	ListLivingItemsAfter(ctx context.Context, afterID int64, limit int) ([]Item, error)
+	// UserInAdminProject answers whether the user is a member of a project of an admin.
+	UserInAdminProject(ctx context.Context, userID int64) (bool, error)
 	ListCommandTemplates(context.Context) ([]CommandTemplate, error)
 	CreateCommandTemplate(context.Context, CommandTemplateInput) (CommandTemplate, error)
 	UpdateCommandTemplate(context.Context, int64, CommandTemplatePatch) (CommandTemplate, error)
