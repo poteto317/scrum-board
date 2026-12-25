@@ -357,6 +357,16 @@ describe('ItemComments', () => {
     expect(f.componentInstance.comments()[0].body).toBe('hello');
   });
 
+  it('shows the buttons that send a comment as primary ones', () => {
+    const f = setup({ listComments: vi.fn(() => of({ comments: [c1], nextBefore: 0 })) });
+    const primary = () =>
+      [...f.nativeElement.querySelectorAll('button.primary')].map((b) => b.textContent.trim());
+    expect(primary()).toEqual(['投稿']);
+    f.componentInstance.startEdit(c1);
+    f.detectChanges();
+    expect(primary()).toEqual(['保存', '投稿']);
+  });
+
   it('patches comment body when image size button is clicked while viewing (L-060)', () => {
     const body = '![pic](/api/items/by-number/3/attachments/9/content)';
     const withImage = { ...c1, body };

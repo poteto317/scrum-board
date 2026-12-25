@@ -47,6 +47,7 @@
               <div class="row-actions">
                 <button
                   type="button"
+                  class="primary"
                   (click)="saveEdit(c)"
                   [disabled]="savingId() === c.id"
                 >
@@ -140,7 +141,7 @@
               (change)="onDraftImageChange($event)"
             />
           }
-          <button type="submit" [disabled]="posting() || savingId() != null || deletingId() != null || imageBusy()">
+          <button type="submit" class="primary" [disabled]="posting() || savingId() != null || deletingId() != null || imageBusy()">
             投稿
           </button>
         </div>
