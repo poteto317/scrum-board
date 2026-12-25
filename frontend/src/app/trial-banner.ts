@@ -1,30 +1,14 @@
-import { DOCUMENT } from '@angular/common';
-import {
-  ChangeDetectionStrategy,
-  Component,
-  DestroyRef,
-  ElementRef,
-  computed,
-  inject,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { EMPTY, switchMap } from 'rxjs';
 import { Api } from './api';
 import { AuthSession } from './auth-session';
+import { HEADER_BAND_STYLES, addBandToHeaderHeight } from './header-band';
 import { NAVIGATE_OUT } from './navigate-out';
+import { dateTimeInTokyo } from './tokyo-time';
 import { Trial } from './trial';
 import { TrialExpiry } from './trial-expiry';
-
-const endInTokyo = new Intl.DateTimeFormat('ja-JP', {
-  timeZone: 'Asia/Tokyo',
-  month: 'long',
-  day: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-});
 
 /** ヘッダーの下に、お試しの期限と、終えるボタンを出す。お試し中だけ置く */
 @Component({
@@ -44,31 +28,20 @@ const endInTokyo = new Intl.DateTimeFormat('ja-JP', {
     </div>
   `,
   host: { role: 'region', 'aria-label': 'お試し' },
-  styles: `
-    :host {
-      position: sticky;
-      top: var(--app-bar-height);
-      z-index: 4;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: center;
-      gap: 4px 16px;
-      padding: 6px 10px;
-      border-bottom: 1px solid var(--line);
-      background: #e9ede7;
-      font-size: 13px;
-    }
-    .actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-    }
-    button {
-      padding: 4px 10px;
-      font-size: 13px;
-    }
-  `,
+  styles: [
+    HEADER_BAND_STYLES,
+    `
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      button {
+        padding: 4px 10px;
+        font-size: 13px;
+      }
+    `,
+  ],
 })
 export class TrialBanner {
   private readonly auth = inject(AuthSession);
@@ -78,7 +51,7 @@ export class TrialBanner {
   protected readonly ending = signal(false);
   protected readonly endsAt = computed(() => {
     const end = this.trial.endsAt();
-    return end === null ? '' : endInTokyo.format(new Date(end));
+    return end === null ? '' : dateTimeInTokyo(new Date(end));
   });
 
   constructor() {
@@ -99,7 +72,7 @@ export class TrialBanner {
           /* 終えるボタンだけを出す */
         },
       });
-    this.addHeightToHeader();
+    addBandToHeaderHeight();
   }
 
   async end(destination: '/login' | '/signup') {
@@ -114,22 +87,5 @@ export class TrialBanner {
     // ログアウトすると帯が無くなるので、takeUntilDestroyed を付けない
     const leave = () => void this.router.navigateByUrl(destination);
     this.auth.logout().subscribe({ next: leave, error: leave });
-  }
-
-  /** AI チャットのドックなどが、ヘッダーと帯の下から始まるようにする */
-  private addHeightToHeader() {
-    const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-    const root = inject(DOCUMENT).documentElement.style;
-    const observer = new ResizeObserver(() =>
-      root.setProperty(
-        '--app-header-height',
-        `calc(var(--app-bar-height) + ${host.offsetHeight}px)`,
-      ),
-    );
-    observer.observe(host);
-    inject(DestroyRef).onDestroy(() => {
-      observer.disconnect();
-      root.removeProperty('--app-header-height');
-    });
   }
 }
