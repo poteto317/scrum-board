@@ -2788,7 +2788,7 @@ paths:
     get:
       summary: AI 利用状況（ワークスペース累計）
       operationId: get_api_ai_usage
-      description: ログイン済みなら可。configured は ANTHROPIC_API_KEY の有無。
+      description: ログイン済みなら可。configured は、チャットに使える AI の鍵（ANTHROPIC_API_KEY か OPENAI_API_KEY）が 1 つでもあるか。
       responses:
         '200':
           description: 集計
@@ -2824,7 +2824,7 @@ paths:
     get:
       summary: AI 利用上限と残量（アプリ内トークン予算）
       operationId: get_api_ai_credits
-      description: ログイン済みなら可。usedTokens は input+output の累計。unlimited のとき limitTokens／remainingTokens は null。configured は ANTHROPIC_API_KEY の有無（usage と同じ）。approximate は常に true。daily は呼び出した人の今日の残り件数。お試しの利用者には全体の量を出さず（usedTokens は 0、上限と残量は null。使い切ったときだけ unlimited が false で remainingTokens が 0）、daily はお試しの間に使える 3 回の残り。
+      description: ログイン済みなら可。usedTokens は input+output の累計。unlimited のとき limitTokens／remainingTokens は null。configured は、チャットに使える AI の鍵（ANTHROPIC_API_KEY か OPENAI_API_KEY）が 1 つでもあるか（usage と同じ）。chatModels は「AIに聞く」で選べるもの、formatConfigured は校正と AI での起票が使えるか（お試しの利用者にも同じ値を返す）。approximate は常に true。daily は呼び出した人の今日の残り件数。お試しの利用者には全体の量を出さず（usedTokens は 0、上限と残量は null。使い切ったときだけ unlimited が false で remainingTokens が 0）、daily はお試しの間に使える 3 回の残り。
       responses:
         '200':
           description: 残量ビュー
@@ -4488,7 +4488,7 @@ paths:
         （`updatedAt` の降順、同じなら `id` の降順の先頭）と、そのメッセージを古い順に返す。画面を開いたときの最初の表示に使う。
         会話が 1 つも無ければ `conversation` は `null`、`messages` は空の配列。
         履歴は「プロジェクト × ユーザー」ごとの会話に分かれていて、ほかのユーザーのものは返らない。
-        会話の一覧は `GET /api/projects/{id}/ai-conversations`。ANTHROPIC_API_KEY 未設定でも返す。
+        会話の一覧は `GET /api/projects/{id}/ai-conversations`。AI の鍵が未設定でも返す。
       responses:
         '200':
           description: いちばん新しい会話と、そのメッセージ
@@ -4690,7 +4690,7 @@ paths:
                 $ref: '#/components/schemas/AIError'
         '503':
           description: |
-            AI 未設定（code=ai_not_configured）。
+            AI の鍵が 1 つも無い、または `provider` で選んだ AI の鍵が無い（どちらも code=ai_not_configured）。選んだものが無いとき、ほかの AI には送らない。
             50 秒の制限時間に達したときは、`code` の無い `{"message":"処理がタイムアウトしました。"}`（ストリームの要求では付かない）。
           content:
             application/json:
@@ -4767,6 +4767,18 @@ paths:
                   description: |
                     true なら読取ツール（search_items / get_item）を閲覧可能な全プロジェクトへ広げる。省略・false は URL プロジェクトのみ。
                     真偽値以外は 400。提案ツールの対象は常に URL プロジェクト。
+                provider:
+                  description: |
+                    答える AI。`GET /api/ai/credits` の `chatModels` にあるものを指定する。省略・null は、その先頭（Claude の鍵があれば Claude）。
+                    `openai` のときは、質問、会話のやりとり、画像、答えるために読んだアイテムの内容が OpenAI へ送られる。
+                    ほかの値は 400（「provider は claude か openai を指定してください。」）。
+                    1 日の件数とワークスペース・トークン上限は、どちらを選んでも同じものから減る。
+                  oneOf:
+                  - type: string
+                    enum:
+                    - claude
+                    - openai
+                  - type: 'null'
               additionalProperties: false
     delete:
       summary: プロジェクト AI チャットの会話を全部消す
@@ -4813,7 +4825,7 @@ paths:
       description: |
         ログインが必要。呼び出したユーザー自身の、そのプロジェクトでの会話を、更新の新しい順（`updatedAt` の降順、同じなら `id` の降順）に返す。
         最大 100 件。メッセージは含めない。ほかのユーザー・ほかのプロジェクトの会話は返らない。0 件なら空の配列。
-        ANTHROPIC_API_KEY 未設定でも返す。
+        AI の鍵が未設定でも返す。
       responses:
         '200':
           description: 会話の一覧
@@ -4865,7 +4877,7 @@ paths:
       operationId: get_api_projects_id_ai_conversations_cid
       description: |
         ログインが必要。呼び出したユーザー自身の、そのプロジェクトの会話と、そのメッセージを古い順に返す。
-        エラーの順序: 401 → 400／404（プロジェクト）→ 400（会話 ID）→ 404（会話）。ANTHROPIC_API_KEY 未設定でも返す。
+        エラーの順序: 401 → 400／404（プロジェクト）→ 400（会話 ID）→ 404（会話）。AI の鍵が未設定でも返す。
       responses:
         '200':
           description: 会話と、そのメッセージ
@@ -4977,7 +4989,7 @@ paths:
         ログインが必要。呼び出したユーザー自身の、そのプロジェクトの提案の状態だけを変える（アイテムは変えない。適用は画面が既存のアイテム・列・繰り返しルールの API で行う）。
         許す変更: pending→applied（確保）、pending→dismissed（破棄）、applied→pending（確保の解放。createdItemNumber も createdRecurringRuleId も無いときだけ）、
         applied→applied + createdItemNumber（item_create の結果の記録。1 回だけ）、または applied→applied + createdRecurringRuleId（recurring_create の結果の記録。1 回だけ）。それ以外は 409 で、本文に現在の提案。
-        AI を呼ばないので、AI の利用制限・ANTHROPIC_API_KEY は関係しない。
+        AI を呼ばないので、AI の利用制限・AI の鍵は関係しない。
         エラーの順序: 401 → 400／404（プロジェクト）→ 400（提案 ID・本文）→ 404（提案）→ 409。
       requestBody:
         required: true
@@ -7033,6 +7045,8 @@ components:
       - approximate
       - period
       - configured
+      - chatModels
+      - formatConfigured
       - daily
       properties:
         limitTokens:
@@ -7061,12 +7075,37 @@ components:
           - cumulative
         configured:
           type: boolean
-          description: ANTHROPIC_API_KEY の有無
+          description: チャットに使える AI の鍵（ANTHROPIC_API_KEY か OPENAI_API_KEY）が 1 つでもあるか
+        chatModels:
+          type: array
+          description: |
+            `POST /api/projects/{id}/ai-chat` の `provider` に指定できるもの。先頭が、指定しないときに使うもの。
+            鍵の無いものは入らない。1 つも無ければ空の配列。
+          items:
+            $ref: '#/components/schemas/AIChatModel'
+        formatConfigured:
+          type: boolean
+          description: 校正（`POST /api/items/proofread`）と AI での起票（`POST /api/items/refined`）が使えるか（ANTHROPIC_API_KEY の有無）
         daily:
           description: 呼び出した人の、今日の残り件数。1 日の上限が掛からない人（admin）は null
           oneOf:
           - $ref: '#/components/schemas/AIDaily'
           - type: 'null'
+      additionalProperties: false
+    AIChatModel:
+      type: object
+      required:
+      - provider
+      - model
+      properties:
+        provider:
+          type: string
+          enum:
+          - claude
+          - openai
+        model:
+          type: string
+          description: モデル名（例 `claude-haiku-5-5`）
       additionalProperties: false
     AIDaily:
       type: object

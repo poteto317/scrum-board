@@ -16,7 +16,7 @@ type handler struct {
 	repo                Repository
 	formatter           ItemFormatter
 	chatter             ItemChatter
-	projectChatter      ProjectChatter
+	projectModels       projectChatModels
 	projectChats        *inFlight[int64]
 	slots               chan struct{}
 	publicOrigin        string
@@ -81,14 +81,13 @@ func WithItemFormatter(f ItemFormatter) Option {
 }
 
 // WithAIChat enables POST /api/items/.../ai-chat. A nil chatter keeps that POST answering 503.
-// A chatter that also implements ProjectChatter enables POST /api/projects/{id}/ai-chat as well;
-// otherwise that POST keeps answering 503.
+// A chatter that also implements ProjectChatter is offered in POST /api/projects/{id}/ai-chat as
+// Claude too, unless WithProjectChatModels sets that model.
 func WithAIChat(c ItemChatter) Option {
 	return func(h *handler) {
 		h.chatter = c
-		h.projectChatter = nil
 		if pc, ok := c.(ProjectChatter); ok {
-			h.projectChatter = pc
+			h.projectModels = h.projectModels.with(ProjectChatModel{Provider: AIProviderClaude, Chatter: pc})
 		}
 	}
 }
