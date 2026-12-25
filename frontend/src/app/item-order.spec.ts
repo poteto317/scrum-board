@@ -7,6 +7,7 @@ import {
   buildItemOrderPayload,
   columnIdFromDropListId,
   dropListIdForColumn,
+  placeBelowColumn,
 } from './item-order';
 import { Item } from './models';
 import { itemFixture } from './test/item-fixture';
@@ -140,5 +141,25 @@ describe('card-order helpers', () => {
     expect(buildItemOrderPayload(next!, [1], { includeOffsetYs: true })[0].offsetYs).toEqual([
       100_000,
     ]);
+  });
+});
+
+describe('placeBelowColumn', () => {
+  const at = (id: number, columnId: number, offsetY: number) => card(id, columnId, 0, offsetY);
+  const heightOf1 = (...others: Item[]) =>
+    placeBelowColumn([at(1, 2, 40), ...others], 1).find((c) => c.id === 1)!.offsetY;
+
+  it('starts at the top of an empty column, whatever the other columns hold', () => {
+    expect(heightOf1(at(2, 1, 500))).toBe(0);
+  });
+
+  it('goes one step below the lowest card, and leaves the others alone', () => {
+    const others = [at(2, 2, 300), at(3, 2, 10)];
+    expect(heightOf1(...others)).toBe(460);
+    expect(placeBelowColumn([at(1, 2, 40), ...others], 1).slice(1)).toEqual(others);
+  });
+
+  it('stays within the largest height', () => {
+    expect(heightOf1(at(2, 2, 100000))).toBe(100000);
   });
 });

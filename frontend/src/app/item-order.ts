@@ -73,6 +73,20 @@ export function applyItemDrop(
   return next;
 }
 
+/** Same step as `freePlacementStepY` on the server, which places a card there when its status is changed in the detail. */
+const FREE_PLACEMENT_STEP_Y = 160;
+
+/** Puts the card's free-layout height below every other card of its column (0 in an empty column). */
+export function placeBelowColumn(cards: readonly Item[], itemId: number): Item[] {
+  const moved = cards.find((c) => c.id === itemId);
+  if (!moved) return [...cards];
+  const others = cards.filter((c) => c.columnId === moved.columnId && c.id !== itemId);
+  const offsetY = others.length
+    ? clampOffsetY(Math.max(...others.map((c) => c.offsetY ?? 0)) + FREE_PLACEMENT_STEP_Y)
+    : 0;
+  return cards.map((c) => (c.id === itemId ? { ...c, offsetY } : c));
+}
+
 /**
  * free レイアウトの drop: 列間は offsetY 維持、同列は nextOffsetY。
  * 影響列を offsetY 順に position 振り直し。変化が無ければ null。
