@@ -792,6 +792,21 @@ func TestRunChecksTheSchedulerTokenFirst(t *testing.T) {
 	}
 }
 
+// The items beyond the limit of Done move before the revision does: a board remembered from before the start would keep showing them.
+func TestRunTrimsDoneBetweenTheMigrationsAndTheRevision(t *testing.T) {
+	src, err := os.ReadFile("main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := string(src)
+	migrate := strings.Index(body, "runMigrations(migrationCtx")
+	trim := strings.Index(body, "kanban.ArchiveDoneOverflowBestEffort(")
+	bump := strings.Index(body, "kanban.BumpBoardRevisionBestEffort(")
+	if migrate < 0 || trim < migrate || bump < trim {
+		t.Fatalf("main.go: want migrations, ArchiveDoneOverflowBestEffort, BumpBoardRevisionBestEffort in this order (%d %d %d)", migrate, trim, bump)
+	}
+}
+
 func TestIsProjectAIChatStreamPost(t *testing.T) {
 	accept := func(r *http.Request) *http.Request { r.Header.Set("Accept", "text/event-stream"); return r }
 	for _, tc := range []struct {
