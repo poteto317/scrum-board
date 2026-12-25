@@ -203,7 +203,7 @@ func TestLinkPreviewResolveUsesInjectedLookup(t *testing.T) {
 		return nil, nil
 	})
 	r := newLinkPreviewResolverWithClient(&http.Client{Transport: rt}, privateLookup(&calls))
-	if _, ok := r.Resolve(t.Context(), "https://named.example/"); ok {
+	if _, ok := r.Resolve(t.Context(), "https://named.example/", unlimitedFetches); ok {
 		t.Fatal("want no title for a private answer")
 	}
 	if calls.Load() != 1 {
@@ -217,7 +217,7 @@ func TestNewLinkPreviewResolverSharesOneLookup(t *testing.T) {
 	t.Parallel()
 	var calls atomic.Int32
 	r := newLinkPreviewResolver(privateLookup(&calls))
-	if _, ok := r.Resolve(t.Context(), "https://named.example/"); ok {
+	if _, ok := r.Resolve(t.Context(), "https://named.example/", unlimitedFetches); ok {
 		t.Fatal("want no title for a private answer")
 	}
 	if calls.Load() != 1 {

@@ -18,7 +18,7 @@ const privateTitleBody = `{"title":"Secret plan","base":{"repo":{"private":true}
 func TestPRTitleResolverNeverShowsAPrivateTitle(t *testing.T) {
 	rt := newSlowTransport(func(int32) *http.Response { return titleAnswer(200, privateTitleBody) })
 	close(rt.release)
-	if got := newResolverAt(rt, newFakeClock()).Resolve(context.Background(), "https://github.com/o/r/pull/9"); got != "o/r#9" {
+	if got := newResolverAt(rt, newFakeClock()).Resolve(context.Background(), "https://github.com/o/r/pull/9", unlimitedFetches); got != "o/r#9" {
 		t.Fatalf("got %q", got)
 	}
 }
@@ -46,13 +46,13 @@ func TestPRTitleResolverRefreshKeepsOrDropsTheLastTitle(t *testing.T) {
 			})
 			close(rt.release)
 			r := newResolverAt(rt, clock)
-			if got := r.Resolve(context.Background(), url); got != "Old" {
+			if got := r.Resolve(context.Background(), url, unlimitedFetches); got != "Old" {
 				t.Fatalf("first answer: %q", got)
 			}
-			clock.advance(prTitleCacheTTL + time.Second)
-			r.Resolve(context.Background(), url)
+			clock.advance(titleFreshFor + time.Second)
+			r.Resolve(context.Background(), url, unlimitedFetches)
 			eventually(t, "the refresh", func() bool { return rt.calls.Load() == 2 && r.idle() })
-			if got := r.Resolve(context.Background(), url); got != tc.want {
+			if got := r.Resolve(context.Background(), url, unlimitedFetches); got != tc.want {
 				t.Fatalf("got %q, want %q", got, tc.want)
 			}
 		})

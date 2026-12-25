@@ -755,7 +755,7 @@ func (h handler) batchPRTitles(w http.ResponseWriter, r *http.Request) {
 		}
 		titles[url] = FallbackPRTitle(url)
 	}
-	for i, label := range resolvePRTitleLabels(r.Context(), h.prTitlesFor(r), allowedURLs) {
+	for i, label := range h.prTitlesFor(r).labels(r.Context(), allowedURLs) {
 		titles[allowedURLs[i]] = label
 	}
 	reply(w, 200, map[string]map[string]string{"titles": titles})

@@ -6,9 +6,9 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
-	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -19,14 +19,15 @@ func stripHTMLSpace(s string) string {
 }
 
 const (
-	linkPreviewCacheTTLSuccess = 10 * time.Minute
-	linkPreviewCacheTTLFailure = time.Minute
-	linkPreviewStaleMaxAge     = time.Hour
-	linkPreviewCacheMaxEntries = 512
-	linkPreviewMaxConcurrent   = 8
-	linkPreviewMaxBody         = 512 << 10
-	linkPreviewMaxTitleRunes   = 200
-	linkPreviewUserAgent       = "scrum-board-link-preview"
+	// How long a link waits for a slot, for DNS and the page, and for both together. The last is below the
+	// time limit of a request.
+	linkPreviewSlotWait     = 8 * time.Second
+	linkPreviewFetchTimeout = 5 * time.Second
+	linkPreviewFirstWait    = 12 * time.Second
+
+	linkPreviewMaxBody       = 512 << 10
+	linkPreviewMaxTitleRunes = 200
+	linkPreviewUserAgent     = "scrum-board-link-preview"
 )
 
 var (
@@ -37,28 +38,11 @@ var (
 	reHTMLTitle    = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
 )
 
-type linkPreviewCacheEntry struct {
-	title  string
-	ok     bool
-	expiry time.Time
-	okAt   time.Time
-}
-
-type linkPreviewFlight struct {
-	done  chan struct{}
-	title string
-	ok    bool
-}
-
-// LinkPreviewResolver fetches HTML titles with SSRF-safe client and in-process cache.
+// LinkPreviewResolver fetches HTML titles with an SSRF-safe client (see titleCache for how they are kept).
 type LinkPreviewResolver struct {
+	titleCache
 	client   *http.Client
 	lookupIP ipLookupFunc
-	mu       sync.Mutex
-	cache    map[string]linkPreviewCacheEntry
-	slots    chan struct{}
-	inflight map[string]*linkPreviewFlight
-	now      func() time.Time
 	logf     func(format string, args ...any) // optional; must not log response bodies
 }
 
@@ -82,12 +66,14 @@ func newLinkPreviewResolverWithClient(c *http.Client, lookup ipLookupFunc) *Link
 		c = newLinkPreviewHTTPClient(lookup)
 	}
 	return &LinkPreviewResolver{
+		titleCache: newTitleCache(titleCacheOptions{
+			slotWait:         linkPreviewSlotWait,
+			fetchTimeout:     linkPreviewFetchTimeout,
+			firstWait:        linkPreviewFirstWait,
+			waitAfterFailure: true, // a page asks once, when it opens
+		}),
 		client:   c,
 		lookupIP: lookup,
-		cache:    make(map[string]linkPreviewCacheEntry),
-		slots:    make(chan struct{}, linkPreviewMaxConcurrent),
-		inflight: make(map[string]*linkPreviewFlight),
-		now:      time.Now,
 		logf:     func(string, ...any) {},
 	}
 }
@@ -125,132 +111,42 @@ func contentTypeAllowsHTML(ct string) bool {
 		strings.Contains(ct, "xhtml+xml")
 }
 
-func (r *LinkPreviewResolver) Resolve(ctx context.Context, rawURL string) (string, bool) {
-	u, err := validateLinkPreviewURLContext(ctx, r.lookupIP, rawURL)
+// Resolve returns the title of the page, or false.
+func (r *LinkPreviewResolver) Resolve(ctx context.Context, rawURL string, allow fetchAllowance) (string, bool) {
+	u, err := parseLinkPreviewURL(rawURL)
 	if err != nil {
 		return "", false
 	}
-	// Prefer caller-trimmed raw when it round-trips; otherwise canonical String().
 	key := strings.TrimSpace(rawURL)
-	if key == "" {
-		key = u.String()
-	}
-
-	r.mu.Lock()
-	if e, ok := r.cache[key]; ok {
-		now := r.now()
-		if e.ok {
-			if now.Before(e.expiry) {
-				r.mu.Unlock()
-				return e.title, true
-			}
-			// SWR: return stale success and refresh in background if still within stale max age.
-			if !e.okAt.IsZero() && now.Sub(e.okAt) <= linkPreviewStaleMaxAge {
-				title := e.title
-				r.scheduleRefreshLocked(key)
-				r.mu.Unlock()
-				return title, true
-			}
-		} else if now.Before(e.expiry) {
-			r.mu.Unlock()
-			return "", false
-		}
-	}
-
-	if fl, ok := r.inflight[key]; ok {
-		r.mu.Unlock()
-		select {
-		case <-ctx.Done():
-			return "", false
-		case <-fl.done:
-			return fl.title, fl.ok
-		}
-	}
-	fl := &linkPreviewFlight{done: make(chan struct{})}
-	r.inflight[key] = fl
-	r.mu.Unlock()
-
-	title, ok := r.fetch(ctx, key)
-	r.mu.Lock()
-	fl.title, fl.ok = title, ok
-	close(fl.done)
-	delete(r.inflight, key)
-	r.storeLocked(key, title, ok)
-	r.mu.Unlock()
-	return title, ok
+	title := r.resolve(ctx, key, "", allow, func(ctx context.Context) (string, titleOutcome) {
+		return r.fetch(ctx, u)
+	})
+	return title, title != ""
 }
 
-// scheduleRefreshLocked starts at most one background refresh per key (caller holds mu).
-func (r *LinkPreviewResolver) scheduleRefreshLocked(key string) {
-	if _, ok := r.inflight[key]; ok {
-		return
-	}
-	fl := &linkPreviewFlight{done: make(chan struct{})}
-	r.inflight[key] = fl
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), linkPreviewHTTPTimeout)
-		defer cancel()
-		title, ok := r.fetch(ctx, key)
-		r.mu.Lock()
-		fl.title, fl.ok = title, ok
-		close(fl.done)
-		delete(r.inflight, key)
-		if ok {
-			r.storeLocked(key, title, true)
-		} else {
-			e, exists := r.cache[key]
-			keepSuccess := exists && e.ok && !e.okAt.IsZero() && r.now().Sub(e.okAt) <= linkPreviewStaleMaxAge
-			if !keepSuccess {
-				r.storeLocked(key, "", false)
-			}
-		}
-		r.mu.Unlock()
-	}()
+// linkPreviewSource resolves links for one caller. Without a resolver there are no titles.
+type linkPreviewSource struct {
+	resolver *LinkPreviewResolver
+	allow    fetchAllowance
 }
 
-func (r *LinkPreviewResolver) storeLocked(key, title string, ok bool) {
-	now := r.now()
-	e := linkPreviewCacheEntry{title: title, ok: ok}
-	if ok {
-		e.expiry = now.Add(linkPreviewCacheTTLSuccess)
-		e.okAt = now
-	} else {
-		e.expiry = now.Add(linkPreviewCacheTTLFailure)
-	}
-	if len(r.cache) >= linkPreviewCacheMaxEntries {
-		var oldestKey string
-		var oldest time.Time
-		first := true
-		for k, ent := range r.cache {
-			mark := ent.expiry
-			if ent.ok && !ent.okAt.IsZero() && ent.okAt.Before(mark) {
-				mark = ent.okAt
-			}
-			if first || mark.Before(oldest) {
-				oldestKey = k
-				oldest = mark
-				first = false
-			}
-		}
-		if oldestKey != "" {
-			delete(r.cache, oldestKey)
-		}
-	}
-	r.cache[key] = e
-}
-
-func (r *LinkPreviewResolver) fetch(ctx context.Context, pageURL string) (string, bool) {
-	select {
-	case r.slots <- struct{}{}:
-		defer func() { <-r.slots }()
-	case <-ctx.Done():
+func (s linkPreviewSource) title(ctx context.Context, url string) (string, bool) {
+	if s.resolver == nil {
 		return "", false
 	}
+	return s.resolver.Resolve(ctx, url, s.allow)
+}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, pageURL, nil)
+// fetch asks the page for its title. The check of the address belongs here, not before the limit: a caller
+// without an allowance must not cause DNS requests either.
+func (r *LinkPreviewResolver) fetch(ctx context.Context, u *url.URL) (string, titleOutcome) {
+	if err := ensureLinkPreviewHostPublic(ctx, r.lookupIP, u); err != nil {
+		return "", titleFailed
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		r.logf("link preview request build failed")
-		return "", false
+		return "", titleFailed
 	}
 	req.Header.Set("User-Agent", linkPreviewUserAgent)
 	req.Header.Set("Accept", "text/html,application/xhtml+xml")
@@ -258,28 +154,28 @@ func (r *LinkPreviewResolver) fetch(ctx context.Context, pageURL string) (string
 	res, err := r.client.Do(req)
 	if err != nil {
 		r.logf("link preview fetch failed")
-		return "", false
+		return "", titleFailed
 	}
 	defer res.Body.Close()
 	if res.StatusCode < 200 || res.StatusCode > 299 {
 		r.logf("link preview status %d", res.StatusCode)
-		return "", false
+		return "", titleFailed
 	}
 	if !contentTypeAllowsHTML(res.Header.Get("Content-Type")) {
-		return "", false
+		return "", titleFailed
 	}
 	limited := io.LimitReader(res.Body, linkPreviewMaxBody+1)
 	body, err := io.ReadAll(limited)
 	if err != nil {
 		r.logf("link preview body read failed")
-		return "", false
+		return "", titleFailed
 	}
 	if len(body) > linkPreviewMaxBody {
 		body = body[:linkPreviewMaxBody]
 	}
 	title := extractLinkPreviewTitle(string(body))
 	if title == "" || !utf8.ValidString(title) {
-		return "", false
+		return "", titleFailed
 	}
-	return title, true
+	return title, titleFound
 }
