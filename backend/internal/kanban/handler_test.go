@@ -107,6 +107,9 @@ type memoryRepo struct {
 	aiUsageMu                sync.Mutex
 	aiDaily                  map[aiDailyKey]aiDailyRow
 	aiDailyErr               error // returned by the three daily use methods
+	aiShared                 aiDailyRow
+	aiSharedErr              error // returned by the three shared use methods
+	signedUpErr              error // returned by SignedUpThemselves
 	aiUsage                  AIUsage
 	projectAIMessages        map[int64]memoryProjectAIMessage
 	// project chat conversations (ai_project_chat_memory_test.go)
@@ -2130,6 +2133,48 @@ func (m *memoryRepo) AIDailyUses(_ context.Context, userID int64, day string) (m
 		}
 	}
 	return uses, nil
+}
+
+func (m *memoryRepo) ReserveSharedAIUse(_ context.Context, day string, limit int) (int, bool, error) {
+	m.aiUsageMu.Lock()
+	defer m.aiUsageMu.Unlock()
+	if m.aiSharedErr != nil {
+		return 0, false, m.aiSharedErr
+	}
+	row := m.aiShared
+	if row.day < day {
+		row = aiDailyRow{day: day}
+	}
+	if row.used >= limit {
+		return 0, false, nil
+	}
+	row.used++
+	m.aiShared = row
+	return row.used, true, nil
+}
+
+func (m *memoryRepo) ReleaseSharedAIUse(ctx context.Context, day string) error {
+	m.aiUsageMu.Lock()
+	defer m.aiUsageMu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if m.aiSharedErr != nil {
+		return m.aiSharedErr
+	}
+	if m.aiShared.day == day && m.aiShared.used > 0 {
+		m.aiShared.used--
+	}
+	return nil
+}
+
+func (m *memoryRepo) SharedAIUses(_ context.Context, day string) (int, error) {
+	m.aiUsageMu.Lock()
+	defer m.aiUsageMu.Unlock()
+	if m.aiSharedErr != nil || m.aiShared.day < day {
+		return 0, m.aiSharedErr
+	}
+	return m.aiShared.used, nil
 }
 
 func (m *memoryRepo) SetAICreditLimit(_ context.Context, limit *int64) error {

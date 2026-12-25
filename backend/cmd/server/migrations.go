@@ -62,6 +62,7 @@ func migrationSteps(repo kanban.MySQLRepository, getenv func(string) string) []m
 		{"InitializeProjectMembers", repo.InitializeProjectMembers},
 		{"InitializeUserActiveProjects", repo.InitializeUserActiveProjects},
 		{"InitializeUserAIDailyUsage", repo.InitializeUserAIDailyUsage},
+		{"InitializeAISelfSignUpUsage", repo.InitializeAISelfSignUpUsage},
 		{"InitializeUserSignups", repo.InitializeUserSignups},
 		{"InitializeTrialUsers", repo.InitializeTrialUsers},
 		// Hands out the shared list filter and header menu to the members.

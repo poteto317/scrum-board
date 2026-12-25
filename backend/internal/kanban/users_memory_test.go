@@ -80,6 +80,7 @@ func (m *memoryRepo) CreateUser(_ context.Context, in UserCreateInput) (User, er
 }
 
 type memorySignUp struct {
+	userID   int64
 	ipBucket string
 	at       time.Time
 }
@@ -107,9 +108,13 @@ func (m *memoryRepo) SignUpUser(ctx context.Context, in UserCreateInput, ipBucke
 	in.Role = RoleMember
 	u, err := m.CreateUser(ctx, in)
 	if err == nil {
-		m.signups = append(m.signups, memorySignUp{ipBucket, now})
+		m.signups = append(m.signups, memorySignUp{u.ID, ipBucket, now})
 	}
 	return u, err
+}
+
+func (m *memoryRepo) SignedUpThemselves(_ context.Context, userID int64) (bool, error) {
+	return slices.ContainsFunc(m.signups, func(s memorySignUp) bool { return s.userID == userID }), m.signedUpErr
 }
 
 func (m *memoryRepo) ChangeOwnPassword(ctx context.Context, userID int64, currentPassword, newPassword string, now time.Time) (User, error) {

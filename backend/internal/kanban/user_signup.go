@@ -71,6 +71,13 @@ func (r MySQLRepository) SignUpUser(ctx context.Context, in UserCreateInput, ipB
 	return user, nil
 }
 
+// SignedUpThemselves reports whether the user made the account in sign-up.
+func (r MySQLRepository) SignedUpThemselves(ctx context.Context, userID int64) (bool, error) {
+	var signedUp bool
+	err := r.DB.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM user_signups WHERE user_id = ?)`, userID).Scan(&signedUp)
+	return signedUp, err
+}
+
 func loginNames(ctx context.Context, tx *sql.Tx) ([]string, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT login_name FROM users`)
 	if err != nil {

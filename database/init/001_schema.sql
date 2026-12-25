@@ -126,6 +126,13 @@ CREATE TABLE IF NOT EXISTS user_ai_daily_usage (
  PRIMARY KEY (user_id, kind),
  CONSTRAINT fk_user_ai_daily_usage_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+-- Keep in sync with backend/internal/kanban/ai_shared_usage_migrate.go.
+CREATE TABLE IF NOT EXISTS ai_self_signup_usage (
+ id TINYINT NOT NULL PRIMARY KEY,
+ usage_date DATE NOT NULL,
+ used INT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+INSERT IGNORE INTO ai_self_signup_usage (id, usage_date, used) VALUES (1, '2000-01-01', 0);
 CREATE TABLE IF NOT EXISTS user_signups (
  user_id BIGINT NOT NULL PRIMARY KEY,
  ip_bucket VARCHAR(64) NOT NULL DEFAULT '',
