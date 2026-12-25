@@ -69,6 +69,7 @@ function setupApp(
     me: vi.fn(() =>
       of({ id: 1, loginName: 'admin', displayName: 'admin', role: 'admin', disabled: false }),
     ),
+    listReceivedInvitations: vi.fn(() => of({ invitations: [] })),
     listProjects: vi.fn(() => of({ projects })),
     board: vi.fn(() =>
       of({
@@ -714,6 +715,7 @@ async function setupAppAtUrl(url: string, extra: Record<string, unknown> = {}) {
     me: vi.fn(() =>
       of({ id: 1, loginName: 'admin', displayName: 'admin', role: 'admin', disabled: false }),
     ),
+    listReceivedInvitations: vi.fn(() => of({ invitations: [] })),
     listProjects: vi.fn(() => of({ projects })),
     board: vi.fn(() =>
       of({
@@ -756,6 +758,7 @@ describe('App project name deep link', () => {
     const url = `/?project=${encodeURIComponent(target.name)}`;
     const api = {
       me: vi.fn(() => of({ id: 1, loginName: 'a', displayName: 'a', role: 'admin', disabled: false })),
+      listReceivedInvitations: vi.fn(() => of({ invitations: [] })),
       listProjects: vi.fn(() => of({ projects })),
       board: vi.fn(() => of({ columns: [], items: [], settings: { cardLayout: 'pack', activeProjectId: 1 } })),
       headerMenu: vi.fn(() => of(headerMenuPrefs)),
@@ -857,6 +860,7 @@ describe('App project URL deep link', () => {
       me: vi.fn(() =>
         of({ id: 1, loginName: 'admin', displayName: 'admin', role: 'admin', disabled: false }),
       ),
+      listReceivedInvitations: vi.fn(() => of({ invitations: [] })),
       listProjects: vi.fn(() => pendingProjects.asObservable()),
       board: vi.fn(() => pendingBoard.asObservable()),
       patchBoardSettings: vi.fn((body: { activeProjectId: number }) =>
@@ -905,6 +909,7 @@ describe('App project URL deep link', () => {
       me: vi.fn(() =>
         of({ id: 1, loginName: 'admin', displayName: 'admin', role: 'admin', disabled: false }),
       ),
+      listReceivedInvitations: vi.fn(() => of({ invitations: [] })),
       listProjects: vi.fn(() => pendingProjects.asObservable()),
       board: vi.fn(() => pendingBoard.asObservable()),
       patchBoardSettings: vi.fn((body: { activeProjectId: number }) =>

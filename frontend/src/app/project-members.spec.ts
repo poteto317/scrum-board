@@ -28,6 +28,7 @@ describe('ProjectMembers', () => {
       listProjectMembers: vi.fn(() => of({ members: [creator, member, third] })),
       addProjectMember: vi.fn(() => of({ ...third, id: 5, displayName: '新人' })),
       removeProjectMember: vi.fn(() => of(undefined)),
+      listProjectInvitations: vi.fn(() => of({ invitations: [] })),
       ...options.api,
     };
     TestBed.configureTestingModule({
@@ -70,21 +71,26 @@ describe('ProjectMembers', () => {
     return { f, el, api, load, click, buttons, alert, notice };
   }
 
-  it('offers no adding during a trial', async () => {
-    const { el, buttons } = await setup({ trialEndsAt: '2026-12-26T05:05:00Z' });
+  it('offers no adding or inviting during a trial, and does not ask for invitations', async () => {
+    const { el, buttons, api } = await setup({ trialEndsAt: '2026-12-26T05:05:00Z' });
     expect(el.querySelector('form')).toBeNull();
-    expect(buttons()).not.toContain('追加');
+    expect(buttons()).not.toContain('招待');
+    expect(api.listProjectInvitations).not.toHaveBeenCalled();
   });
 
-  it('lets the creator add and remove others, but not themself', async () => {
-    const { buttons, el } = await setup();
-    expect(buttons()).toEqual(['参加 を参加者から外す', '三人目 を参加者から外す', '追加']);
+  it.each([
+    [false, '招待'],
+    [true, '追加'],
+  ])('lets the creator invite, and an admin add (admin: %s)', async (admin, action) => {
+    const { buttons, el } = await setup({ admin });
+    expect(buttons()).toEqual(['参加 を参加者から外す', '三人目 を参加者から外す', action]);
     expect(el.querySelector('li')?.textContent).toContain('作成者');
   });
 
   it('lets another member only leave', async () => {
-    const { buttons, el } = await setup({ me: 3, canManage: false });
+    const { buttons, el, api } = await setup({ me: 3, canManage: false });
     expect(buttons()).toEqual(['このプロジェクトから抜ける']);
+    expect(api.listProjectInvitations).not.toHaveBeenCalled();
     expect(el.querySelector('form')).toBeNull();
   });
 
@@ -96,23 +102,24 @@ describe('ProjectMembers', () => {
     return input;
   }
 
-  it('adds by login name and reads the list again', async () => {
-    const s = await setup();
+  it('adds by login name and reads the lists again', async () => {
+    const s = await setup({ admin: true });
     const input = await type(s, ' new ');
     expect(s.api.addProjectMember).toHaveBeenCalledWith(12, 'new');
     expect(s.api.listProjectMembers).toHaveBeenCalledTimes(2);
+    expect(s.api.listProjectInvitations).toHaveBeenCalledTimes(2);
     expect(s.notice()).toBe('新人 を追加しました。');
     expect(input.value).toBe('');
   });
 
   it('says so when the person already is a member', async () => {
-    const s = await setup({ api: { addProjectMember: () => of(member) } });
+    const s = await setup({ admin: true, api: { addProjectMember: () => of(member) } });
     await type(s, 'member');
     expect(s.notice()).toBe('参加 は、既に参加者です。');
   });
 
   it('asks for a login name without a request', async () => {
-    const s = await setup();
+    const s = await setup({ admin: true });
     await type(s, ' ');
     expect(s.api.addProjectMember).not.toHaveBeenCalled();
     expect(s.alert()).toBe('追加する人のログイン名を入力してください。');
@@ -120,6 +127,7 @@ describe('ProjectMembers', () => {
 
   it('keeps the input and the list when adding fails', async () => {
     const s = await setup({
+      admin: true,
       api: { addProjectMember: () => throwError(() => ({ error: { message: 'いません' } })) },
     });
     const input = await type(s, 'nobody');
@@ -132,7 +140,7 @@ describe('ProjectMembers', () => {
   it('sends one request while the answer is still on its way', async () => {
     const answer = new Subject<ProjectMember>();
     const addProjectMember = vi.fn(() => answer);
-    const s = await setup({ api: { addProjectMember } });
+    const s = await setup({ admin: true, api: { addProjectMember } });
     await type(s, 'new');
     expect(s.el.querySelector<HTMLButtonElement>('form button')?.disabled).toBe(true);
     s.f.componentInstance.add(); // Enter in the input does not go through the button
@@ -158,6 +166,7 @@ describe('ProjectMembers', () => {
     expect(s.el.querySelectorAll('li')).toHaveLength(1);
     expect(s.alert()).toBe('参加者が見つかりません');
     expect(recheck).toHaveBeenCalledTimes(1);
+    expect(s.api.listProjectInvitations).toHaveBeenCalledTimes(2);
     expect(document.activeElement).toBe(s.el.querySelector('ul'));
   });
 
@@ -183,7 +192,10 @@ describe('ProjectMembers', () => {
 
   it('leaves the focus in the input when the project is gone while adding', async () => {
     const gone = { status: 404, error: { message: 'プロジェクトが見つかりません' } };
-    const s = await setup({ api: { addProjectMember: () => throwError(() => gone) } });
+    const s = await setup({
+      admin: true,
+      api: { addProjectMember: () => throwError(() => gone) },
+    });
     vi.spyOn(TestBed.inject(ProjectSession), 'recheck').mockReturnValue();
     s.el.querySelector('input')!.focus();
     const input = await type(s, 'new');
@@ -202,6 +214,7 @@ describe('ProjectMembers', () => {
     expect(confirm).toHaveBeenCalledTimes(2);
     expect(s.api.removeProjectMember).toHaveBeenCalledWith(12, 3);
     expect(s.load).not.toHaveBeenCalled();
+    expect(s.api.listProjectInvitations).toHaveBeenCalledTimes(2);
     expect(s.notice()).toBe('参加 を外しました。');
     expect(document.activeElement).toBe(s.el.querySelector('ul'));
   });
@@ -224,8 +237,36 @@ describe('ProjectMembers', () => {
     expect(s.load).toHaveBeenCalledTimes(1);
     expect(s.api.listProjectMembers).toHaveBeenCalledTimes(reads);
     expect(left).toBe(admin ? 0 : 1);
-    expect(confirm.mock.calls[0][0]?.includes('開けなくなり')).toBe(!admin);
+    expect(confirm).toHaveBeenCalledWith(
+      `「共有」から抜けますか？${admin ? '' : 'このプロジェクトは開けなくなり、戻るには、もう一度招待してもらう必要があります。'}`,
+    );
     expect(s.notice()).toBe(admin ? '「共有」から抜けました。' : '');
+  });
+
+  it('moves the focus to the members when an admin cancels the last invitation', async () => {
+    const invitation = { id: 1, loginName: 'taro', expiresAt: '2027-01-07T03:00:00Z' };
+    const listProjectInvitations = vi
+      .fn()
+      .mockReturnValueOnce(of({ invitations: [invitation] }))
+      .mockReturnValue(of({ invitations: [] }));
+    const cancelProjectInvitation = vi.fn(() => of(undefined));
+    const s = await setup({
+      admin: true,
+      api: { listProjectInvitations, cancelProjectInvitation },
+    });
+    await s.click('taro への招待を取り消す');
+    expect(document.activeElement).toBe(s.el.querySelector('ul'));
+  });
+
+  it('reads the members again when an invited person was faster', async () => {
+    const taken = { status: 409, error: { message: '既に参加者です。' } };
+    const s = await setup({ api: { inviteToProject: () => throwError(() => taken) } });
+    const input = s.el.querySelector('input')!;
+    input.value = 'third';
+    input.dispatchEvent(new Event('input'));
+    await s.click('招待');
+    expect(s.api.listProjectMembers).toHaveBeenCalledTimes(2);
+    expect(s.alert()).toBe('既に参加者です。');
   });
 
   it('can read again after a failed read', async () => {
