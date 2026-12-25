@@ -53,10 +53,10 @@ func TestPRTitleResolverSuccess(t *testing.T) {
 	})
 	r := NewPRTitleResolver(rt)
 	ctx := context.Background()
-	if got := r.Resolve(ctx, url); got != "My PR Title" {
+	if got := r.Resolve(ctx, url, unlimitedFetches); got != "My PR Title" {
 		t.Fatalf("got %q", got)
 	}
-	if got := r.Resolve(ctx, url); got != "My PR Title" {
+	if got := r.Resolve(ctx, url, unlimitedFetches); got != "My PR Title" {
 		t.Fatalf("cache second %q", got)
 	}
 	if calls.Load() != 1 {
@@ -81,7 +81,7 @@ func TestPRTitleResolver404AndInvalidJSON(t *testing.T) {
 		}, nil
 	})
 	r := NewPRTitleResolver(rt)
-	got := r.Resolve(context.Background(), url)
+	got := r.Resolve(context.Background(), url, unlimitedFetches)
 	want := "o/r#1"
 	if got != want {
 		t.Fatalf("got %q want %q", got, want)
@@ -89,7 +89,7 @@ func TestPRTitleResolver404AndInvalidJSON(t *testing.T) {
 	if strings.Contains(got, "Not Found") || strings.Contains(got, "Bearer") {
 		t.Fatal("must not leak response body")
 	}
-	if got2 := r.Resolve(context.Background(), url); got2 != want {
+	if got2 := r.Resolve(context.Background(), url, unlimitedFetches); got2 != want {
 		t.Fatalf("failure should be cached briefly: %q (calls=%d)", got2, calls.Load())
 	}
 	if calls.Load() != 1 {
@@ -107,7 +107,7 @@ func TestPRTitleResolverTimeout(t *testing.T) {
 	r.client.Timeout = 50 * time.Millisecond
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
-	got := r.Resolve(ctx, url)
+	got := r.Resolve(ctx, url, unlimitedFetches)
 	if got != "o/r#2" {
 		t.Fatalf("got %q", got)
 	}
@@ -122,7 +122,7 @@ func TestPRTitleResolverEmptyTitleUsesFallback(t *testing.T) {
 		}, nil
 	})
 	r := NewPRTitleResolver(rt)
-	if got := r.Resolve(context.Background(), url); got != "a/b#3" {
+	if got := r.Resolve(context.Background(), url, unlimitedFetches); got != "a/b#3" {
 		t.Fatalf("got %q", got)
 	}
 }
@@ -139,7 +139,7 @@ func TestPRTitleResolverTokenNotInLabel(t *testing.T) {
 		}, nil
 	})
 	r := NewPRTitleResolver(rt)
-	got := r.Resolve(context.Background(), url)
+	got := r.Resolve(context.Background(), url, unlimitedFetches)
 	if !strings.HasPrefix(auth, "Bearer ghp_") {
 		t.Fatalf("auth %q", auth)
 	}

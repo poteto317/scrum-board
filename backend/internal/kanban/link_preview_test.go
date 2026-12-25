@@ -2,6 +2,7 @@ package kanban
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -44,7 +45,7 @@ func TestLinkPreviewResolveOGTitle(t *testing.T) {
 		return htmlResponse(`<html><head><meta property="og:title" content="OG &amp; Title"></head></html>`, ""), nil
 	})
 	r := newLinkPreviewResolverWithClient(&http.Client{Timeout: time.Second, Transport: rt}, publicLookup)
-	title, ok := r.Resolve(context.Background(), "https://example.com/a")
+	title, ok := r.Resolve(context.Background(), "https://example.com/a", unlimitedFetches)
 	if !ok || title != "OG & Title" {
 		t.Fatalf("got %q %v", title, ok)
 	}
@@ -52,7 +53,7 @@ func TestLinkPreviewResolveOGTitle(t *testing.T) {
 		t.Fatalf("hits %d", hits.Load())
 	}
 	// cache hit
-	title, ok = r.Resolve(context.Background(), "https://example.com/a")
+	title, ok = r.Resolve(context.Background(), "https://example.com/a", unlimitedFetches)
 	if !ok || title != "OG & Title" || hits.Load() != 1 {
 		t.Fatalf("cache: %q %v hits=%d", title, ok, hits.Load())
 	}
@@ -75,7 +76,7 @@ func TestLinkPreviewTitleFallbacksAndLimits(t *testing.T) {
 			return htmlResponse(tc.body, tc.ct), nil
 		})
 		r := newLinkPreviewResolverWithClient(&http.Client{Timeout: time.Second, Transport: rt}, publicLookup)
-		title, ok := r.Resolve(context.Background(), "https://example.com/f/"+string(rune('a'+i)))
+		title, ok := r.Resolve(context.Background(), "https://example.com/f/"+string(rune('a'+i)), unlimitedFetches)
 		if ok != tc.ok || title != tc.want {
 			t.Fatalf("case %d: got %q %v want %q %v", i, title, ok, tc.want, tc.ok)
 		}
@@ -99,7 +100,7 @@ func TestLinkPreviewInflightShared(t *testing.T) {
 	for i := 0; i < 2; i++ {
 		go func() {
 			defer wg.Done()
-			title, ok := r.Resolve(context.Background(), "https://example.com/inflight")
+			title, ok := r.Resolve(context.Background(), "https://example.com/inflight", unlimitedFetches)
 			if !ok || title != "shared" {
 				t.Errorf("got %q %v", title, ok)
 			}
@@ -127,20 +128,20 @@ func TestLinkPreviewSWRAndStaleIfError(t *testing.T) {
 	now := time.Now()
 	r.now = func() time.Time { return now }
 
-	title, ok := r.Resolve(context.Background(), "https://example.com/swr")
+	title, ok := r.Resolve(context.Background(), "https://example.com/swr", unlimitedFetches)
 	if !ok || title != "live" {
 		t.Fatalf("first %q %v", title, ok)
 	}
 	// Expire success TTL but within stale max age.
-	now = now.Add(linkPreviewCacheTTLSuccess + time.Second)
+	now = now.Add(titleFreshFor + time.Second)
 	fail.Store(true)
-	title, ok = r.Resolve(context.Background(), "https://example.com/swr")
+	title, ok = r.Resolve(context.Background(), "https://example.com/swr", unlimitedFetches)
 	if !ok || title != "live" {
 		t.Fatalf("swr %q %v", title, ok)
 	}
 	// Allow background refresh to finish (failure must not wipe success).
 	time.Sleep(50 * time.Millisecond)
-	title, ok = r.Resolve(context.Background(), "https://example.com/swr")
+	title, ok = r.Resolve(context.Background(), "https://example.com/swr", unlimitedFetches)
 	if !ok || title != "live" {
 		t.Fatalf("stale-if-error %q %v", title, ok)
 	}
@@ -150,5 +151,47 @@ func TestExtractLinkPreviewTitleOrder(t *testing.T) {
 	html := `<title>T</title><meta property="og:title" content="OG"><meta name="twitter:title" content="TW">`
 	if got := extractLinkPreviewTitle(html); got != "OG" {
 		t.Fatalf("got %q", got)
+	}
+}
+
+// The page is fetched for whoever waits, not for the caller who came first.
+func TestLinkPreviewSurvivesTheCallerWhoLeaves(t *testing.T) {
+	rt := newSlowTransport(func(int32) *http.Response { return htmlResponse(`<title>T</title>`, "") })
+	r := newLinkPreviewResolverWithClient(&http.Client{Transport: rt}, publicLookup)
+	ctx, cancel := context.WithCancel(t.Context())
+	left := make(chan bool)
+	go func() {
+		_, ok := r.Resolve(ctx, "https://example.com/", unlimitedFetches)
+		left <- ok
+	}()
+	eventually(t, "the request", func() bool { return rt.calls.Load() == 1 })
+	cancel()
+	if <-left {
+		t.Error("the caller who left got a title")
+	}
+	close(rt.release)
+	if title, ok := r.Resolve(t.Context(), "https://example.com/", refuse); !ok || title != "T" || rt.calls.Load() != 1 {
+		t.Errorf("the next caller: %q %v, %d requests", title, ok, rt.calls.Load())
+	}
+}
+
+func TestLinkPreviewAsksAgainAndWaitsAfterAFailure(t *testing.T) {
+	var down atomic.Bool
+	down.Store(true)
+	r := newLinkPreviewResolverWithClient(&http.Client{Transport: linkPreviewRoundTripFunc(func(*http.Request) (*http.Response, error) {
+		if down.Load() {
+			return nil, errors.New("down")
+		}
+		return htmlResponse(`<title>T</title>`, ""), nil
+	})}, publicLookup)
+	clock := newFakeClock()
+	r.now = clock.now
+	if _, ok := r.Resolve(t.Context(), "https://example.com/", unlimitedFetches); ok {
+		t.Fatal("got a title")
+	}
+	down.Store(false)
+	clock.advance(titleRetryFirst)
+	if title, _ := r.Resolve(t.Context(), "https://example.com/", unlimitedFetches); title != "T" {
+		t.Errorf("got %q", title)
 	}
 }

@@ -70,20 +70,20 @@ func callerOnTrial(r *http.Request) bool {
 	return ok && u.Trial != nil
 }
 
-// prTitlesFor and linkPreviewsFor resolve titles for the caller. For a trial they are nil, which means no
-// request to the outside: anyone can start a trial.
-func (h handler) prTitlesFor(r *http.Request) *PRTitleResolver {
+// prTitlesFor and linkPreviewsFor resolve titles for the caller. For a
+// trial they have no resolver, which means no request to the outside: anyone can start a trial.
+func (h handler) prTitlesFor(r *http.Request) prTitleSource {
 	if callerOnTrial(r) {
-		return nil
+		return prTitleSource{}
 	}
-	return h.prTitleResolver
+	return prTitleSource{resolver: h.prTitleResolver, allow: unlimitedFetches}
 }
 
-func (h handler) linkPreviewsFor(r *http.Request) *LinkPreviewResolver {
+func (h handler) linkPreviewsFor(r *http.Request) linkPreviewSource {
 	if callerOnTrial(r) {
-		return nil
+		return linkPreviewSource{}
 	}
-	return h.linkPreviewResolver
+	return linkPreviewSource{resolver: h.linkPreviewResolver, allow: unlimitedFetches}
 }
 
 // trialAICredits hides what the whole workspace used, except that nothing is left.

@@ -21,20 +21,20 @@ func TestPRTitleResolverServesAnExpiredTitleWithoutWaitingForGitHub(t *testing.T
 	close(rt.release) // the first fetch answers at once
 	r := newResolverAt(rt, clock)
 	ctx := context.Background()
-	if got := r.Resolve(ctx, url); got != "Old" {
+	if got := r.Resolve(ctx, url, unlimitedFetches); got != "Old" {
 		t.Fatalf("first %q", got)
 	}
-	clock.advance(prTitleCacheTTL + time.Second)
+	clock.advance(titleFreshFor + time.Second)
 	rt.release = make(chan struct{}) // the refresh now hangs until released
 	start := time.Now()
-	if got := r.Resolve(ctx, url); got != "Old" {
+	if got := r.Resolve(ctx, url, unlimitedFetches); got != "Old" {
 		t.Fatalf("expired entry must still be served, got %q", got)
 	}
 	if elapsed := time.Since(start); elapsed > 300*time.Millisecond {
 		t.Fatalf("Resolve waited %v for GitHub", elapsed)
 	}
 	close(rt.release)
-	eventually(t, "the background refresh", func() bool { return r.Resolve(ctx, url) == "New" })
+	eventually(t, "the background refresh", func() bool { return r.Resolve(ctx, url, unlimitedFetches) == "New" })
 }
 
 func TestPRTitleResolverServesAnExpiredFailureWithoutWaitingForGitHub(t *testing.T) {
@@ -44,13 +44,13 @@ func TestPRTitleResolverServesAnExpiredFailureWithoutWaitingForGitHub(t *testing
 	close(rt.release)
 	r := newResolverAt(rt, clock)
 	ctx := context.Background()
-	if got := r.Resolve(ctx, url); got != "o/r#8" {
+	if got := r.Resolve(ctx, url, unlimitedFetches); got != "o/r#8" {
 		t.Fatalf("first %q", got)
 	}
-	clock.advance(prTitleCacheTTLFailure + time.Second)
+	clock.advance(titleRetryFirst + time.Second)
 	rt.release = make(chan struct{})
 	start := time.Now()
-	if got := r.Resolve(ctx, url); got != "o/r#8" {
+	if got := r.Resolve(ctx, url, unlimitedFetches); got != "o/r#8" {
 		t.Fatalf("got %q", got)
 	}
 	if elapsed := time.Since(start); elapsed > 300*time.Millisecond {
@@ -71,13 +71,13 @@ func TestPRTitleResolverKeepsTheLastTitleWhenARefreshFails(t *testing.T) {
 	close(rt.release)
 	r := newResolverAt(rt, clock)
 	ctx := context.Background()
-	r.Resolve(ctx, url)
-	clock.advance(prTitleCacheTTL + time.Second)
-	if got := r.Resolve(ctx, url); got != "Old" {
+	r.Resolve(ctx, url, unlimitedFetches)
+	clock.advance(titleFreshFor + time.Second)
+	if got := r.Resolve(ctx, url, unlimitedFetches); got != "Old" {
 		t.Fatalf("got %q", got)
 	}
 	eventually(t, "the failed refresh", func() bool { return rt.calls.Load() == 2 && r.idle() })
-	if got := r.Resolve(ctx, url); got != "Old" {
+	if got := r.Resolve(ctx, url, unlimitedFetches); got != "Old" {
 		t.Fatalf("a failed refresh must not replace the title with the fallback, got %q", got)
 	}
 	if rt.calls.Load() != 2 {
@@ -96,7 +96,7 @@ func TestPRTitleResolverSharesConcurrentFetchesOfOneURL(t *testing.T) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			got[i] = r.Resolve(context.Background(), url)
+			got[i] = r.Resolve(context.Background(), url, unlimitedFetches)
 		}(i)
 	}
 	eventually(t, "the fetch to start", func() bool { return rt.calls.Load() >= 1 })
@@ -126,13 +126,9 @@ func TestPRTitleResolverDropsAnOldTitleWhenRefreshesKeepFailing(t *testing.T) {
 	close(rt.release)
 	r := newResolverAt(rt, clock)
 	ctx := context.Background()
-	r.Resolve(ctx, url)
-	clock.advance(prTitleStaleMaxAge + time.Minute)
-	if got := r.Resolve(ctx, url); got != "Old" {
-		t.Fatalf("the expired title is still served while refreshing, got %q", got)
-	}
-	eventually(t, "the failed refresh", func() bool { return rt.calls.Load() == 2 && r.idle() })
-	if got := r.Resolve(ctx, url); got != "o/r#11" {
+	r.Resolve(ctx, url, unlimitedFetches)
+	clock.advance(titleStaleMaxAge + time.Minute)
+	if got := r.Resolve(ctx, url, unlimitedFetches); got != "o/r#11" {
 		t.Fatalf("a title that could not be refreshed for too long must go, got %q", got)
 	}
 }
@@ -145,15 +141,15 @@ func TestPRTitleResolverDoesNotCacheWaitingForASlotAsAGitHubFailure(t *testing.T
 	r.slots = make(chan struct{}, 1)
 	r.slotWait = 50 * time.Millisecond
 	done := make(chan string, 1)
-	go func() { done <- r.Resolve(context.Background(), first) }() // takes the only slot and hangs
+	go func() { done <- r.Resolve(context.Background(), first, unlimitedFetches) }() // takes the only slot and hangs
 	eventually(t, "the first fetch to start", func() bool { return rt.calls.Load() == 1 })
-	if got := r.Resolve(context.Background(), second); got != "o/r#13" {
+	if got := r.Resolve(context.Background(), second, unlimitedFetches); got != "o/r#13" {
 		t.Fatalf("got %q", got)
 	}
 	eventually(t, "the second fetch to give up waiting", r.idleExcept(first))
 	close(rt.release)
 	<-done
-	if got := r.Resolve(context.Background(), second); got != "T" {
+	if got := r.Resolve(context.Background(), second, unlimitedFetches); got != "T" {
 		t.Fatalf("a URL that never reached GitHub must be asked again at once, got %q", got)
 	}
 }
@@ -169,15 +165,15 @@ func TestPRTitleResolverReleasesAURLWhenTheFetchPanics(t *testing.T) {
 	})
 	clock := newFakeClock()
 	r := newResolverAt(rt, clock)
-	if got := r.Resolve(context.Background(), url); got != "o/r#14" {
+	if got := r.Resolve(context.Background(), url, unlimitedFetches); got != "o/r#14" {
 		t.Fatalf("got %q", got)
 	}
 	if !r.idle() {
 		t.Fatal("the URL stays marked as being fetched after a panic")
 	}
-	clock.advance(prTitleCacheTTLFailure + time.Second)
-	r.Resolve(context.Background(), url)
-	eventually(t, "the refresh after the panic", func() bool { return r.Resolve(context.Background(), url) == "After" })
+	clock.advance(titleRetryFirst + time.Second)
+	r.Resolve(context.Background(), url, unlimitedFetches)
+	eventually(t, "the refresh after the panic", func() bool { return r.Resolve(context.Background(), url, unlimitedFetches) == "After" })
 }
 
 func TestPRTitleResolverFillsTheCacheEvenWhenTheCallerGivesUp(t *testing.T) {
@@ -186,43 +182,13 @@ func TestPRTitleResolverFillsTheCacheEvenWhenTheCallerGivesUp(t *testing.T) {
 	r := NewPRTitleResolver(rt, "")
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
 	defer cancel()
-	if got := r.Resolve(ctx, url); got != "o/r#15" {
+	if got := r.Resolve(ctx, url, unlimitedFetches); got != "o/r#15" {
 		t.Fatalf("got %q", got)
 	}
 	close(rt.release)
-	eventually(t, "the late answer", func() bool { return r.Resolve(context.Background(), url) == "Late" })
+	eventually(t, "the late answer", func() bool { return r.Resolve(context.Background(), url, unlimitedFetches) == "Late" })
 	if rt.calls.Load() != 1 {
 		t.Fatalf("%d GitHub calls", rt.calls.Load())
-	}
-}
-
-func TestPRTitleResolverDoesNotAskAgainWhenAnAnswerArrivedMeanwhile(t *testing.T) {
-	url := "https://github.com/o/r/pull/16"
-	rt := newSlowTransport(func(int32) *http.Response { return titleResponse("Once") })
-	close(rt.release)
-	r := NewPRTitleResolver(rt, "")
-	r.Resolve(context.Background(), url)
-	// A caller that looked at the cache just before the answer was stored starts a fetch now.
-	f := r.startFetch(url, "o/r#16")
-	<-f.done
-	if rt.calls.Load() != 1 || f.label != "Once" {
-		t.Fatalf("%d GitHub calls, label %q", rt.calls.Load(), f.label)
-	}
-}
-
-func TestPRTitleResolverHandsOutOneFlightPerURL(t *testing.T) {
-	url := "https://github.com/o/r/pull/17"
-	rt := newSlowTransport(func(int32) *http.Response { return titleResponse("One") })
-	r := NewPRTitleResolver(rt, "")
-	first := r.startFetch(url, "o/r#17")
-	second := r.startFetch(url, "o/r#17")
-	if first != second {
-		t.Fatal("a second caller asking while the request is in flight must share it")
-	}
-	close(rt.release)
-	<-first.done
-	if first.label != "One" || rt.calls.Load() != 1 {
-		t.Fatalf("label %q, %d GitHub calls", first.label, rt.calls.Load())
 	}
 }
 
@@ -232,12 +198,12 @@ func TestPRTitleResolverStopsWaitingForAFirstAnswerAfterFirstWait(t *testing.T) 
 	r := NewPRTitleResolver(rt, "")
 	r.firstWait = 30 * time.Millisecond
 	start := time.Now()
-	if got := r.Resolve(context.Background(), url); got != "o/r#18" {
+	if got := r.Resolve(context.Background(), url, unlimitedFetches); got != "o/r#18" {
 		t.Fatalf("got %q", got)
 	}
 	if elapsed := time.Since(start); elapsed > time.Second {
 		t.Fatalf("waited %v for a first answer", elapsed)
 	}
 	close(rt.release)
-	eventually(t, "the late answer", func() bool { return r.Resolve(context.Background(), url) == "Late" })
+	eventually(t, "the late answer", func() bool { return r.Resolve(context.Background(), url, unlimitedFetches) == "Late" })
 }
