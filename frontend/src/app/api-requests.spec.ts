@@ -63,7 +63,6 @@ const CALLS: Record<string, ((api: Api) => unknown)[]> = {
     (a) =>
       a.patchBoardSettings({
         cardLayout: 'pack',
-        mobileBoardColumnId: 1,
         activeProjectId: 2,
         passwordMaxAgeDays: 0,
       }),
@@ -392,7 +391,7 @@ const EXPECTED: Record<string, string[]> = {
   ],
   patchBoardSettings: [
     'PATCH /api/board/settings {}',
-    'PATCH /api/board/settings {"cardLayout":"pack","mobileBoardColumnId":1,"activeProjectId":2,"passwordMaxAgeDays":0}',
+    'PATCH /api/board/settings {"cardLayout":"pack","activeProjectId":2,"passwordMaxAgeDays":0}',
     'PATCH /api/board/settings?projectId=7 {"cardLayout":"free"}',
     'PATCH /api/board/settings {"cardLayout":"free"}',
     'PATCH /api/board/settings {"cardLayout":"free"}',

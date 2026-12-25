@@ -21,7 +21,6 @@ export type LayoutSwitchDeps = {
   reorderItems: (columns: ItemOrderColumn[]) => Observable<{ items: Item[] }>;
   patchBoardSettings: (body: {
     cardLayout?: CardLayout;
-    mobileBoardColumnId?: number;
   }) => Observable<{ settings: BoardSettings; items?: Item[] }>;
 };
 

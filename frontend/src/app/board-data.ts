@@ -89,13 +89,9 @@ function normalizeBoardSettings(raw: Partial<BoardSettings> | null | undefined):
       ? {
           ...raw,
           cardLayout: normalizeCardLayout(raw.cardLayout),
-          mobileBoardColumnId: normalizeOptionalInt(raw.mobileBoardColumnId),
           activeProjectId: normalizeOptionalInt(raw.activeProjectId),
         }
       : { cardLayout: 'pack' };
-  if (settingsRaw.mobileBoardColumnId === undefined) {
-    delete settingsRaw.mobileBoardColumnId;
-  }
   if (settingsRaw.activeProjectId === undefined) {
     delete settingsRaw.activeProjectId;
   }

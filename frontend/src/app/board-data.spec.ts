@@ -6,17 +6,22 @@ describe('normalizeBoardData settings (characterization)', () => {
     expect(normalizeBoardData({ columns: [], items: [] }).settings).toEqual({ cardLayout: 'pack' });
   });
 
-  it('truncates numeric ids and drops undefined optional keys', () => {
+  it('truncates numeric ids', () => {
     const { settings } = normalizeBoardData({
       columns: [],
       items: [],
-      settings: {
-        cardLayout: 'free',
-        mobileBoardColumnId: 3.9,
-        activeProjectId: undefined,
-      },
+      settings: { cardLayout: 'free', activeProjectId: 3.9 },
     });
-    expect(settings).toEqual({ cardLayout: 'free', mobileBoardColumnId: 3 });
+    expect(settings).toEqual({ cardLayout: 'free', activeProjectId: 3 });
+  });
+
+  it('drops undefined optional keys', () => {
+    const { settings } = normalizeBoardData({
+      columns: [],
+      items: [],
+      settings: { cardLayout: 'free', activeProjectId: undefined },
+    });
+    expect(settings).toEqual({ cardLayout: 'free' });
     expect('activeProjectId' in settings).toBe(false);
   });
 
@@ -55,7 +60,7 @@ describe('normalizeBoardMeta', () => {
   it('normalizes settings exactly like normalizeBoardData', () => {
     const raw = {
       columns: [],
-      settings: { cardLayout: 'free' as const, mobileBoardColumnId: 4.7, activeProjectId: 9.2 },
+      settings: { cardLayout: 'free' as const, activeProjectId: 9.2 },
     };
     expect(normalizeBoardMeta(raw).settings).toEqual(
       normalizeBoardData({ ...raw, items: [] }).settings,
