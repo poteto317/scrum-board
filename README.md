@@ -20,6 +20,7 @@
 - Done・Closeから10日経過したアイテムのプロジェクト別アーカイブ（サイドバーの「アーカイブ」から参照、編集権限があれば元の列へ解除）
 - MySQLへの永続化
 - APIで下書き（タイトル・説明）を渡すと、AI（Claude）が整えたTodoのアイテムを起票（任意。`ANTHROPIC_API_KEY`を設定したときだけで、料金が発生し、下書きがAnthropicへ送信されます。[OpenAPI: refined](docs/openapi.yaml)）
+- 「AIに聞く」で、Claude と OpenAI のモデルを選んで質問（任意。`ANTHROPIC_API_KEY`・`OPENAI_API_KEY`のうち、設定したものだけが選べます。[OpenAI を使う](#openai-を使う)）
 
 ## ステータス（列）と表示の設定
 
@@ -144,8 +145,10 @@ Goの環境変数（ホストで`go run`する場合、ルートの`.env`は自�
 | `DB_PASSWORD` | `scrum_dev`（ローカル専用。公開環境では変更必須） |
 | `DB_NAME` | `scrumboard` |
 | `LISTEN_ADDRESS` | `127.0.0.1:8080` |
-| `ANTHROPIC_API_KEY` | 空（未設定ならAI起票APIだけが503） |
+| `ANTHROPIC_API_KEY` | 空（未設定なら、AI 起票・校正・アイテム単位のチャットが 503。「AIに聞く」で Claude を選べない） |
 | `ANTHROPIC_MODEL` | 空（`claude-haiku-5-5`。`effort`に対応したモデルのみ） |
+| `OPENAI_API_KEY` | 空（未設定なら「AIに聞く」で OpenAI を選べない。[OpenAI を使う](#openai-を使う)） |
+| `OPENAI_MODEL` | 空（`gpt-6-luna`。画像の入力・ツール・`low`の推論に対応したモデルのみ） |
 | `AI_CHAT_DAILY_LIMIT` / `AI_FORMAT_DAILY_LIMIT` | `20`（1 人 1 日の「AIに聞く」の件数と、校正・AI 起票の件数。`0` は上限なし。[docs/ai-ops-limits.md](docs/ai-ops-limits.md)） |
 | `SIGNUP_ENABLED` / `SIGNUP_DAILY_LIMIT` | 空（無効）／ `100`（会員登録の可否と、24 時間に登録できる人数。[会員登録](#会員登録)） |
 | `TRIAL_ENABLED` / `TRIAL_DAILY_LIMIT` | 空（無効）／ `50`（お試しの可否と、24 時間に始められる数。[お試し](#お試し)） |
@@ -185,6 +188,9 @@ backend/
   cmd/server/wiring.go APIキーの有無によるAI機能の組み込み
   cmd/server/migrations.go 起動時マイグレーションの一覧と実行
   internal/aiformat/   Claude API（公式Go SDK）で下書きを整える
+  internal/aichat/     Claude API（公式Go SDK）でチャットに答える
+  internal/openaichat/ OpenAI の Responses API（net/http）でチャットに答える
+  internal/aicall/     2 つのチャットに共通の部品（失敗の分類、使用量、ツールの実行）
   internal/kanban/
     model.go           型とRepositoryインターフェース
     handler.go         ミドルウェアの組み立てと全経路の入口（registerAllRoutes）、基本の項目の経路と処理。経路の登録は機能のファイルごとの registerXxxRoutes
@@ -212,7 +218,7 @@ backend/
 4. `handler.go`→`Repository`→`repository.go`でGo側の処理を追う。
 5. SQLの外部キー・一意制約とGoのエラー応答の関係を見る。
 
-Angularのstandalone components、Router、HttpClient、Reactive Forms、Signalsを使用。Goは標準`net/http`と`database/sql`、MySQL接続には`go-sql-driver/mysql`を使用しています。AI起票だけは公式のAnthropic Go SDK（`anthropic-sdk-go/v2`）を使います。SDKを使うのは`internal/aiformat`と、組み立てを行う`cmd/server/wiring.go`（テストで接続先を差し替えるオプションの型だけ）で、`internal/kanban`は依存しません。ORMや大規模な状態管理ライブラリは導入せず、学習で処理を追える構成にしています。
+Angularのstandalone components、Router、HttpClient、Reactive Forms、Signalsを使用。Goは標準`net/http`と`database/sql`、MySQL接続には`go-sql-driver/mysql`を使用しています。Claudeの呼び出しには公式のAnthropic Go SDK（`anthropic-sdk-go/v2`）を使います。SDKを使うのは`internal/aiformat`・`internal/aichat`と、組み立てを行う`cmd/server/wiring.go`（テストで接続先を差し替えるオプションの型だけ）で、`internal/kanban`は依存しません。OpenAIの呼び出しは標準の`net/http`だけです。ORMや大規模な状態管理ライブラリは導入せず、学習で処理を追える構成にしています。
 
 ## API
 
@@ -503,7 +509,7 @@ gcloud sql users create scrum \
 
 **添付の上限とメモリ:** 添付は画像・PDF が 1 ファイル 5MiB、動画（MP4・WebM・MOV）が 25MiB までです。動画は縮小せずサーバーのメモリに読み込むため、Cloud Run のメモリは `deploy-gcp.sh` で 1Gi にしています（同時 4 枠 × 25MiB の約 3 倍に nginx の一時ファイルを含めた見積もり）。アップロードの本体上限は nginx `client_max_body_size` 27m、Cloud Run の 1 リクエスト上限 32MiB 以内です。
 
-**秘密の正本は Secret Manager です。** `export` した `DB_PASSWORD` / `ADMIN_INITIAL_PASSWORD` / `SCHEDULER_JOB_TOKEN`（および任意の `ANTHROPIC_API_KEY`・`GITHUB_OAUTH_CLIENT_SECRET`・`APPLE_LOGIN_PRIVATE_KEY`・`X_LOGIN_CLIENT_SECRET`）はスクリプトが SM に載せる一時入力であり、Cloud Run の平文環境変数には残りません（`--set-secrets` + 平文の `--remove-env-vars`）。必須 3 秘密は **再デプロイでも毎回 require**（シード後もキーを残し、値はローテ可）。`ANTHROPIC_API_KEY` は **任意**: 非空なら SM（既定 `scrum-board-anthropic-api-key`）へ載せてマウントし、空なら `--set-secrets` から除外して既存マウントも外れ AI は 503 のままです。`GITHUB_OAUTH_CLIENT_SECRET` も任意で、`GITHUB_OAUTH_CLIENT_ID` と両方あるときだけ SM（既定 `scrum-board-github-oauth-client-secret`）へ載せてマウントします。`APPLE_LOGIN_PRIVATE_KEY` も任意で、ほかの 3 つの `APPLE_LOGIN_*` とすべてあるときだけ SM（既定 `scrum-board-apple-login-private-key`）へ載せてマウントします。`X_LOGIN_CLIENT_SECRET` も任意で、`X_LOGIN_CLIENT_ID` と両方あるときだけ SM（既定 `scrum-board-x-login-client-secret`）へ載せてマウントします。
+**秘密の正本は Secret Manager です。** `export` した `DB_PASSWORD` / `ADMIN_INITIAL_PASSWORD` / `SCHEDULER_JOB_TOKEN`（および任意の `ANTHROPIC_API_KEY`・`OPENAI_API_KEY`・`GITHUB_OAUTH_CLIENT_SECRET`・`APPLE_LOGIN_PRIVATE_KEY`・`X_LOGIN_CLIENT_SECRET`）はスクリプトが SM に載せる一時入力であり、Cloud Run の平文環境変数には残りません（`--set-secrets` + 平文の `--remove-env-vars`）。必須 3 秘密は **再デプロイでも毎回 require**（シード後もキーを残し、値はローテ可）。`ANTHROPIC_API_KEY` は **任意**: 非空なら SM（既定 `scrum-board-anthropic-api-key`）へ載せてマウントし、空なら `--set-secrets` から除外して既存マウントも外れ、Claude は使えません。`OPENAI_API_KEY` も同じで、非空なら SM（既定 `scrum-board-openai-api-key`）へ載せてマウントし、空なら外れます。`GITHUB_OAUTH_CLIENT_SECRET` も任意で、`GITHUB_OAUTH_CLIENT_ID` と両方あるときだけ SM（既定 `scrum-board-github-oauth-client-secret`）へ載せてマウントします。`APPLE_LOGIN_PRIVATE_KEY` も任意で、ほかの 3 つの `APPLE_LOGIN_*` とすべてあるときだけ SM（既定 `scrum-board-apple-login-private-key`）へ載せてマウントします。`X_LOGIN_CLIENT_SECRET` も任意で、`X_LOGIN_CLIENT_ID` と両方あるときだけ SM（既定 `scrum-board-x-login-client-secret`）へ載せてマウントします。
 
 ```sh
 export GCP_PROJECT=YOUR_GCP_PROJECT_ID   # 必須。自分のプロジェクト ID に置き換える
@@ -516,6 +522,9 @@ export AUTH_USER=kanban
 export ADMIN_INITIAL_PASSWORD='STRONG_ADMIN_INITIAL_PASSWORD'  # 初期 admin。旧入口パスワードと別値 → SM scrum-board-admin-initial-password
 # 任意: AI を有効にするときだけ。→ SM scrum-board-anthropic-api-key（平文 Cloud Run env には残さない）
 # export ANTHROPIC_API_KEY='YOUR_ANTHROPIC_API_KEY'
+# 任意: 「AIに聞く」で OpenAI も選べるようにするときだけ（先に「OpenAI を使う」の節を読む）。鍵は → SM scrum-board-openai-api-key。渡さずにデプロイすると外れる
+# export OPENAI_API_KEY='YOUR_OPENAI_API_KEY'
+# export OPENAI_MODEL=gpt-6-luna
 # 任意: GitHub ログインを有効にするときだけ（2 つとも指定する）。secret は → SM scrum-board-github-oauth-client-secret
 # export GITHUB_OAUTH_CLIENT_ID='YOUR_GITHUB_OAUTH_CLIENT_ID'
 # export GITHUB_OAUTH_CLIENT_SECRET='YOUR_GITHUB_OAUTH_CLIENT_SECRET'
@@ -537,6 +546,7 @@ export ADMIN_INITIAL_PASSWORD='STRONG_ADMIN_INITIAL_PASSWORD'  # 初期 admin。
 # export SECRET_ID_DB_PASSWORD=...
 # export SECRET_ID_ADMIN_INITIAL_PASSWORD=...
 # export SECRET_ID_ANTHROPIC_API_KEY=...
+# export SECRET_ID_OPENAI_API_KEY=...
 # export SECRET_ID_GITHUB_OAUTH_CLIENT_SECRET=...
 # export SECRET_ID_APPLE_LOGIN_PRIVATE_KEY=...
 # export SECRET_ID_X_LOGIN_CLIENT_SECRET=...
@@ -549,7 +559,7 @@ gcloud services enable secretmanager.googleapis.com --project="$GCP_PROJECT"
 ./scripts/deploy-gcp.sh
 ```
 
-スクリプトは `secretmanager.googleapis.com` を有効化し、必須 3 秘密（DB / AUTH / ADMIN / SCHEDULER。と非空なら Anthropic・GitHub OAuth・Apple の秘密鍵・X の Client Secret）を create / versions add します。
+スクリプトは `secretmanager.googleapis.com` を有効化し、必須 3 秘密（DB / AUTH / ADMIN / SCHEDULER。と非空なら Anthropic・OpenAI・GitHub OAuth・Apple の秘密鍵・X の Client Secret）を create / versions add します。
 
 **ランタイム SA:** 既定 `${SERVICE_NAME}-runtime@${GCP_PROJECT}.iam.gserviceaccount.com`（account-id 全体は 6-30 文字のため、`SERVICE_NAME` は `-runtime` 分を含めこの上限に収まる長さにする。収まらない／既存 SA を使う場合は `RUNTIME_SERVICE_ACCOUNT`）。付与は `roles/cloudsql.client` と各シークレットの `roles/secretmanager.secretAccessor`。`gcloud run deploy --service-account=…` で載せ、プロジェクト既定の Compute SA は使いません。デプロイ実行者にはその SA への `roles/iam.serviceAccountUser`（actAs）が必要です（不足時は手動付与）。
 
@@ -589,7 +599,7 @@ export PUBLIC_ORIGIN="$SERVICE_URL"
 ./scripts/ensure-recurring-run-scheduler.sh
 ```
 
-**イメージタグとハードニング:** `deploy/Dockerfile` のベースイメージは digest 固定、API プロセスはコンテナ内の非 root ユーザーで起動します。`deploy-gcp.sh` は **クリーンな git 作業ツリー** 上で `git rev-parse HEAD` を Artifact Registry のタグにし、Cloud Run デプロイもその **SHA タグ** を参照します（`:latest` は併記 push のみ）。デプロイ／nginx／ルート `.dockerignore`／Actions ピン／stylesheet onload／GCP_PROJECT フォールバック／任意 Anthropic SM／添付バケットを直す前後で `./scripts/check-deploy-image-hardening.sh`・`./scripts/check-nginx-tls-headers.sh`・`./scripts/check-nginx-gzip.sh`・`./scripts/check-nginx-cache.sh`・`./scripts/check-nginx-real-ip.sh`・`./scripts/check-root-dockerignore.sh`・`./scripts/check-workflow-action-pins.sh`・`./scripts/check-no-deferred-stylesheet-onload.sh`・`./scripts/check-no-gcp-project-fallback.sh`・`./scripts/check-deploy-anthropic-optional.sh`・`./scripts/check-deploy-attachment-bucket.sh` を実行してください（`secret-scan` workflow の `deploy-guards` job でも同セット＋該当 `--selftest` を実行。gzip は `./scripts/check-nginx-gzip.sh --selftest`、キャッシュ指定は `./scripts/check-nginx-cache.sh --selftest`、接続元 IP の復元は `./scripts/check-nginx-real-ip.sh --selftest`、Anthropic 任意マウントは `./scripts/check-deploy-anthropic-optional.sh --selftest` も）。ロールバックは過去のコミット SHA タグを `--image` に指定して再デプロイします。
+**イメージタグとハードニング:** `deploy/Dockerfile` のベースイメージは digest 固定、API プロセスはコンテナ内の非 root ユーザーで起動します。`deploy-gcp.sh` は **クリーンな git 作業ツリー** 上で `git rev-parse HEAD` を Artifact Registry のタグにし、Cloud Run デプロイもその **SHA タグ** を参照します（`:latest` は併記 push のみ）。デプロイ／nginx／ルート `.dockerignore`／Actions ピン／stylesheet onload／GCP_PROJECT フォールバック／任意の AI の鍵の SM／添付バケットを直す前後で `./scripts/check-deploy-image-hardening.sh`・`./scripts/check-nginx-tls-headers.sh`・`./scripts/check-nginx-gzip.sh`・`./scripts/check-nginx-cache.sh`・`./scripts/check-nginx-real-ip.sh`・`./scripts/check-root-dockerignore.sh`・`./scripts/check-workflow-action-pins.sh`・`./scripts/check-no-deferred-stylesheet-onload.sh`・`./scripts/check-no-gcp-project-fallback.sh`・`./scripts/check-deploy-anthropic-optional.sh`・`./scripts/check-deploy-attachment-bucket.sh` を実行してください（`secret-scan` workflow の `deploy-guards` job でも同セット＋該当 `--selftest` を実行。gzip は `./scripts/check-nginx-gzip.sh --selftest`、キャッシュ指定は `./scripts/check-nginx-cache.sh --selftest`、接続元 IP の復元は `./scripts/check-nginx-real-ip.sh --selftest`、Anthropic 任意マウントは `./scripts/check-deploy-anthropic-optional.sh --selftest` も）。ロールバックは過去のコミット SHA タグを `--image` に指定して再デプロイします。
 
 **`PUBLIC_ORIGIN`:** entrypoint は `http://` / `https://` 必須（`placeholder.invalid` は拒否）。未指定時は一時値 `https://example.com` で起動し、`deploy-gcp.sh` がデプロイ後にサービス URL へ自動更新します。リンクコピーと `rewrite-origins` の置換先はこの値と一致させます。
 
@@ -602,7 +612,7 @@ gcloud run services describe scrum-board \
   --region="$GCP_REGION" --project="$GCP_PROJECT" \
   --format='yaml(spec.template.spec.containers[0].env)'
 # DB_PASSWORD / ADMIN_INITIAL_PASSWORD に value: 平文が無く、secret 参照であること
-# ANTHROPIC_API_KEY を渡してデプロイした場合も value: 平文が無く、secret 参照であること（空ならキー自体が無い）
+# ANTHROPIC_API_KEY・OPENAI_API_KEY を渡してデプロイした場合も value: 平文が無く、secret 参照であること（空ならキー自体が無い）
 ```
 
 ### 4. 動作確認
@@ -724,6 +734,30 @@ GitHub と同じく、既存ユーザーが設定画面の「X と連携」で�
 DELETE a FROM user_oauth_accounts a JOIN users u ON u.id = a.user_id
 WHERE a.provider = 'x' AND u.login_name = '<ログイン名>';
 ```
+
+### OpenAI を使う
+
+「AIに聞く」で、Claude のほかに OpenAI のモデルを選べるようにできます。鍵はサーバーに 1 つだけ設定し、人ごとには持ちません。鍵を設定しなければ、選択欄は出ず、OpenAI へは何も送りません。
+
+**設定する前に決めること**
+
+- **送るもの:** OpenAI を選んだ質問では、質問、その会話のやりとり、添付した画像、答えるために読んだアイテムの内容が OpenAI へ送られます。画面にもその案内が出ます。`store: false` を付けて送りますが、不正利用の監視のための記録は、OpenAI に最大 30 日残ります。
+- **選べる人:** ログインした全員です（会員登録した人と、お試しの人を含みます）。1 日の件数（既定 20 件）と利用上限は、Claude と共通です。
+- **費用:** アプリは件数とトークンを数えますが、料金は数えません。先に OpenAI の管理画面で費用の上限を決めてください（[docs/ai-ops-limits.md](docs/ai-ops-limits.md)）。
+
+**手順**
+
+1. OpenAI の管理画面で、このアプリ専用のプロジェクトと API キーを作ります。
+2. ローカルでは `.env` の `OPENAI_API_KEY` に書き、`docker compose up -d` で反映します。本番では `scripts/deploy-gcp.sh` を動かすときの環境変数で渡し、最後に出る `OpenAI:` の行で、有効かどうかを確かめます。どちらも、別の用途でシェルに `export` した `OPENAI_API_KEY` があるとそれを使います。使いたくないときは、先に `unset OPENAI_API_KEY` してください。
+3. モデルを変えるときだけ `OPENAI_MODEL` を渡します。画像の入力、ツール、`low` の推論に対応したモデルが必要です。
+4. 起動したら、「AIに聞く」で確かめます。Claude の鍵もあるときは「使うAI」で OpenAI を選びます（OpenAI の鍵だけのときは、選択欄は出ず、送り先の案内だけが出ます）。普通の質問、アイテムを探す質問、画像を付けた質問に答えが返ることと、Claude の鍵もあるときは、途中で Claude から切り替えた会話でも返ることを確かめます。**このアプリは、偽の OpenAI を相手にしたテストだけで作ってあり、本物とはまだ通信していません。**
+
+**差し替えと取り消し**
+
+- 本番では、デプロイのたびに `OPENAI_API_KEY` と `OPENAI_MODEL` を渡します。渡さないと外れ、OpenAI は選べなくなります。
+- 差し替えるときは、新しい鍵を渡してデプロイし、答えが返ることを確かめてから、古い鍵を OpenAI の管理画面で消します。
+- やめるときは、渡さずにデプロイします。鍵が漏れたおそれがあるときは、先に OpenAI の管理画面で鍵を消してください（その間、OpenAI を選んだ質問は失敗し、Claude は使えます）。
+- `ANTHROPIC_API_KEY` が無く OpenAI の鍵だけのときも「AIに聞く」は使えますが、校正・AI での起票・アイテム単位のチャットは使えません。
 
 ### 会員登録
 
