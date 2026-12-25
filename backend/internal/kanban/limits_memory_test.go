@@ -2,7 +2,9 @@ package kanban
 
 import (
 	"context"
+	"maps"
 	"slices"
+	"time"
 )
 
 func (m *memoryRepo) limitsApply(ctx context.Context, projectID int64) bool {
@@ -41,4 +43,32 @@ func (m *memoryRepo) checkItemRoom(ctx context.Context, projectID int64) error {
 		}
 	}
 	return roomForOne(count, maxItemsPerProject, ErrItemLimit)
+}
+
+func (m *memoryRepo) checkUserAttachmentRoom(ctx context.Context, projectID, userID, add int64) error {
+	if !m.limitsApply(ctx, projectID) {
+		return nil
+	}
+	counted := func(project int64) bool {
+		return slices.Contains(m.memberIDs()[userID], project) && m.limitedProject(project)
+	}
+	var used int64
+	for _, a := range m.attachments {
+		if a.userID != nil && *a.userID == userID && counted(m.cardProjectID(m.cards[a.ItemID])) {
+			used += a.ByteSize
+		}
+	}
+	for _, img := range m.projectAIChatImages {
+		if img.meta.UserID == userID && counted(img.meta.ProjectID) {
+			used += img.meta.ByteSize
+		}
+	}
+	return fitsUserAttachments(used, add)
+}
+
+func (m *memoryRepo) dropExpiredChatImages(userID int64) {
+	cutoff := expiredPendingCutoff(time.Now())
+	maps.DeleteFunc(m.projectAIChatImages, func(_ int64, img memoryProjectAIChatImage) bool {
+		return img.meta.UserID == userID && img.meta.MessageID == nil && !img.meta.CreatedAt.After(cutoff)
+	})
 }

@@ -36,6 +36,7 @@ func (h handler) createAttachmentsFromAIChatImages(w http.ResponseWriter, r *htt
 	}
 	h.withAttachmentSlot(w, r, attachmentSlotNoWait, func() {
 		attached, failed := 0, 0
+		refused := "" // why the first refused image was not copied
 		for _, imageID := range ids {
 			img, data, gerr := h.repo.GetProjectAIChatImage(r.Context(), card.ProjectID, u.ID, imageID)
 			if gerr != nil || len(data) == 0 {
@@ -58,12 +59,19 @@ func (h handler) createAttachmentsFromAIChatImages(w http.ResponseWriter, r *htt
 					failed = len(ids) - attached
 					break
 				}
+				if refused == "" {
+					_, refused = attachmentRefusal(cerr)
+				}
 				failed++
 				continue
 			}
 			attached++
 		}
-		reply(w, http.StatusOK, map[string]any{"attached": attached, "failed": failed})
+		result := map[string]any{"attached": attached, "failed": failed}
+		if refused != "" {
+			result["message"] = refused
+		}
+		reply(w, http.StatusOK, result)
 	})
 }
 

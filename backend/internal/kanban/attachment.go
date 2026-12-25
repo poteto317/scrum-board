@@ -346,6 +346,8 @@ func attachmentNameFallback(contentType string) string {
 }
 
 // CreateAttachment inserts a row, puts the blob, and compensates on Put failure.
+// userID must be the user of ctx: the role comes from ctx, the usage from userID. nil is for work without
+// an owner, for which the limit of a person does not hold.
 func (r MySQLRepository) CreateAttachment(
 	ctx context.Context,
 	blobs BlobStorage,
@@ -372,70 +374,23 @@ func (r MySQLRepository) CreateAttachment(
 	size = int64(len(data))
 	name = sanitizeAttachmentName(name, attachmentNameFallback(contentType))
 
-	tx, err := r.DB.BeginTx(ctx, nil)
-	if err != nil {
-		return Attachment{}, err
+	row := newAttachmentRow{
+		itemID: itemID, commentID: commentID, field: field, contentType: contentType, size: size, name: name, userID: userID,
 	}
-	defer tx.Rollback()
-
-	// Serialize attachment inserts per item (count check vs concurrent POSTs).
-	var lockedItem, projectID int64
-	if err = tx.QueryRowContext(ctx, `SELECT id, project_id FROM items
-WHERE id=? AND deleted_at IS NULL AND archived_at IS NULL FOR UPDATE`, itemID).Scan(&lockedItem, &projectID); err != nil {
-		return Attachment{}, dbError(err)
+	var id int64
+	insert := func(tx *sql.Tx) (err error) {
+		id, err = r.insertAttachment(ctx, tx, row)
+		return err
 	}
-	if pid := scopedProjectID(ctx); pid != 0 && pid != projectID {
-		return Attachment{}, ErrNotFound
+	if userID != nil {
+		err = withUserAttachmentsTx(ctx, r.DB, *userID, insert)
+	} else {
+		err = withTx(ctx, r.DB, insert)
 	}
-	var projectBytes int64
-	if err = tx.QueryRowContext(ctx, `
-SELECT COALESCE(SUM(a.byte_size), 0)
-  FROM item_attachments a
-  INNER JOIN items i ON i.id = a.item_id
- WHERE i.project_id = ? AND i.deleted_at IS NULL`, projectID).Scan(&projectBytes); err != nil {
-		return Attachment{}, err
-	}
-	if projectBytes+size > r.maxProjectBytes() {
-		return Attachment{}, ErrAttachmentQuota
-	}
-	if commentID != nil {
-		var commentItem int64
-		err = tx.QueryRowContext(ctx, `SELECT item_id FROM item_comments WHERE id=? FOR UPDATE`, *commentID).Scan(&commentItem)
-		if err != nil {
-			return Attachment{}, dbError(err)
-		}
-		if commentItem != itemID {
-			return Attachment{}, ErrAttachmentInvalid
-		}
-	}
-
-	var count int
-	if err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM item_attachments WHERE item_id=?`, itemID).Scan(&count); err != nil {
-		return Attachment{}, err
-	}
-	if count >= attachmentMaxCount {
-		return Attachment{}, ErrAttachmentLimit
-	}
-
-	pending := pendingObjectKey()
-	res, err := tx.ExecContext(ctx, `
-INSERT INTO item_attachments(item_id, comment_id, field, object_key, content_type, byte_size, original_name, created_by_user_id)
-VALUES (?,?,?,?,?,?,?,?)`,
-		itemID, commentID, field, pending, contentType, size, name, userID)
-	if err != nil {
-		return Attachment{}, err
-	}
-	id, err := res.LastInsertId()
 	if err != nil {
 		return Attachment{}, err
 	}
 	finalKey := attachmentObjectKey(itemID, id)
-	if _, err = tx.ExecContext(ctx, `UPDATE item_attachments SET object_key=? WHERE id=?`, finalKey, id); err != nil {
-		return Attachment{}, err
-	}
-	if err = tx.Commit(); err != nil {
-		return Attachment{}, err
-	}
 
 	if err = blobs.Put(ctx, finalKey, bytes.NewReader(data), size, contentType); err != nil {
 		_, _ = r.DB.ExecContext(ctx, `DELETE FROM item_attachments WHERE id=?`, id)
@@ -446,6 +401,82 @@ VALUES (?,?,?,?,?,?,?,?)`,
 	}
 
 	return r.getAttachment(ctx, itemID, id)
+}
+
+type newAttachmentRow struct {
+	itemID      int64
+	commentID   *int64
+	field       string
+	contentType string
+	size        int64
+	name        string
+	userID      *int64
+}
+
+// insertAttachment checks the limits and adds the row. With a user, tx is of withUserAttachmentsTx.
+func (r MySQLRepository) insertAttachment(ctx context.Context, tx *sql.Tx, row newAttachmentRow) (int64, error) {
+	// Serialize attachment inserts per item (count check vs concurrent POSTs).
+	var lockedItem, projectID int64
+	if err := tx.QueryRowContext(ctx, `SELECT id, project_id FROM items
+WHERE id=? AND deleted_at IS NULL AND archived_at IS NULL FOR UPDATE`, row.itemID).Scan(&lockedItem, &projectID); err != nil {
+		return 0, dbError(err)
+	}
+	if pid := scopedProjectID(ctx); pid != 0 && pid != projectID {
+		return 0, ErrNotFound
+	}
+	var projectBytes int64
+	if err := tx.QueryRowContext(ctx, `
+SELECT COALESCE(SUM(a.byte_size), 0)
+  FROM item_attachments a
+  INNER JOIN items i ON i.id = a.item_id
+ WHERE i.project_id = ? AND i.deleted_at IS NULL`, projectID).Scan(&projectBytes); err != nil {
+		return 0, err
+	}
+	if projectBytes+row.size > r.maxProjectBytes() {
+		return 0, ErrAttachmentQuota
+	}
+	if row.userID != nil {
+		// After the lock of the item: a read before it would make the counts of this function old.
+		if err := makeUserAttachmentRoom(ctx, tx, projectID, *row.userID, row.size); err != nil {
+			return 0, err
+		}
+	}
+	if row.commentID != nil {
+		var commentItem int64
+		err := tx.QueryRowContext(ctx, `SELECT item_id FROM item_comments WHERE id=? FOR UPDATE`, *row.commentID).Scan(&commentItem)
+		if err != nil {
+			return 0, dbError(err)
+		}
+		if commentItem != row.itemID {
+			return 0, ErrAttachmentInvalid
+		}
+	}
+
+	var count int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM item_attachments WHERE item_id=?`, row.itemID).Scan(&count); err != nil {
+		return 0, err
+	}
+	if count >= attachmentMaxCount {
+		return 0, ErrAttachmentLimit
+	}
+
+	pending := pendingObjectKey()
+	res, err := tx.ExecContext(ctx, `
+INSERT INTO item_attachments(item_id, comment_id, field, object_key, content_type, byte_size, original_name, created_by_user_id)
+VALUES (?,?,?,?,?,?,?,?)`,
+		row.itemID, row.commentID, row.field, pending, row.contentType, row.size, row.name, row.userID)
+	if err != nil {
+		return 0, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	finalKey := attachmentObjectKey(row.itemID, id)
+	if _, err = tx.ExecContext(ctx, `UPDATE item_attachments SET object_key=? WHERE id=?`, finalKey, id); err != nil {
+		return 0, err
+	}
+	return id, nil
 }
 
 // GetAttachment is the attachment's row for the item (ErrNotFound when it is not that item's).
