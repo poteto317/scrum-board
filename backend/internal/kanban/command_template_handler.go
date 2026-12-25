@@ -6,7 +6,10 @@ import (
 )
 
 func (h handler) listCommandTemplates(w http.ResponseWriter, r *http.Request) {
-	if callerOnTrial(r) { // an admin wrote them for the team
+	if sees, err := h.seesCommandTemplates(r); err != nil {
+		fail(w, err)
+		return
+	} else if !sees {
 		reply(w, 200, map[string][]CommandTemplate{"templates": {}})
 		return
 	}

@@ -1542,6 +1542,13 @@ func (m *memoryRepo) History(ctx context.Context, number, projectID, before int6
 	return HistoryPage{Events: []HistoryEvent{}}, err
 }
 
+func (m *memoryRepo) UserInAdminProject(_ context.Context, userID int64) (bool, error) {
+	mine := m.memberIDs()[userID]
+	return slices.ContainsFunc(m.projects, func(p Project) bool {
+		return slices.Contains(mine, p.ID) && !m.memberCreatedProject(p.ID)
+	}), nil
+}
+
 func (m *memoryRepo) ListCommandTemplates(context.Context) ([]CommandTemplate, error) {
 	out := append([]CommandTemplate(nil), m.templates...)
 	slices.SortFunc(out, func(a, b CommandTemplate) int {
