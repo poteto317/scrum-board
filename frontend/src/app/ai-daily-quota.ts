@@ -1,10 +1,12 @@
-import type { AIDaily, AIDailyQuota } from './api';
+import type { AICredits, AIDaily, AIDailyQuota } from './api';
 
 /** 件数を数える種類。format は校正と AI での起票 */
 export type AIDailyKind = 'chat' | 'format';
 
 /** どちらの上限で使えないか。shared は、会員登録した人とお試しの人の合計の上限 */
 export type AIDailyLimit = 'own' | 'shared';
+
+const KIND_LABELS: Record<AIDailyKind, string> = { chat: 'AIに聞く', format: 'AIでの校正' };
 
 const WITHOUT_PROOFREADING = '原文のまま作成します。';
 
@@ -35,7 +37,7 @@ function trialQuotaMessage(quota: AIDailyQuota, kind: AIDailyKind): string {
 export function dailyQuotaMessage(daily: AIDaily | null | undefined, kind: AIDailyKind): string {
   if (!daily) return '';
   const quota = daily[kind];
-  const label = kind === 'chat' ? 'AIに聞く' : 'AIでの校正';
+  const label = KIND_LABELS[kind];
   // 自分の分が残っていても使えないときは、残りの代わりに理由を出す
   if (daily.sharedUsedUp && quota?.remaining !== 0) {
     return `${label}: 今日は、会員登録した人とお試しの合計の上限に達しました。${afterUsedUp(daily, kind)}`;
@@ -45,6 +47,16 @@ export function dailyQuotaMessage(daily: AIDaily | null | undefined, kind: AIDai
   if (!daily.resetAt) return trialQuotaMessage(quota, kind);
   if (quota.remaining > 0) return `${label}: 今日はあと${quota.remaining}件`;
   return `${label}: 今日の${quota.limit}件は使い切りました。${afterUsedUp(daily, kind)}`;
+}
+
+/** 種類ごとの、今日の残り。校正が使えない構成では、校正を含めない */
+export function dailyQuotaSummary(
+  credits: Pick<AICredits, 'daily' | 'formatConfigured'>,
+): string[] {
+  const kinds: AIDailyKind[] = credits.formatConfigured === false ? ['chat'] : ['chat', 'format'];
+  return kinds.map(
+    (kind) => dailyQuotaMessage(credits.daily, kind) || `${KIND_LABELS[kind]}: 1日の上限なし`,
+  );
 }
 
 /** 使えない間どうなるか。お試しは次の 0 時より先に終わることがあるので、いつ戻るかは書かない */

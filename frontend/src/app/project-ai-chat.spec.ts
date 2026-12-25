@@ -18,6 +18,7 @@ import {
   ProjectAIProposal,
 } from './api';
 import {
+  AI_EXHAUSTED_MEMBER_MESSAGE,
   AI_EXHAUSTED_MESSAGE,
   AI_LOW_REMAINING_MESSAGE,
   AI_UNCONFIGURED_MESSAGE,
@@ -205,7 +206,7 @@ function setup(
     providers: [
       provideRouter([]),
       { provide: Api, useValue: stubs },
-      { provide: AuthSession, useValue: { user, isAdmin: () => false } },
+      { provide: AuthSession, useValue: { user, isAdmin: () => user()?.role === 'admin' } },
       { provide: ProjectSession, useValue: { activeId, recheckIfRefused } },
     ],
   });
@@ -2273,11 +2274,13 @@ describe('ProjectAiChat', () => {
       useLatestReopen();
     });
 
+    const admin: User = { ...userOf(1), role: 'admin' };
+
     it('blocks compose when unconfigured and does not POST', () => {
       const getAICredits = vi.fn(() =>
         of({ ...okCredits, configured: false, remainingTokens: 0, limitTokens: 100, unlimited: false }),
       );
-      const { f, c, api } = setup({ getAICredits });
+      const { f, c, api } = setup({ getAICredits }, { user: admin });
       expect(c.blockReason()).toBe('unconfigured');
       expect(f.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(
         AI_UNCONFIGURED_MESSAGE,
@@ -2301,7 +2304,7 @@ describe('ProjectAiChat', () => {
       const getAICredits = vi.fn(() =>
         of({ ...okCredits, unlimited: false, limitTokens: 1000, usedTokens: 1000, remainingTokens: 0 }),
       );
-      const { f, c, api } = setup({ getAICredits });
+      const { f, c, api } = setup({ getAICredits }, { user: admin });
       expect(c.blockReason()).toBe('exhausted');
       expect(f.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(
         AI_EXHAUSTED_MESSAGE,
@@ -2310,6 +2313,18 @@ describe('ProjectAiChat', () => {
       c.draft.set('hi');
       c.send();
       expect(api.postProjectAIChat).not.toHaveBeenCalled();
+    });
+
+    it('does not send a member to the settings, where only admins can change the limit', () => {
+      const exhausted = { ...okCredits, unlimited: false, limitTokens: null, remainingTokens: 0 };
+      const getAICredits = vi.fn(() => of<AICredits>(exhausted));
+      const { f, c } = setup({ getAICredits });
+      const alert = () => f.nativeElement.querySelector('.ai-chat-error') as HTMLElement;
+      expect(alert().textContent!.trim()).toBe(AI_EXHAUSTED_MEMBER_MESSAGE);
+      c.credits.set({ ...okCredits, configured: false });
+      f.detectChanges();
+      expect(alert().textContent!.trim()).toBe(AI_UNCONFIGURED_MESSAGE);
+      expect(alert().querySelector('a')).toBeNull();
     });
 
     it('shows low remaining status and still sends', () => {

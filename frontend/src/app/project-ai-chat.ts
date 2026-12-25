@@ -313,7 +313,11 @@ export class ProjectAiChat implements OnChanges {
       historyOpen: this.historyOpen(),
     }),
   );
-  readonly blockedMessage = computed(() => blockedReasonMessage(this.blockReason()));
+  /** 上限を変えられる人か。上限に達したときの文と、「設定を開く」を出すかを決める */
+  readonly isAdmin = computed(() => this.auth.isAdmin());
+  readonly blockedMessage = computed(() =>
+    blockedReasonMessage(this.blockReason(), this.isAdmin()),
+  );
   /** 編集できる直前の user メッセージ（表示条件を満たすときだけ。送信中は出さない） */
   readonly lastEditableUserMessage = computed(() => {
     if (this.todoMode() || !this.settled() || this.composeInactive() || this.sending()) return null;

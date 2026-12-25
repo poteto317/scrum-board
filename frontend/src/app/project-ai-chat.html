@@ -32,7 +32,9 @@
   @if (blockReason()) {
     <div class="ai-chat-error" role="alert">
       <p>{{ blockedMessage() }}</p>
-      <a routerLink="/settings">設定を開く</a>
+      @if (isAdmin()) {
+        <a routerLink="/settings">設定を開く</a>
+      }
     </div>
   } @else if (lowRemaining()) {
     <p class="ai-chat-status" role="status">{{ lowRemainingMessage }}</p>

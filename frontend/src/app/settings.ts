@@ -19,17 +19,17 @@ import { errorMessage } from './api-error';
 import { RecentPages } from './recent-pages';
 import { AuthSession } from './auth-session';
 import { blockedReason, isLowRemaining } from './ai-credits-state';
+import { dailyQuotaSummary } from './ai-daily-quota';
 import { displayLimit, displayPeriod, displayRemaining } from './ai-credits-display';
 import { parseLimitTokens } from './ai-credits-limit-parse';
 import {
   AI_CREDITS_APPROXIMATE_NOTE,
   AI_CREDITS_EXHAUSTED_ADMIN,
-  AI_CREDITS_EXHAUSTED_MEMBER,
   AI_CREDITS_LIMIT_INVALID,
   SELF_SIGNUP_DAILY_LABEL,
   selfSignUpDailyNotice,
 } from './ai-credits-settings-copy';
-import { AI_LOW_REMAINING_MESSAGE } from './ai-unavailable-copy';
+import { AI_EXHAUSTED_MEMBER_MESSAGE, AI_LOW_REMAINING_MESSAGE } from './ai-unavailable-copy';
 import {
   type AiChatReopenMode,
   readAiChatReopenMode,
@@ -88,7 +88,7 @@ export class SettingsPage implements OnInit {
   readonly lowRemainingMessage = AI_LOW_REMAINING_MESSAGE;
   readonly approximateNote = AI_CREDITS_APPROXIMATE_NOTE;
   readonly exhaustedAdminMessage = AI_CREDITS_EXHAUSTED_ADMIN;
-  readonly exhaustedMemberMessage = AI_CREDITS_EXHAUSTED_MEMBER;
+  readonly exhaustedMemberMessage = AI_EXHAUSTED_MEMBER_MESSAGE;
 
   readonly displayRemaining = displayRemaining;
   readonly displayLimit = displayLimit;
@@ -96,6 +96,11 @@ export class SettingsPage implements OnInit {
 
   readonly lowRemaining = computed(() => isLowRemaining(this.credits()));
   readonly creditBlockReason = computed(() => blockedReason(this.credits()));
+  /** 管理者以外に見せる、自分の今日の残り。使えない理由を別に出しているときは空 */
+  readonly ownDaily = computed(() => {
+    const credits = this.credits();
+    return credits && !this.creditBlockReason() ? dailyQuotaSummary(credits) : [];
+  });
   readonly selfSignUpDailyLabel = SELF_SIGNUP_DAILY_LABEL;
   readonly selfSignUpDailyNotice = computed(() =>
     selfSignUpDailyNotice(this.credits()?.selfSignUpDaily),
@@ -151,7 +156,8 @@ export class SettingsPage implements OnInit {
   }
 
   reload() {
-    this.reloadUsage();
+    // 全体の使用量は、管理者だけが読める
+    if (this.isAdmin) this.reloadUsage();
     this.reloadCredits();
   }
 

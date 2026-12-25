@@ -54,6 +54,7 @@ function apiStub() {
 
 const authStub = () => ({
   user: signal({ id: 1, loginName: 'u', displayName: 'U', role: 'member', disabled: false }),
+  isAdmin: () => false,
 });
 
 const projectList = [

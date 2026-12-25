@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { dailyLimitOf, dailyQuotaMessage, isDailyQuotaUsedUp } from './ai-daily-quota';
+import {
+  dailyLimitOf,
+  dailyQuotaMessage,
+  dailyQuotaSummary,
+  isDailyQuotaUsedUp,
+} from './ai-daily-quota';
 import type { AIDaily } from './api';
 
 const daily = (chat: number, format: number): AIDaily => ({
@@ -74,6 +79,38 @@ describe('dailyQuotaMessage', () => {
     expect(dailyQuotaMessage(null, 'chat')).toBe('');
     expect(dailyQuotaMessage(undefined, 'format')).toBe('');
     expect(dailyQuotaMessage({ ...daily(1, 1), chat: null }, 'chat')).toBe('');
+  });
+});
+
+describe('dailyQuotaSummary', () => {
+  it('has a line for each kind, with or without a limit', () => {
+    expect(dailyQuotaSummary({ daily: daily(17, 5) })).toEqual([
+      'AIに聞く: 今日はあと17件',
+      'AIでの校正: 今日はあと5件',
+    ]);
+    expect(dailyQuotaSummary({ daily: { ...daily(17, 5), format: null } })).toEqual([
+      'AIに聞く: 今日はあと17件',
+      'AIでの校正: 1日の上限なし',
+    ]);
+    expect(dailyQuotaSummary({ daily: null, formatConfigured: true })).toEqual([
+      'AIに聞く: 1日の上限なし',
+      'AIでの校正: 1日の上限なし',
+    ]);
+  });
+
+  it('gives the reason instead of what is left once the shared limit is reached', () => {
+    const lines = dailyQuotaSummary({ daily: { ...daily(17, 5), sharedUsedUp: true } });
+    expect(lines).toHaveLength(2);
+    for (const line of lines) {
+      expect(line).toContain('会員登録した人とお試しの合計の上限に達しました');
+      expect(line).not.toContain('あと');
+    }
+  });
+
+  it('leaves proofreading out where the server has none', () => {
+    expect(dailyQuotaSummary({ daily: daily(17, 5), formatConfigured: false })).toEqual([
+      'AIに聞く: 今日はあと17件',
+    ]);
   });
 });
 
