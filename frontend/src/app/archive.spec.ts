@@ -55,7 +55,8 @@ describe('Archive page', () => {
   });
 
   it('renders the archived item and restores it using the active project', () => {
-    const { f, restoreArchivedItem } = setup();
+    const { f, listArchivedItems, restoreArchivedItem } = setup();
+    listArchivedItems.mockReturnValue(of({ items: [], nextBefore: 0 }));
     expect(f.nativeElement.textContent).toContain('ITEM-007');
     expect(f.nativeElement.textContent).toContain('Archived task');
     expect(f.nativeElement.textContent).toMatch(/アーカイブ:/);
@@ -64,6 +65,79 @@ describe('Archive page', () => {
     f.detectChanges();
     expect(restoreArchivedItem).toHaveBeenCalledWith(7, 1);
     expect(f.nativeElement.textContent).toContain('アーカイブは空です');
+    f.destroy();
+  });
+
+  describe('after a restore', () => {
+    const page = (ids: number[], nextBefore = 0) =>
+      of({ items: ids.map((id) => archivedItem({ id, title: `Task ${id}` })), nextBefore });
+    const shown = (f: ReturnType<typeof setup>['f']) => f.componentInstance.items().map((item) => item.id);
+
+    it('shows the item that Done pushed out in exchange, and keeps the pages already loaded', () => {
+      const { f, listArchivedItems } = setup({ listArchivedItems: vi.fn(() => page([9, 8], 8)) });
+      const archive = f.componentInstance;
+      listArchivedItems.mockReturnValueOnce(page([7, 6], 6));
+      archive.loadMore();
+      listArchivedItems.mockReturnValueOnce(page([10, 8], 8));
+      archive.restore(archive.items()[0]);
+      expect(shown(f)).toEqual([10, 8, 7, 6]);
+      expect(archive.nextBefore()).toBe(6);
+      f.destroy();
+    });
+
+    it('takes the cursor of the first page when nothing beyond it is loaded', () => {
+      const { f, listArchivedItems } = setup({ listArchivedItems: vi.fn(() => page([9, 8], 8)) });
+      const archive = f.componentInstance;
+      listArchivedItems.mockReturnValueOnce(page([8, 7], 7));
+      archive.restore(archive.items()[0]);
+      expect(shown(f)).toEqual([8, 7]);
+      expect(archive.nextBefore()).toBe(7);
+      f.destroy();
+    });
+
+    it('does not repeat a row that a slower "load more" brings again', () => {
+      const { f, listArchivedItems } = setup({ listArchivedItems: vi.fn(() => page([9, 8], 8)) });
+      const archive = f.componentInstance;
+      const more = new Subject<{ items: Item[]; nextBefore: number }>();
+      listArchivedItems.mockReturnValueOnce(more);
+      archive.loadMore();
+      listArchivedItems.mockReturnValueOnce(page([8, 7], 7));
+      archive.restore(archive.items()[0]);
+      more.next({ items: [7, 6].map((id) => archivedItem({ id, title: `Task ${id}` })), nextBefore: 0 });
+      more.complete();
+      expect(shown(f)).toEqual([8, 7, 6]);
+      expect(archive.nextBefore()).toBe(0);
+      f.destroy();
+    });
+
+    it('ignores a refresh that a later restore overtook', () => {
+      const { f, listArchivedItems } = setup({ listArchivedItems: vi.fn(() => page([9, 8, 7])) });
+      const archive = f.componentInstance;
+      const slow = new Subject<{ items: Item[]; nextBefore: number }>();
+      listArchivedItems.mockReturnValueOnce(slow);
+      archive.restore(archive.items()[0]);
+      listArchivedItems.mockReturnValueOnce(page([7]));
+      archive.restore(archive.items()[0]);
+      slow.next({ items: [8, 7].map((id) => archivedItem({ id, title: `Task ${id}` })), nextBefore: 0 });
+      expect(shown(f)).toEqual([7]);
+      f.destroy();
+    });
+
+    it('stays quiet when only the refresh fails', () => {
+      const { f, listArchivedItems } = setup({ listArchivedItems: vi.fn(() => page([9, 8])) });
+      const archive = f.componentInstance;
+      listArchivedItems.mockReturnValueOnce(throwError(() => ({ status: 500 })));
+      archive.restore(archive.items()[0]);
+      expect(shown(f)).toEqual([8]);
+      expect(archive.actionError()).toBe('');
+      f.destroy();
+    });
+  });
+
+  it('says what brings an item here: ten days in Done or Close, or more than 30 items in Done', () => {
+    const { f } = setup();
+    const text = (f.nativeElement as HTMLElement).querySelector('.page-heading p:not(.eyebrow)')?.textContent;
+    expect(text).toContain('Done・Close になってから10日経過したアイテムと、Done が30件を超えたときの古いアイテムです。');
     f.destroy();
   });
 
