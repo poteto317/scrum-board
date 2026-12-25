@@ -110,6 +110,27 @@ describe('Archive page', () => {
       f.destroy();
     });
 
+    it('starts over from the first page when so much was archived that rows may be missing in between', () => {
+      const { f, listArchivedItems } = setup({ listArchivedItems: vi.fn(() => page([9, 8], 8)) });
+      const archive = f.componentInstance;
+      const more = new Subject<{ items: Item[]; nextBefore: number }>();
+      listArchivedItems.mockReturnValueOnce(more);
+      archive.loadMore();
+      listArchivedItems.mockReturnValueOnce(page([20, 19], 19));
+      archive.restore(archive.items()[0]);
+      expect(shown(f)).toEqual([20, 19]);
+
+      // The page after the old rows no longer fits.
+      more.next({ items: [7, 6].map((id) => archivedItem({ id, title: `Task ${id}` })), nextBefore: 0 });
+      more.complete();
+      expect(shown(f)).toEqual([20, 19]);
+      expect(archive.loadingMore()).toBe(false);
+
+      archive.loadMore();
+      expect(listArchivedItems).toHaveBeenLastCalledWith(1, { before: 19 });
+      f.destroy();
+    });
+
     it('ignores a refresh that a later restore overtook', () => {
       const { f, listArchivedItems } = setup({ listArchivedItems: vi.fn(() => page([9, 8, 7])) });
       const archive = f.componentInstance;
