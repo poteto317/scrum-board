@@ -60,6 +60,7 @@
 
 - 過去の発言は `{"role": "user" | "assistant", "content": …}`。
 - 画像は `input_image` に data URL と `detail: "auto"` で入れる。動画は、Claude と同じ一文だけを入れる。画像は今と同じく、アップロードのときに種類を JPEG・PNG・GIF・WebP に絞ってある。
+- OpenAI が受け取る GIF は動かないものだけなので、GIF は先頭のコマを PNG にして送る（Claude も先頭のコマだけを見る）。読み取れないものと、2048×2048 画素を超えるものは送らず、省いたことを一文で伝える。大きさは、展開する前にヘッダーで確かめる。
 - ツールを使った往復では、`response.output_item.done` で届いた項目を全部、受け取った JSON のまま `output_index` の順に足し、続けて `function_call_output` を足す。暗号化された推論は、このイベントのものを使うよう公式の型の説明にある。
 
 繰り返しの決まりは Claude の実装と同じ。

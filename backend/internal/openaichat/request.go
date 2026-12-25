@@ -1,7 +1,6 @@
 package openaichat
 
 import (
-	"encoding/base64"
 	"encoding/json"
 	"maps"
 
@@ -110,8 +109,7 @@ func userContent(m kanban.ChatTurn) any {
 		if img.IsVideo() || len(img.Data) == 0 {
 			continue
 		}
-		url := "data:" + img.MediaType + ";base64," + base64.StdEncoding.EncodeToString(img.Data)
-		extra = append(extra, inputPart{Type: "input_image", ImageURL: url, Detail: "auto"})
+		extra = append(extra, imagePart(img))
 	}
 	if len(extra) == 0 {
 		return m.Body

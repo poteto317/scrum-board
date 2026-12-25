@@ -3,6 +3,7 @@
 //
 //   - chatter.go: the loop of model calls and tool runs.
 //   - request.go: what is sent.
+//   - image.go: images as OpenAI takes them.
 //   - stream.go: reading the server-sent events of one call.
 //   - output.go: what the output items of one call mean.
 //   - failure.go: turning every failure into an *aicall.Failure without upstream text.
