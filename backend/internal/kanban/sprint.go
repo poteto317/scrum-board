@@ -279,6 +279,11 @@ func (r MySQLRepository) ReplaceSprintItems(ctx context.Context, id int64, itemI
 		return Sprint{}, err
 	}
 	defer tx.Rollback()
+	// The members are locked in id order below. A move into Done locks the item first and then older
+	// ones it archives; without this lock the two orders cross.
+	if _, err = lockColumnRows(ctx, tx); err != nil {
+		return Sprint{}, err
+	}
 	var locked int64
 	if err = tx.QueryRowContext(ctx, `SELECT id FROM sprints WHERE id=? FOR UPDATE`, id).Scan(&locked); err != nil {
 		return Sprint{}, dbError(err)
