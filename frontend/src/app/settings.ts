@@ -26,6 +26,8 @@ import {
   AI_CREDITS_EXHAUSTED_ADMIN,
   AI_CREDITS_EXHAUSTED_MEMBER,
   AI_CREDITS_LIMIT_INVALID,
+  SELF_SIGNUP_DAILY_LABEL,
+  selfSignUpDailyNotice,
 } from './ai-credits-settings-copy';
 import { AI_LOW_REMAINING_MESSAGE } from './ai-unavailable-copy';
 import {
@@ -94,6 +96,10 @@ export class SettingsPage implements OnInit {
 
   readonly lowRemaining = computed(() => isLowRemaining(this.credits()));
   readonly creditBlockReason = computed(() => blockedReason(this.credits()));
+  readonly selfSignUpDailyLabel = SELF_SIGNUP_DAILY_LABEL;
+  readonly selfSignUpDailyNotice = computed(() =>
+    selfSignUpDailyNotice(this.credits()?.selfSignUpDaily),
+  );
 
   readonly aiChatReopenMode = signal<AiChatReopenMode>(readAiChatReopenMode());
 

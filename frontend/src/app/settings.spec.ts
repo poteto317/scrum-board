@@ -16,6 +16,8 @@ import {
   AI_CREDITS_EXHAUSTED_ADMIN,
   AI_CREDITS_EXHAUSTED_MEMBER,
   AI_CREDITS_LIMIT_INVALID,
+  SELF_SIGNUP_DAILY_LABEL,
+  selfSignUpDailyNotice,
 } from './ai-credits-settings-copy';
 import { SettingsPage } from './settings';
 import {
@@ -332,6 +334,27 @@ describe('SettingsPage', () => {
     });
     expect(f.nativeElement.textContent).toContain(AI_CREDITS_EXHAUSTED_ADMIN);
     expect(f.nativeElement.querySelector('.credits-edit')).toBeTruthy();
+  });
+
+  it('shows admins what sign-ups and trials used today, with a notice from 80%', () => {
+    const quota = (used: number) => ({ limit: 200, used, remaining: Math.max(0, 200 - used) });
+    const { f } = setup({
+      isAdmin: true,
+      getAICredits: vi.fn(() => of(credits({ selfSignUpDaily: quota(12) }))),
+    });
+    const element = (selector: string) => f.nativeElement.querySelector(selector)?.textContent.trim();
+    expect(element('.self-signup-daily dt')).toBe(SELF_SIGNUP_DAILY_LABEL);
+    expect(element('.self-signup-daily dd')).toBe('12 / 200 件');
+    expect(element('.self-signup-notice')).toBeUndefined();
+    f.componentInstance.credits.set(credits({ selfSignUpDaily: quota(160) }));
+    f.detectChanges();
+    expect(element('.self-signup-notice')).toBe(selfSignUpDailyNotice(quota(160)));
+    for (const selfSignUpDaily of [null, undefined]) {
+      f.componentInstance.credits.set(credits({ selfSignUpDaily }));
+      f.detectChanges();
+      expect(element('.self-signup-daily')).toBeUndefined();
+      expect(element('.self-signup-notice')).toBeUndefined();
+    }
   });
 
   it('reloads usage without refetching credits', () => {

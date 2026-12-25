@@ -27,3 +27,11 @@ export function isLowRemaining(c: CreditsGateView | null): boolean {
   if (c.remainingTokens <= 0) return false;
   return c.remainingTokens < c.limitTokens * 0.1;
 }
+
+/** 1 日の件数が上限の 8 割に届いたか、達したか。8 割は、サーバーが警告を記録する所と同じ */
+export function dailyUsageLevel(
+  quota: { limit: number; used: number; remaining: number } | null | undefined,
+): 'near' | 'reached' | null {
+  if (!quota || quota.used * 5 < quota.limit * 4) return null;
+  return quota.remaining > 0 ? 'near' : 'reached';
+}

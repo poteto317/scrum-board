@@ -1,14 +1,14 @@
 import { catchError, EMPTY, map, type Observable, of, switchMap, take, throwError } from 'rxjs';
 import type { Api } from './api';
 import type { Item } from './models';
-import { isDailyLimitError } from './ai-daily-quota';
+import { type AIDailyLimit, dailyLimitOf } from './ai-daily-quota';
 import { TODO_COLUMN_MISSING, todoColumnId } from './todo-column';
 
 export type CreatedTodo = {
   item: Item;
   proofreadFailed: boolean;
-  /** Proofreading failed because the user has no uses left today. */
-  proofreadLimited: boolean;
+  /** The daily limit that refused the proofreading, if that is why it failed. */
+  proofreadLimit: AIDailyLimit | null;
 };
 
 /**
@@ -39,25 +39,25 @@ export function createChatTodo(
               title,
               description,
               proofreadFailed: false,
-              proofreadLimited: false,
+              proofreadLimit: null,
             })),
             catchError((err) => {
               if (err?.status === 401 || err?.status === 403) return throwError(() => err);
               return of({
                 ...draft,
                 proofreadFailed: true,
-                proofreadLimited: isDailyLimitError(err),
+                proofreadLimit: dailyLimitOf(err),
               });
             }),
           )
-        : of({ ...draft, proofreadFailed: false, proofreadLimited: false });
+        : of({ ...draft, proofreadFailed: false, proofreadLimit: null });
 
       // Keep creation outside the proofreading fallback to avoid duplicate tickets.
       return prepared.pipe(
-        switchMap(({ title, description, proofreadFailed, proofreadLimited }) => {
+        switchMap(({ title, description, proofreadFailed, proofreadLimit }) => {
           if (!isCurrent()) return EMPTY;
           return api.createItem({ projectId, columnId, title, description }).pipe(
-            map((item) => ({ item, proofreadFailed, proofreadLimited })),
+            map((item) => ({ item, proofreadFailed, proofreadLimit })),
           );
         }),
       );

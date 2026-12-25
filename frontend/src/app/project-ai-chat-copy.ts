@@ -1,4 +1,5 @@
 import type { AiChatFocusItem } from './ai-chat-target';
+import type { AIDailyLimit } from './ai-daily-quota';
 
 export const PROJECT_AI_CHAT_EMPTY_MESSAGE = 'このプロジェクトについて質問できます。';
 export const PROJECT_AI_CHAT_SENDING_MESSAGE = '調べています…';
@@ -28,20 +29,22 @@ export function droppedAttachmentsMessage(max: number, dropped: number): string 
   return `添付は${max}件までのため、${dropped}件を外しました。`;
 }
 
-/** Todo を作ったとき。校正できなかった理由が 1 日の上限（お試しでは、その回数）なら、そう書く */
+/** Todo を作ったとき。校正できなかった理由が上限なら、どの上限かを書く */
 export function todoCreatedMessage(
   number: number,
-  proofread: { proofreadFailed: boolean; proofreadLimited: boolean },
+  proofread: { proofreadFailed: boolean; proofreadLimit: AIDailyLimit | null },
   trial = false,
 ): string {
   const created = `Todo #${number} を作成しました。`;
-  if (proofread.proofreadLimited) {
-    const reason = trial
-      ? 'お試しで使えるAIの回数を使い切ったため'
-      : '今日のAIでの校正の上限に達したため';
-    return `${reason}、原文で${created}`;
+  if (proofread.proofreadLimit) {
+    return `${limitReason(proofread.proofreadLimit, trial)}、原文で${created}`;
   }
   return proofread.proofreadFailed ? `AI校正ができなかったため、原文で${created}` : created;
+}
+
+function limitReason(limit: AIDailyLimit, trial: boolean): string {
+  if (limit === 'shared') return '会員登録した人とお試しの、今日の合計の上限に達したため';
+  return trial ? 'お試しで使えるAIの回数を使い切ったため' : '今日のAIでの校正の上限に達したため';
 }
 
 /** 待機キュー件数（N≥1 のとき表示） */
