@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -37,6 +38,22 @@ func insertHistory(ctx context.Context, tx *sql.Tx, id int64, event HistoryEvent
  VALUES(?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE id=id`, id, event.Kind, event.OccurredAt, string(payload), event.Note, event.EvidenceURL, key)
 	return err
 }
+
+// insertArchivedHistory records, in one statement, that the items were archived at the given time.
+func insertArchivedHistory(ctx context.Context, tx *sql.Tx, ids []int64, at time.Time) error {
+	payload, err := json.Marshal([]HistoryChange{{Field: "archivedAt", After: historyTimeValue(&at)}})
+	if err != nil {
+		return err
+	}
+	args := make([]any, 0, 3*len(ids))
+	for _, id := range ids {
+		args = append(args, id, at, string(payload))
+	}
+	_, err = tx.ExecContext(ctx, "INSERT INTO item_history(item_id,kind,occurred_at,changes,note,evidence_url) VALUES"+
+		strings.TrimSuffix(strings.Repeat("(?,'updated',?,?,'',''),", len(ids)), ","), args...)
+	return err
+}
+
 func relatedItemsJSON(items []RelatedItem) string {
 	if items == nil {
 		items = []RelatedItem{}
