@@ -36,6 +36,9 @@ import { validateSprintMetaForSave } from './sprint-meta';
 import { ProjectSession } from './project-session';
 import { bindProjectSwitchReload } from './project-switch-reload';
 
+/** What the 開始 and 完了 buttons do. */
+type HeadingAction = 'activate' | 'openComplete';
+
 @Component({
   selector: 'app-sprint-detail',
   imports: [RouterLink, ReactiveFormsModule, Modal, ActiveProjectContext],
@@ -87,6 +90,10 @@ export class SprintDetail implements OnInit {
       this.completing(),
   );
 
+  private readonly nextAction = signal<HeadingAction | null>(null);
+  /** The button that was pressed, while it waits for the fields to be saved. */
+  readonly waitingAction = computed(() => (this.savingMeta() ? this.nextAction() : null));
+
   /** Drafts live only on this component (L-542). */
   readonly draftName = signal('');
   readonly draftGoal = signal('');
@@ -132,6 +139,8 @@ export class SprintDetail implements OnInit {
     }
     const generation = ++this.loadGeneration;
     ++this.reloadGeneration;
+    // Another sprint may be opened during a save: the press was not meant for it.
+    this.nextAction.set(null);
     this.loading.set(true);
     this.error.set('');
     this.saveError.set('');
@@ -355,7 +364,20 @@ export class SprintDetail implements OnInit {
     return this.selectedIds().includes(id);
   }
 
-  saveMeta() {
+  /**
+   * The 開始 and 完了 buttons. Pressing one takes the focus from an edited field, which starts saving
+   * it. The action waits for that save, and does not run when the save or the input check fails.
+   */
+  runAfterMetaSaved(action: HeadingAction) {
+    const sprint = this.sprint();
+    if (!sprint) return;
+    if (this.savingMeta()) this.nextAction.set(action);
+    else if (buildSprintMetaPatch(sprint, this.metaDraft())) this.saveMeta(action);
+    else this[action]();
+  }
+
+  /** `next` runs after the save succeeded. */
+  saveMeta(next: HeadingAction | null = null) {
     const sprint = this.sprint();
     if (!sprint || this.savingMeta() || this.projectSwitching()) return;
     const draft = this.metaDraft();
@@ -374,8 +396,21 @@ export class SprintDetail implements OnInit {
       this.metaDirty.set(false);
       return;
     }
-    this.runSprintAction(this.savingMeta, this.saveError, (projectId) =>
-      this.api.patchSprint(sprint.id, patch, projectId),
+    this.nextAction.set(next);
+    this.runSprintAction(
+      this.savingMeta,
+      this.saveError,
+      (projectId) => this.api.patchSprint(sprint.id, patch, projectId),
+      () => {
+        // The reload comes later. A press before it must not send the same fields again.
+        const shown = this.sprint();
+        if (shown?.id === sprint.id) {
+          const saved = { ...shown, ...patch };
+          this.showSprint(saved, carryOverSprintMetaDraft(shown, saved, this.metaDraft()));
+        }
+        const action = this.nextAction();
+        if (action) this[action]();
+      },
     );
   }
 
