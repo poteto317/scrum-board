@@ -215,13 +215,7 @@ export class SprintDetail implements OnInit {
     const draft = previous
       ? carryOverSprintMetaDraft(previous, sprint, this.metaDraft())
       : sprintMetaDraftFromSprint(sprint);
-    this.sprint.set(sprint);
-    this.draftName.set(draft.name);
-    this.draftGoal.set(draft.goal);
-    this.draftStart.set(draft.startDate);
-    this.draftEnd.set(draft.endDate);
-    this.draftVelocity.set(draft.velocity);
-    this.metaDirty.set(hasUnsavedSprintMeta(sprint, draft));
+    this.showSprint(sprint, draft);
     const candidates = buildSprintMemberCandidates(
       boardItems,
       this.projectSession.activeId(),
@@ -236,6 +230,16 @@ export class SprintDetail implements OnInit {
       this.selectedIds.set((sprint.items ?? []).map((i) => i.id));
       this.membersDirty.set(false);
     }
+  }
+
+  private showSprint(sprint: Sprint, draft: SprintMetaDraft) {
+    this.sprint.set(sprint);
+    this.draftName.set(draft.name);
+    this.draftGoal.set(draft.goal);
+    this.draftStart.set(draft.startDate);
+    this.draftEnd.set(draft.endDate);
+    this.draftVelocity.set(draft.velocity);
+    this.metaDirty.set(hasUnsavedSprintMeta(sprint, draft));
   }
 
   private sprintBelongsToActiveProject(sprint: Sprint): boolean {
