@@ -189,6 +189,7 @@ frontend/src/app/
   id-list.ts           id の配列への追加と除去
   project-setting-sync.ts    ヘッダーメニューと一覧の絞り込みの設定を、プロジェクトごとに持つ
   workspace-setting-sync.ts  上の 1 プロジェクト分の読み込みと保存
+  project-visibility.ts      ヘッダーの選択の一覧から隠したプロジェクトと、その保存
   test/                スペックで使う補助（dialog の差し替え、Item のテストデータ）
   column-drag.directive.ts  列の並べ替え操作
   command-menu*.ts     ボード・バックログのコマンドメニューと、3画面で使うメニューの一覧
@@ -396,11 +397,11 @@ docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysqldump
 
 URLは起動時に `backend/internal/kanban/pr_link.go` が準備する補助表 `item_pr_links` に保存します（1アイテム複数行）。既存のアイテム・番号は変更しません。既存DBの更新では、APIを停止してバックアップを取り、新しいAPIとWebへ切り替えてください。起動時に旧スキーマ（1アイテム1行）から自動移行します。MySQLボリュームの削除や再初期化は不要です。古いAPIに戻してもURLデータは補助表に残りますが、古い画面では表示できません。
 
-更新前のバックアップから復元する場合は、ダンプに含まれない補助表が取り残されないよう、復元の前にAPIを止めて補助表を削除してください。取り残された行は、復元で戻ったアイテムやその後に作ったアイテムと内部IDが重なり、別のアイテムにPR URLや番号が付くおそれがあります。`project_members`（プロジェクトの参加者）、`project_invitations`（プロジェクトへの招待）、`user_active_projects`（利用者ごとの使用中のプロジェクト）、`user_ai_daily_usage`（利用者ごとのAIの今日の件数）、`user_signups`（自分で登録した利用者）、`user_oauth_accounts`（Apple と X のアカウントの連携）に残った行も、内部IDが重なった別のプロジェクトや利用者に適用されるおそれがあります。`trial_users`（お試しの利用者）に行が残ると、内部IDが重なった本物の利用者が、お試しとして消されるおそれがあります。`project_board_settings`（プロジェクトごとの表示の設定）、`user_list_filters`（絞り込み）、`user_header_menus`（ヘッダーメニュー）に行が残ると、復元した設定より優先されます。更新後に保存したPR URLは失われ、番号は次のAPI起動時に作成日時・内部ID順で採番し直されます。
+更新前のバックアップから復元する場合は、ダンプに含まれない補助表が取り残されないよう、復元の前にAPIを止めて補助表を削除してください。取り残された行は、復元で戻ったアイテムやその後に作ったアイテムと内部IDが重なり、別のアイテムにPR URLや番号が付くおそれがあります。`project_members`（プロジェクトの参加者）、`project_invitations`（プロジェクトへの招待）、`user_active_projects`（利用者ごとの使用中のプロジェクト）、`user_hidden_projects`（利用者ごとの、選択の一覧から隠したプロジェクト）、`user_ai_daily_usage`（利用者ごとのAIの今日の件数）、`user_signups`（自分で登録した利用者）、`user_oauth_accounts`（Apple と X のアカウントの連携）に残った行も、内部IDが重なった別のプロジェクトや利用者に適用されるおそれがあります。`trial_users`（お試しの利用者）に行が残ると、内部IDが重なった本物の利用者が、お試しとして消されるおそれがあります。`project_board_settings`（プロジェクトごとの表示の設定）、`user_list_filters`（絞り込み）、`user_header_menus`（ヘッダーメニュー）に行が残ると、復元した設定より優先されます。更新後に保存したPR URLは失われ、番号は次のAPI起動時に作成日時・内部ID順で採番し直されます。
 
 ```sh
 docker compose stop api
-docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --default-character-set=utf8mb4 -uroot "$MYSQL_DATABASE" -e "SET FOREIGN_KEY_CHECKS=0; DROP TABLE IF EXISTS item_history, item_pr_links, item_numbers, item_number_sequence, project_invitations, project_members, user_active_projects, user_ai_daily_usage, user_signups, trial_users, user_oauth_accounts, project_board_settings, user_list_filters, user_header_menus;"'
+docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --default-character-set=utf8mb4 -uroot "$MYSQL_DATABASE" -e "SET FOREIGN_KEY_CHECKS=0; DROP TABLE IF EXISTS item_history, item_pr_links, item_numbers, item_number_sequence, project_invitations, project_members, user_active_projects, user_hidden_projects, user_ai_daily_usage, user_signups, trial_users, user_oauth_accounts, project_board_settings, user_list_filters, user_header_menus;"'
 docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --default-character-set=utf8mb4 -uroot' < backups/<更新前のダンプ>.sql
 docker compose start api
 ```

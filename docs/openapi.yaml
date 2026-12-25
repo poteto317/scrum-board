@@ -4048,12 +4048,74 @@ paths:
             schema:
               $ref: '#/components/schemas/JsonValue'
       description: '参加している全プロジェクト ID の順列（管理者は全件）。それらが占めている位置の中だけで並べ替え、参加していないプロジェクトの位置は変えない。集合不一致は 409。requestBody は暫定 JsonValue。'
+  /api/projects/{id}/hidden:
+    put:
+      summary: 選択の一覧からプロジェクトを隠す・戻す
+      operationId: put_api_projects_id_hidden
+      description: 画面のヘッダーの選択の一覧に、そのプロジェクトを出すかどうか。呼んだ人だけの設定で、権限やほかの API の応答は変わらない。同じ値をもう一度送っても 200。新しく参加者になると、表示に戻る。プロジェクト限定の API キーでは 403。
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [hidden]
+              properties:
+                hidden:
+                  type: boolean
+      responses:
+        '200':
+          description: 保存した値
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [hidden]
+                properties:
+                  hidden:
+                    type: boolean
+        '400':
+          description: 不正な入力
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未認証
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: プロジェクト限定の API キー
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: プロジェクトが無い、または使えない
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+      - apiKeyAuth: []
   /api/projects:
     get:
       summary: プロジェクト一覧
       operationId: get_api_projects
       description: |
         参加しているプロジェクトだけを返す（管理者は全件）。各項目の `canManage` は、参加者の管理とプロジェクトの削除ができるか（作成者と管理者が true）。
+        `hiddenProjectIds` は、呼んだ人が画面の選択の一覧から隠したプロジェクトの ID（昇順。無ければ空の配列）。`projects` には隠したものも入る。
         ほかの API でも、参加していないプロジェクトは存在しないプロジェクトと同じ応答（経路によって 404 か 400）になる。
       responses:
         '200':
