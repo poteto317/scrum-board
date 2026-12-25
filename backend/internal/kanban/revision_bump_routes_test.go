@@ -51,6 +51,7 @@ func TestRevisionBumpExcludedSettingsAndRecordsLeaveTheRevisionAlone(t *testing.
 
 	check("header-menu", http.MethodPut, "/api/header-menu",
 		`{"board":{"hiddenIds":["open_item_templates"]},"backlog":{"hiddenIds":[]},"itemDetail":{"hiddenIds":["open_item_templates"]}}`, http.StatusOK)
+	check("hidden project", http.MethodPut, "/api/projects/1/hidden", `{"hidden":true}`, http.StatusOK)
 	check("list-filter", http.MethodPut, "/api/list-filter",
 		`{"board":{"query":"q","statusIds":[1]},"backlog":{"query":"","statusIds":[]}}`, http.StatusOK)
 	// 2026-11-29 is a Sunday, the only weekday a weekly report accepts

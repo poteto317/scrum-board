@@ -29,7 +29,7 @@ var revisionBumpExclusions = []string{
 	"POST /api/items/by-number/{number}/ai-chat", "DELETE /api/items/by-number/{number}/ai-chat",
 	"POST /api/ai-chat-images/purge",
 	// per-user and per-project settings, read back only by their own GETs
-	"PUT /api/header-menu", "PUT /api/list-filter", "PUT /api/weekly-reports",
+	"PUT /api/header-menu", "PUT /api/list-filter", "PUT /api/weekly-reports", "PUT /api/projects/{id}/hidden",
 	// measurement records
 	"POST /api/perf-records", "DELETE /api/perf-records/{id}",
 	"POST /api/coverage-records", "DELETE /api/coverage-records/{id}",
