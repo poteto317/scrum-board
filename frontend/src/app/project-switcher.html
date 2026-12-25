@@ -1,6 +1,6 @@
 <div class="project-switcher" #projectSwitcher>
   <label class="sr-only" for="project-select-trigger">プロジェクト</label>
-  <div class="project-selection">
+  <div class="project-selection" #selection (focusout)="onFocusOut($event, selection)">
     @if (
       projectSession.bootstrapped() &&
       projectSession.projects().length > 0 &&
@@ -14,8 +14,10 @@
         [disabled]="projectSession.switching() || projectSession.mutating()"
         [attr.aria-busy]="projectSession.switching() || projectSession.mutating() ? 'true' : 'false'"
         aria-haspopup="listbox"
-        [attr.aria-expanded]="projectMenuOpen() ? 'true' : 'false'"
-        aria-controls="project-select-list"
+        [attr.aria-expanded]="projectMenuOpen() || visibilityPanelOpen() ? 'true' : 'false'"
+        [attr.aria-controls]="
+          visibilityPanelOpen() ? 'project-visibility-panel' : 'project-select-list'
+        "
         (focus)="onProjectSelectWarmup()"
         (pointerdown)="onProjectSelectWarmup()"
         (click)="onProjectTriggerClick($event)"
@@ -24,40 +26,54 @@
         {{ triggerLabel() }}
       </button>
       @if (projectMenuOpen()) {
-        <ul
-          #projectSelectList
-          id="project-select-list"
-          class="project-select-list"
-          role="listbox"
-          aria-labelledby="project-select-trigger"
-        >
-          @for (project of displayProjects(); track project.id) {
-            <li
-              role="option"
-              [id]="'project-option-' + project.id"
-              [attr.aria-label]="optionAriaLabel(project)"
-              [attr.aria-selected]="project.id === projectSession.activeId() ? 'true' : 'false'"
-              [class.is-active]="project.id === projectSession.activeId()"
-              [class.is-highlighted]="project.id === highlightedProjectId()"
-              (click)="onProjectOptionSelect(project.id)"
-            >
-              @let status = projectStatusById().get(project.id);
-              <span class="project-status-dots" aria-hidden="true">
-                @for (kind of status?.dots ?? []; track kind) {
-                  @if (kind === 'todo') {
-                    <span class="status-dot"></span>
-                  } @else {
-                    <span [class]="kind"><span class="status-dot"></span></span>
+        <div #dropdown class="project-dropdown">
+          <ul
+            #projectSelectList
+            id="project-select-list"
+            class="project-select-list"
+            role="listbox"
+            aria-labelledby="project-select-trigger"
+          >
+            @for (project of displayProjects(); track project.id) {
+              <li
+                role="option"
+                [id]="'project-option-' + project.id"
+                [attr.aria-label]="optionAriaLabel(project)"
+                [attr.aria-selected]="project.id === projectSession.activeId() ? 'true' : 'false'"
+                [class.is-active]="project.id === projectSession.activeId()"
+                [class.is-highlighted]="project.id === highlightedProjectId()"
+                (click)="onProjectOptionSelect(project.id)"
+              >
+                @let status = projectStatusById().get(project.id);
+                <span class="project-status-dots" aria-hidden="true">
+                  @for (kind of status?.dots ?? []; track kind) {
+                    @if (kind === 'todo') {
+                      <span class="status-dot"></span>
+                    } @else {
+                      <span [class]="kind"><span class="status-dot"></span></span>
+                    }
                   }
+                </span>
+                <span class="project-option-name">{{ project.name }}</span>
+                @for (entry of status?.counts ?? []; track entry.label) {
+                  <span class="project-status-count" aria-hidden="true">{{ entry.label }} {{ entry.count }}</span>
                 }
-              </span>
-              <span class="project-option-name">{{ project.name }}</span>
-              @for (entry of status?.counts ?? []; track entry.label) {
-                <span class="project-status-count" aria-hidden="true">{{ entry.label }} {{ entry.count }}</span>
-              }
-            </li>
+              </li>
+            }
+          </ul>
+          @if (canChooseVisible()) {
+            <button type="button" class="project-visibility-open" (click)="openVisibilityPanel()">
+              表示するプロジェクトを選ぶ
+            </button>
           }
-        </ul>
+        </div>
+      } @else if (visibilityPanelOpen()) {
+        <div #dropdown class="project-dropdown">
+          <app-project-visibility-panel
+            id="project-visibility-panel"
+            (closed)="closeProjectMenu(true)"
+          />
+        </div>
       }
     } @else {
       <button

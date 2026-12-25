@@ -5,6 +5,8 @@ import {
   effect,
   ElementRef,
   HostListener,
+  Injector,
+  afterNextRender,
   inject,
   signal,
   untracked,
@@ -28,13 +30,17 @@ import {
 import { isAllowedRepositoryUrl } from './project-repository-url';
 import { ProjectSession } from './project-session';
 import { projectStatus } from './project-status-dots';
+import { ProjectVisibility } from './project-visibility';
+import { ProjectVisibilityPanel } from './project-visibility-panel';
 
 /**
  * 選択中のプロジェクトを切り替える listbox（グローバルヘッダー中央の単一インスタンス）。
  * 開閉はローカル state。NavigationStart で閉じる（?project= の replaceUrl 含む）。
+ * 一覧に出すプロジェクトを選ぶパネルは、一覧と同じ場所に、一覧の代わりに開く。
  */
 @Component({
   selector: 'app-project-switcher',
+  imports: [ProjectVisibilityPanel],
   templateUrl: './project-switcher.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './project-switcher.css',
@@ -46,16 +52,26 @@ export class ProjectSwitcher {
   private readonly boardFetcher = inject(BoardConditionalFetcher);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
+  private readonly visibility = inject(ProjectVisibility);
   private readonly projectSwitcherRef = viewChild<ElementRef<HTMLElement>>('projectSwitcher');
   private readonly projectSelectTriggerRef =
     viewChild<ElementRef<HTMLElement>>('projectSelectTrigger');
   private readonly projectSelectListRef = viewChild<ElementRef<HTMLElement>>('projectSelectList');
+  private readonly dropdownRef = viewChild<ElementRef<HTMLElement>>('dropdown');
 
   readonly projectMenuOpen = signal(false);
+  readonly visibilityPanelOpen = signal(false);
+  /** With one project there is nothing to choose. */
+  readonly canChooseVisible = computed(() => this.projectSession.projects().length > 1);
   readonly highlightedProjectId = signal<number | null>(null);
 
   readonly displayProjects = computed(() =>
-    projectsForSelectDisplay(this.projectSession.projects(), this.projectSession.activeId()),
+    projectsForSelectDisplay(
+      this.projectSession.projects(),
+      this.projectSession.activeId(),
+      this.visibility.hiddenIds(),
+    ),
   );
 
   /** Depends on cache.revision so open listbox refreshes when put/refresh lands. */
@@ -102,10 +118,15 @@ export class ProjectSwitcher {
       }
     });
 
+    effect(() => {
+      const usable = this.canChooseVisible() && this.projectSession.activeId() != null;
+      if (!usable) this.visibilityPanelOpen.set(false);
+    });
+
     this.registerCloseOnNavigationStart();
   }
 
-  /** ヘッダー単一インスタンス: 任意の NavigationStart（?project= replace 含む）で listbox を閉じる。 */
+  /** ヘッダー単一インスタンス: 任意の NavigationStart（?project= replace 含む）で listbox とパネルを閉じる。 */
   private registerCloseOnNavigationStart() {
     this.router.events
       .pipe(
@@ -113,7 +134,7 @@ export class ProjectSwitcher {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe(() => {
-        if (this.projectMenuOpen()) this.closeProjectMenu(false);
+        this.closeProjectMenu(false);
       });
   }
 
@@ -124,7 +145,7 @@ export class ProjectSwitcher {
 
   onProjectTriggerClick(event: MouseEvent) {
     event.preventDefault();
-    if (this.projectMenuOpen()) {
+    if (this.projectMenuOpen() || this.visibilityPanelOpen()) {
       this.closeProjectMenu(false);
       return;
     }
@@ -136,6 +157,8 @@ export class ProjectSwitcher {
       this.onProjectListKeydown(event);
       return;
     }
+    // Enter and Space come as a click, which closes the panel.
+    if (this.visibilityPanelOpen()) return;
     if (event.key === 'ArrowUp') {
       event.preventDefault();
       return;
@@ -228,20 +251,46 @@ export class ProjectSwitcher {
     this.highlightedProjectId.set(this.projectSession.activeId() ?? list[0]?.id ?? null);
     this.projectMenuOpen.set(true);
     this.onProjectSelectWarmup();
-    queueMicrotask(() => this.applyProjectListMaxHeight());
+    this.fitDropdown();
   }
 
-  private applyProjectListMaxHeight() {
-    const trigger = this.projectSelectTriggerRef()?.nativeElement;
-    const panel = this.projectSelectListRef()?.nativeElement;
-    if (!trigger || !panel) return;
-    const room = Math.max(80, window.innerHeight - trigger.getBoundingClientRect().bottom - 8);
-    panel.style.maxHeight = `${Math.min(360, room)}px`;
-  }
-
-  closeProjectMenu(restoreFocus: boolean) {
-    if (!this.projectMenuOpen()) return;
+  openVisibilityPanel() {
     this.projectMenuOpen.set(false);
+    this.highlightedProjectId.set(null);
+    this.visibilityPanelOpen.set(true);
+    this.fitDropdown();
+  }
+
+  /** Keeps the open list or panel inside the window. */
+  private fitDropdown() {
+    afterNextRender(
+      () => {
+        const trigger = this.projectSelectTriggerRef()?.nativeElement;
+        const dropdown = this.dropdownRef()?.nativeElement;
+        if (!trigger || !dropdown) return;
+        const room = Math.max(80, window.innerHeight - trigger.getBoundingClientRect().bottom - 8);
+        dropdown.style.maxHeight = `${Math.min(400, room)}px`;
+      },
+      { injector: this.injector },
+    );
+  }
+
+  /**
+   * Focus that moves elsewhere closes the list or the panel. A press on something that takes no
+   * focus names no target: `mousedown` closes it then. Neither does a removed element.
+   */
+  onFocusOut(event: FocusEvent, selection: HTMLElement) {
+    const to = event.relatedTarget;
+    if (to instanceof Node && !selection.contains(to)) {
+      this.closeProjectMenu(false);
+    }
+  }
+
+  /** Closes the list, or the panel that is open in its place. */
+  closeProjectMenu(restoreFocus: boolean) {
+    if (!this.projectMenuOpen() && !this.visibilityPanelOpen()) return;
+    this.projectMenuOpen.set(false);
+    this.visibilityPanelOpen.set(false);
     this.highlightedProjectId.set(null);
     if (restoreFocus) {
       queueMicrotask(() => {
@@ -252,12 +301,12 @@ export class ProjectSwitcher {
 
   @HostListener('document:keydown.escape')
   onProjectMenuEscape() {
-    if (this.projectMenuOpen()) this.closeProjectMenu(true);
+    this.closeProjectMenu(true);
   }
 
   @HostListener('document:mousedown', ['$event'])
   onProjectMenuDocumentMouseDown(event: MouseEvent) {
-    if (!this.projectMenuOpen()) return;
+    if (!this.projectMenuOpen() && !this.visibilityPanelOpen()) return;
     const root = this.projectSwitcherRef()?.nativeElement;
     if (!root?.contains(event.target as Node)) {
       this.closeProjectMenu(false);
@@ -273,14 +322,14 @@ export class ProjectSwitcher {
       this.api,
       this.boardFetcher,
       activeId,
-      this.projectSession.projects().map((p) => p.id),
+      this.displayProjects().map((p) => p.id),
     );
     this.softPrefetchOtherBacklogs(activeId);
   }
 
   private softPrefetchOtherBacklogs(activeId: number) {
     if (!urlPathOf(this.router.url).startsWith('/backlog')) return;
-    for (const id of this.projectSession.projects().map((p) => p.id)) {
+    for (const { id } of this.displayProjects()) {
       if (id === activeId) continue;
       this.projectBoardCache.prefetchBacklog(this.api, id);
     }
