@@ -51,13 +51,5 @@ func withNamedLockTx(ctx context.Context, db *sql.DB, name string, waitSeconds i
 		return err
 	}
 	defer release()
-	tx, err := conn.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if err := fn(tx); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return withTx(ctx, conn, fn)
 }
