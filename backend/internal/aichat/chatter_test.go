@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
+	"scrumboard/internal/aicall"
 	"scrumboard/internal/kanban"
 )
 
@@ -85,9 +86,9 @@ func chat(c *Chatter, system string, msgs []kanban.ChatTurn) (string, int64, int
 
 func kindOf(t *testing.T, err error) (string, int) {
 	t.Helper()
-	var failure *Failure
+	var failure *aicall.Failure
 	if !errors.As(err, &failure) {
-		t.Fatalf("error is not a *Failure: %T %v", err, err)
+		t.Fatalf("error is not a *aicall.Failure: %T %v", err, err)
 	}
 	return failure.Kind, failure.Status
 }
@@ -180,7 +181,7 @@ func TestChatClassifiesRateLimit(t *testing.T) {
 }
 
 func TestFailureSatisfiesFormatFailure(t *testing.T) {
-	err := error(&Failure{Kind: "server", Status: 500})
+	err := error(&aicall.Failure{Kind: "server", Status: 500})
 	var failure kanban.FormatFailure
 	if !errors.As(err, &failure) || failure.FailureKind() != "server" {
 		t.Fatalf("Failure must satisfy kanban.FormatFailure")
