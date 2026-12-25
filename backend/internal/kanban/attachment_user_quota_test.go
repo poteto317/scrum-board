@@ -2,9 +2,11 @@ package kanban
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -158,6 +160,31 @@ func TestAttachKeepsExpiredImagesWhileThereIsRoom(t *testing.T) {
 			t.Error("the next image to copy is gone")
 		}
 	})
+}
+
+// cancellingBlobs is a storage whose upload ends because the request was cancelled.
+type cancellingBlobs struct {
+	BlobStorage
+	cancel context.CancelFunc
+}
+
+func (b cancellingBlobs) Put(ctx context.Context, _ string, _ io.Reader, _ int64, _ string) error {
+	b.cancel()
+	return ctx.Err()
+}
+
+func TestCancelledAttachmentLeavesNoRowMySQL(t *testing.T) {
+	w := mysqlLimitsWorld(t)
+	item := w.item(t, w.project(t, w.alice, "p"))
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	if err := w.attachWith(ctx, cancellingBlobs{cancel: cancel}, w.alice, item.ID); !errors.Is(err, context.Canceled) {
+		t.Fatalf("got %v", err)
+	}
+	var rows int
+	if err := w.db.QueryRow(`SELECT COUNT(*) FROM item_attachments`).Scan(&rows); err != nil || rows != 0 {
+		t.Errorf("%d rows, %v", rows, err)
+	}
 }
 
 func TestUserAttachmentQuotaCountsAgainAfterComingBack(t *testing.T) {
