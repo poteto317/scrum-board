@@ -51,8 +51,10 @@ func run() error {
 	migrationCtx, migrationCancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	err = runMigrations(migrationCtx, migrationSteps(repo, os.Getenv))
 	if err == nil {
+		// After the migrations it reads through, before the revision that makes its moves visible.
+		kanban.ArchiveDoneOverflowBestEffort(migrationCtx, repo)
 		// Writes made while an older revision of the service (no counter) was still serving, or by
-		// hand, are invisible to the revision. Moving it once at startup, after the last startup write (the admin seed), drops every memo entry
+		// hand, are invisible to the revision. Moving it once at startup, after the last startup write, drops every memo entry
 		// that could predate them.
 		kanban.BumpBoardRevisionBestEffort(migrationCtx, repo)
 	}
