@@ -41,6 +41,7 @@ type memoryRepo struct {
 	defaultTemplateIDs   []int64
 	settings             BoardSettings
 	userActive           map[int64]int64        // user_active_projects
+	hiddenProjects       map[viewKey]bool       // user_hidden_projects
 	signups              []memorySignUp         // user_signups
 	trials               map[int64]*memoryTrial // trial_users, by user
 	createSessionFail    error
@@ -987,7 +988,42 @@ func (m *memoryRepo) AddProjectMember(_ context.Context, projectID, userID int64
 		return false, nil
 	}
 	members[userID] = append(members[userID], projectID)
+	delete(m.hiddenProjects, viewKey{userID, projectID})
 	return true, nil
+}
+
+func (m *memoryRepo) ListHiddenProjectIDs(ctx context.Context) ([]int64, error) {
+	user, ok := CurrentUser(ctx)
+	if !ok {
+		return nil, nil
+	}
+	var ids []int64
+	for key := range m.hiddenProjects {
+		if key.userID == user.ID {
+			ids = append(ids, key.projectID)
+		}
+	}
+	slices.Sort(ids)
+	return ids, nil
+}
+
+func (m *memoryRepo) SetProjectHidden(ctx context.Context, projectID int64, hidden bool) error {
+	user, ok := CurrentUser(ctx)
+	if !ok {
+		return errViewSettingsUser
+	}
+	if !m.usableProject(ctx, projectID) {
+		return ErrNotFound
+	}
+	if !hidden {
+		delete(m.hiddenProjects, viewKey{user.ID, projectID})
+		return nil
+	}
+	if m.hiddenProjects == nil {
+		m.hiddenProjects = map[viewKey]bool{}
+	}
+	m.hiddenProjects[viewKey{user.ID, projectID}] = true
+	return nil
 }
 
 func (m *memoryRepo) RemoveProjectMember(_ context.Context, projectID, userID int64) error {

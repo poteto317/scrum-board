@@ -90,7 +90,11 @@ ON DUPLICATE KEY UPDATE user_id=project_members.user_id`, projectID, userID)
 		return false, fmt.Errorf("add user %d to project %d: %w", userID, projectID, err)
 	}
 	n, err := res.RowsAffected()
-	return n > 0, err
+	if err != nil || n == 0 {
+		return false, err
+	}
+	// Hidden before leaving: without this the project just joined would not be in the menu.
+	return true, showProject(ctx, tx, projectID, userID)
 }
 
 func (r MySQLRepository) RemoveProjectMember(ctx context.Context, projectID, userID int64) error {

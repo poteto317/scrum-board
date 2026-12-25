@@ -280,6 +280,11 @@ type Repository interface {
 	PatchProject(context.Context, int64, ProjectPatch) (Project, error)
 	UpdateProject(context.Context, int64, string) (Project, error)
 	DeleteProject(context.Context, int64) error
+	// ListHiddenProjectIDs returns the projects the user of ctx took out of the project menu, by id.
+	// It may name projects the user can no longer use.
+	ListHiddenProjectIDs(context.Context) ([]int64, error)
+	// SetProjectHidden: ErrNotFound when the user of ctx cannot use the project.
+	SetProjectHidden(ctx context.Context, projectID int64, hidden bool) error
 	// ListProjectMembers lists the members by id. The caller must have checked access to the project.
 	ListProjectMembers(ctx context.Context, projectID int64) ([]User, error)
 	// AddProjectMember: ErrNotFound when the project or the user is gone. added is false when the

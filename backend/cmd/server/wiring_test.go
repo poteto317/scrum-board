@@ -127,6 +127,8 @@ func (r *smallRepo) TouchAPIKeyLastUsed(context.Context, int64, time.Time) error
 	return nil
 }
 
+func (r *smallRepo) ListHiddenProjectIDs(context.Context) ([]int64, error) { return nil, nil }
+
 // ListProjects records the request deadline that the project routes see.
 func (r *smallRepo) ListProjects(ctx context.Context) ([]kanban.Project, error) {
 	if d, ok := ctx.Deadline(); ok {
