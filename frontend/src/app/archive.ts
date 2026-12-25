@@ -110,7 +110,10 @@ export class Archive implements OnInit {
         next: (res) => {
           if (generation !== this.loadGeneration) return;
           const more = (res.items ?? []).map((item) => normalizeItem(item));
-          this.items.update((rows) => rows.concat(more));
+          this.items.update((rows) => {
+            const shown = new Set(rows.map((row) => row.id));
+            return rows.concat(more.filter((row) => !shown.has(row.id)));
+          });
           this.nextBefore.set(res.nextBefore ?? 0);
         },
         error: (err) => {
@@ -175,11 +178,31 @@ export class Archive implements OnInit {
             }
             return next;
           });
+          this.refreshFirstPage(generation);
         },
         error: (err) => {
           if (generation !== this.actionGeneration) return;
           this.actionError.set(errorMessage(err));
         },
       });
+  }
+
+  /**
+   * Done が30件のときに解除すると、代わりに最も古いアイテムがアーカイブへ移る。それを一覧の先頭に出す。
+   * 読み込み済みの続きは残す。失敗しても解除は済んでいるので、エラーは出さない。
+   */
+  private refreshFirstPage(generation: number) {
+    this.api.listArchivedItems(this.projectSession.activeId() ?? undefined).subscribe({
+      next: (res) => {
+        if (generation !== this.actionGeneration) return;
+        const first = (res.items ?? []).map((item) => normalizeItem(item));
+        const firstIds = new Set(first.map((row) => row.id));
+        const rest = this.items().filter((row) => !firstIds.has(row.id));
+        this.items.set(first.concat(rest));
+        // 続きが残っていれば、カーソルは続きの末尾のまま
+        if (!rest.length) this.nextBefore.set(res.nextBefore ?? 0);
+      },
+      error: () => undefined,
+    });
   }
 }
