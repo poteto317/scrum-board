@@ -449,6 +449,14 @@ type Repository interface {
 	// AIDailyUses is how many uses of each kind the user has on day, or on a later day that
 	// was already counted (an instance whose clock is behind sees the newer day). A kind without a use may be missing.
 	AIDailyUses(ctx context.Context, userID int64, day string) (map[AIDailyKind]int, error)
+	// ReserveSharedAIUse adds one use to the count that sign-ups and trials share on day, and returns the
+	// new count. ok is false, and nothing is added, when limit is already reached. ReleaseSharedAIUse gives
+	// a use back.
+	ReserveSharedAIUse(ctx context.Context, day string, limit int) (used int, ok bool, err error)
+	ReleaseSharedAIUse(ctx context.Context, day string) error
+	SharedAIUses(ctx context.Context, day string) (int, error)
+	// SignedUpThemselves reports whether the user made the account in sign-up. It is false for a trial.
+	SignedUpThemselves(ctx context.Context, userID int64) (bool, error)
 	ListAttachments(context.Context, int64) ([]Attachment, error)
 	CreateAttachment(ctx context.Context, blobs BlobStorage, itemID int64, field string, commentID *int64, name, contentType string, size int64, body io.Reader, userID *int64) (Attachment, error)
 	GetAttachment(ctx context.Context, itemID, id int64) (Attachment, error)

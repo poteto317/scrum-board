@@ -64,6 +64,8 @@ func (r *smallRepo) ReleaseAIDailyUse(context.Context, int64, kanban.AIDailyKind
 	return nil
 }
 
+func (r *smallRepo) SharedAIUses(context.Context, string) (int, error) { return 0, nil }
+
 func (r *smallRepo) AIDailyUses(context.Context, int64, string) (map[kanban.AIDailyKind]int, error) {
 	return nil, nil
 }

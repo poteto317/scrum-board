@@ -58,6 +58,7 @@ var startupOrder = []string{
 	"InitializeProjectMembers",
 	"InitializeUserActiveProjects",
 	"InitializeUserAIDailyUsage",
+	"InitializeAISelfSignUpUsage",
 	"InitializeUserSignups",
 	"InitializeTrialUsers",
 	"InitializeUserViewSettings",
