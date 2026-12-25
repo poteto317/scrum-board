@@ -167,7 +167,7 @@ OPT_SECRET_ENV=(); OPT_SECRET_ID=(); OPT_SECRET_VAL=()
 MOUNT_GITHUB_OAUTH=0; MOUNT_APPLE_LOGIN=0; MOUNT_X_LOGIN=0; MOUNT_OPENAI=0
 $block
 [[ \${#OPT_SECRET_ENV[@]} -eq 0 ]] || echo \"\${OPT_SECRET_ENV[*]}=\${OPT_SECRET_ID[*]}=\${OPT_SECRET_VAL[*]}\"
-DB_USER=; DB_NAME=; DB_SOCKET=; PUBLIC_ORIGIN=; AUTH_USER=; ATTACHMENT_GCS_BUCKET=; ENV_VARS_FILE=/dev/stdout
+DB_MODE=cloudsql; DB_USER=; DB_NAME=; DB_SOCKET=; DB_ADDRESS=; PUBLIC_ORIGIN=; AUTH_USER=; ATTACHMENT_GCS_BUCKET=; ENV_VARS_FILE=/dev/stdout
 $yaml_fn
 $env_block
 " 2>/dev/null)" || { echo "error: the $prefix block of deploy-gcp.sh fails (case: $case_name)" >&2; exit 1; }
@@ -188,7 +188,7 @@ check_switches() {
   env -i PATH="$PATH" "$@" "$BASH_BIN" -c "
 set -euo pipefail
 MOUNT_GITHUB_OAUTH=0; MOUNT_APPLE_LOGIN=0; MOUNT_X_LOGIN=0; MOUNT_OPENAI=0
-DB_USER=; DB_NAME=; DB_SOCKET=; PUBLIC_ORIGIN=; AUTH_USER=; ATTACHMENT_GCS_BUCKET=; ENV_VARS_FILE=/dev/stdout
+DB_MODE=cloudsql; DB_USER=; DB_NAME=; DB_SOCKET=; DB_ADDRESS=; PUBLIC_ORIGIN=; AUTH_USER=; ATTACHMENT_GCS_BUCKET=; ENV_VARS_FILE=/dev/stdout
 $yaml_fn
 $env_block
 " | grep -E '^(AI_SELF_SIGNUP|SIGNUP|TRIAL)_' || true
@@ -220,7 +220,7 @@ OPT_SECRET_ENV=(); OPT_SECRET_ID=(); OPT_SECRET_VAL=()
 MOUNT_GITHUB_OAUTH=0; MOUNT_APPLE_LOGIN=0; MOUNT_X_LOGIN=0
 $openai_block
 [[ \${#OPT_SECRET_ENV[@]} -eq 0 ]] || echo \"OPENAI secret \${OPT_SECRET_ENV[*]}=\${OPT_SECRET_ID[*]}=\${OPT_SECRET_VAL[*]}\"
-DB_USER=; DB_NAME=; DB_SOCKET=; PUBLIC_ORIGIN=; AUTH_USER=; ATTACHMENT_GCS_BUCKET=; ENV_VARS_FILE=/dev/stdout
+DB_MODE=cloudsql; DB_USER=; DB_NAME=; DB_SOCKET=; DB_ADDRESS=; PUBLIC_ORIGIN=; AUTH_USER=; ATTACHMENT_GCS_BUCKET=; ENV_VARS_FILE=/dev/stdout
 $yaml_fn
 $env_block
 ")" || { echo "error: the OpenAI block of deploy-gcp.sh fails ($*)" >&2; exit 1; }

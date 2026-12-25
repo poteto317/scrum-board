@@ -1,13 +1,20 @@
 #!/usr/bin/env bash
-# Build deploy/Dockerfile, push to Artifact Registry, deploy Cloud Run (+ Cloud SQL).
+# Build deploy/Dockerfile, push to Artifact Registry, deploy Cloud Run (+ Cloud SQL or an external
+# MySQL-compatible DB such as TiDB Cloud Starter).
 # Passwords (ADMIN_INITIAL_PASSWORD, DB_PASSWORD) and optional
 # ANTHROPIC_API_KEY / OPENAI_API_KEY are written to Secret Manager and mounted with --set-secrets —
 # never left as plaintext Cloud Run env vars.
 # Non-secret config still uses --env-vars-file (avoids comma/= parsing issues in --set-env-vars).
 #
-# Required: GCP_PROJECT, CLOUDSQL_INSTANCE, DB_USER, DB_PASSWORD, DB_NAME,
+# Required: GCP_PROJECT, DB_USER, DB_PASSWORD, DB_NAME,
 #   AUTH_USER, ADMIN_INITIAL_PASSWORD, SCHEDULER_JOB_TOKEN (32 bytes or more, no whitespace;
 #   e.g. openssl rand -hex 32 — the server refuses to start with a shorter one)
+# DB target, exactly one of:
+#   CLOUDSQL_INSTANCE (PROJECT:REGION:INSTANCE) — Cloud SQL over the Unix socket (DB_SOCKET,
+#     --add-cloudsql-instances, runtime SA gets roles/cloudsql.client), or
+#   DB_ADDRESS (host:port) — external DB over TCP with TLS (DB_TLS=true is always set; the
+#     Cloud SQL attachment is cleared and roles/cloudsql.client is not granted). Leaving Cloud SQL
+#     does not remove an earlier cloudsql.client grant; remove it by hand once Cloud SQL is gone.
 # Optional: GCP_REGION (default asia-northeast1), AR_REPO, SERVICE_NAME, PUBLIC_ORIGIN,
 #   ANTHROPIC_API_KEY (non-empty → SM mount; empty → omit from --set-secrets, clears prior mount),
 #   OPENAI_API_KEY (same; non-empty → people can choose OpenAI in the project chat, and the project's
@@ -37,8 +44,8 @@
 #   (and ATTACHMENT_GCS_BUCKET if the name differs from the default).
 #   The role is granted on the whole bucket, so pass a bucket used for attachments only.
 # Runtime SA default: ${SERVICE_NAME}-runtime@${GCP_PROJECT}.iam.gserviceaccount.com
-#   (account-id = ${SERVICE_NAME}-runtime must be 6–30 chars). Grants: cloudsql.client +
-#   secretAccessor on mounted secrets. Deploy uses --service-account (not the Compute default).
+#   (account-id = ${SERVICE_NAME}-runtime must be 6–30 chars). Grants: cloudsql.client (Cloud SQL
+#   target only) + secretAccessor on mounted secrets. Deploy uses --service-account (not the Compute default).
 #   Deployer needs roles/iam.serviceAccountUser on that SA (grant manually if deploy fails).
 # Memory: Cloud Run runs with 1Gi. A video is up to 25 MiB and is held in memory. Downloads:
 #   at most 8 videos at once (attachments and AI chat together; 8 x 25 MiB = 200 MiB), the rest
@@ -126,13 +133,45 @@ require AR_REPO
 require SERVICE_NAME
 
 # Cloud Run + DB (required for deploy)
-require CLOUDSQL_INSTANCE
 require DB_USER
 require DB_PASSWORD
 require DB_NAME
 require AUTH_USER
 require ADMIN_INITIAL_PASSWORD
 require SCHEDULER_JOB_TOKEN
+
+# Resolve the DB target from CLOUDSQL_INSTANCE / DB_ADDRESS (exactly one). Sets DB_MODE (cloudsql|external)
+# and DB_SOCKET (cloudsql only). Stops before docker or gcloud runs when the input is ambiguous or malformed.
+resolve_db_target() {
+  local cloudsql="${CLOUDSQL_INSTANCE:-}" address="${DB_ADDRESS:-}"
+  cloudsql="$(printf '%s' "$cloudsql" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+  address="$(printf '%s' "$address" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+  if [[ -n "$cloudsql" && -n "$address" ]]; then
+    echo "error: set only one of CLOUDSQL_INSTANCE (Cloud SQL) or DB_ADDRESS (external DB), not both" >&2
+    exit 1
+  fi
+  if [[ -z "$cloudsql" && -z "$address" ]]; then
+    echo "error: CLOUDSQL_INSTANCE or DB_ADDRESS must be set" >&2
+    exit 1
+  fi
+  if [[ -n "$cloudsql" ]]; then
+    DB_MODE=cloudsql
+    CLOUDSQL_INSTANCE="$cloudsql"
+    DB_SOCKET="/cloudsql/${cloudsql}"
+    return
+  fi
+  if [[ ! "$address" =~ ^[A-Za-z0-9.-]+:[0-9]{1,5}$ ]]; then
+    echo "error: DB_ADDRESS must be host:port (e.g. gateway01.ap-northeast-1.prod.aws.tidbcloud.com:4000)" >&2
+    exit 1
+  fi
+  if [[ "${DB_TLS:-true}" != "true" ]]; then
+    echo "error: an external DB_ADDRESS is always reached over TLS; unset DB_TLS or set it to true" >&2
+    exit 1
+  fi
+  DB_MODE=external
+  DB_ADDRESS="$address"
+  DB_SOCKET=""
+}
 
 # The server refuses to start with a token under 32 bytes. Reject it before docker build/push and before
 # anything is written to Secret Manager, so a weak value never becomes the `latest` secret version (#337).
@@ -145,6 +184,8 @@ if [[ "$ADMIN_INITIAL_PASSWORD" == "${AUTH_PASSWORD:-}" ]]; then
   echo "error: ADMIN_INITIAL_PASSWORD must differ from AUTH_PASSWORD" >&2
   exit 1
 fi
+
+resolve_db_target
 
 # PUBLIC_ORIGIN: required by entrypoint (must be http(s)://). If unset, bootstrap with
 # https://example.com then overwrite with the real SERVICE_URL after deploy (below).
@@ -250,13 +291,17 @@ ensure_runtime_sa() {
     rm -f "$desc_err"
   fi
 
-  echo "==> Granting roles/cloudsql.client to ${email}"
-  if ! gcloud projects add-iam-policy-binding "$GCP_PROJECT" \
-    --member="serviceAccount:${email}" \
-    --role="roles/cloudsql.client" \
-    --quiet >/dev/null; then
-    echo "error: failed to grant roles/cloudsql.client to ${email}" >&2
-    exit 1
+  if [[ "$DB_MODE" == cloudsql ]]; then
+    echo "==> Granting roles/cloudsql.client to ${email}"
+    if ! gcloud projects add-iam-policy-binding "$GCP_PROJECT" \
+      --member="serviceAccount:${email}" \
+      --role="roles/cloudsql.client" \
+      --quiet >/dev/null; then
+      echo "error: failed to grant roles/cloudsql.client to ${email}" >&2
+      exit 1
+    fi
+  else
+    echo "==> External DB: not granting roles/cloudsql.client to ${email}"
   fi
 
   echo "==> Granting secretAccessor to runtime SA ${email}"
@@ -517,7 +562,13 @@ else
   grant_attachment_bucket_access "$ATTACHMENT_GCS_BUCKET" "$RUNTIME_SA"
 fi
 
-DB_SOCKET="/cloudsql/${CLOUDSQL_INSTANCE}"
+# Cloud SQL: attach the instance and use its Unix socket. External DB: TCP + TLS, and clear any
+# Cloud SQL attachment left from an earlier deploy (--env-vars-file already drops DB_SOCKET).
+if [[ "$DB_MODE" == cloudsql ]]; then
+  CLOUDSQL_FLAG="--add-cloudsql-instances=${CLOUDSQL_INSTANCE}"
+else
+  CLOUDSQL_FLAG="--clear-cloudsql-instances"
+fi
 
 ENV_VARS_FILE="$(mktemp)"
 ENV_YAML_FILE="$(mktemp)"
@@ -526,7 +577,12 @@ trap 'rm -f "$ENV_VARS_FILE" "$ENV_YAML_FILE" ${KEYS_STATE_FILE:+"$KEYS_STATE_FI
 {
   echo "DB_USER: $(yaml_env_value "$DB_USER")"
   echo "DB_NAME: $(yaml_env_value "$DB_NAME")"
-  echo "DB_SOCKET: $(yaml_env_value "$DB_SOCKET")"
+  if [[ "$DB_MODE" == cloudsql ]]; then
+    echo "DB_SOCKET: $(yaml_env_value "$DB_SOCKET")"
+  else
+    echo "DB_ADDRESS: $(yaml_env_value "$DB_ADDRESS")"
+    echo "DB_TLS: $(yaml_env_value true)"
+  fi
   echo "PUBLIC_ORIGIN: $(yaml_env_value "$PUBLIC_ORIGIN")"
   if [[ -n "${GOOGLE_CLIENT_ID:-}" ]]; then
     echo "GOOGLE_CLIENT_ID: $(yaml_env_value "$GOOGLE_CLIENT_ID")"
@@ -591,7 +647,7 @@ gcloud run deploy "$SERVICE_NAME" \
   --allow-unauthenticated \
   --service-account="$RUNTIME_SA" \
   --port=8080 \
-  --add-cloudsql-instances="$CLOUDSQL_INSTANCE" \
+  "$CLOUDSQL_FLAG" \
   --env-vars-file="$ENV_VARS_FILE" \
   --set-secrets="$SET_SECRETS" \
   --min-instances=0 \
@@ -667,6 +723,11 @@ fi
 
 echo ""
 echo "Deployed: ${SERVICE_URL}"
+if [[ "$DB_MODE" == cloudsql ]]; then
+  echo "DB: Cloud SQL ${CLOUDSQL_INSTANCE} (Unix socket)"
+else
+  echo "DB: ${DB_ADDRESS} (TCP + TLS; Cloud SQL attachment cleared)"
+fi
 echo "PUBLIC_ORIGIN=${PUBLIC_ORIGIN}"
 echo "Secrets: ${SECRET_ID_DB_PASSWORD}, ${SECRET_ID_ADMIN_INITIAL_PASSWORD} (values not shown)"
 if [[ "$MOUNT_ANTHROPIC" -eq 1 ]]; then

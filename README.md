@@ -154,6 +154,7 @@ Goの環境変数（ホストで`go run`する場合、ルートの`.env`は自�
 | --- | --- |
 | `DB_ADDRESS` | `127.0.0.1:3307`（`DB_SOCKET` 未設定時の TCP 接続先） |
 | `DB_SOCKET` | 空（未設定時は TCP。Cloud SQL などでは例: `/cloudsql/PROJECT:REGION:INSTANCE`） |
+| `DB_TLS` | 空（オフ）。`true` で TCP 接続を TLS にし、サーバー証明書をシステムのルート証明書と `DB_ADDRESS` のホスト名で検証する（TiDB Cloud Starter など公開エンドポイント向け。Unix ソケットでは無視。`true`/`false` 以外の値はオンとみなす） |
 | `DB_USER` | `scrum` |
 | `DB_PASSWORD` | `scrum_dev`（ローカル専用。公開環境では変更必須） |
 | `DB_NAME` | `scrumboard` |
@@ -520,7 +521,7 @@ gcloud sql users create scrum \
 
 ### 3. Artifact Registry とイメージのビルド・デプロイ
 
-リポジトリルートで `scripts/deploy-gcp.sh` を使います。必須環境変数（少なくとも `GCP_PROJECT`・`CLOUDSQL_INSTANCE`・DB/AUTH/ADMIN/SCHEDULER 系）が欠けると **即終了** します。`.env.example` の GCP 行は例示のみで、スクリプトの本番既定ではありません。
+リポジトリルートで `scripts/deploy-gcp.sh` を使います。必須環境変数（少なくとも `GCP_PROJECT`・DB の接続先（`CLOUDSQL_INSTANCE` か `DB_ADDRESS` のどちらか一方）・DB/AUTH/ADMIN/SCHEDULER 系）が欠けると **即終了** します。`.env.example` の GCP 行は例示のみで、スクリプトの本番既定ではありません。
 
 **添付の上限とメモリ:** 添付は画像・PDF が 1 ファイル 5MiB、動画（MP4・WebM・MOV）が 25MiB までです。動画は縮小せずサーバーのメモリに読み込むため、Cloud Run のメモリは `deploy-gcp.sh` で 1Gi にしています（同時 4 枠 × 25MiB の約 3 倍に nginx の一時ファイルを含めた見積もり）。アップロードの本体上限は nginx `client_max_body_size` 27m、Cloud Run の 1 リクエスト上限 32MiB 以内です。
 
@@ -582,6 +583,16 @@ gcloud services enable secretmanager.googleapis.com --project="$GCP_PROJECT"
 
 Cloud SQL は **Unix ソケット** `DB_SOCKET=/cloudsql/INSTANCE_CONNECTION_NAME` で接続します。
 
+**外部の MySQL 互換 DB（TiDB Cloud Starter など）を使う場合:** `CLOUDSQL_INSTANCE` を外し、`DB_ADDRESS=HOST:PORT` を設定してデプロイします（両方あるとスクリプトは止まります）。スクリプトは Cloud Run に `DB_ADDRESS` と `DB_TLS=true` を設定し、`--clear-cloudsql-instances` で Cloud SQL の接続を外し、ランタイム SA に `roles/cloudsql.client` を付けません（以前に付けた分は自動では外さないので、Cloud SQL を削除した後に手で外します）。TiDB Cloud Starter のユーザー名はクラスタごとの接頭辞付き（例: `xxxxxxxx.scrum`）です。Cloud SQL に戻すときは `DB_ADDRESS` を外して `CLOUDSQL_INSTANCE` を設定し、もう一度デプロイします。
+
+```sh
+unset CLOUDSQL_INSTANCE
+export DB_ADDRESS='gateway01.ap-northeast-1.prod.aws.tidbcloud.com:4000'   # TiDB Cloud の接続画面の値
+export DB_USER='xxxxxxxx.scrum'
+export DB_PASSWORD='STRONG_DB_PASSWORD'   # → SM scrum-board-db-password（新しい版が追加される）
+./scripts/deploy-gcp.sh
+```
+
 デプロイ後の確認例（値は出さない）。`RUNTIME_SA` は describe で得たメール、または `RUNTIME_SERVICE_ACCOUNT` / 既定 `${SERVICE_NAME}-runtime@${GCP_PROJECT}.iam.gserviceaccount.com`:
 
 ```bash
@@ -616,7 +627,7 @@ export PUBLIC_ORIGIN="$SERVICE_URL"
 ./scripts/ensure-recurring-run-scheduler.sh
 ```
 
-**イメージタグとハードニング:** `deploy/Dockerfile` のベースイメージは digest 固定、API プロセスはコンテナ内の非 root ユーザーで起動します。`deploy-gcp.sh` は **クリーンな git 作業ツリー** 上で `git rev-parse HEAD` を Artifact Registry のタグにし、Cloud Run デプロイもその **SHA タグ** を参照します（`:latest` は併記 push のみ）。デプロイ／nginx／ルート `.dockerignore`／Actions ピン／stylesheet onload／GCP_PROJECT フォールバック／任意の AI の鍵の SM／添付バケットを直す前後で `./scripts/check-deploy-image-hardening.sh`・`./scripts/check-nginx-tls-headers.sh`・`./scripts/check-nginx-gzip.sh`・`./scripts/check-nginx-cache.sh`・`./scripts/check-nginx-real-ip.sh`・`./scripts/check-root-dockerignore.sh`・`./scripts/check-workflow-action-pins.sh`・`./scripts/check-no-deferred-stylesheet-onload.sh`・`./scripts/check-no-gcp-project-fallback.sh`・`./scripts/check-deploy-anthropic-optional.sh`・`./scripts/check-deploy-attachment-bucket.sh` を実行してください（`secret-scan` workflow の `deploy-guards` job でも同セット＋該当 `--selftest` を実行。gzip は `./scripts/check-nginx-gzip.sh --selftest`、キャッシュ指定は `./scripts/check-nginx-cache.sh --selftest`、接続元 IP の復元は `./scripts/check-nginx-real-ip.sh --selftest`、Anthropic 任意マウントは `./scripts/check-deploy-anthropic-optional.sh --selftest` も）。ロールバックは過去のコミット SHA タグを `--image` に指定して再デプロイします。
+**イメージタグとハードニング:** `deploy/Dockerfile` のベースイメージは digest 固定、API プロセスはコンテナ内の非 root ユーザーで起動します。`deploy-gcp.sh` は **クリーンな git 作業ツリー** 上で `git rev-parse HEAD` を Artifact Registry のタグにし、Cloud Run デプロイもその **SHA タグ** を参照します（`:latest` は併記 push のみ）。デプロイ／nginx／ルート `.dockerignore`／Actions ピン／stylesheet onload／GCP_PROJECT フォールバック／任意の AI の鍵の SM／添付バケットを直す前後で `./scripts/check-deploy-image-hardening.sh`・`./scripts/check-nginx-tls-headers.sh`・`./scripts/check-nginx-gzip.sh`・`./scripts/check-nginx-cache.sh`・`./scripts/check-nginx-real-ip.sh`・`./scripts/check-root-dockerignore.sh`・`./scripts/check-workflow-action-pins.sh`・`./scripts/check-no-deferred-stylesheet-onload.sh`・`./scripts/check-no-gcp-project-fallback.sh`・`./scripts/check-deploy-anthropic-optional.sh`・`./scripts/check-deploy-attachment-bucket.sh`・`./scripts/check-deploy-db-target.sh` を実行してください（`secret-scan` workflow の `deploy-guards` job でも同セット＋該当 `--selftest` を実行。gzip は `./scripts/check-nginx-gzip.sh --selftest`、キャッシュ指定は `./scripts/check-nginx-cache.sh --selftest`、接続元 IP の復元は `./scripts/check-nginx-real-ip.sh --selftest`、Anthropic 任意マウントは `./scripts/check-deploy-anthropic-optional.sh --selftest` も）。ロールバックは過去のコミット SHA タグを `--image` に指定して再デプロイします。
 
 **`PUBLIC_ORIGIN`:** entrypoint は `http://` / `https://` 必須（`placeholder.invalid` は拒否）。未指定時は一時値 `https://example.com` で起動し、`deploy-gcp.sh` がデプロイ後にサービス URL へ自動更新します。リンクコピーと `rewrite-origins` の置換先はこの値と一致させます。
 
