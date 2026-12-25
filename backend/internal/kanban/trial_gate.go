@@ -22,7 +22,6 @@ var trialForbiddenRoutes = []string{
 	"POST /api/items/by-number/{number}/attachments",
 	"POST /api/items/by-number/{number}/attachments/from-ai-chat-images",
 	"POST /api/projects/{id}/ai-chat-images",
-	"GET /api/ai/usage",
 	"PUT /api/items/by-number/{number}/command-templates",
 }
 
@@ -84,14 +83,4 @@ func (h handler) linkPreviewsFor(r *http.Request) linkPreviewSource {
 		return linkPreviewSource{}
 	}
 	return linkPreviewSource{resolver: h.linkPreviewResolver, allow: h.linkTitleLimit.allowFor(r.Context(), h.now)}
-}
-
-// trialAICredits hides what the whole workspace used, except that nothing is left.
-func trialAICredits(v AICreditsView) AICreditsView {
-	exhausted := v.RemainingTokens != nil && *v.RemainingTokens == 0
-	v.LimitTokens, v.RemainingTokens, v.UsedTokens, v.Unlimited = nil, nil, 0, !exhausted
-	if exhausted {
-		v.RemainingTokens = new(int64)
-	}
-	return v
 }

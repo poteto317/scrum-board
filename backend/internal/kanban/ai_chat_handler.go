@@ -220,7 +220,7 @@ func (h handler) postAIChat(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h handler) getAIUsage(w http.ResponseWriter, r *http.Request) {
-	if _, ok := requireUser(w, r); !ok {
+	if _, ok := requireAdmin(w, r); !ok {
 		return
 	}
 	u, err := h.repo.GetAIUsage(r.Context())

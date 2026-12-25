@@ -63,8 +63,8 @@ func (h handler) replyAICredits(w http.ResponseWriter, r *http.Request) {
 	}
 	// configured matches GET /api/ai/usage (a chat is wired when a provider's API key is set).
 	view := BuildAICreditsView(u, h.aiChatConfigured())
-	if callerOnTrial(r) {
-		view = trialAICredits(view)
+	if u, ok := CurrentUser(r.Context()); !ok || u.Role != RoleAdmin {
+		view = hideWorkspaceUsage(view)
 	}
 	view.ChatModels, view.FormatConfigured = h.projectModels.views(), h.formatter != nil
 	if view.Daily, err = h.aiDailyView(r.Context()); err != nil {
