@@ -3,6 +3,7 @@ package kanban
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"log/slog"
 	"time"
 )
@@ -90,13 +91,18 @@ func (r MySQLRepository) runOneRecurringRule(ctx context.Context, id int64, now 
 	}
 
 	projectID := rule.ProjectID
-	_, err = createItemInTx(ctx, tx, ItemInput{
+	_, err = createItemInTx(withoutUser(ctx), tx, ItemInput{
 		ColumnID:        rule.ColumnID,
 		ProjectID:       &projectID,
 		Title:           title,
 		Description:     description,
 		CreatedByUserID: nil,
 	})
+	if errors.Is(err, ErrItemLimit) {
+		// Not a failure to look into. last_fired_at stays, so a run after some items are gone creates one.
+		slog.Info("recurring run skipped: item limit", "ruleId", id, "projectId", projectID)
+		return 0, 1, 0
+	}
 	if err != nil {
 		slog.Error("recurring run create", "ruleId", id, "error", err)
 		return 0, 0, 1

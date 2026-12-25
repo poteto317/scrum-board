@@ -180,6 +180,10 @@ func (h handler) formatItemDraft(w http.ResponseWriter, r *http.Request, create 
 		in.CreatedByUserID = &id
 	}
 	card, err := h.repo.CreateItem(r.Context(), in)
+	if errors.Is(err, ErrItemLimit) {
+		fail(w, err)
+		return
+	}
 	if err != nil {
 		storageFailed(w, "create")
 		return
