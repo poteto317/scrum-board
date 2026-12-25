@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build deploy/Dockerfile, push to Artifact Registry, deploy Cloud Run (+ Cloud SQL).
 # Passwords (ADMIN_INITIAL_PASSWORD, DB_PASSWORD) and optional
-# ANTHROPIC_API_KEY are written to Secret Manager and mounted with --set-secrets —
+# ANTHROPIC_API_KEY / OPENAI_API_KEY are written to Secret Manager and mounted with --set-secrets —
 # never left as plaintext Cloud Run env vars.
 # Non-secret config still uses --env-vars-file (avoids comma/= parsing issues in --set-env-vars).
 #
@@ -10,6 +10,8 @@
 #   e.g. openssl rand -hex 32 — the server refuses to start with a shorter one)
 # Optional: GCP_REGION (default asia-northeast1), AR_REPO, SERVICE_NAME, PUBLIC_ORIGIN,
 #   ANTHROPIC_API_KEY (non-empty → SM mount; empty → omit from --set-secrets, clears prior mount),
+#   OPENAI_API_KEY (same; non-empty → people can choose OpenAI in the project chat, and the project's
+#   text goes there), OPENAI_MODEL (unset → gpt-6-luna). Pass both every time too,
 #   AI_CHAT_DAILY_LIMIT, AI_FORMAT_DAILY_LIMIT (AI uses per person and day; unset → 20, 0 → no limit.
 #   Each deploy replaces every env var, so pass a changed value every time),
 #   SIGNUP_ENABLED (true → anyone can create an account; unset → off; read "会員登録" in README.md first),
@@ -69,6 +71,7 @@ SECRET_ID_DB_PASSWORD="${SECRET_ID_DB_PASSWORD:-scrum-board-db-password}"
 SECRET_ID_ADMIN_INITIAL_PASSWORD="${SECRET_ID_ADMIN_INITIAL_PASSWORD:-scrum-board-admin-initial-password}"
 SECRET_ID_SCHEDULER_JOB_TOKEN="${SECRET_ID_SCHEDULER_JOB_TOKEN:-scrum-board-scheduler-job-token}"
 SECRET_ID_ANTHROPIC_API_KEY="${SECRET_ID_ANTHROPIC_API_KEY:-scrum-board-anthropic-api-key}"
+SECRET_ID_OPENAI_API_KEY="${SECRET_ID_OPENAI_API_KEY:-scrum-board-openai-api-key}"
 SECRET_ID_GITHUB_OAUTH_CLIENT_SECRET="${SECRET_ID_GITHUB_OAUTH_CLIENT_SECRET:-scrum-board-github-oauth-client-secret}"
 SECRET_ID_APPLE_LOGIN_PRIVATE_KEY="${SECRET_ID_APPLE_LOGIN_PRIVATE_KEY:-scrum-board-apple-login-private-key}"
 SECRET_ID_X_LOGIN_CLIENT_SECRET="${SECRET_ID_X_LOGIN_CLIENT_SECRET:-scrum-board-x-login-client-secret}"
@@ -106,6 +109,13 @@ ANTHROPIC_API_KEY_TRIMMED="$(printf '%s' "${ANTHROPIC_API_KEY:-}" | sed 's/^[[:s
 MOUNT_ANTHROPIC=0
 if [[ -n "$ANTHROPIC_API_KEY_TRIMMED" ]]; then
   MOUNT_ANTHROPIC=1
+fi
+
+OPENAI_API_KEY_TRIMMED="$(printf '%s' "${OPENAI_API_KEY:-}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+OPENAI_MODEL_TRIMMED="$(printf '%s' "${OPENAI_MODEL:-}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+MOUNT_OPENAI=0
+if [[ -n "$OPENAI_API_KEY_TRIMMED" ]]; then
+  MOUNT_OPENAI=1
 fi
 
 require GCP_PROJECT
@@ -379,6 +389,25 @@ classify_password_env_yaml() {
   fi
 }
 
+# After a deploy an AI key must be a secret reference when it was given, and absent when it was not.
+# Args: the variable, 1 when it was given, its state (classify_env_keys_yaml).
+assert_ai_key_env() {
+  local key="$1" given="$2" state="$3"
+  if [[ "$given" -eq 1 && "$state" != "secret" ]]; then
+    echo "error: ${key} must be a secret reference after deploy (got ${state})" >&2
+    return 1
+  fi
+  if [[ "$given" -ne 1 && "$state" != "missing" ]]; then
+    echo "error: ${key} must be absent when unset (got ${state})" >&2
+    return 1
+  fi
+  if [[ "$given" -eq 1 ]]; then
+    echo "==> ${key} secret env assert ok"
+  else
+    echo "==> ${key} absent (not configured) assert ok"
+  fi
+}
+
 yaml_env_value() {
   local s="$1"
   s="${s//\\/\\\\}"
@@ -438,6 +467,11 @@ if [[ "$MOUNT_ANTHROPIC" -eq 1 ]]; then
   OPT_SECRET_ENV+=(ANTHROPIC_API_KEY)
   OPT_SECRET_ID+=("$SECRET_ID_ANTHROPIC_API_KEY")
   OPT_SECRET_VAL+=("$ANTHROPIC_API_KEY_TRIMMED")
+fi
+if [[ "$MOUNT_OPENAI" -eq 1 ]]; then
+  OPT_SECRET_ENV+=(OPENAI_API_KEY)
+  OPT_SECRET_ID+=("$SECRET_ID_OPENAI_API_KEY")
+  OPT_SECRET_VAL+=("$OPENAI_API_KEY_TRIMMED")
 fi
 if [[ "$MOUNT_GITHUB_OAUTH" -eq 1 ]]; then
   OPT_SECRET_ENV+=(GITHUB_OAUTH_CLIENT_SECRET)
@@ -506,6 +540,9 @@ trap 'rm -f "$ENV_VARS_FILE" "$ENV_YAML_FILE" ${KEYS_STATE_FILE:+"$KEYS_STATE_FI
   if [[ "$MOUNT_X_LOGIN" -eq 1 ]]; then
     echo "X_LOGIN_CLIENT_ID: $(yaml_env_value "$X_LOGIN_CLIENT_ID_TRIMMED")"
   fi
+  if [[ "$MOUNT_OPENAI" -eq 1 && -n "$OPENAI_MODEL_TRIMMED" ]]; then
+    echo "OPENAI_MODEL: $(yaml_env_value "$OPENAI_MODEL_TRIMMED")"
+  fi
   if [[ -n "${AI_CHAT_DAILY_LIMIT:-}" ]]; then
     echo "AI_CHAT_DAILY_LIMIT: $(yaml_env_value "$AI_CHAT_DAILY_LIMIT")"
   fi
@@ -567,16 +604,18 @@ gcloud run services describe "$SERVICE_NAME" \
 
 REMOVE_ENV_KEYS=()
 ANTHROPIC_STATE=missing
+OPENAI_STATE=missing
 KEYS_STATE_FILE="$(mktemp)"
 classify_env_keys_yaml "$ENV_YAML_FILE" \
-  DB_PASSWORD ADMIN_INITIAL_PASSWORD ANTHROPIC_API_KEY >"$KEYS_STATE_FILE"
+  DB_PASSWORD ADMIN_INITIAL_PASSWORD ANTHROPIC_API_KEY OPENAI_API_KEY >"$KEYS_STATE_FILE"
 while IFS=$'\t' read -r key state; do
   if [[ "$state" == "plain" ]]; then
     REMOVE_ENV_KEYS+=("$key")
   fi
-  if [[ "$key" == "ANTHROPIC_API_KEY" ]]; then
-    ANTHROPIC_STATE="$state"
-  fi
+  case "$key" in
+    ANTHROPIC_API_KEY) ANTHROPIC_STATE="$state" ;;
+    OPENAI_API_KEY) OPENAI_STATE="$state" ;;
+  esac
 done <"$KEYS_STATE_FILE"
 rm -f "$KEYS_STATE_FILE"
 
@@ -593,6 +632,7 @@ if [[ "${#REMOVE_ENV_KEYS[@]}" -gt 0 ]]; then
     --project="$GCP_PROJECT" \
     --format='yaml(spec.template.spec.containers[0].env)' >"$ENV_YAML_FILE"
   ANTHROPIC_STATE="$(classify_env_key_yaml "$ENV_YAML_FILE" ANTHROPIC_API_KEY)"
+  OPENAI_STATE="$(classify_env_key_yaml "$ENV_YAML_FILE" OPENAI_API_KEY)"
 fi
 
 case "$(classify_password_env_yaml "$ENV_YAML_FILE")" in
@@ -603,19 +643,8 @@ case "$(classify_password_env_yaml "$ENV_YAML_FILE")" in
     ;;
 esac
 
-if [[ "$MOUNT_ANTHROPIC" -eq 1 ]]; then
-  if [[ "$ANTHROPIC_STATE" != "secret" ]]; then
-    echo "error: ANTHROPIC_API_KEY must be a secret reference after deploy (got ${ANTHROPIC_STATE})" >&2
-    exit 1
-  fi
-  echo "==> ANTHROPIC_API_KEY secret env assert ok"
-else
-  if [[ "$ANTHROPIC_STATE" != "missing" ]]; then
-    echo "error: ANTHROPIC_API_KEY must be absent when unset (got ${ANTHROPIC_STATE})" >&2
-    exit 1
-  fi
-  echo "==> ANTHROPIC_API_KEY absent (AI unconfigured) assert ok"
-fi
+assert_ai_key_env ANTHROPIC_API_KEY "$MOUNT_ANTHROPIC" "$ANTHROPIC_STATE"
+assert_ai_key_env OPENAI_API_KEY "$MOUNT_OPENAI" "$OPENAI_STATE"
 
 SERVICE_URL="$(gcloud run services describe "$SERVICE_NAME" \
   --region="$GCP_REGION" \
@@ -639,6 +668,11 @@ if [[ "$MOUNT_ANTHROPIC" -eq 1 ]]; then
   echo "Anthropic secret: ${SECRET_ID_ANTHROPIC_API_KEY} (value not shown)"
 else
   echo "Anthropic: not mounted (ANTHROPIC_API_KEY empty)"
+fi
+if [[ "$MOUNT_OPENAI" -eq 1 ]]; then
+  echo "OpenAI: people can choose it in the project chat (model: ${OPENAI_MODEL_TRIMMED:-the default}); secret: ${SECRET_ID_OPENAI_API_KEY} (value not shown)"
+else
+  echo "OpenAI: not mounted (OPENAI_API_KEY empty)"
 fi
 echo ""
 echo "Smoke:"
