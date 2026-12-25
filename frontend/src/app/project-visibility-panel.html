@@ -1,0 +1,29 @@
+<div
+  role="group"
+  aria-labelledby="project-visibility-title"
+  aria-describedby="project-visibility-note"
+>
+  <p id="project-visibility-title" class="title">表示するプロジェクト</p>
+  <p id="project-visibility-note" class="note">
+    外したプロジェクトも、URL からは開けます。開いているプロジェクトは、外しても一覧に出ます。
+  </p>
+  @for (project of projects(); track project.id) {
+    <label>
+      <input
+        #box
+        type="checkbox"
+        [checked]="!visibility.hiddenIds().has(project.id)"
+        (change)="visibility.setHidden(project, !box.checked)"
+      />
+      <span>{{ project.name }}</span>
+    </label>
+  }
+</div>
+<div class="footer">
+  @if (visibility.failure(); as failure) {
+    <p class="error" role="alert">
+      「{{ failure.name }}」を変更できませんでした。{{ failure.message }}
+    </p>
+  }
+  <button type="button" class="secondary" (click)="closed.emit()">閉じる</button>
+</div>

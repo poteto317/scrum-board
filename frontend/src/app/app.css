@@ -12,7 +12,7 @@
   background: var(--paper);
 }
 /* Lift the header above the AI chat dock (z-index 13) only while one of its lists is open (#372). */
-.app-header:has(.header-menu-popover, .project-select-list) {
+.app-header:has(.header-menu-popover, .project-dropdown) {
   z-index: 14;
 }
 .app-header > .brand {

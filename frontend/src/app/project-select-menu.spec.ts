@@ -12,12 +12,12 @@ const third = { id: 3, name: '三', position: 2 };
 
 describe('resolveHighlightedProjectId', () => {
   it('keeps the current highlight when still in the list', () => {
-    const list = projectsForSelectDisplay([main, next, third], 3);
+    const list = projectsForSelectDisplay([main, next, third], 3, new Set());
     expect(resolveHighlightedProjectId(list, 3, 1)).toBe(1);
   });
 
   it('clamps to the last display item when the highlight id disappeared', () => {
-    const list = projectsForSelectDisplay([main, next], 1);
+    const list = projectsForSelectDisplay([main, next], 1, new Set());
     expect(resolveHighlightedProjectId(list, 1, 99)).toBe(next.id);
   });
 
