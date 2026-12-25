@@ -988,6 +988,7 @@ paths:
     get:
       summary: 新規アイテム初期テンプレート
       operationId: get_api_command_template_defaults
+      description: 管理者と、管理者が作ったプロジェクトの参加者に返す。ほかの人には空の一覧を返す。
       responses:
         '200':
           description: 成功
@@ -1039,6 +1040,7 @@ paths:
     get:
       summary: コマンドテンプレート一覧
       operationId: get_api_command_templates
+      description: 管理者と、管理者が作ったプロジェクトの参加者に返す。ほかの人には空の一覧を返す。
       responses:
         '200':
           description: 成功
@@ -2443,6 +2445,7 @@ paths:
     get:
       summary: アイテムの表示セット
       operationId: get_api_items_by_number_number_command_templates
+      description: 管理者と、管理者が作ったプロジェクトの参加者に返す。ほかの人には空の一覧を返す。
       responses:
         '200':
           description: 成功
@@ -2462,6 +2465,7 @@ paths:
     put:
       summary: アイテムの表示セット置換
       operationId: put_api_items_by_number_number_command_templates
+      description: 管理者と、管理者が作ったプロジェクトの参加者だけが選べる。
       responses:
         '200':
           description: 成功
@@ -2477,6 +2481,12 @@ paths:
                 $ref: '#/components/schemas/Error'
         '401':
           description: 未認証
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: アイテムを編集できない人か、テンプレートを見られない人
           content:
             application/json:
               schema:
@@ -2799,7 +2809,7 @@ paths:
     get:
       summary: AI 利用状況（ワークスペース累計）
       operationId: get_api_ai_usage
-      description: ログイン済みなら可。configured は、チャットに使える AI の鍵（ANTHROPIC_API_KEY か OPENAI_API_KEY）が 1 つでもあるか。
+      description: admin のみ。configured は、チャットに使える AI の鍵（ANTHROPIC_API_KEY か OPENAI_API_KEY）が 1 つでもあるか。
       responses:
         '200':
           description: 集計
@@ -2828,6 +2838,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '403':
+          description: 管理者以外
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
       - apiKeyAuth: []
@@ -2835,7 +2851,7 @@ paths:
     get:
       summary: AI 利用上限と残量（アプリ内トークン予算）
       operationId: get_api_ai_credits
-      description: ログイン済みなら可。usedTokens は input+output の累計。unlimited のとき limitTokens／remainingTokens は null。configured は、チャットに使える AI の鍵（ANTHROPIC_API_KEY か OPENAI_API_KEY）が 1 つでもあるか（usage と同じ）。chatModels は「AIに聞く」で選べるもの、formatConfigured は校正と AI での起票が使えるか（お試しの利用者にも同じ値を返す）。approximate は常に true。daily は呼び出した人の今日の残り件数。selfSignUpDaily は、自分で登録した人とお試しの人の今日の合計で、admin 以外には null。お試しの利用者には全体の量を出さず（usedTokens は 0、上限と残量は null。使い切ったときだけ unlimited が false で remainingTokens が 0）、daily はお試しの間に使える 3 回の残り。
+      description: ログイン済みなら可。usedTokens は input+output の累計。unlimited のとき limitTokens／remainingTokens は null。configured は、チャットに使える AI の鍵（ANTHROPIC_API_KEY か OPENAI_API_KEY）が 1 つでもあるか（usage と同じ）。chatModels は「AIに聞く」で選べるもの、formatConfigured は校正と AI での起票が使えるか（お試しの利用者にも同じ値を返す）。approximate は常に true。daily は呼び出した人の今日の残り件数。selfSignUpDaily は、自分で登録した人とお試しの人の今日の合計で、admin 以外には null。admin 以外には全体の量を出さない（usedTokens は 0、上限と残量は null。使い切ったときだけ unlimited が false で remainingTokens が 0）。お試しの利用者の daily は、お試しの間に使える 3 回の残り。
       responses:
         '200':
           description: 残量ビュー
