@@ -79,7 +79,10 @@ export function boardApi(http: HttpClient) {
       );
     },
     listProjects() {
-      return http.get<{ projects: Project[] }>('/api/projects');
+      return http.get<{ projects: Project[]; hiddenProjectIds?: number[] }>('/api/projects');
+    },
+    setProjectHidden(id: number, hidden: boolean) {
+      return http.put<{ hidden: boolean }>(`/api/projects/${id}/hidden`, { hidden });
     },
     createProject(name: string) {
       return http.post<Project>('/api/projects', { name });
