@@ -114,6 +114,7 @@ var trialAllowedRoutes = []string{
 	"POST /api/columns",
 	"PUT /api/list-filter",
 	"PUT /api/projects/order",
+	"PUT /api/projects/{id}/hidden",
 	"PUT /api/sprints/{id}/items",
 }
 

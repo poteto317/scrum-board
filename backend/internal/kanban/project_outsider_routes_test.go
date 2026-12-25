@@ -114,6 +114,7 @@ var outsiderCases = map[string]outsiderCase{
 	"PUT /api/backlog/order":                                             {path: "/api/backlog/order", body: `{"itemIds":[{X},{ARCHIVED}]}`},
 	"PUT /api/items/by-number/{number}/command-templates":                {path: "/api/items/by-number/{N}/command-templates?projectId={P}", body: `{"templateIds":[]}`},
 	"PUT /api/items/order":                                               {path: "/api/items/order", body: `{"columns":[{"columnId":1,"itemIds":[{X}]}]}`},
+	"PUT /api/projects/{id}/hidden":                                      {path: "/api/projects/{P}/hidden", body: `{"hidden":true}`},
 	"PUT /api/projects/order":                                            {path: "/api/projects/order", body: `{"projectIds":[1,{P},3,4]}`},
 	"PUT /api/sprints/{id}/items":                                        {path: "/api/sprints/{X}/items?projectId={P}", body: `{"itemIds":[{X}]}`},
 }

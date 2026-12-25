@@ -157,5 +157,6 @@ PUT /api/items/by-number/{number}/command-templates	handler.replaceItemCommandTe
 PUT /api/items/order	handler.reorderItems
 PUT /api/list-filter	handler.putListFilter
 PUT /api/projects/order	handler.reorderProjects
+PUT /api/projects/{id}/hidden	handler.putProjectHidden
 PUT /api/sprints/{id}/items	handler.replaceSprintItems
 PUT /api/weekly-reports	handler.putWeeklyReport

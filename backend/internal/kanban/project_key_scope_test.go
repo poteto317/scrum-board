@@ -81,6 +81,7 @@ func TestProjectKeyScopeHTTP(t *testing.T) {
 	for _, path := range []string{"/api/users", "/api/projects", "/api/users/me/api-keys", "/api/board?projectId=1", "/api/items/by-number/1/attachments?projectId=1", "/api/items/1?projectId=2"} {
 		check("GET", path, "", 403)
 	}
+	check("PUT", "/api/projects/2/hidden", `{"hidden":true}`, 403)
 	check("GET", "/api/board?projectId=2&projectId=1", "", 400)
 	check("GET", "/api/board?projectId=%ff", "", 400)
 	check("POST", "/api/items", `{"title":"wrong","columnId":1,"projectId":1}`, 403)
