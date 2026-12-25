@@ -219,7 +219,30 @@ describe('ReceivedInvitations', () => {
     expect(again.nativeElement.querySelector('[role="status"]').textContent).toBe('');
   });
 
+  it('does not show the next user what the previous one joined', async () => {
+    const s = await setup([[both[0]], []]);
+    s.user.set({ id: 1 });
+    await s.f.whenStable();
+    TestBed.inject(ProjectInvitations).accept(both[0], () => {});
+    await s.f.whenStable();
+    expect(s.status()).toBe('「甲」に参加しました。');
+    s.user.set({ id: 2 });
+    await s.f.whenStable();
+    expect(s.status()).toBe('');
+  });
+
   describe('answers that arrive late', () => {
+    it('does not keep the invitations of a session that ended', async () => {
+      const list = new Subject<unknown>();
+      const s = await setup([], { listReceivedInvitations: () => list });
+      s.user.set({ id: 1 });
+      TestBed.tick();
+      s.user.set(null);
+      TestBed.tick();
+      list.next({ invitations: both });
+      expect(TestBed.inject(ProjectInvitations).received()).toEqual([]);
+    });
+
     it('leaves the focus alone when the page was closed meanwhile', async () => {
       const answer = new Subject<unknown>();
       const s = await setup([both, []], { acceptInvitation: () => answer });
