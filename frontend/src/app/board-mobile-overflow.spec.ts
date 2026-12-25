@@ -20,7 +20,7 @@ function cssText(): string {
 }
 
 describe('mobile board overflow CSS', () => {
-  it('keeps the selected column inside the mobile board and lifts only for fine pointers', async () => {
+  it('keeps the columns inside the mobile board and lifts only for fine pointers', async () => {
     TestBed.configureTestingModule({
       imports: [Board],
       providers: [

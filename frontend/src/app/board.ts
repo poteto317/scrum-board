@@ -34,14 +34,7 @@ import { assigneeKind } from './assignee';
 import { itemAppPath } from './item-link';
 import { LabelCatalogChange, applyLabelCatalogChangeToItems } from './label';
 import { normalizeBoardData, NormalizedBoardData, normalizeItem } from './board-data';
-import {
-  applyBoardMobileSettings,
-  boardMobileMediaQuery,
-  resolveMobileColumnId,
-  visibleMobileColumns,
-  withResolvedMobileColumnId,
-} from './board-mobile';
-import { saveMobileBoardColumn } from './board-mobile-settings';
+import { boardMobileMediaQuery, visibleBoardColumns } from './board-mobile';
 import { cardLayoutToggleGate } from './board-layout-settings';
 import {
   measurePackOffsetsAsItems,
@@ -265,13 +258,10 @@ export class Board implements OnInit {
   readonly cardLayout = computed(() =>
     this.data().settings.cardLayout === 'free' ? 'free' : 'pack',
   );
-  /** Effective layout: mobile 1-column mode always pack (persisted cardLayout unchanged). */
+  /** Effective layout: the mobile view is always pack (persisted cardLayout unchanged). */
   readonly isFreeLayout = computed(() => !this.isBoardMobile() && this.cardLayout() === 'free');
-  readonly selectedMobileColumnId = computed(() =>
-    resolveMobileColumnId(this.data().settings.mobileBoardColumnId, this.data().columns),
-  );
   readonly visibleColumns = computed(() =>
-    visibleMobileColumns(this.data().columns, this.isBoardMobile(), this.selectedMobileColumnId()),
+    visibleBoardColumns(this.data().columns, this.isBoardMobile(), this.appliedFilter().statusIds),
   );
   readonly boardLoadState = computed(() => {
     if (this.loading()) return 'loading' as const;
@@ -326,7 +316,6 @@ export class Board implements OnInit {
     return dropListIdForColumn(columnId);
   }
   connectedLists(columnId: number) {
-    if (this.isBoardMobile()) return [];
     return this.dropListIds().filter((id) => id !== dropListIdForColumn(columnId));
   }
 
@@ -460,7 +449,7 @@ export class Board implements OnInit {
       tap((r) => {
         if (r.etag) this.boardEtags.set(key, r.etag);
       }),
-      map((r) => applyBoardMobileSettings(r.body)),
+      map((r) => normalizeBoardData(r.body)),
       filter(() => this.data() === requestedFor),
     );
   }
@@ -517,7 +506,7 @@ export class Board implements OnInit {
           if (r.etag) this.boardEtags.set(etagFetchKey(projectId), r.etag);
           applyBoardDataWithActiveSync(
             this.projectSession,
-            applyBoardMobileSettings(r.body),
+            normalizeBoardData(r.body),
             (board) => {
               this.labelsSession.syncWithObservedItems(board.items);
               this.rememberBoardCache(board);
@@ -552,9 +541,7 @@ export class Board implements OnInit {
     const snap = this.projectBoardCache.getBoardSnapshot(activeId);
     if (!snap?.settings || snap.settings.activeProjectId !== activeId) return;
     this.data.set(
-      withResolvedMobileColumnId(
-        normalizeBoardData({ columns: snap.columns, items: snap.items, settings: snap.settings }),
-      ),
+      normalizeBoardData({ columns: snap.columns, items: snap.items, settings: snap.settings }),
     );
     this.showingCached.set(true);
     this.scheduleBoardScrollRestore();
@@ -572,16 +559,14 @@ export class Board implements OnInit {
     const activeId = this.projectSession.activeId();
     const cached = activeId != null ? this.projectBoardCache.getBoardSnapshot(activeId) : undefined;
     // Columns and settings belong to the project: without a cached board, start from the defaults.
-    this.data.update((d) =>
-      withResolvedMobileColumnId({
-        items: cached?.items ?? d.items, // the project filter hides the cards of the other project
-        columns: cached?.columns ?? [],
-        settings: {
-          ...(cached?.settings ?? { cardLayout: 'pack' }),
-          activeProjectId: d.settings.activeProjectId, // the cached one may be stale
-        },
-      }),
-    );
+    this.data.update((d) => ({
+      items: cached?.items ?? d.items, // the project filter hides the cards of the other project
+      columns: cached?.columns ?? [],
+      settings: {
+        ...(cached?.settings ?? { cardLayout: 'pack' }),
+        activeProjectId: d.settings.activeProjectId, // the cached one may be stale
+      },
+    }));
     this.projectSwitchSub?.unsubscribe();
     const projectId = this.deepLinkProjectId();
     const key = etagFetchKey(projectId);
@@ -603,7 +588,7 @@ export class Board implements OnInit {
           this.error.set('');
           applyBoardDataWithActiveSync(
             this.projectSession,
-            applyBoardMobileSettings(r.body),
+            normalizeBoardData(r.body),
             (board) => {
               this.labelsSession.syncWithObservedItems(board.items);
               this.rememberBoardCache(board);
@@ -642,28 +627,6 @@ export class Board implements OnInit {
     const projectId = this.projectSession.activeId();
     const generation = this.boardLoadGeneration;
     return () => generation === this.boardLoadGeneration && this.projectSession.activeId() === projectId;
-  }
-
-  onMobileColumnChange(rawId: string): Promise<void> | void {
-    const columnId = Number(rawId);
-    const projectId = this.projectSession.activeId() ?? undefined;
-    return saveMobileBoardColumn(
-      {
-        isCurrent: this.currentBoardGuard(),
-        isBusy: () =>
-          this.projectSwitching() || this.loading() || this.settingsSaving() || this.layoutSwitching() || this.reordering(),
-        setSettingsSaving: (busy) => this.settingsSaving.set(busy),
-        getData: () => this.data(),
-        setData: (data) => {
-          this.data.set(data);
-          this.rememberBoardCache(data);
-        },
-        setReorderError: (message) => this.reorderError.set(message),
-        setReorderConflict: (conflict) => this.reorderConflict.set(conflict),
-        patchBoardSettings: (body) => this.api.patchBoardSettings(body, projectId),
-      },
-      columnId,
-    );
   }
 
   onCardLayoutToggle(checked: boolean): Promise<void> | void {
@@ -1030,11 +993,11 @@ export class Board implements OnInit {
       setSettingsSaving: (busy: boolean) => this.settingsSaving.set(busy),
       getData: () => this.data(),
       setData: (data: NormalizedBoardData) => {
-        this.data.set(withResolvedMobileColumnId(data));
+        this.data.set(data);
         this.rememberBoardCache(this.data());
       },
       updateData: (fn: (data: NormalizedBoardData) => NormalizedBoardData) => {
-        this.data.update((d) => withResolvedMobileColumnId(fn(d)));
+        this.data.update(fn);
         this.rememberBoardCache(this.data());
       },
       setReorderError: (message: string) => this.reorderError.set(message),
@@ -1043,7 +1006,7 @@ export class Board implements OnInit {
       measurePackOffsetsAsItems: () => this.measurePackOffsetsAsItems(),
       scheduleCardHeightMeasure: () => this.scheduleCardHeightMeasure(),
       reorderItems: (columns: ItemOrderColumn[]) => this.api.reorderItems(columns),
-      patchBoardSettings: (body: { cardLayout?: CardLayout; mobileBoardColumnId?: number }) =>
+      patchBoardSettings: (body: { cardLayout?: CardLayout }) =>
         this.api.patchBoardSettings(body, projectId),
     };
   }

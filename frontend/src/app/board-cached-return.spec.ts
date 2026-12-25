@@ -26,6 +26,11 @@ function boardData(titles: string[]): BoardData {
   };
 }
 
+/** In the free layout, a switch to the pack one sends the settings first. */
+function freeBoardData(): BoardData {
+  return { ...boardData([]), settings: { cardLayout: 'free', activeProjectId: 1 } };
+}
+
 /** Mounts Board as after "list -> detail -> back": a fresh component, an active project, a cache. */
 function mountBoard(options: {
   cached?: BoardData;
@@ -78,27 +83,16 @@ describe('Board shown from the cache on return (#124)', () => {
     vi.restoreAllMocks();
   });
 
-  it('falls back to Todo on mobile when the chosen column is not one of the project', () => {
-    const data = boardData([]);
-    data.settings!.mobileBoardColumnId = 12;
-    const { f, held } = mountBoard({ cached: data });
-    expect(f.componentInstance.columns().map((c) => c.id)).toEqual([1, 2]);
-    held.next(data);
-    expect(f.componentInstance.columns().map((c) => c.id)).toEqual([1, 2]);
-    expect(f.componentInstance.selectedMobileColumnId()).toBe(1);
-    f.destroy();
-  });
-
-  it('blocks column changes before the new project has finished loading', () => {
+  it('blocks column reorders and layout switches before the new project has finished loading', () => {
     const { f, held, session, cache, patchBoardSettings } = mountBoard({});
-    held.next(boardData([]));
+    held.next(freeBoardData());
     held.complete();
     const board = f.componentInstance;
     session.switching.set(true);
     session.activeId.set(8);
     expect(board.canReorder()).toBe(false);
     board.applyReorder(0, 1);
-    void board.onMobileColumnChange('2');
+    void board.onCardLayoutToggle(false);
     expect(TestBed.inject(Api).reorderColumns).not.toHaveBeenCalled();
     expect(patchBoardSettings).not.toHaveBeenCalled();
     expect(cache.getBoardSnapshot(8)).toBeUndefined();
@@ -167,13 +161,13 @@ describe('Board shown from the cache on return (#124)', () => {
     f.destroy();
   });
 
-  it('refuses to open the add forms or change the mobile column while the cached board is shown', () => {
-    const { f, patchBoardSettings, held } = mountBoard({ cached: boardData(['A', 'B']) });
+  it('refuses to open the add forms or switch the layout while the cached board is shown', () => {
+    const { f, patchBoardSettings, held } = mountBoard({ cached: freeBoardData() });
     const board = f.componentInstance;
     board.openItem();
     board.openColumn();
     expect(board.modal()).toBeNull();
-    void board.onMobileColumnChange('2');
+    void board.onCardLayoutToggle(false);
     expect(patchBoardSettings).not.toHaveBeenCalled();
     held.next(boardData(['A', 'B']));
     held.complete();
@@ -236,7 +230,7 @@ describe('Board shown from the cache on return (#124)', () => {
     f.destroy();
   });
 
-  it.each(['mobile', 'layout'])('does not restore hidden columns on a late %s failure', async (kind) => {
+  it('does not restore hidden columns on a late layout failure', async () => {
     const { f, held, cache, session, patchBoardSettings } = mountBoard({});
     const board = f.componentInstance;
     const data = boardData([]);
@@ -246,7 +240,7 @@ describe('Board shown from the cache on return (#124)', () => {
     held.complete();
     const pending = new Subject<never>();
     patchBoardSettings.mockReturnValue(pending);
-    const saving = kind === 'mobile' ? board.onMobileColumnChange('12') : board.onCardLayoutToggle(false);
+    const saving = board.onCardLayoutToggle(false);
     expect(patchBoardSettings).toHaveBeenCalledOnce();
     session.activeId.set(8);
     board.data.set({ ...board.data(), columns: data.columns.slice(0, 2) });
@@ -254,19 +248,6 @@ describe('Board shown from the cache on return (#124)', () => {
     await saving;
     expect(board.columns().map((c) => c.id)).toEqual([1, 2]);
     expect(cache.getBoardSnapshot(8)).toBeUndefined();
-    f.destroy();
-  });
-
-  it('saves the chosen mobile column into the cache', () => {
-    const { f, held, cache, patchBoardSettings } = mountBoard({ cached: boardData(['A', 'B']) });
-    held.next(boardData(['A', 'B']));
-    held.complete();
-    const patch = new Subject<{ settings: { cardLayout: 'pack'; mobileBoardColumnId: number } }>();
-    patchBoardSettings.mockReturnValue(patch as never);
-    void f.componentInstance.onMobileColumnChange('2');
-    patch.next({ settings: { cardLayout: 'pack', mobileBoardColumnId: 2 } });
-    patch.complete();
-    expect(cache.getBoardSnapshot(1)?.settings?.mobileBoardColumnId).toBe(2);
     f.destroy();
   });
 
