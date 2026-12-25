@@ -70,8 +70,6 @@ export interface SecurityAuditEvent {
 
 export interface BoardSettings {
   cardLayout: CardLayout;
-  /** スマホ1列表示の列 ID。正規化後は number（欠落・無効は resolve 側で補完）。 */
-  mobileBoardColumnId?: number;
   /** 解決後の表示中プロジェクト。欠落・非数は undefined（normalizeBoardData で補完）。 */
   activeProjectId?: number;
   /** パスワード最大有効日数（0 で無効。既定 90）。 */

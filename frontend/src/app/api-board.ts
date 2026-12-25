@@ -46,13 +46,12 @@ export function boardApi(http: HttpClient) {
       return getJSONConditional<BoardMeta>(http, '/api/board/meta', { projectId, etag });
     },
     /**
-     * `projectId` is the project on screen: the layout and the mobile column are its own. The active
-     * project and password age are sent without it.
+     * `projectId` is the project on screen: the layout is its own. The active project and
+     * password age are sent without it.
      */
     patchBoardSettings(
       body: {
         cardLayout?: CardLayout;
-        mobileBoardColumnId?: number;
         activeProjectId?: number;
         passwordMaxAgeDays?: number;
       },
@@ -60,14 +59,10 @@ export function boardApi(http: HttpClient) {
     ) {
       const payload: {
         cardLayout?: CardLayout;
-        mobileBoardColumnId?: number;
         activeProjectId?: number;
         passwordMaxAgeDays?: number;
       } = {};
       if (body.cardLayout !== undefined) payload.cardLayout = body.cardLayout;
-      if (body.mobileBoardColumnId !== undefined) {
-        payload.mobileBoardColumnId = body.mobileBoardColumnId;
-      }
       if (body.activeProjectId !== undefined) payload.activeProjectId = body.activeProjectId;
       if (body.passwordMaxAgeDays !== undefined) {
         payload.passwordMaxAgeDays = body.passwordMaxAgeDays;

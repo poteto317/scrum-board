@@ -49,13 +49,6 @@ describe('normalizeBoardData', () => {
     ).toBe('pack');
   });
 
-  it('keeps mobileBoardColumnId through normalize', () => {
-    const board = normalizeBoardData({
-      settings: { cardLayout: 'pack', mobileBoardColumnId: 3 },
-    });
-    expect(board.settings.mobileBoardColumnId).toBe(3);
-  });
-
   it('keeps activeProjectId and unknown settings keys', () => {
     const board = normalizeBoardData({
       settings: { cardLayout: 'pack', activeProjectId: 4.9, futureFlag: true },
