@@ -87,6 +87,13 @@ func TestWeeklyReportSuggestionsDoneInWeek(t *testing.T) {
 		ViewAccess: ViewAccessOpen, EditAccess: EditAccessOpen,
 		CreatedByUserID: &uid, Assignee: "cursor", UpdatedAt: updatedAt, DoneAt: &doneAt,
 	}
+	// An archived item still belongs to the week it was finished in; a trashed one does not.
+	archivedItem := repo.cards[1]
+	archivedItem.ID, archivedItem.Number, archivedItem.Title, archivedItem.ArchivedAt = 2, 6, "archived the same week", &now
+	repo.cards[2] = archivedItem
+	trashed := repo.cards[1]
+	trashed.ID, trashed.Number, trashed.Title, trashed.DeletedAt = 3, 5, "trashed", &now
+	repo.cards[3] = trashed
 	h := NewHandler(repo)
 	rec := request(h, "GET", "/api/weekly-reports/suggestions?weekStart="+ws.Format("2006-01-02"), "")
 	if rec.Code != 200 {
@@ -98,7 +105,7 @@ func TestWeeklyReportSuggestionsDoneInWeek(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	if len(body.Suggestions) != 1 || body.Suggestions[0].Title != "weekly done" {
+	if len(body.Suggestions) != 2 || body.Suggestions[0].Title != "weekly done" || body.Suggestions[1].Title != "archived the same week" {
 		t.Fatalf("%+v", body.Suggestions)
 	}
 }

@@ -64,6 +64,8 @@ type weeklyReportCandidate struct {
 	title  string
 }
 
+// ListWeeklyReportSuggestions includes archived items: a busy week finishes more than Done keeps
+// (doneColumnLimit), and the rest belongs in the report too.
 func (r MySQLRepository) ListWeeklyReportSuggestions(ctx context.Context, user User, weekStart time.Time) ([]WeeklyReportSuggestion, error) {
 	weekEnd := weeklyReportWeekEnd(weekStart)
 	rows, err := r.DB.QueryContext(ctx, `
@@ -72,7 +74,7 @@ SELECT i.id, n.item_number, i.title, i.column_id, i.assignee, i.project_id, i.vi
 FROM items i
 JOIN item_numbers n ON n.item_id = i.id
 JOIN board_columns c ON c.id = i.column_id
-WHERE i.deleted_at IS NULL AND i.archived_at IS NULL
+WHERE i.deleted_at IS NULL
   AND `+finishedColumnCondition+`
   AND i.done_at IS NOT NULL AND i.done_at >= ? AND i.done_at < ?`,
 		weekStart.UTC(), weekEnd.UTC())
