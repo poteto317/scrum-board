@@ -460,6 +460,46 @@ func TestSharedAILimitOnAStreamAndWithAnAPIKey(t *testing.T) {
 	}
 }
 
+// leaveOnReserve makes the caller leave while the shared count is being taken. As MySQL does, it
+// finishes the count anyway, and a caller that stopped waiting only gets the error.
+type leaveOnReserve struct {
+	*memoryRepo
+	leave context.CancelFunc
+}
+
+func (r leaveOnReserve) ReserveSharedAIUse(ctx context.Context, day string, limit int) (int, bool, error) {
+	r.leave()
+	used, ok, err := r.memoryRepo.ReserveSharedAIUse(context.Background(), day, limit)
+	if ctx.Err() != nil {
+		return 0, false, ctx.Err()
+	}
+	return used, ok, err
+}
+
+// chatAsSignUp is a chat request of the sign-up that ends with ctx.
+func (f sharedFixture) chatAsSignUp(ctx context.Context) *http.Request {
+	chat := f.routes()[1]
+	r := httptest.NewRequestWithContext(ctx, "POST", chat.path, strings.NewReader(chat.body))
+	r.Header.Set("Content-Type", "application/json")
+	r.AddCookie(&http.Cookie{Name: SessionCookieName, Value: f.sessions[sharedSignUp]})
+	return r
+}
+
+func TestSharedAILimitKeepsNoUseOfAClientThatLeft(t *testing.T) {
+	mem := fresh()
+	ctx, leave := context.WithCancel(t.Context())
+	defer leave()
+	f := newSharedFixtureOn(t, leaveOnReserve{mem, leave}, mem, 5, 5)
+	f.h.ServeHTTP(httptest.NewRecorder(), f.chatAsSignUp(ctx))
+	if ctx.Err() == nil {
+		t.Fatal("the shared count was never taken")
+	}
+	tries, releases := f.limiter.counts()
+	if f.shared() != 0 || f.ownUses(sharedSignUp) != 0 || tries != 1 || releases != 1 || f.modelCalls() != 0 {
+		t.Fatalf("shared %d, own %d, rate %d/%d, model calls %d", f.shared(), f.ownUses(sharedSignUp), tries, releases, f.modelCalls())
+	}
+}
+
 // sharedCountInMySQL keeps the shared count in MySQL and everything else in memory.
 type sharedCountInMySQL struct {
 	*memoryRepo
@@ -496,10 +536,7 @@ func TestSharedAILimitKeepsNoUseOfAClientThatLeftMySQL(t *testing.T) {
 
 	ctx, leave := context.WithCancel(t.Context())
 	defer leave()
-	chat := f.routes()[1]
-	r := httptest.NewRequestWithContext(ctx, "POST", chat.path, strings.NewReader(chat.body))
-	r.Header.Set("Content-Type", "application/json")
-	r.AddCookie(&http.Cookie{Name: SessionCookieName, Value: f.sessions[sharedSignUp]})
+	r := f.chatAsSignUp(ctx)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
