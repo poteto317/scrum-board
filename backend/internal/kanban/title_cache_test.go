@@ -163,6 +163,24 @@ func TestTitleIsDroppedAnHourAfterItWasConfirmed(t *testing.T) {
 	}
 }
 
+// Links too, which wait again only after a failure.
+func TestExpiredTitleIsServedWithoutWaiting(t *testing.T) {
+	w := newTitleWorld()
+	w.waitAfterFailure = true
+	w.ask(t, unlimitedFetches)
+	w.clock.advance(titleFreshFor)
+	got := w.resolve(t.Context(), "key", "fallback", unlimitedFetches, func(context.Context) (string, titleOutcome) {
+		return "new title", titleFound
+	})
+	eventually(t, "the refresh", w.idle)
+	if got != "title" {
+		t.Errorf("got %q", got)
+	}
+	if got := w.ask(t, refuse); got != "new title" {
+		t.Errorf("after the refresh: %q", got)
+	}
+}
+
 func TestRefusalIsNotKept(t *testing.T) {
 	w := newTitleWorld()
 	if got := w.ask(t, refuse); got != "fallback" || w.calls != 0 {
