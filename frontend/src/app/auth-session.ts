@@ -96,6 +96,11 @@ export class AuthSession {
     return this.startSession(this.api.signUp(input));
   }
 
+  /** 一時アカウントと見本を作り、そのままログインする */
+  startTrial(): Observable<UserPublic> {
+    return this.startSession(this.api.startTrial());
+  }
+
   loginWithFirebase(idToken: string): Observable<UserPublic> {
     return this.startSession(this.api.firebaseLogin(idToken));
   }

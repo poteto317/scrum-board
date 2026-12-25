@@ -242,7 +242,7 @@ for (const [selector, prop, value, card] of [
 }
 // The header lists must open above the AI chat dock: the header stacking context is lifted while one is open (#372).
 for (const [css, file, selector, value] of [
-  [withoutAtRuleBlocks(appCss), 'app.css', '.app-header:has(.header-menu-popover, .project-select-list)', '14'],
+  [withoutAtRuleBlocks(appCss), 'app.css', '.app-header:has(.header-menu-popover, .project-dropdown)', '14'],
   [withoutAtRuleBlocks(readCss('src/app/ai-chat-fab.css')), 'ai-chat-fab.css', '.ai-chat-fab-root', '13'],
 ]) {
   if (!ruleDeclares(css, selector, 'z-index', value)) {

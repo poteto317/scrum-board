@@ -653,6 +653,34 @@ describe('SprintDetail actions', () => {
       expect(c.isDirty()).toBe(false);
     });
 
+    it('does not show what was saved for one sprint on another', () => {
+      const { c, api, seed, responses, paramMap } = setup('planned');
+      c.onGoalInput('更新ゴール');
+      c.saveMeta();
+      api.getSprint.mockReturnValue(of({ ...seed, id: 9, goal: '別のゴール' }));
+      paramMap.next(new Map([['id', '9']]));
+      api.getSprint.mockReturnValue(new Subject<Sprint>());
+
+      settle(responses[0], 'success', seed);
+
+      expect(c.sprint()?.goal).toBe('別のゴール');
+    });
+
+    it('follows a save that ends after the sprint was opened again with the old values', () => {
+      const { c, api, seed, responses, paramMap } = setup('planned');
+      c.onGoalInput('更新ゴール');
+      c.saveMeta();
+      paramMap.next(new Map([['id', '9']]));
+      paramMap.next(new Map([['id', '8']]));
+      expect(c.draftGoal()).toBe('初期ゴール');
+      api.getSprint.mockReturnValue(of({ ...seed, goal: '更新ゴール' }));
+
+      settle(responses[0], 'success', seed);
+
+      expect(c.draftGoal()).toBe('更新ゴール');
+      expect(c.isDirty()).toBe(false);
+    });
+
     it('is not carried over to another sprint', () => {
       const { c, api, seed, responses, paramMap } = setup('planned');
       c.onGoalInput('更新ゴール');
@@ -710,6 +738,184 @@ describe('SprintDetail actions', () => {
 
     expect(api.completeSprint).not.toHaveBeenCalled();
     expect(state(c)).toEqual(before);
+  });
+
+  describe.each([
+    ['activate', 'planned', '開始', '開始中…'],
+    ['openComplete', 'active', '完了', '保存中…'],
+  ] as const)('the button for %s', (action, status, label, waiting) => {
+    // Before the dialog stub goes: an open dialog is closed with the page.
+    afterEach(() => TestBed.resetTestingModule());
+
+    /** The page with its button, and whether the action has run. */
+    function page() {
+      const made = setup(status);
+      const el = made.f.nativeElement as HTMLElement;
+      const button = () => el.querySelector<HTMLButtonElement>('.heading-actions button')!;
+      const goal = () => el.querySelector<HTMLTextAreaElement>('#sprint-detail-goal')!;
+      const ran = () =>
+        action === 'activate'
+          ? made.api.activateSprint.mock.calls.length > 0
+          : made.c.completeOpen();
+      const type = (field: HTMLInputElement | HTMLTextAreaElement, value: string) => {
+        field.value = value;
+        field.dispatchEvent(new Event('input'));
+      };
+      const leave = (field: HTMLElement) => {
+        field.dispatchEvent(new Event('blur'));
+        made.f.detectChanges();
+      };
+      const press = () => {
+        button().click();
+        made.f.detectChanges();
+      };
+      return { ...made, el, button, goal, ran, type, leave, press };
+    }
+
+    it('acts at once when nothing was edited', () => {
+      const { api, press, ran } = page();
+      press();
+      expect(ran()).toBe(true);
+      expect(api.patchSprint).not.toHaveBeenCalled();
+    });
+
+    it('acts at once on a sprint that the input check would reject but nobody edited', () => {
+      const { c, press, ran } = page();
+      c.sprint.update((s) => ({ ...s!, startDate: '2026-12-05' }));
+      c.draftStart.set('2026-12-05');
+      press();
+      expect(ran()).toBe(true);
+      expect(c.saveError()).toBe('');
+    });
+
+    it('takes a press during the save of an edited field, and acts once it is saved', () => {
+      const { f, api, seed, responses, button, goal, ran, type, leave, press } = page();
+      type(goal(), '更新ゴール');
+      leave(goal());
+      expect([button().disabled, button().textContent!.trim()]).toEqual([false, label]);
+      press();
+      expect([button().disabled, button().textContent!.trim()]).toEqual([false, waiting]);
+      press();
+      expect(ran()).toBe(false);
+
+      settle(responses[0], 'success', seed);
+      f.detectChanges();
+
+      expect(ran()).toBe(true);
+      expect(api.patchSprint.mock.calls).toEqual([[8, { goal: '更新ゴール' }, 1]]);
+      if (action === 'activate') {
+        expect(api.activateSprint).toHaveBeenCalledTimes(1);
+        expect([button().disabled, button().textContent!.trim()]).toEqual([true, waiting]);
+      }
+    });
+
+    it('does not act when the save fails, nor after a later save', () => {
+      const { f, c, seed, responses, button, goal, ran, type, leave, press } = page();
+      type(goal(), '更新ゴール');
+      leave(goal());
+      press();
+      settle(responses[0], 'failure', seed, '保存の失敗');
+      f.detectChanges();
+      expect(ran()).toBe(false);
+      expect(c.saveError()).toBe('保存の失敗');
+      expect(goal().value).toBe('更新ゴール');
+      expect(button().textContent!.trim()).toBe(label);
+
+      leave(goal());
+      settle(responses[1], 'success', seed);
+      expect(ran()).toBe(false);
+    });
+
+    it('saves again what an earlier save failed to, and then acts', () => {
+      const { f, api, seed, responses, goal, ran, type, leave, press } = page();
+      type(goal(), '更新ゴール');
+      leave(goal());
+      settle(responses[0], 'failure', seed, '保存の失敗');
+      f.detectChanges();
+      press();
+      expect(ran()).toBe(false);
+      expect(api.patchSprint).toHaveBeenCalledTimes(2);
+      settle(responses[1], 'success', seed);
+      expect(ran()).toBe(true);
+    });
+
+    it('does not act on input that the check rejects', () => {
+      const { c, el, api, ran, type, leave, press } = page();
+      const name = el.querySelector<HTMLInputElement>('#sprint-detail-name')!;
+      type(name, '');
+      leave(name);
+      press();
+      expect(ran()).toBe(false);
+      expect(api.patchSprint).not.toHaveBeenCalled();
+      expect(c.saveError()).toBe('名称を1〜120文字で入力してください。');
+      expect(name.value).toBe('');
+    });
+
+    it('does not send the fields again when pressed between the save and the reload', () => {
+      const { f, api, seed, responses, goal, ran, type, leave, press } = page();
+      api.getSprint.mockReturnValue(new Subject<Sprint>());
+      type(goal(), '更新ゴール');
+      leave(goal());
+      settle(responses[0], 'success', seed);
+      f.detectChanges();
+      press();
+      expect(ran()).toBe(true);
+      expect(api.patchSprint).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['a project switch', (p: ReturnType<typeof page>) => p.c.reloadForProjectSwitch()],
+      ['leaving the page', (p: ReturnType<typeof page>) => p.f.destroy()],
+      [
+        'opening another sprint',
+        (p: ReturnType<typeof page>) => {
+          p.api.getSprint.mockReturnValue(of({ ...p.seed, id: 9 }));
+          p.paramMap.next(new Map([['id', '9']]));
+        },
+      ],
+      [
+        'opening another sprint that is still loading',
+        (p: ReturnType<typeof page>) => {
+          p.api.getSprint.mockReturnValue(new Subject<Sprint>());
+          p.paramMap.next(new Map([['id', '9']]));
+        },
+      ],
+    ])('forgets the press on %s', (_name, leavePage) => {
+      const made = page();
+      const { seed, responses, goal, ran, type, leave, press } = made;
+      type(goal(), '更新ゴール');
+      leave(goal());
+      press();
+      leavePage(made);
+      settle(responses[0], 'success', seed);
+      expect(ran()).toBe(false);
+    });
+
+    it('keeps the members from being saved while a press waits', () => {
+      const { f, c, el, seed, responses, goal, type, leave, press } = page();
+      const members = () =>
+        [...el.querySelectorAll('button')].find((b) => b.textContent!.includes('メンバーを保存'))!;
+      c.toggleMember(11, true);
+      type(goal(), '更新ゴール');
+      leave(goal());
+      expect(members().disabled).toBe(false);
+      press();
+      expect(members().disabled).toBe(true);
+      settle(responses[0], 'failure', seed);
+      f.detectChanges();
+      expect(members().disabled).toBe(false);
+    });
+
+    it.each([
+      'savingMembers',
+      status === 'planned' ? 'activating' : 'completing',
+      'switching',
+    ] as const)('is disabled by %s', (flag) => {
+      const { f, c, session, button } = page();
+      (flag === 'switching' ? session.switching : c[flag]).set(true);
+      f.detectChanges();
+      expect(button().disabled).toBe(true);
+    });
   });
 
   describe('input checks', () => {

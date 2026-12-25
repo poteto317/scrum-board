@@ -42,6 +42,7 @@ export class Api {
   readonly me = this.authArea.me;
   readonly login = this.authArea.login;
   readonly signUp = this.authArea.signUp;
+  readonly startTrial = this.authArea.startTrial;
   readonly googleChallenge = this.authArea.googleChallenge;
   readonly googleLogin = this.authArea.googleLogin;
   readonly googleStatus = this.authArea.googleStatus;
@@ -66,6 +67,7 @@ export class Api {
   readonly boardMetaConditional = this.boardArea.boardMetaConditional;
   readonly patchBoardSettings = this.boardArea.patchBoardSettings;
   readonly listProjects = this.boardArea.listProjects;
+  readonly setProjectHidden = this.boardArea.setProjectHidden;
   readonly createProject = this.boardArea.createProject;
   readonly patchProject = this.boardArea.patchProject;
   readonly deleteProject = this.boardArea.deleteProject;
@@ -73,6 +75,12 @@ export class Api {
   readonly listProjectMembers = this.boardArea.listProjectMembers;
   readonly addProjectMember = this.boardArea.addProjectMember;
   readonly removeProjectMember = this.boardArea.removeProjectMember;
+  readonly listProjectInvitations = this.boardArea.listProjectInvitations;
+  readonly inviteToProject = this.boardArea.inviteToProject;
+  readonly cancelProjectInvitation = this.boardArea.cancelProjectInvitation;
+  readonly listReceivedInvitations = this.boardArea.listReceivedInvitations;
+  readonly acceptInvitation = this.boardArea.acceptInvitation;
+  readonly declineInvitation = this.boardArea.declineInvitation;
   readonly createColumn = this.boardArea.createColumn;
   readonly reorderColumns = this.boardArea.reorderColumns;
   readonly reorderItems = this.boardArea.reorderItems;

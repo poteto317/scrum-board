@@ -21,6 +21,7 @@ import { Column } from './models';
 import { ProjectSession } from './project-session';
 import { bindProjectSwitchReload } from './project-switch-reload';
 import { RecurringSession } from './recurring-session';
+import { Trial } from './trial';
 
 @Component({
   selector: 'app-recurring',
@@ -31,6 +32,7 @@ import { RecurringSession } from './recurring-session';
 })
 export class RecurringPage implements OnInit {
   readonly session = inject(RecurringSession);
+  protected readonly trial = inject(Trial);
   private readonly api = inject(Api);
   private readonly projectSession = inject(ProjectSession);
   private readonly destroyRef = inject(DestroyRef);

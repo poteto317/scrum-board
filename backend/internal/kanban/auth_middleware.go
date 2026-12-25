@@ -31,9 +31,13 @@ func sessionExempt(r *http.Request) bool {
 		return true
 	case r.Method == http.MethodGet && (path == "/api/auth/apple/start" || path == appleCallbackPath):
 		return true
+	case r.Method == http.MethodGet && (path == "/api/auth/x/start" || path == xCallbackPath):
+		return true
 	case r.Method == http.MethodPost && path == "/api/auth/login":
 		return true
 	case r.Method == http.MethodPost && path == "/api/auth/signup":
+		return true
+	case r.Method == http.MethodPost && path == "/api/auth/trial":
 		return true
 	case r.Method == http.MethodPost && path == "/api/auth/firebase":
 		return true
@@ -42,6 +46,8 @@ func sessionExempt(r *http.Request) bool {
 	case r.Method == http.MethodPost && path == "/api/trash/purge":
 		return true
 	case r.Method == http.MethodPost && path == "/api/sessions/purge":
+		return true
+	case r.Method == http.MethodPost && path == "/api/trials/purge":
 		return true
 	case r.Method == http.MethodPost && path == "/api/ai-chat-images/purge":
 		return true
@@ -163,7 +169,9 @@ func (h handler) withSessionAuth(next http.Handler) http.Handler {
 		if err == nil && c.Value != "" && !limited {
 			user, err := h.repo.UserBySessionID(r.Context(), c.Value, h.now().UTC())
 			if err == nil {
-				next.ServeHTTP(w, r.WithContext(withUser(r.Context(), user)))
+				if h.trialGate(w, r, user) {
+					next.ServeHTTP(w, r.WithContext(withUser(r.Context(), user)))
+				}
 				return
 			}
 		}

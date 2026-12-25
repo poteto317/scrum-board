@@ -6,6 +6,13 @@ import (
 )
 
 func (h handler) listCommandTemplates(w http.ResponseWriter, r *http.Request) {
+	if sees, err := h.seesCommandTemplates(r); err != nil {
+		fail(w, err)
+		return
+	} else if !sees {
+		reply(w, 200, map[string][]CommandTemplate{"templates": {}})
+		return
+	}
 	list, err := h.repo.ListCommandTemplates(r.Context())
 	if err != nil {
 		fail(w, err)

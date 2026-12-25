@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -65,7 +66,7 @@ func (h handler) postProjectAIChat(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	admission, ok := h.admitProjectChat(w, r, user.ID)
+	admission, ok := h.admitProjectChat(w, r, user.ID, req.provider())
 	if !ok {
 		return
 	}
@@ -89,7 +90,7 @@ func (h handler) postProjectAIChat(w http.ResponseWriter, r *http.Request) {
 		stream = newProjectChatSSE(w)
 	}
 	maxModelCalls := projectChatModelCallBudget(admission.usage, projectChatCallEstimate(in.system, in.turns, h.chatMaxOutputTokens))
-	answer, ok := h.askProjectChat(chatCtx, w, stream, r, project.ID, &user, in, maxModelCalls)
+	answer, ok := h.askProjectChat(chatCtx, w, stream, r, project.ID, &user, admission.model, in, maxModelCalls)
 	if !ok {
 		return
 	}
@@ -144,6 +145,17 @@ type projectAIChatRequest struct {
 	CrossProjectSearch *bool `json:"crossProjectSearch"`
 	// ImageIds are pending uploads from POST .../ai-chat-images (0–4). Refused with replace.
 	ImageIds []int64 `json:"imageIds"`
+	// Provider chooses the model: AIProviderClaude or AIProviderOpenAI. Nil takes the first one
+	// that is configured.
+	Provider *string `json:"provider"`
+}
+
+// provider is the chosen provider, or "" for the default.
+func (req projectAIChatRequest) provider() string {
+	if req.Provider == nil {
+		return ""
+	}
+	return *req.Provider
 }
 
 func (req projectAIChatRequest) crossProjectSearchEnabled() bool {
@@ -155,6 +167,7 @@ const (
 	msgProjectChatReplaceNeedsConversation = "replaceFromMessageId を指定するときは conversationId が必要です。"
 	msgProjectChatReplaceInvalidID         = "replaceFromMessageId は正の整数を指定してください。"
 	msgProjectChatReplaceInvalid           = "編集対象のメッセージが不正です。"
+	msgProjectChatProviderInvalid          = "provider は claude か openai を指定してください。"
 )
 
 // decodeProjectChatRequest reads and checks the body. It answers 415 or 400 itself.
@@ -166,6 +179,10 @@ func (h handler) decodeProjectChatRequest(w http.ResponseWriter, r *http.Request
 	}
 	var req projectAIChatRequest
 	if !decode(w, r, &req) {
+		return projectAIChatRequest{}, false
+	}
+	if req.Provider != nil && !slices.Contains(projectChatProviders, *req.Provider) {
+		invalid(w, msgProjectChatProviderInvalid)
 		return projectAIChatRequest{}, false
 	}
 	ids, err := normalizeProjectChatImageIDs(req.ImageIds)
@@ -257,16 +274,22 @@ type projectChatAdmission struct {
 	userID      int64
 	use         *aiUse
 	releaseSlot func()
+	model       ProjectChatModel // the one that answers
 	// usage is the AI usage read when the chat was admitted; it sets the model call budget.
 	usage AIUsage
 }
 
-// admitProjectChat checks, in this order: chat configured (503), credit limit, one running
-// chat per user (429), rate limit, daily limit, a free slot (429). It answers a rejection itself and then
-// holds nothing. The caller must release an admission it got.
-func (h handler) admitProjectChat(w http.ResponseWriter, r *http.Request, userID int64) (*projectChatAdmission, bool) {
-	if h.projectChatter == nil {
-		aiChatNotConfigured(w)
+// admitProjectChat checks, in this order: chat and the chosen provider configured (503), credit
+// limit, one running chat per user (429), rate limit, daily limit, a free slot (429). It answers a
+// rejection itself and then holds nothing. The caller must release an admission it got.
+func (h handler) admitProjectChat(w http.ResponseWriter, r *http.Request, userID int64, provider string) (*projectChatAdmission, bool) {
+	if len(h.projectModels) == 0 {
+		projectChatNotConfigured(w)
+		return nil, false
+	}
+	model, ok := h.projectModels.choose(provider)
+	if !ok {
+		projectChatProviderNotConfigured(w)
 		return nil, false
 	}
 	usage, ok := h.aiUsageUnlessCreditLimitReached(w, r, aiChatError)
@@ -285,7 +308,7 @@ func (h handler) admitProjectChat(w http.ResponseWriter, r *http.Request, userID
 		h.projectChats.end(userID)
 		return nil, false
 	}
-	a := &projectChatAdmission{h: h, userID: userID, use: use, usage: usage}
+	a := &projectChatAdmission{h: h, userID: userID, use: use, model: model, usage: usage}
 	releaseSlot, acquired := h.acquireSlot()
 	if !acquired {
 		defer a.release()
@@ -473,9 +496,9 @@ type projectChatAnswer struct {
 	proposals     []ProjectAIProposalDraft // what the proposal tools accepted
 }
 
-// askProjectChat runs the model with the tools and records the usage. On a failure it
+// askProjectChat runs the chosen model with the tools and records the usage. On a failure it
 // answers the request itself (ok is false) and nothing may be stored.
-func (h handler) askProjectChat(chatCtx context.Context, w http.ResponseWriter, stream *projectChatSSE, r *http.Request, projectID int64, user *User, in projectChatInput, maxModelCalls int) (projectChatAnswer, bool) {
+func (h handler) askProjectChat(chatCtx context.Context, w http.ResponseWriter, stream *projectChatSSE, r *http.Request, projectID int64, user *User, model ProjectChatModel, in projectChatInput, maxModelCalls int) (projectChatAnswer, bool) {
 	tools := newProjectToolExecutor(h.repo, projectID, user, in.columns, in.searched, in.searchLabels, in.crossProject, in.projectNames)
 	chatTools := projectChatTools(in.crossProject)
 	var text string
@@ -483,24 +506,24 @@ func (h handler) askProjectChat(chatCtx context.Context, w http.ResponseWriter, 
 	var err error
 	if stream != nil {
 		var delta ProjectChatDeltaFn
-		if streamer, ok := h.projectChatter.(ProjectChatStreamer); ok {
+		if streamer, ok := model.Chatter.(ProjectChatStreamer); ok {
 			delta = func(fragment string) error { return stream.writeDelta(fragment) }
 			text, inTok, outTok, err = streamer.ChatWithToolsStreaming(chatCtx, in.system, in.turns, chatTools, tools.Run, maxModelCalls, delta)
 		} else {
-			text, inTok, outTok, err = h.projectChatter.ChatWithTools(chatCtx, in.system, in.turns, chatTools, tools.Run, maxModelCalls)
+			text, inTok, outTok, err = model.Chatter.ChatWithTools(chatCtx, in.system, in.turns, chatTools, tools.Run, maxModelCalls)
 		}
 	} else {
-		text, inTok, outTok, err = h.projectChatter.ChatWithTools(chatCtx, in.system, in.turns, chatTools, tools.Run, maxModelCalls)
+		text, inTok, outTok, err = model.Chatter.ChatWithTools(chatCtx, in.system, in.turns, chatTools, tools.Run, maxModelCalls)
 	}
 	h.recordProjectChatUsage(r.Context(), err, inTok, outTok, AIChatEstimateInput(in.system, in.turns))
 	if failure := classifyProjectChatFailure(chatCtx.Err() != nil, tools.failure(), err); failure != projectChatSucceeded {
 		if stream != nil {
 			_ = stream.writeFailure(failure)
 			if failure == projectChatModelFailed {
-				logChatFailure(err)
+				logProjectChatModelFailure(err, model)
 			}
 		} else {
-			writeProjectChatFailure(w, failure, err)
+			writeProjectChatFailure(w, failure, err, model)
 		}
 		return projectChatAnswer{}, false
 	}
@@ -554,7 +577,7 @@ func aiChatToolTimeout(w http.ResponseWriter) {
 }
 
 // writeProjectChatFailure logs and answers a failed chat. Nothing is stored after it.
-func writeProjectChatFailure(w http.ResponseWriter, failure projectChatFailure, chatErr error) {
+func writeProjectChatFailure(w http.ResponseWriter, failure projectChatFailure, chatErr error, model ProjectChatModel) {
 	switch failure {
 	case projectChatToolTimeout:
 		slog.Error("project ai chat failed", "kind", "timeout", "stage", "tool")
@@ -562,9 +585,14 @@ func writeProjectChatFailure(w http.ResponseWriter, failure projectChatFailure, 
 	case projectChatToolFailed:
 		projectChatStorageFailed(w, "tool", chatErr)
 	case projectChatModelFailed:
-		logChatFailure(chatErr)
+		logProjectChatModelFailure(chatErr, model)
 		aiChatFailed(w)
 	}
+}
+
+// logProjectChatModelFailure says which provider and model failed as well.
+func logProjectChatModelFailure(err error, model ProjectChatModel) {
+	logChatFailure(err, "provider", model.Provider, "model", model.Model)
 }
 
 // projectChatStorageFailed answers a repository failure with the fixed 500.

@@ -21,6 +21,9 @@
 
   @if (weeklyRules().length > 0) {
     <section class="weekly-rules" aria-label="週次スプリントルール">
+      @if (trial.active()) {
+        <p class="field-note">お試しでは、自動で作成されません。</p>
+      }
       @for (rule of weeklyRules(); track rule.id) {
         <div class="weekly-rule-row" [class.is-disabled]="!rule.enabled">
           <span class="weekly-rule-name">{{ rule.name }}</span>

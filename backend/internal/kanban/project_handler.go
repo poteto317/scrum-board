@@ -22,7 +22,12 @@ func (h handler) listProjects(w http.ResponseWriter, r *http.Request) {
 	if projects == nil {
 		projects = []Project{}
 	}
-	reply(w, 200, map[string][]Project{"projects": projectsFor(r, projects)})
+	hidden, err := h.hiddenAmong(r, projects)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	reply(w, 200, map[string]any{"projects": projectsFor(r, projects), "hiddenProjectIds": hidden})
 }
 
 // projectsFor fills CanManage for the caller of r.
@@ -141,4 +146,5 @@ func registerProjectRoutes(mux routeRegistrar, h handler) {
 	mux.HandleFunc("PATCH /api/projects/{id}", h.updateProject)
 	mux.HandleFunc("DELETE /api/projects/{id}", h.deleteProject)
 	mux.HandleFunc("PUT /api/projects/order", h.reorderProjects)
+	mux.HandleFunc("PUT /api/projects/{id}/hidden", h.putProjectHidden)
 }

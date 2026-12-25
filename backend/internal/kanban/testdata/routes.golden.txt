@@ -11,6 +11,7 @@ DELETE /api/perf-records/{id}	handler.deletePerfRecord
 DELETE /api/projects/{id}	handler.deleteProject
 DELETE /api/projects/{id}/ai-chat	handler.clearProjectAIChat
 DELETE /api/projects/{id}/ai-conversations/{cid}	handler.deleteProjectAIConversation
+DELETE /api/projects/{id}/invitations/{invitationId}	handler.cancelProjectInvitation
 DELETE /api/projects/{id}/members/{userId}	handler.removeProjectMember
 DELETE /api/recurring-rules/{id}	handler.deleteRecurringRule
 DELETE /api/sprints/{id}	handler.deleteSprint
@@ -25,6 +26,8 @@ GET /api/auth/github/callback	oauthLogin.callback
 GET /api/auth/github/start	oauthLogin.loginStart
 GET /api/auth/google/challenge	handler.googleLoginChallenge
 GET /api/auth/me	handler.me
+GET /api/auth/x/callback	oauthLogin.callback
+GET /api/auth/x/start	oauthLogin.loginStart
 GET /api/backlog	handler.backlog
 GET /api/board	handler.board
 GET /api/board/meta	handler.boardMeta
@@ -35,6 +38,7 @@ GET /api/coverage-records	coverageHandler.listCoverageRecords
 GET /api/coverage-records/{id}	coverageHandler.getCoverageRecord
 GET /api/header-menu	handler.getHeaderMenu
 GET /api/health	inline
+GET /api/invitations	handler.listReceivedInvitations
 GET /api/item-templates	handler.listItemTemplates
 GET /api/item-titles	handler.itemTitles
 GET /api/items/by-number/{number}	handler.getItemByNumber
@@ -54,6 +58,7 @@ GET /api/projects/{id}/ai-chat	handler.latestProjectAIChat
 GET /api/projects/{id}/ai-chat-images/{iid}/content	handler.getProjectAIChatImageContent
 GET /api/projects/{id}/ai-conversations	handler.listProjectAIConversations
 GET /api/projects/{id}/ai-conversations/{cid}	handler.getProjectAIConversation
+GET /api/projects/{id}/invitations	handler.listProjectInvitations
 GET /api/projects/{id}/members	handler.listProjectMembers
 GET /api/public-config	handler.publicConfig
 GET /api/recurring-rules	handler.listRecurringRules
@@ -70,6 +75,7 @@ GET /api/users/me/api-keys	handler.listMyAPIKeys
 GET /api/users/me/apple	oauthLogin.linkStatus
 GET /api/users/me/github	oauthLogin.linkStatus
 GET /api/users/me/google	handler.googleLinkStatus
+GET /api/users/me/x	oauthLogin.linkStatus
 GET /api/weekly-reports	handler.getWeeklyReport
 GET /api/weekly-reports/suggestions	handler.listWeeklyReportSuggestions
 PATCH /api/board/settings	handler.updateBoardSettings
@@ -97,11 +103,14 @@ POST /api/auth/login	handler.login
 POST /api/auth/logout	handler.logout
 POST /api/auth/logout-all	handler.logoutAll
 POST /api/auth/signup	handler.signUp
+POST /api/auth/trial	handler.startTrial
 POST /api/code-line-records	codeLineHandler.createCodeLineRecord
 POST /api/columns	handler.createColumn
 POST /api/command-templates	handler.createCommandTemplate
 POST /api/command-templates/apply-to-all-items	handler.applyCommandTemplatesToAllItems
 POST /api/coverage-records	coverageHandler.createCoverageRecord
+POST /api/invitations/{id}/accept	handler.acceptInvitation
+POST /api/invitations/{id}/decline	handler.declineInvitation
 POST /api/item-search	handler.searchItems
 POST /api/item-templates	handler.createItemTemplate
 POST /api/items	handler.createItem
@@ -120,6 +129,7 @@ POST /api/pr-titles	handler.batchPRTitles
 POST /api/projects	handler.createProject
 POST /api/projects/{id}/ai-chat	handler.postProjectAIChat
 POST /api/projects/{id}/ai-chat-images	handler.createProjectAIChatImage
+POST /api/projects/{id}/invitations	handler.inviteToProject
 POST /api/projects/{id}/members	handler.addProjectMember
 POST /api/recurring-rules	handler.createRecurringRule
 POST /api/recurring/run	handler.runRecurring
@@ -129,12 +139,14 @@ POST /api/sprints/run-weekly	handler.runWeeklySprints
 POST /api/sprints/{id}/activate	handler.activateSprint
 POST /api/sprints/{id}/complete	handler.completeSprint
 POST /api/trash/purge	handler.purgeTrash
+POST /api/trials/purge	handler.purgeTrials
 POST /api/users	handler.createUser
 POST /api/users/me/api-keys	handler.createMyAPIKey
 POST /api/users/me/api-keys/projects/{projectId}	handler.createProjectAPIKey
 POST /api/users/me/apple/start	oauthLogin.linkStart
 POST /api/users/me/github/start	oauthLogin.linkStart
 POST /api/users/me/google	handler.googleLink
+POST /api/users/me/x/start	oauthLogin.linkStart
 PUT /api/ai/credits	handler.putAICredits
 PUT /api/backlog/order	handler.reorderBacklog
 PUT /api/columns/order	handler.reorderColumns
@@ -145,5 +157,6 @@ PUT /api/items/by-number/{number}/command-templates	handler.replaceItemCommandTe
 PUT /api/items/order	handler.reorderItems
 PUT /api/list-filter	handler.putListFilter
 PUT /api/projects/order	handler.reorderProjects
+PUT /api/projects/{id}/hidden	handler.putProjectHidden
 PUT /api/sprints/{id}/items	handler.replaceSprintItems
 PUT /api/weekly-reports	handler.putWeeklyReport

@@ -15,7 +15,7 @@ import (
 func admissionHandler(lim AIRateLimiter) handler {
 	return handler{
 		repo:           fresh(),
-		projectChatter: &fakeProjectChatter{fn: answers("ok", 1, 1)},
+		projectModels: projectChatModels{{Provider: AIProviderClaude, Model: "claude-test", Chatter: &fakeProjectChatter{fn: answers("ok", 1, 1)}}},
 		projectChats:   newInFlight[int64](),
 		slots:          make(chan struct{}, 1),
 		rateLimiter:    lim,
@@ -32,7 +32,7 @@ func TestAdmitProjectChatHoldsAndReleasesEverything(t *testing.T) {
 	lim := &countingAIRateLimiter{allow: true}
 	h := admissionHandler(lim)
 	w := httptest.NewRecorder()
-	a, ok := h.admitProjectChat(w, admissionRequest(7), 7)
+	a, ok := h.admitProjectChat(w, admissionRequest(7), 7, "")
 	if !ok || a == nil {
 		t.Fatalf("admitted=%v body=%s", ok, w.Body.String())
 	}
@@ -58,7 +58,7 @@ func TestAdmitProjectChatHoldsAndReleasesEverything(t *testing.T) {
 func TestAdmitProjectChatKeepsTheReservationOnceTheModelIsCalled(t *testing.T) {
 	lim := &countingAIRateLimiter{allow: true}
 	h := admissionHandler(lim)
-	a, ok := h.admitProjectChat(httptest.NewRecorder(), admissionRequest(7), 7)
+	a, ok := h.admitProjectChat(httptest.NewRecorder(), admissionRequest(7), 7, "")
 	if !ok {
 		t.Fatal("not admitted")
 	}
@@ -77,9 +77,9 @@ func TestAdmitProjectChatRejectionsHoldNothing(t *testing.T) {
 	t.Run("not configured", func(t *testing.T) {
 		lim := &countingAIRateLimiter{allow: true}
 		h := admissionHandler(lim)
-		h.projectChatter = nil
+		h.projectModels = nil
 		w := httptest.NewRecorder()
-		if _, ok := h.admitProjectChat(w, admissionRequest(7), 7); ok || w.Code != 503 || decodeError(t, w).Code != "ai_not_configured" {
+		if _, ok := h.admitProjectChat(w, admissionRequest(7), 7, ""); ok || w.Code != 503 || decodeError(t, w).Code != "ai_not_configured" {
 			t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
 		}
 		if tries, _ := lim.counts(); tries != 0 || len(h.slots) != 0 || !h.projectChats.begin(7) {
@@ -91,7 +91,7 @@ func TestAdmitProjectChatRejectionsHoldNothing(t *testing.T) {
 		h := admissionHandler(lim)
 		h.projectChats.begin(7)
 		w := httptest.NewRecorder()
-		if _, ok := h.admitProjectChat(w, admissionRequest(7), 7); ok || w.Code != 429 || decodeError(t, w).Code != "ai_busy" {
+		if _, ok := h.admitProjectChat(w, admissionRequest(7), 7, ""); ok || w.Code != 429 || decodeError(t, w).Code != "ai_busy" {
 			t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
 		}
 		if tries, _ := lim.counts(); tries != 0 || len(h.slots) != 0 {
@@ -105,7 +105,7 @@ func TestAdmitProjectChatRejectionsHoldNothing(t *testing.T) {
 		lim := &countingAIRateLimiter{allow: false}
 		h := admissionHandler(lim)
 		w := httptest.NewRecorder()
-		if _, ok := h.admitProjectChat(w, admissionRequest(7), 7); ok || w.Code != 429 || decodeError(t, w).Code != "ai_rate_limit" {
+		if _, ok := h.admitProjectChat(w, admissionRequest(7), 7, ""); ok || w.Code != 429 || decodeError(t, w).Code != "ai_rate_limit" {
 			t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
 		}
 		if tries, releases := lim.counts(); tries != 1 || releases != 0 || len(h.slots) != 0 || !h.projectChats.begin(7) {
@@ -117,7 +117,7 @@ func TestAdmitProjectChatRejectionsHoldNothing(t *testing.T) {
 		h := admissionHandler(lim)
 		h.slots <- struct{}{}
 		w := httptest.NewRecorder()
-		if _, ok := h.admitProjectChat(w, admissionRequest(7), 7); ok || w.Code != 429 || decodeError(t, w).Code != "ai_busy" {
+		if _, ok := h.admitProjectChat(w, admissionRequest(7), 7, ""); ok || w.Code != 429 || decodeError(t, w).Code != "ai_busy" {
 			t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
 		}
 		if tries, releases := lim.counts(); tries != 1 || releases != 1 {
@@ -241,7 +241,7 @@ func TestWriteProjectChatFailure(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			logs := captureLogs(t)
 			w := httptest.NewRecorder()
-			writeProjectChatFailure(w, tc.failure, chatErr)
+			writeProjectChatFailure(w, tc.failure, chatErr, ProjectChatModel{})
 			if e := decodeError(t, w); w.Code != tc.status || e.Code != tc.code || e.Message != tc.message {
 				t.Fatalf("failure %d: status=%d body=%s", tc.failure, w.Code, w.Body.String())
 			}
@@ -251,7 +251,7 @@ func TestWriteProjectChatFailure(t *testing.T) {
 		})
 	}
 	w := httptest.NewRecorder()
-	if writeProjectChatFailure(w, projectChatSucceeded, nil); w.Body.Len() != 0 {
+	if writeProjectChatFailure(w, projectChatSucceeded, nil, ProjectChatModel{}); w.Body.Len() != 0 {
 		t.Fatalf("success must not be answered here: %s", w.Body.String())
 	}
 }

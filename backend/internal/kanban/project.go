@@ -397,23 +397,32 @@ func (r MySQLRepository) DeleteProject(ctx context.Context, id int64) error {
 	if err = assertProjectDeletable(ctx, tx, id); err != nil {
 		return err
 	}
-	if err = deleteRoadmapForProjectTx(ctx, tx, id); err != nil {
+	if err = deleteProjectRowsTx(ctx, tx, id); err != nil {
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, `DELETE FROM item_templates WHERE project_id=?`, id); err != nil {
+	return tx.Commit()
+}
+
+// deleteProjectRowsTx deletes a project without items and what belongs to it. The caller holds the
+// columns (lockColumnRows).
+func deleteProjectRowsTx(ctx context.Context, tx *sql.Tx, id int64) error {
+	if err := deleteRoadmapForProjectTx(ctx, tx, id); err != nil {
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, `DELETE FROM sprints WHERE project_id=?`, id); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM item_templates WHERE project_id=?`, id); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM sprints WHERE project_id=?`, id); err != nil {
 		return err
 	}
 	// Sequence FK blocks project DELETE; remove the per-project counter first.
-	if _, err = tx.ExecContext(ctx, `DELETE FROM item_number_sequence WHERE project_id=?`, id); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM item_number_sequence WHERE project_id=?`, id); err != nil {
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, `DELETE FROM projects WHERE id=?`, id); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM projects WHERE id=?`, id); err != nil {
 		return dbError(err)
 	}
-	return tx.Commit()
+	return nil
 }
 
 // assertProjectDeletable locks project rows and returns ErrNotFound / ErrProjectConflict.
@@ -422,7 +431,6 @@ func assertProjectDeletable(ctx context.Context, tx *sql.Tx, id int64) error {
 	if err != nil {
 		return err
 	}
-	var ids []int64
 	found := false
 	for rows.Next() {
 		var pid int64
@@ -433,7 +441,6 @@ func assertProjectDeletable(ctx context.Context, tx *sql.Tx, id int64) error {
 		if pid == id {
 			found = true
 		}
-		ids = append(ids, pid)
 	}
 	if err = rows.Err(); err != nil {
 		rows.Close()
@@ -447,7 +454,14 @@ func assertProjectDeletable(ctx context.Context, tx *sql.Tx, id int64) error {
 	if err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM items WHERE project_id=?`, id).Scan(&items); err != nil {
 		return err
 	}
-	if items > 0 || len(ids) <= 1 {
+	// The projects of trials do not count: an admin would be left with none in sight.
+	var others int
+	if err = tx.QueryRowContext(ctx, `
+SELECT COUNT(*) FROM projects p
+ WHERE p.id <> ? AND NOT `+trialUserSQL("p.created_by_user_id"), id).Scan(&others); err != nil {
+		return err
+	}
+	if items > 0 || others == 0 {
 		return ErrProjectConflict
 	}
 	return nil

@@ -14,9 +14,7 @@ func (m *memoryRepo) CountUsers(context.Context) (int64, error) {
 }
 
 func (m *memoryRepo) ListUsers(context.Context) ([]User, error) {
-	out := make([]User, len(m.users))
-	copy(out, m.users)
-	return out, nil
+	return slices.DeleteFunc(slices.Clone(m.users), func(u User) bool { return u.Trial != nil }), nil
 }
 
 func (m *memoryRepo) GetUser(_ context.Context, id int64) (User, error) {
@@ -82,21 +80,22 @@ func (m *memoryRepo) CreateUser(_ context.Context, in UserCreateInput) (User, er
 }
 
 type memorySignUp struct {
+	userID   int64
 	ipBucket string
 	at       time.Time
 }
 
-func (m *memoryRepo) SignUpUser(ctx context.Context, in UserCreateInput, ipBucket string, quota SignUpQuota, now time.Time) (User, error) {
+func (m *memoryRepo) SignUpUser(ctx context.Context, in UserCreateInput, ipBucket string, quota AccountQuota, now time.Time) (User, error) {
 	total, fromNetwork := 0, 0
 	for _, s := range m.signups {
-		if s.at.After(signUpWindowStart(now)) {
+		if s.at.After(accountQuotaStart(now)) {
 			total++
 			if s.ipBucket == ipBucket {
 				fromNetwork++
 			}
 		}
 	}
-	if err := quota.check(fromNetwork, total); err != nil {
+	if err := signUpLedger.fits(quota, fromNetwork, total); err != nil {
 		return User{}, err
 	}
 	var names []string
@@ -109,9 +108,13 @@ func (m *memoryRepo) SignUpUser(ctx context.Context, in UserCreateInput, ipBucke
 	in.Role = RoleMember
 	u, err := m.CreateUser(ctx, in)
 	if err == nil {
-		m.signups = append(m.signups, memorySignUp{ipBucket, now})
+		m.signups = append(m.signups, memorySignUp{u.ID, ipBucket, now})
 	}
 	return u, err
+}
+
+func (m *memoryRepo) SignedUpThemselves(_ context.Context, userID int64) (bool, error) {
+	return slices.ContainsFunc(m.signups, func(s memorySignUp) bool { return s.userID == userID }), m.signedUpErr
 }
 
 func (m *memoryRepo) ChangeOwnPassword(ctx context.Context, userID int64, currentPassword, newPassword string, now time.Time) (User, error) {
@@ -156,7 +159,7 @@ func (m *memoryRepo) UpdateUser(ctx context.Context, id int64, patch UserPatch, 
 			break
 		}
 	}
-	if idx < 0 {
+	if idx < 0 || cur.Trial != nil {
 		return User{}, ErrNotFound
 	}
 	next := cur
@@ -293,10 +296,10 @@ func (m *memoryRepo) UserBySessionID(_ context.Context, sessionID string, now ti
 	}
 	for _, u := range m.users {
 		if u.ID == s.UserID {
-			if u.Disabled {
+			if u.Disabled || (u.Trial != nil && u.Trial.ended(now)) {
 				return User{}, ErrUnauthorized
 			}
-			return m.withMemberProjects(u), nil
+			return m.withProjectAccess(u), nil
 		}
 	}
 	return User{}, ErrUnauthorized
@@ -386,7 +389,7 @@ func (m *memoryRepo) UserByAPIKeyHash(_ context.Context, keyHash string) (User, 
 		}
 		for _, u := range m.users {
 			if u.ID == k.UserID {
-				u = m.withMemberProjects(u)
+				u = m.withProjectAccess(u)
 				if k.ProjectID != 0 && !u.canAccessProject(k.ProjectID) {
 					return User{}, APIKey{}, ErrUnauthorized
 				}

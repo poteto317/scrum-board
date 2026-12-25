@@ -10,6 +10,8 @@ export type UserPublic = {
   role?: UserRole;
   disabled: boolean;
   passwordExpired?: boolean;
+  /** お試しの一時アカウントが消える時刻（RFC 3339）。お試しの人だけに届く */
+  trialEndsAt?: string;
 };
 
 /** Same-origin relative path only; rejects protocol-relative and absolute URLs. */

@@ -113,7 +113,7 @@ export type AIUsage = {
   configured: boolean;
 };
 
-/** 呼び出したユーザーの、今日の件数（1 種類分） */
+/** 1 日の上限と、今日の件数（呼び出した人の 1 種類分か、会員登録した人とお試しの合計） */
 export type AIDailyQuota = { limit: number; used: number; remaining: number };
 
 /** 今日の残り。上限の無い種類は null。resetAt は、使った件数が 0 に戻る時刻 */
@@ -121,7 +121,14 @@ export type AIDaily = {
   resetAt: string;
   chat: AIDailyQuota | null;
   format: AIDailyQuota | null;
+  /** 会員登録した人とお試しの人の、合計の上限に達したか。前の版のサーバーの応答には無い */
+  sharedUsedUp?: boolean;
 };
+
+/** どの会社の AI に聞くか */
+export type AIProvider = 'claude' | 'openai';
+
+export type AIChatModel = { provider: AIProvider; model: string };
 
 export type AICredits = {
   limitTokens: number | null;
@@ -130,9 +137,16 @@ export type AICredits = {
   unlimited: boolean;
   approximate: boolean;
   period: string;
+  /** どれかの AI に聞けるか */
   configured: boolean;
+  /** 「AIに聞く」で選べるもの。先頭が既定。前の版のサーバーの応答には無い */
+  chatModels?: AIChatModel[];
+  /** 校正と AI での起票が使えるか。前の版のサーバーの応答には無い */
+  formatConfigured?: boolean;
   /** 1 日の上限が掛からない人は null。前の版のサーバーの応答には無い */
   daily?: AIDaily | null;
+  /** 会員登録した人とお試しの人の、今日の合計。管理者以外は null。前の版のサーバーの応答には無い */
+  selfSignUpDaily?: AIDailyQuota | null;
 };
 
 export function aiApi(http: HttpClient) {
@@ -175,6 +189,7 @@ export function aiApi(http: HttpClient) {
      * focusItemNumber はアイテム詳細から送るときだけ付ける。
      * replaceFromMessageId は直前 user メッセージの編集再送信時だけ付ける（conversation は ID 必須）。
      * crossProjectSearch は常に boolean で送る（サーバがツール範囲の正とする）。
+     * provider は聞く AI。付けなければサーバーの既定。
      */
     postProjectAIChat(
       projectId: number,
@@ -184,6 +199,7 @@ export function aiApi(http: HttpClient) {
       replaceFromMessageId?: number,
       crossProjectSearch = false,
       imageIds?: number[],
+      provider?: AIProvider,
     ) {
       const body = buildProjectAIChatPostBody(
         message,
@@ -192,6 +208,7 @@ export function aiApi(http: HttpClient) {
         replaceFromMessageId,
         crossProjectSearch,
         imageIds,
+        provider,
       );
       return http.post<ProjectAIChatPostResponse>(`/api/projects/${projectId}/ai-chat`, body);
     },
@@ -206,6 +223,7 @@ export function aiApi(http: HttpClient) {
       crossProjectSearch = false,
       signal?: AbortSignal,
       imageIds?: number[],
+      provider?: AIProvider,
     ) {
       const body = buildProjectAIChatPostBody(
         message,
@@ -214,6 +232,7 @@ export function aiApi(http: HttpClient) {
         replaceFromMessageId,
         crossProjectSearch,
         imageIds,
+        provider,
       );
       return postProjectAIChatStream(projectId, body, handlers, signal);
     },

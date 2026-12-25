@@ -44,13 +44,7 @@ func (h handler) batchLinkPreviews(w http.ResponseWriter, r *http.Request) {
 		keys = append(keys, key)
 	}
 	previews := make(map[string]linkPreviewEntry, len(keys))
-	if h.linkPreviewResolver == nil {
-		for _, k := range keys {
-			previews[k] = linkPreviewEntry{OK: false}
-		}
-		reply(w, 200, map[string]map[string]linkPreviewEntry{"previews": previews})
-		return
-	}
+	source := h.linkPreviewsFor(r)
 	type result struct {
 		url   string
 		title string
@@ -62,7 +56,7 @@ func (h handler) batchLinkPreviews(w http.ResponseWriter, r *http.Request) {
 		wg.Add(1)
 		go func(pageURL string) {
 			defer wg.Done()
-			title, ok := h.linkPreviewResolver.Resolve(r.Context(), pageURL)
+			title, ok := source.title(r.Context(), pageURL)
 			ch <- result{url: pageURL, title: title, ok: ok}
 		}(k)
 	}

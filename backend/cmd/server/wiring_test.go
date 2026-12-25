@@ -64,6 +64,8 @@ func (r *smallRepo) ReleaseAIDailyUse(context.Context, int64, kanban.AIDailyKind
 	return nil
 }
 
+func (r *smallRepo) SharedAIUses(context.Context, string) (int, error) { return 0, nil }
+
 func (r *smallRepo) AIDailyUses(context.Context, int64, string) (map[kanban.AIDailyKind]int, error) {
 	return nil, nil
 }
@@ -124,6 +126,8 @@ func (r *smallRepo) UserByAPIKeyHash(context.Context, string) (kanban.User, kanb
 func (r *smallRepo) TouchAPIKeyLastUsed(context.Context, int64, time.Time) error {
 	return nil
 }
+
+func (r *smallRepo) ListHiddenProjectIDs(context.Context) ([]int64, error) { return nil, nil }
 
 // ListProjects records the request deadline that the project routes see.
 func (r *smallRepo) ListProjects(ctx context.Context) ([]kanban.Project, error) {
@@ -921,6 +925,33 @@ func TestBuildHandlerAppleLogin(t *testing.T) {
 	}
 }
 
+func TestBuildHandlerXLogin(t *testing.T) {
+	for _, tc := range []struct {
+		id, secret string
+		on         bool
+	}{{"the-id", "the-secret", true}, {"the-id", "", false}, {"", "the-secret", false}} {
+		env := map[string]string{
+			"X_LOGIN_CLIENT_ID": tc.id, "X_LOGIN_CLIENT_SECRET": tc.secret, "PUBLIC_ORIGIN": "https://board.example",
+		}
+		h := buildHandler(&smallRepo{}, func(k string) string { return env[k] })
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", "/api/public-config", nil))
+		if strings.Contains(w.Body.String(), `"xLogin":true`) != tc.on {
+			t.Fatal(tc, w.Body)
+		}
+		if !tc.on {
+			continue
+		}
+		// The browser gets the ID, never the secret.
+		w = httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", "/api/auth/x/start", nil))
+		to := w.Header().Get("Location")
+		if !strings.Contains(to, "client_id=the-id&") || strings.Contains(to, "the-secret") {
+			t.Fatal(to)
+		}
+	}
+}
+
 func TestBuildHandlerSignUp(t *testing.T) {
 	firebase := map[string]string{"FIREBASE_API_KEY": "k", "FIREBASE_AUTH_DOMAIN": "d", "FIREBASE_PROJECT_ID": "p"}
 	for name, tc := range map[string]struct {
@@ -960,6 +991,37 @@ func TestBuildHandlerSignUp(t *testing.T) {
 			}
 			if got := strings.Contains(log.String(), "SIGNUP_ENABLED ignored"); got != tc.firebase {
 				t.Errorf("warned: %v, log %s", got, &log)
+			}
+		})
+	}
+}
+
+func TestBuildHandlerTrial(t *testing.T) {
+	for name, tc := range map[string]struct {
+		env  map[string]string
+		open bool
+	}{
+		"off by default": {},
+		"on":             {map[string]string{"TRIAL_ENABLED": "true"}, true},
+		"with Firebase":  {map[string]string{"TRIAL_ENABLED": "true", "FIREBASE_API_KEY": "k", "FIREBASE_AUTH_DOMAIN": "d", "FIREBASE_PROJECT_ID": "p"}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := buildHandler(&smallRepo{}, func(k string) string { return tc.env[k] })
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, httptest.NewRequest("GET", "/api/public-config", nil))
+			if got := strings.Contains(w.Body.String(), `"trial":true`); got != tc.open {
+				t.Errorf("public config: %s", w.Body)
+			}
+			w = httptest.NewRecorder()
+			r := httptest.NewRequest("POST", "/api/auth/trial", strings.NewReader(`{"x":1}`))
+			r.Header.Set("Content-Type", "application/json")
+			h.ServeHTTP(w, r)
+			want := http.StatusForbidden
+			if tc.open {
+				want = http.StatusBadRequest
+			}
+			if w.Code != want {
+				t.Errorf("starting a trial answers %d, want %d", w.Code, want)
 			}
 		})
 	}

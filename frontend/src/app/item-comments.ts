@@ -43,6 +43,7 @@ import {
   pasteLinkOverSelection,
 } from './paste-content';
 import { prepareAttachmentUploads } from './prepare-attachment-uploads';
+import { TRIAL_NO_FILES, Trial } from './trial';
 import { uploadImagesInOrder } from './upload-images-in-order';
 import { scopedProjectId } from './api-query';
 
@@ -123,6 +124,7 @@ export class ItemComments implements OnChanges {
   @Input() readOnly = false;
   private readonly api = inject(Api);
   private readonly authSession = inject(AuthSession);
+  protected readonly trial = inject(Trial);
   private readonly destroyRef = inject(DestroyRef);
   private readonly draftImage = viewChild<ElementRef<HTMLInputElement>>('draftImage');
   private readonly editBodyArea = viewChild<ElementRef<HTMLTextAreaElement>>('editBodyArea');
@@ -393,6 +395,10 @@ export class ItemComments implements OnChanges {
   uploadDraftImages(files: readonly File[], at?: { start: number; end: number }): Promise<void> {
     // 投稿の応答を待つ間に入れると、投稿の成功で空になった下書きへ画像だけが入る。
     if (this.readOnly || this.posting() || this.number <= 0) return Promise.resolve();
+    if (this.trial.active()) {
+      this.actionError.set(TRIAL_NO_FILES);
+      return Promise.resolve();
+    }
     if (this.imageBusy() || this.uploadGuard) {
       // 黙って捨てない（アップロード・削除のどちらの間でも伝える）。
       this.actionError.set(ATTACHMENT_IMAGE_BUSY_HINT);

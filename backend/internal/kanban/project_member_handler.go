@@ -10,9 +10,10 @@ const (
 	memberAddsPerHour = 30
 
 	msgMemberManageForbidden = "参加者を変更できるのは、プロジェクトの作成者と管理者だけです。"
+	msgMemberAddIsInvite     = "参加者の追加は、招待に変わりました。画面を再読み込みしてください。"
 	msgMemberNotFound        = "参加者が見つかりません。"
 	msgMemberIsCreator       = "プロジェクトの作成者は、参加者から外せません。"
-	msgMemberAddLimit        = "参加者の追加が多すぎます。時間をおいて再試行してください。"
+	msgMemberAddLimit        = "参加者の追加と招待が多すぎます。時間をおいて再試行してください。"
 	msgMemberLoginRequired   = "追加する人のログイン名を入力してください。"
 )
 
@@ -80,6 +81,8 @@ func (h handler) listProjectMembers(w http.ResponseWriter, r *http.Request) {
 	reply(w, 200, map[string][]projectMember{"members": members})
 }
 
+// addProjectMember adds a member at once, which only admins may do: it tells whether a login name exists,
+// and asks nobody. The creator invites (inviteToProject).
 func (h handler) addProjectMember(w http.ResponseWriter, r *http.Request) {
 	id, ok := projectPathID(w, r)
 	if !ok {
@@ -87,6 +90,10 @@ func (h handler) addProjectMember(w http.ResponseWriter, r *http.Request) {
 	}
 	p, actor, ok := h.requireProjectManager(w, r, id, msgMemberManageForbidden)
 	if !ok {
+		return
+	}
+	if actor.Role != RoleAdmin { // also tells those who still have the old page open
+		reply(w, 403, map[string]string{"message": msgMemberAddIsInvite})
 		return
 	}
 	var in struct {
@@ -110,6 +117,10 @@ func (h handler) addProjectMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	added, err := h.repo.AddProjectMember(r.Context(), id, user.ID)
+	if errors.Is(err, ErrNotFound) { // a trial, or the user or the project is gone
+		failNotFound(w, err, "ユーザーが見つかりません。")
+		return
+	}
 	if err != nil {
 		failProject(w, err)
 		return

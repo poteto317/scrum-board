@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { AI_EXHAUSTED_MESSAGE, AI_UNCONFIGURED_MESSAGE } from './ai-unavailable-copy';
+import {
+  AI_EXHAUSTED_MEMBER_MESSAGE,
+  AI_EXHAUSTED_MESSAGE,
+  AI_UNCONFIGURED_MESSAGE,
+} from './ai-unavailable-copy';
 import { COMMENT_BODY_MAX } from './item-comments';
 import {
   AI_CHAT_MESSAGE_MAX,
@@ -93,9 +97,12 @@ describe('project-ai-chat-rules', () => {
 
   describe('blockedReasonMessage', () => {
     it('maps each reason to its message and nothing to an empty string', () => {
-      expect(blockedReasonMessage('unconfigured')).toBe(AI_UNCONFIGURED_MESSAGE);
-      expect(blockedReasonMessage('exhausted')).toBe(AI_EXHAUSTED_MESSAGE);
-      expect(blockedReasonMessage(null)).toBe('');
+      for (const isAdmin of [true, false]) {
+        expect(blockedReasonMessage('unconfigured', isAdmin)).toBe(AI_UNCONFIGURED_MESSAGE);
+        expect(blockedReasonMessage(null, isAdmin)).toBe('');
+      }
+      expect(blockedReasonMessage('exhausted', true)).toBe(AI_EXHAUSTED_MESSAGE);
+      expect(blockedReasonMessage('exhausted', false)).toBe(AI_EXHAUSTED_MEMBER_MESSAGE);
     });
   });
 });

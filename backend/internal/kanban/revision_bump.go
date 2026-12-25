@@ -19,6 +19,9 @@ import (
 var revisionBumpExclusions = []string{
 	"POST /api/items/proofread", "POST /api/item-search", "POST /api/pr-titles", "POST /api/link-previews",
 	"POST /api/auth/google", "POST /api/users/me/google", "POST /api/users/me/github/start", "POST /api/users/me/apple/start",
+	"POST /api/users/me/x/start",
+	// a trial sees only its own data, and nobody else sees that
+	"POST /api/auth/trial", "POST /api/trials/purge",
 	"POST /api/auth/signup", "POST /api/auth/login", "POST /api/auth/firebase", "POST /api/auth/logout",
 	"POST /api/auth/logout-all", "POST /api/auth/change-password", "POST /api/sessions/purge",
 	"POST /api/projects/{id}/ai-chat", "DELETE /api/projects/{id}/ai-chat",
@@ -26,7 +29,7 @@ var revisionBumpExclusions = []string{
 	"POST /api/items/by-number/{number}/ai-chat", "DELETE /api/items/by-number/{number}/ai-chat",
 	"POST /api/ai-chat-images/purge",
 	// per-user and per-project settings, read back only by their own GETs
-	"PUT /api/header-menu", "PUT /api/list-filter", "PUT /api/weekly-reports",
+	"PUT /api/header-menu", "PUT /api/list-filter", "PUT /api/weekly-reports", "PUT /api/projects/{id}/hidden",
 	// measurement records
 	"POST /api/perf-records", "DELETE /api/perf-records/{id}",
 	"POST /api/coverage-records", "DELETE /api/coverage-records/{id}",

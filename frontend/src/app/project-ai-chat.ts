@@ -24,6 +24,7 @@ import { isSameItem, type AiChatFocusItem } from './ai-chat-target';
 import {
   Api,
   AICredits,
+  AIProvider,
   ConversationRef,
   ProjectAIChatPostResponse,
   ProjectAIConversation,
@@ -35,7 +36,8 @@ import { errorMessage, isNotFound } from './api-error';
 import { AuthSession } from './auth-session';
 import { ProjectSession } from './project-session';
 import { blockedReason, isComposeBlocked, isLowRemaining } from './ai-credits-state';
-import { dailyQuotaMessage, isDailyLimitError, isDailyQuotaUsedUp } from './ai-daily-quota';
+import { TRIAL_NO_FILES, Trial } from './trial';
+import { dailyLimitOf, dailyQuotaMessage, isDailyQuotaUsedUp } from './ai-daily-quota';
 import { AI_LOW_REMAINING_MESSAGE } from './ai-unavailable-copy';
 import {
   isAiChatAttachableType,
@@ -67,6 +69,8 @@ import {
   PROJECT_AI_NEW_CONVERSATION_LABEL,
   PROJECT_AI_QUEUED_SEND_DROPPED_BLOCKED,
   PROJECT_AI_QUEUED_SEND_DROPPED_SWITCH,
+  PROJECT_AI_TODO_NO_PROOFREAD_HINT,
+  PROJECT_AI_TODO_PROOFREAD_HINT,
   applyCommentConfirm,
   applyDescriptionConfirm,
   droppedAttachmentsMessage,
@@ -105,6 +109,8 @@ import {
   readCrossProjectSearch,
   writeCrossProjectSearch,
 } from './project-ai-chat-cross-project-prefs';
+import { chatModelLabel, providerNotice } from './project-ai-chat-provider-copy';
+import { ProjectAiProviderChoice } from './project-ai-chat-provider-choice';
 import { readAiChatReopenMode } from './project-ai-chat-reopen-prefs';
 import {
   STREAMING_ASSISTANT_MESSAGE_ID,
@@ -120,6 +126,8 @@ type QueuedSend = {
   conversation: ConversationRef;
   sentTo: number | null;
   replaceFrom: number | null;
+  /** 押したときに選んでいた AI。待っている間に選び直しても変えない */
+  provider: AIProvider | null;
   scope: ChatScope;
 };
 
@@ -150,6 +158,7 @@ export class ProjectAiChat implements OnChanges {
   private readonly injector = inject(Injector);
   private readonly auth = inject(AuthSession);
   private readonly projectSession = inject(ProjectSession);
+  protected readonly trial = inject(Trial);
   private readonly inputRef = viewChild<ElementRef<HTMLTextAreaElement>>('messageInput');
   private readonly messageList = viewChild<ElementRef<HTMLElement>>('messageList');
   private readonly proposalCards = viewChildren(ProjectAiProposalCard);
@@ -206,6 +215,16 @@ export class ProjectAiChat implements OnChanges {
   readonly deleting = signal(false);
   readonly credits = signal<AICredits | null>(null);
   readonly creditsLoading = signal(false);
+  /** 使う AI の選択 */
+  readonly aiChoice = new ProjectAiProviderChoice(() => {
+    const credits = this.credits();
+    // 一覧を返さない前の版のサーバーは provider を受け付けない。空の一覧にして、付けずに送る
+    return credits ? (credits.chatModels ?? []) : undefined;
+  });
+  /** 送り先の案内。Todo の作成では AI に聞かないので出さない */
+  readonly providerNotice = computed(() =>
+    this.todoMode() ? '' : providerNotice(this.aiChoice.resolved()),
+  );
   private todoRequest?: Subscription;
   readonly todoMode = signal(false);
   readonly creatingTodo = signal(false);
@@ -227,18 +246,28 @@ export class ProjectAiChat implements OnChanges {
   readonly composeBlocked = computed(() => isComposeBlocked(this.credits()));
   readonly lowRemaining = computed(() => isLowRemaining(this.credits()));
   readonly blockReason = computed(() => blockedReason(this.credits()));
+  /** サーバーが校正できるか。分からないときは、できるものとして頼む */
+  private readonly canProofread = computed(() => this.credits()?.formatConfigured !== false);
   /** 今日の残り（1 人ごとの上限）。使えない理由を別に出しているときは出さない */
   readonly dailyMessage = computed(() =>
-    this.blockReason()
+    this.blockReason() || (this.todoMode() && !this.canProofread())
       ? ''
       : dailyQuotaMessage(this.credits()?.daily, this.todoMode() ? 'format' : 'chat'),
   );
-  /** Todo の作成で、AI が校正することを案内するか（残りが無いときは dailyMessage が原文で作ると伝える） */
-  readonly showProofreadHint = computed(
+  /** Todo の作成で、AI が校正するかの案内（残りが無いときは dailyMessage が原文で作ると伝える） */
+  readonly proofreadHint = computed(() => {
+    if (!this.todoMode() || this.creatingTodo()) return '';
+    if (!this.canProofread()) return PROJECT_AI_TODO_NO_PROOFREAD_HINT;
+    return this.blockReason() || !isDailyQuotaUsedUp(this.credits()?.daily, 'format')
+      ? PROJECT_AI_TODO_PROOFREAD_HINT
+      : '';
+  });
+  /** 入力欄の説明にする案内の id */
+  readonly inputDescribedBy = computed(
     () =>
-      this.todoMode() &&
-      !this.creatingTodo() &&
-      (!!this.blockReason() || !isDailyQuotaUsedUp(this.credits()?.daily, 'format')),
+      [this.providerNotice() && 'ai-chat-provider', this.dailyMessage() && 'ai-chat-daily']
+        .filter(Boolean)
+        .join(' ') || null,
   );
   /** 表示中の会話が決まっているか（決まるまでは送れない） */
   readonly settled = computed(() =>
@@ -284,7 +313,11 @@ export class ProjectAiChat implements OnChanges {
       historyOpen: this.historyOpen(),
     }),
   );
-  readonly blockedMessage = computed(() => blockedReasonMessage(this.blockReason()));
+  /** 上限を変えられる人か。上限に達したときの文と、「設定を開く」を出すかを決める */
+  readonly isAdmin = computed(() => this.auth.isAdmin());
+  readonly blockedMessage = computed(() =>
+    blockedReasonMessage(this.blockReason(), this.isAdmin()),
+  );
   /** 編集できる直前の user メッセージ（表示条件を満たすときだけ。送信中は出さない） */
   readonly lastEditableUserMessage = computed(() => {
     if (this.todoMode() || !this.settled() || this.composeInactive() || this.sending()) return null;
@@ -300,6 +333,7 @@ export class ProjectAiChat implements OnChanges {
   readonly emptyMessage = PROJECT_AI_CHAT_EMPTY_MESSAGE;
   readonly sendingMessage = PROJECT_AI_CHAT_SENDING_MESSAGE;
   readonly queuedCountMessage = queuedSendCountMessage;
+  readonly chatModelLabel = chatModelLabel;
   readonly conversationsEmptyMessage = PROJECT_AI_CONVERSATIONS_EMPTY_MESSAGE;
   readonly newConversationLabel = PROJECT_AI_NEW_CONVERSATION_LABEL;
   readonly conversationUpdatedLabel = conversationUpdatedLabel;
@@ -378,6 +412,7 @@ export class ProjectAiChat implements OnChanges {
     this.undoAvailable.set(false);
     this.credits.set(null);
     this.creditsLoading.set(false);
+    this.aiChoice.load(this.currentUserId());
     if (this.currentUserId() == null) {
       // ログアウト後は誰の履歴でもないので読まない
       this.generation++;
@@ -677,6 +712,10 @@ export class ProjectAiChat implements OnChanges {
 
   private attachImages(files: readonly File[]): Promise<void> {
     if (this.editing()) return Promise.resolve();
+    if (this.trial.active()) {
+      this.error.set(TRIAL_NO_FILES);
+      return Promise.resolve();
+    }
     if (this.composeInactive() || this.imageBusy()) {
       this.error.set(AI_CHAT_IMAGE_BUSY_HINT);
       return Promise.resolve();
@@ -785,16 +824,16 @@ export class ProjectAiChat implements OnChanges {
     this.error.set('');
     const imageIds = this.pendingImages().map((img) => img.id);
     this.todoRequest = createChatTodoWithImages(
-      this.api, scope.projectId, text, imageIds, isCurrent,
+      this.api, scope.projectId, text, imageIds, isCurrent, this.canProofread(),
     ).subscribe({
-      next: ({ item, failed, ...proofread }) => {
+      next: ({ item, failed, reason, ...proofread }) => {
         if (!isCurrent()) return;
         this.creatingTodo.set(false);
         this.draft.set('');
         this.clearPendingImages();
         this.todoMode.set(false);
-        this.error.set(attachImagesFailureMessage(failed, imageIds.length));
-        this.todoNotice.set(todoCreatedMessage(item.number, proofread));
+        this.error.set(attachImagesFailureMessage(failed, imageIds.length, reason));
+        this.todoNotice.set(todoCreatedMessage(item.number, proofread, this.trial.active()));
         this.loadCredits(scope, { keep: true });
       },
       error: (err) => {
@@ -839,6 +878,7 @@ export class ProjectAiChat implements OnChanges {
       conversation: target.conversation,
       sentTo: target.sentTo,
       replaceFrom: target.replaceFrom,
+      provider: this.aiChoice.provider(),
       scope: this.scope(),
     };
     // Accept immediately: clear compose so the next message can be typed (#245).
@@ -992,7 +1032,7 @@ export class ProjectAiChat implements OnChanges {
             this.restorePreStreamMessages();
             this.onSendFailed(job.sentTo, err);
             this.loadCredits(scope, { keep: true });
-            if (isDailyLimitError(err) && sameConversation(job.sentTo, this.conversationId())) {
+            if (dailyLimitOf(err) && sameConversation(job.sentTo, this.conversationId())) {
               this.restoreRefused(job);
               return;
             }
@@ -1010,6 +1050,7 @@ export class ProjectAiChat implements OnChanges {
         cross,
         abort.signal,
         job.imageIds,
+        job.provider ?? undefined,
       )
       .finally(() => {
         if (this.sendAbort === abort) this.sendAbort = undefined;

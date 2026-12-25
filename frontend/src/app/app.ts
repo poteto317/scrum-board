@@ -29,7 +29,11 @@ import { NoProject } from './no-project';
 import { ItemSearch } from './item-search';
 import { TodoCount } from './todo-count';
 import { isGuestPage } from './guest-page';
+import { InvitationNotice } from './invitation-notice';
+import { ProjectInvitations } from './project-invitations';
 import { ProjectSwitcher } from './project-switcher';
+import { Trial } from './trial';
+import { TrialBanner } from './trial-banner';
 import { isBoardPath, resolveProjectDeepLinkAction } from './project-query';
 import { initAiChatDockWidthSync } from './ai-chat-dock-width-prefs';
 import { readSidebarCollapsed, writeSidebarCollapsed } from './sidebar-collapse-storage';
@@ -43,7 +47,7 @@ import {
 
 @Component({
   selector: 'app-root',
-  imports: [SidebarHistoryMenu, RouterLink, RouterLinkActive, RouterOutlet, HeaderMenu, ProjectSwitcher, ItemSearch, TodoCount, AiChatFab, BackToTop, NoProject],
+  imports: [SidebarHistoryMenu, RouterLink, RouterLinkActive, RouterOutlet, HeaderMenu, ProjectSwitcher, ItemSearch, TodoCount, AiChatFab, BackToTop, NoProject, TrialBanner, InvitationNotice],
   templateUrl: './app.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './app.css',
@@ -53,6 +57,7 @@ export class App implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly headerMenuSession = inject(HeaderMenuSession);
   readonly auth = inject(AuthSession);
+  protected readonly trial = inject(Trial);
   readonly favorites = inject(FavoritesSession);
   protected readonly recent = inject(RecentPages);
   protected readonly recentLinks = computed(() => this.recent.forProject(this.projectSession.activeId()));
@@ -66,6 +71,15 @@ export class App implements OnInit {
     const s = this.auth.status();
     return s === 'authenticated' || s === 'error';
   });
+
+  private readonly invitations = inject(ProjectInvitations);
+  /** 読めなかったときは、件数が古いので出さない。プロジェクト画面では、届いた招待そのものを出している */
+  protected readonly showInvitationNotice = computed(
+    () =>
+      this.invitations.received().length > 0 &&
+      !this.invitations.loadError() &&
+      !/^\/projects(?:[?#]|$)/.test(this.routeUrl()),
+  );
 
   private readonly needsProject = signal(false);
   /** プロジェクトが無い間は、必要な画面を外して案内を出す。画面が無くなるので、その要求も止まる。 */

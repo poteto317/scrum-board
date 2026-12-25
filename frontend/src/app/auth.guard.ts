@@ -5,11 +5,13 @@ import { Api } from './api';
 import { resolveProjectUrl } from './project-url-resolve';
 import { AuthSession } from './auth-session';
 import { isUnauthorized, safeReturnUrl } from './auth';
+import { Trial } from './trial';
 
 export const authGuard: CanActivateFn = (_route, state) => {
   const auth = inject(AuthSession);
   const router = inject(Router);
   const api = inject(Api);
+  const onTrial = inject(Trial).active(); // a 401 empties the user
   return auth.ensureMe().pipe(
     switchMap((user) => {
       if (user?.passwordExpired && !state.url.startsWith('/settings')) {
@@ -19,6 +21,8 @@ export const authGuard: CanActivateFn = (_route, state) => {
     }),
     catchError((err) => {
       if (isUnauthorized(err)) {
+        if (onTrial)
+          return of(router.createUrlTree(['/login'], { queryParams: { trial: 'ended' } }));
         const returnUrl = safeReturnUrl(state.url);
         return of(
           router.createUrlTree(

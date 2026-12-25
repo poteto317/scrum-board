@@ -13,18 +13,10 @@ func TestPurgeExpiredPendingProjectAIChatImagesMemory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	row := r.projectAIChatImages[old.ID]
-	row.meta.CreatedAt = now.Add(-25 * time.Hour)
-	r.projectAIChatImages[old.ID] = row
-
 	boundary, err := r.CreateProjectAIChatImage(t.Context(), 1, 1, "image/png", []byte("boundary"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	row = r.projectAIChatImages[boundary.ID]
-	row.meta.CreatedAt = now.Add(-24 * time.Hour)
-	r.projectAIChatImages[boundary.ID] = row
-
 	freshImg, err := r.CreateProjectAIChatImage(t.Context(), 1, 1, "image/png", []byte("fresh"))
 	if err != nil {
 		t.Fatal(err)
@@ -33,6 +25,13 @@ func TestPurgeExpiredPendingProjectAIChatImagesMemory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Only now: creating an image drops the expired ones of the user.
+	row := r.projectAIChatImages[old.ID]
+	row.meta.CreatedAt = now.Add(-25 * time.Hour)
+	r.projectAIChatImages[old.ID] = row
+	row = r.projectAIChatImages[boundary.ID]
+	row.meta.CreatedAt = now.Add(-24 * time.Hour)
+	r.projectAIChatImages[boundary.ID] = row
 	row = r.projectAIChatImages[linked.ID]
 	mid := int64(99)
 	row.meta.MessageID = &mid

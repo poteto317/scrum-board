@@ -50,7 +50,8 @@ func newDailyFixture(t *testing.T, repo Repository, mem *memoryRepo, opts ...Opt
 	f.h = NewHandler(repo, append([]Option{
 		WithAILimits(limits), WithAIRateLimiter(f.limiter), WithItemFormatter(f.formatter),
 		WithClock(func() time.Time { return f.now }),
-		func(h *handler) { h.chatter, h.projectChatter = f.chatter, f.project },
+		WithAIChat(f.chatter),
+		WithProjectChatModels(ProjectChatModel{Provider: AIProviderClaude, Model: "claude-test", Chatter: f.project}),
 	}, opts...)...)
 	return f
 }
@@ -324,11 +325,16 @@ func (f *dailyFixture) creditsDaily(t *testing.T, session string) string {
 
 func dailyJSON(t *testing.T, w *httptest.ResponseRecorder) string {
 	t.Helper()
+	return creditsField(t, w, "daily")
+}
+
+func creditsField(t *testing.T, w *httptest.ResponseRecorder, name string) string {
+	t.Helper()
 	var body map[string]json.RawMessage
 	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || w.Code != 200 {
 		t.Fatalf("%d %s %v", w.Code, w.Body, err)
 	}
-	return string(body["daily"])
+	return string(body[name])
 }
 
 func TestAICreditsShowWhatIsLeftToday(t *testing.T) {
@@ -341,19 +347,19 @@ func TestAICreditsShowWhatIsLeftToday(t *testing.T) {
 	limits := DefaultAILimits()
 	limits.ChatPerDay = 2
 	f := dailyMemory(t, WithAILimits(limits))
-	want(f.creditsDaily(t, f.session), `{"resetAt":"2026-12-25T00:00:00+09:00","chat":{"limit":2,"used":0,"remaining":2},"format":{"limit":20,"used":0,"remaining":20}}`)
+	want(f.creditsDaily(t, f.session), `{"resetAt":"2026-12-25T00:00:00+09:00","chat":{"limit":2,"used":0,"remaining":2},"format":{"limit":20,"used":0,"remaining":20},"sharedUsedUp":false}`)
 	f.post(f.routes()[0])
-	want(f.creditsDaily(t, f.session), `{"resetAt":"2026-12-25T00:00:00+09:00","chat":{"limit":2,"used":1,"remaining":1},"format":{"limit":20,"used":0,"remaining":20}}`)
+	want(f.creditsDaily(t, f.session), `{"resetAt":"2026-12-25T00:00:00+09:00","chat":{"limit":2,"used":1,"remaining":1},"format":{"limit":20,"used":0,"remaining":20},"sharedUsedUp":false}`)
 	want(f.creditsDaily(t, HandlerTestSessionID), `null`)
 	want(dailyJSON(t, request(f.h, "PUT", "/api/ai/credits", `{"limitTokens":null}`)), `null`)
 
 	// The day starts at midnight in Tokyo, not in UTC.
 	f.now = time.Date(2026, 12, 24, 14, 59, 59, 0, time.UTC)
-	want(f.creditsDaily(t, f.session), `{"resetAt":"2026-12-25T00:00:00+09:00","chat":{"limit":2,"used":1,"remaining":1},"format":{"limit":20,"used":0,"remaining":20}}`)
+	want(f.creditsDaily(t, f.session), `{"resetAt":"2026-12-25T00:00:00+09:00","chat":{"limit":2,"used":1,"remaining":1},"format":{"limit":20,"used":0,"remaining":20},"sharedUsedUp":false}`)
 	f.now = f.now.Add(time.Second)
-	want(f.creditsDaily(t, f.session), `{"resetAt":"2026-12-26T00:00:00+09:00","chat":{"limit":2,"used":0,"remaining":2},"format":{"limit":20,"used":0,"remaining":20}}`)
+	want(f.creditsDaily(t, f.session), `{"resetAt":"2026-12-26T00:00:00+09:00","chat":{"limit":2,"used":0,"remaining":2},"format":{"limit":20,"used":0,"remaining":20},"sharedUsedUp":false}`)
 	f.now = time.Date(2026, 12, 31, 23, 0, 0, 0, tokyo)
-	want(f.creditsDaily(t, f.session), `{"resetAt":"2027-01-01T00:00:00+09:00","chat":{"limit":2,"used":0,"remaining":2},"format":{"limit":20,"used":0,"remaining":20}}`)
+	want(f.creditsDaily(t, f.session), `{"resetAt":"2027-01-01T00:00:00+09:00","chat":{"limit":2,"used":0,"remaining":2},"format":{"limit":20,"used":0,"remaining":20},"sharedUsedUp":false}`)
 }
 
 func TestAICreditsDailyWithOtherLimits(t *testing.T) {
@@ -363,7 +369,7 @@ func TestAICreditsDailyWithOtherLimits(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if got := f.creditsDaily(t, f.session); got != `{"resetAt":"2026-12-25T00:00:00+09:00","chat":{"limit":1,"used":3,"remaining":0},"format":null}` {
+	if got := f.creditsDaily(t, f.session); got != `{"resetAt":"2026-12-25T00:00:00+09:00","chat":{"limit":1,"used":3,"remaining":0},"format":null,"sharedUsedUp":false}` {
 		t.Error(got)
 	}
 	f = dailyMemory(t, WithAILimits(AILimits{}))

@@ -5,8 +5,7 @@ export type CommandTemplate = {
   position: number;
 };
 
-export const COMMAND_ITEM_MENU_EMPTY =
-  'このアイテムにコマンドがありません。詳細画面で選べます。';
+export const COMMAND_ITEM_MENU_EMPTY = 'このアイテムにコマンドがありません。';
 export const COPY_COMMAND_SUCCESS = 'コマンドをコピーしました';
 export const COPY_COMMAND_FAILURE = 'コマンドをコピーできませんでした';
 

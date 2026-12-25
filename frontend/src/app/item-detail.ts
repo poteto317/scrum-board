@@ -200,6 +200,18 @@ export class ItemDetail implements OnInit {
   readonly editLocked = computed(() => !this.authReady() || !this.canEdit());
   /** Admin-only: catalog CRUD, defaults, and apply-all. */
   readonly canAdministerCommandTemplates = computed(() => this.authReady() && this.auth.isAdmin());
+  /** 共通の一覧を読む人。null は、まだ分からないか、ログアウトした */
+  private readonly catalogReader = computed(() => {
+    const user = this.auth.user();
+    return user && `${user.id}:${user.role}`;
+  });
+  /** コマンドのボタンと欄を出すか。共通の一覧で決める。見られない人には空の一覧が返る。読み込みの失敗は、空と区別して伝える */
+  readonly showCommands = computed(
+    () =>
+      this.canAdministerCommandTemplates() ||
+      this.commands.templates().length > 0 ||
+      this.commands.listError() !== '',
+  );
   private readonly itemColumns = inject(ItemColumns);
   readonly columns = this.itemColumns.columns;
   readonly loading = signal(true);
@@ -313,6 +325,10 @@ export class ItemDetail implements OnInit {
       this.isAuthenticated() ? scopedProjectId(this.item()?.projectId) : undefined,
     );
     effect(() => this.followItemUrl());
+    // 別のタブで利用者が替わっても、この画面は残ることがある。見てよい一覧は人によって違うので、読み直す
+    effect(() => {
+      if (this.catalogReader()) untracked(() => this.commands.load());
+    });
     this.closeTransition.bind({
       item: () => this.item(),
       columns: () => this.columns(),
@@ -432,7 +448,6 @@ export class ItemDetail implements OnInit {
     });
     this.destroyRef.onDestroy(() => this.itemMenuActions.unregister());
     this.usersSession.load();
-    this.commands.load();
     this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
       this.routeNumber.set(Number(params.get('number')));
     });

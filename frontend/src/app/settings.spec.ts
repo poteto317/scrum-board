@@ -1,12 +1,13 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { Observable, of, Subject, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Api, AICredits, APIKeyPublic } from './api';
 import { RecentPages } from './recent-pages';
 import { AuthSession } from './auth-session';
 import {
+  AI_EXHAUSTED_MEMBER_MESSAGE,
   AI_EXHAUSTED_MESSAGE,
   AI_LOW_REMAINING_MESSAGE,
   AI_UNCONFIGURED_MESSAGE,
@@ -14,8 +15,9 @@ import {
 import {
   AI_CREDITS_APPROXIMATE_NOTE,
   AI_CREDITS_EXHAUSTED_ADMIN,
-  AI_CREDITS_EXHAUSTED_MEMBER,
   AI_CREDITS_LIMIT_INVALID,
+  SELF_SIGNUP_DAILY_LABEL,
+  selfSignUpDailyNotice,
 } from './ai-credits-settings-copy';
 import { SettingsPage } from './settings';
 import {
@@ -48,7 +50,8 @@ function setup(opts: {
   logout?: ReturnType<typeof vi.fn>;
   boardMeta?: ReturnType<typeof vi.fn>;
   patchBoardSettings?: ReturnType<typeof vi.fn>;
-  oauth?: { githubLogin?: boolean; appleLogin?: boolean };
+  oauth?: { githubLogin?: boolean; appleLogin?: boolean; xLogin?: boolean };
+  trialEndsAt?: string;
   getSecurityAudit?: ReturnType<typeof vi.fn>;
 } = {}) {
   const getAIUsage = opts.getAIUsage ?? vi.fn(() => of(okUsage));
@@ -93,6 +96,7 @@ function setup(opts: {
     role: (opts.isAdmin ? 'admin' : 'member') as 'admin' | 'member',
     disabled: false,
     passwordExpired: false,
+    trialEndsAt: opts.trialEndsAt,
   });
   TestBed.configureTestingModule({
     imports: [SettingsPage],
@@ -142,7 +146,7 @@ describe('SettingsPage', () => {
   });
 
   it('shows a section for each configured provider', () => {
-    const headings = (oauth?: { githubLogin?: boolean; appleLogin?: boolean }) => {
+    const headings = (oauth?: Record<string, boolean>) => {
       const el = setup({ oauth }).f.nativeElement as HTMLElement;
       const found = [...el.querySelectorAll('section:has(app-oauth-link)')].map((section) => [
         section.querySelector(`#${section.getAttribute('aria-labelledby')}`)!.textContent,
@@ -153,10 +157,16 @@ describe('SettingsPage', () => {
     };
     const github = ['GitHub アカウント連携', 'GitHub と連携'];
     const apple = ['Apple アカウント連携', 'Apple と連携'];
+    const x = ['X アカウント連携', 'X と連携'];
     expect(headings()).toEqual([]);
     expect(headings({ githubLogin: true })).toEqual([github]);
     expect(headings({ appleLogin: true })).toEqual([apple]);
-    expect(headings({ githubLogin: true, appleLogin: true })).toEqual([github, apple]);
+    expect(headings({ xLogin: true })).toEqual([x]);
+    expect(headings({ githubLogin: true, appleLogin: true, xLogin: true })).toEqual([
+      github,
+      apple,
+      x,
+    ]);
   });
 
   it('shows the issued scope in the one-time result and key list', () => {
@@ -208,6 +218,7 @@ describe('SettingsPage', () => {
 
   it('keeps settings unconfigured copy aligned with AI_UNCONFIGURED_MESSAGE', () => {
     const { f } = setup({
+      isAdmin: true,
       getAIUsage: vi.fn(() =>
         of({ requestCount: 0, inputTokens: 0, outputTokens: 0, configured: false }),
       ),
@@ -219,7 +230,7 @@ describe('SettingsPage', () => {
   });
 
   it('shows usage when configured', () => {
-    const { f, getAIUsage } = setup();
+    const { f, getAIUsage } = setup({ isAdmin: true });
     expect(getAIUsage).toHaveBeenCalled();
     expect(f.componentInstance.usage()?.requestCount).toBe(2);
     expect(f.nativeElement.textContent).toContain('設定済み');
@@ -227,13 +238,14 @@ describe('SettingsPage', () => {
   });
 
   it('loads usage and credits in parallel', () => {
-    const { getAIUsage, getAICredits } = setup();
+    const { getAIUsage, getAICredits } = setup({ isAdmin: true });
     expect(getAIUsage).toHaveBeenCalled();
     expect(getAICredits).toHaveBeenCalled();
   });
 
   it('shows credit remaining used limit period and approximate note', () => {
     const { f } = setup({
+      isAdmin: true,
       getAICredits: vi.fn(() =>
         of(credits({ remainingTokens: 123, usedTokens: 77, limitTokens: 200 })),
       ),
@@ -248,6 +260,7 @@ describe('SettingsPage', () => {
 
   it('shows 上限なし for unlimited remaining and limit', () => {
     const { f } = setup({
+      isAdmin: true,
       getAICredits: vi.fn(() =>
         of(
           credits({
@@ -297,12 +310,61 @@ describe('SettingsPage', () => {
     expect(status?.textContent).toContain(AI_LOW_REMAINING_MESSAGE);
   });
 
+  describe('for a member', () => {
+    const daily = {
+      resetAt: '2026-12-26T00:00:00+09:00',
+      chat: { limit: 20, used: 3, remaining: 17 },
+      format: { limit: 20, used: 0, remaining: 20 },
+    };
+    const hidden = { limitTokens: null, usedTokens: 0, remainingTokens: null, unlimited: true };
+    const section = (partial: Partial<AICredits>) => {
+      const { f, getAIUsage } = setup({ getAICredits: vi.fn(() => of(credits(partial))) });
+      expect(getAIUsage).not.toHaveBeenCalled();
+      const root = f.nativeElement as HTMLElement;
+      expect(root.querySelector('#ai-usage-heading')).toBeNull();
+      return root.querySelector('[aria-labelledby="ai-credits-heading"]') as HTMLElement;
+    };
+    const lines = (el: HTMLElement) =>
+      [...el.querySelectorAll('.own-daily li')].map((li) => li.textContent!.trim());
+
+    it('shows what the member has left today and nothing of the whole workspace', () => {
+      const el = section({ ...hidden, daily });
+      expect(el.querySelector('h2')!.textContent).toBe('AI の残り');
+      expect(lines(el)).toEqual(['AIに聞く: 今日はあと17件', 'AIでの校正: 今日はあと20件']);
+      expect(el.querySelector('.usage-grid, .approximate-note, .credits-edit')).toBeNull();
+    });
+
+    it('says that there is no limit when the server sends none', () => {
+      expect(lines(section({ ...hidden, daily: null }))).toEqual([
+        'AIに聞く: 1日の上限なし',
+        'AIでの校正: 1日の上限なし',
+      ]);
+    });
+
+    it('shows only the reason while the AI cannot be used', () => {
+      const exhausted = section({ ...hidden, unlimited: false, remainingTokens: 0, daily });
+      expect(exhausted.textContent).toContain(AI_EXHAUSTED_MEMBER_MESSAGE);
+      expect(lines(exhausted)).toEqual([]);
+      TestBed.resetTestingModule();
+      const unconfigured = section({ ...hidden, configured: false, daily });
+      expect(unconfigured.textContent).toContain('ANTHROPIC_API_KEY');
+      expect(unconfigured.querySelector('.own-daily')).toBeNull();
+    });
+  });
+
+  it('shows an admin the whole workspace, not the own daily uses', () => {
+    const { f } = setup({ isAdmin: true });
+    expect(f.nativeElement.querySelector('#ai-credits-heading').textContent).toBe('AIクレジット');
+    expect(f.nativeElement.querySelector('#ai-usage-heading')).not.toBeNull();
+    expect(f.nativeElement.querySelector('.own-daily')).toBeNull();
+  });
+
   it('shows member exhausted copy without edit UI', () => {
     const { f } = setup({
       isAdmin: false,
       getAICredits: vi.fn(() => of(credits({ remainingTokens: 0 }))),
     });
-    expect(f.nativeElement.textContent).toContain(AI_CREDITS_EXHAUSTED_MEMBER);
+    expect(f.nativeElement.textContent).toContain(AI_EXHAUSTED_MEMBER_MESSAGE);
     expect(f.nativeElement.textContent).not.toContain('上限トークン');
     expect(f.nativeElement.querySelector('.credits-edit')).toBeNull();
   });
@@ -314,7 +376,7 @@ describe('SettingsPage', () => {
         of(credits({ unlimited: false, remainingTokens: null, limitTokens: 1000 })),
       ),
     });
-    expect(f.nativeElement.textContent).toContain(AI_CREDITS_EXHAUSTED_MEMBER);
+    expect(f.nativeElement.textContent).toContain(AI_EXHAUSTED_MEMBER_MESSAGE);
   });
 
   it('shows admin exhausted copy with edit UI', () => {
@@ -324,6 +386,27 @@ describe('SettingsPage', () => {
     });
     expect(f.nativeElement.textContent).toContain(AI_CREDITS_EXHAUSTED_ADMIN);
     expect(f.nativeElement.querySelector('.credits-edit')).toBeTruthy();
+  });
+
+  it('shows admins what sign-ups and trials used today, with a notice from 80%', () => {
+    const quota = (used: number) => ({ limit: 200, used, remaining: Math.max(0, 200 - used) });
+    const { f } = setup({
+      isAdmin: true,
+      getAICredits: vi.fn(() => of(credits({ selfSignUpDaily: quota(12) }))),
+    });
+    const element = (selector: string) => f.nativeElement.querySelector(selector)?.textContent.trim();
+    expect(element('.self-signup-daily dt')).toBe(SELF_SIGNUP_DAILY_LABEL);
+    expect(element('.self-signup-daily dd')).toBe('12 / 200 件');
+    expect(element('.self-signup-notice')).toBeUndefined();
+    f.componentInstance.credits.set(credits({ selfSignUpDaily: quota(160) }));
+    f.detectChanges();
+    expect(element('.self-signup-notice')).toBe(selfSignUpDailyNotice(quota(160)));
+    for (const selfSignUpDaily of [null, undefined]) {
+      f.componentInstance.credits.set(credits({ selfSignUpDaily }));
+      f.detectChanges();
+      expect(element('.self-signup-daily')).toBeUndefined();
+      expect(element('.self-signup-notice')).toBeUndefined();
+    }
   });
 
   it('reloads usage without refetching credits', () => {
@@ -354,12 +437,13 @@ describe('SettingsPage', () => {
       ),
     });
     expect(f.nativeElement.textContent).toContain('ANTHROPIC_API_KEY');
-    expect(f.nativeElement.textContent).not.toContain(AI_CREDITS_EXHAUSTED_MEMBER);
+    expect(f.nativeElement.textContent).not.toContain(AI_EXHAUSTED_MEMBER_MESSAGE);
     expect(f.nativeElement.textContent).not.toContain(AI_CREDITS_EXHAUSTED_ADMIN);
   });
 
   it('keeps usage visible when credits fail', () => {
     const { f } = setup({
+      isAdmin: true,
       getAICredits: vi.fn(() => throwError(() => ({ status: 500, error: { message: 'c-fail' } }))),
     });
     expect(f.componentInstance.usage()?.requestCount).toBe(2);
@@ -368,6 +452,7 @@ describe('SettingsPage', () => {
 
   it('keeps credits visible when usage fails', () => {
     const { f } = setup({
+      isAdmin: true,
       getAIUsage: vi.fn(() => throwError(() => ({ status: 401, error: { message: '要ログイン' } }))),
       getAICredits: vi.fn(() => of(credits({ remainingTokens: 42 }))),
     });
@@ -377,6 +462,7 @@ describe('SettingsPage', () => {
 
   it('shows error when usage load fails', () => {
     const { f } = setup({
+      isAdmin: true,
       getAIUsage: vi.fn(() => throwError(() => ({ status: 401, error: { message: '要ログイン' } }))),
     });
     expect(f.componentInstance.error()).toBeTruthy();
@@ -753,6 +839,40 @@ describe('SettingsPage', () => {
       ).checked,
     ).toBe(false);
     expect(f.componentInstance.aiChatReopenMode()).toBe('latest');
+  });
+
+  describe('during a trial', () => {
+    const open = (confirmed: boolean) => {
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(confirmed);
+      const page = setup({ trialEndsAt: '2026-12-26T05:05:00Z', oauth: { githubLogin: true } });
+      vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+      const click = (block: string) =>
+        (page.f.nativeElement.querySelector(`.${block} button`) as HTMLButtonElement).click();
+      return { ...page, confirm, click };
+    };
+    afterEach(() => vi.restoreAllMocks());
+
+    it('shows and asks for nothing that a trial cannot use', () => {
+      const { f, getAIUsage, getAICredits, listAPIKeys } = open(true);
+      const headings = [...f.nativeElement.querySelectorAll('h2')].map((h) => h.textContent);
+      expect(headings).toEqual(['ログアウト', 'サイドバー', 'AI チャット']);
+      expect(f.nativeElement.querySelector('input[type="password"]')).toBeNull();
+      expect(f.nativeElement.querySelector('.page-heading').textContent).toContain('お試しでは');
+      for (const request of [getAIUsage, getAICredits, listAPIKeys]) {
+        expect(request).not.toHaveBeenCalled();
+      }
+    });
+
+    it.each(['logout-block', 'logout-all-block'])('asks before %s', (block) => {
+      const { confirm, click, logout, logoutAll } = open(false);
+      click(block);
+      expect(confirm).toHaveBeenCalledWith(expect.stringContaining('この環境には戻れません。'));
+      expect(logout).not.toHaveBeenCalled();
+      expect(logoutAll).not.toHaveBeenCalled();
+      confirm.mockReturnValue(true);
+      click(block);
+      expect(logout.mock.calls.length + logoutAll.mock.calls.length).toBe(1);
+    });
   });
 
   describe('reopen option labels', () => {

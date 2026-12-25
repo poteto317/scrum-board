@@ -2,6 +2,7 @@ package kanban
 
 import (
 	"context"
+	"errors"
 	"sort"
 	"time"
 )
@@ -27,7 +28,7 @@ func (m *memoryRepo) ListRecurringRules(_ context.Context, projectID int64) ([]R
 	return out, nil
 }
 
-func (m *memoryRepo) CreateRecurringRule(_ context.Context, projectID int64, in RecurringRuleInput) (RecurringRule, error) {
+func (m *memoryRepo) CreateRecurringRule(ctx context.Context, projectID int64, in RecurringRuleInput) (RecurringRule, error) {
 	m.ensureRecurring()
 	fields, err := prepareRecurringCreate(in)
 	if err != nil {
@@ -38,6 +39,9 @@ func (m *memoryRepo) CreateRecurringRule(_ context.Context, projectID int64, in 
 	}
 	if !m.validColumn(projectID, fields.ColumnID) {
 		return RecurringRule{}, ErrColumn
+	}
+	if err := m.checkRecurringRuleRoom(ctx, projectID); err != nil {
+		return RecurringRule{}, err
 	}
 	now := time.Now().UTC()
 	id := m.nextRecurringID
@@ -111,13 +115,17 @@ func (m *memoryRepo) RunRecurring(ctx context.Context) (created, skipped, failed
 			continue
 		}
 		projectID := rule.ProjectID
-		_, createErr := m.CreateItem(ctx, ItemInput{
+		_, createErr := m.CreateItem(withoutUser(ctx), ItemInput{
 			ColumnID:        rule.ColumnID,
 			ProjectID:       &projectID,
 			Title:           title,
 			Description:     description,
 			CreatedByUserID: nil,
 		})
+		if errors.Is(createErr, ErrItemLimit) {
+			skipped++
+			continue
+		}
 		if createErr != nil {
 			failed++
 			continue

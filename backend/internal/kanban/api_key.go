@@ -236,7 +236,7 @@ SELECT `+userSelectColsAliased("u")+`,
 	if err != nil {
 		return User{}, APIKey{}, err
 	}
-	if u, err = r.withMemberProjects(ctx, u); err != nil {
+	if u, err = r.withProjectAccess(ctx, u); err != nil {
 		return User{}, APIKey{}, err
 	}
 	if k.ProjectID != 0 && !u.canAccessProject(k.ProjectID) {

@@ -47,6 +47,7 @@
               <div class="row-actions">
                 <button
                   type="button"
+                  class="primary"
                   (click)="saveEdit(c)"
                   [disabled]="savingId() === c.id"
                 >
@@ -122,23 +123,25 @@
           ></textarea>
         </label>
         <div class="row-actions">
-          <button
-            type="button"
-            class="secondary"
-            [disabled]="posting() || imageBusy()"
-            (click)="pickDraftImage()"
-          >
-            添付
-          </button>
-          <input
-            #draftImage
-            type="file"
-            [accept]="imageAccept"
-            multiple
-            hidden
-            (change)="onDraftImageChange($event)"
-          />
-          <button type="submit" [disabled]="posting() || savingId() != null || deletingId() != null || imageBusy()">
+          @if (!trial.active()) {
+            <button
+              type="button"
+              class="secondary"
+              [disabled]="posting() || imageBusy()"
+              (click)="pickDraftImage()"
+            >
+              添付
+            </button>
+            <input
+              #draftImage
+              type="file"
+              [accept]="imageAccept"
+              multiple
+              hidden
+              (change)="onDraftImageChange($event)"
+            />
+          }
+          <button type="submit" class="primary" [disabled]="posting() || savingId() != null || deletingId() != null || imageBusy()">
             投稿
           </button>
         </div>

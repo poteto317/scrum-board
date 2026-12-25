@@ -103,7 +103,7 @@ oauth_callback_body() {
 # differ in their path: a header missing in one of them breaks the login or the rate limit there.
 check_oauth_callbacks() {
   local conf="$1" label="$2" provider body first=""
-  for provider in github apple; do
+  for provider in github apple x; do
     body="$(oauth_callback_body "$conf" "$provider")"
     if [[ $'\n'"$body"$'\n' != *$'\naccess_log off;\n'* || $'\n'"$body"$'\n' != *$'\nerror_log /dev/null crit;\n'* ]]; then
       echo "error: $label must not log /api/auth/$provider/callback (access_log off; error_log /dev/null crit;)" >&2; return 1
@@ -158,12 +158,12 @@ CONF
   awk '/\^\/api\//{h=$0;next} {print} /immutable/{print h}' "$tmp" > "$tmp.b"
   if check_conf "$tmp.b" "selftest-api-after-js" 2>/dev/null; then rm -f "$tmp.b"; echo "error: --selftest expected failure: api-after-js" >&2; exit 1; fi
   rm -f "$tmp.b"
-  for provider in github apple; do
+  for provider in github apple x; do
     printf 'location = /api/auth/%s/callback {\n    access_log off;\n    error_log /dev/null crit;\n    proxy_set_header X-Real-IP $remote_addr;\n}\n' "$provider"
   done >"$tmp"
   check_oauth_callbacks "$tmp" "selftest-callback" || { echo "error: --selftest expected success: callback" >&2; exit 1; }
-  # Each provider alone: line numbers of the two printed blocks.
-  for script in 2d 3d 4d 1,5d 7d 8d 9d 6,10d /access_log/d 's/off;/off; # x/' 's/^    access_log/    # access_log/'; do
+  # Each provider alone: line numbers of the printed blocks.
+  for script in 2d 3d 4d 1,5d 7d 8d 9d 6,10d 12d 13d 14d 11,15d /access_log/d 's/off;/off; # x/' 's/^    access_log/    # access_log/'; do
     sed "$script" "$tmp" >"$tmp.b"
     if check_oauth_callbacks "$tmp.b" "selftest-callback" 2>/dev/null; then
       echo "error: --selftest expected failure: callback $script" >&2; exit 1

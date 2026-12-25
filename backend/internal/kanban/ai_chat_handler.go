@@ -33,7 +33,7 @@ func aiChatInvalidMessage(w http.ResponseWriter, messageMax int) {
 	invalid(w, fmt.Sprintf("メッセージは1〜%d文字で、制御文字を含めず入力してください。", messageMax))
 }
 
-// aiChatNotConfigured answers a chat without an API key (503).
+// aiChatNotConfigured answers an item chat without an API key (503): it is Claude only.
 func aiChatNotConfigured(w http.ResponseWriter) {
 	aiChatError(w, http.StatusServiceUnavailable, "ai_not_configured", "AIチャットが設定されていません。サーバーにANTHROPIC_API_KEYを設定してください。")
 }
@@ -48,13 +48,21 @@ func aiChatServerError(w http.ResponseWriter) {
 	aiChatError(w, http.StatusInternalServerError, "server_error", "処理に失敗しました。時間をおいて再試行してください。")
 }
 
-func logChatFailure(err error) {
+// logChatFailure logs a failed model call; attrs are added to the entry. The provider's error code
+// is added when the failure has one: the provider packages only let known codes through, never
+// upstream text.
+func logChatFailure(err error, attrs ...any) {
 	kind, status := "unknown", 0
 	var failure FormatFailure
 	if errors.As(err, &failure) {
 		kind, status = failure.FailureKind(), failure.UpstreamStatus()
 	}
-	slog.Error("ai chat failed", "kind", kind, "upstream_status", status)
+	attrs = append([]any{"kind", kind, "upstream_status", status}, attrs...)
+	var coded interface{ UpstreamCode() string }
+	if errors.As(err, &coded) && coded.UpstreamCode() != "" {
+		attrs = append(attrs, "upstream_code", coded.UpstreamCode())
+	}
+	slog.Error("ai chat failed", attrs...)
 }
 
 func (h handler) aiChatParentItem(w http.ResponseWriter, r *http.Request, needEdit bool) (Item, bool) {
@@ -212,7 +220,7 @@ func (h handler) postAIChat(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h handler) getAIUsage(w http.ResponseWriter, r *http.Request) {
-	if _, ok := requireUser(w, r); !ok {
+	if _, ok := requireAdmin(w, r); !ok {
 		return
 	}
 	u, err := h.repo.GetAIUsage(r.Context())
@@ -224,7 +232,7 @@ func (h handler) getAIUsage(w http.ResponseWriter, r *http.Request) {
 		"requestCount": u.RequestCount,
 		"inputTokens":  u.InputTokens,
 		"outputTokens": u.OutputTokens,
-		"configured":   h.chatter != nil,
+		"configured":   h.aiChatConfigured(),
 	})
 }
 

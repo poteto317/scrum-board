@@ -12,10 +12,11 @@ type handler struct {
 	google              googleAuth
 	github              gitHubAuth
 	apple               appleAuth
+	x                   xAuth
 	repo                Repository
 	formatter           ItemFormatter
 	chatter             ItemChatter
-	projectChatter      ProjectChatter
+	projectModels       projectChatModels
 	projectChats        *inFlight[int64]
 	slots               chan struct{}
 	publicOrigin        string
@@ -23,11 +24,15 @@ type handler struct {
 	firebaseVerifier    FirebaseTokenVerifier
 	prTitleResolver     *PRTitleResolver
 	linkPreviewResolver *LinkPreviewResolver
-	blobs               BlobStorage
-	rateLimiter         AIRateLimiter
+	// Use prTitlesFor and linkPreviewsFor, which put a resolver and its limit together.
+	prTitleLimit, linkTitleLimit *titleFetchLimit
+	blobs                        BlobStorage
+	rateLimiter                  AIRateLimiter
 	// aiDailyLimits is how often a user may use each kind a day (0 = no limit, admins have none).
 	aiDailyLimits map[AIDailyKind]int
-	// memberAdds limits how often a user may add a project member: each try tells whether a login name exists.
+	// sharedAILimit is AILimits.SelfSignUpPerDay.
+	sharedAILimit int
+	// memberAdds limits how often a user may add or invite a project member.
 	memberAdds    *slidingLimiter
 	loginAttempts LoginAttemptLimiter
 	// apiKeyAttempts limits API-key failures (same thresholds, separate counters).
@@ -39,6 +44,8 @@ type handler struct {
 	signUpConfig   SignUpConfig
 	signUpAttempts LoginAttemptLimiter
 	signUps        *inFlight[string] // by network
+	trialConfig    TrialConfig
+	trials         *inFlight[string] // by network
 	// schedulerAttempts limits X-Scheduler-Token failures per client IP (same thresholds, separate counters).
 	schedulerAttempts LoginAttemptLimiter
 	// checkPassword compares a bcrypt hash; injectable so tests can pin "always compare once" (L-085).
@@ -78,14 +85,13 @@ func WithItemFormatter(f ItemFormatter) Option {
 }
 
 // WithAIChat enables POST /api/items/.../ai-chat. A nil chatter keeps that POST answering 503.
-// A chatter that also implements ProjectChatter enables POST /api/projects/{id}/ai-chat as well;
-// otherwise that POST keeps answering 503.
+// A chatter that also implements ProjectChatter is offered in POST /api/projects/{id}/ai-chat as
+// Claude too, unless WithProjectChatModels sets that model.
 func WithAIChat(c ItemChatter) Option {
 	return func(h *handler) {
 		h.chatter = c
-		h.projectChatter = nil
 		if pc, ok := c.(ProjectChatter); ok {
-			h.projectChatter = pc
+			h.projectModels = h.projectModels.with(ProjectChatModel{Provider: AIProviderClaude, Chatter: pc})
 		}
 	}
 }
@@ -132,7 +138,7 @@ func WithAILimits(l AILimits) Option {
 			h.chatMaxOutputTokens = int64(l.ChatMaxOutputTokens)
 		}
 		h.rateLimiter = NewSlidingAIRateLimiter(l.RatePerMinute)
-		h.aiDailyLimits = l.perDay()
+		h.aiDailyLimits, h.sharedAILimit = l.perDay(), l.SelfSignUpPerDay
 	}
 }
 
@@ -272,11 +278,15 @@ func NewHandler(repo Repository, opts ...Option) http.Handler {
 		loginAttempts: NewMemoryLoginAttemptLimiter(),
 		memberAdds:    newSlidingLimiter(memberAddsPerHour, time.Hour),
 
+		prTitleLimit:   newPRTitleFetchLimit(),
+		linkTitleLimit: newTitleFetchLimit("link"),
+
 		apiKeyAttempts:    NewMemoryLoginAttemptLimiter(),
 		firebaseAttempts:  NewMemoryLoginAttemptLimiter(),
 		schedulerAttempts: NewMemoryLoginAttemptLimiter(),
 		signUpAttempts:    NewMemoryLoginAttemptLimiter(),
 		signUps:           newInFlight[string](),
+		trials:            newInFlight[string](),
 		checkPassword:     CheckPassword,
 		credSuccessCache:  newCredentialSuccessCache(),
 		messageMax:        maxAIChatMessageLen,
@@ -288,7 +298,7 @@ func NewHandler(repo Repository, opts ...Option) http.Handler {
 		// wire in production via WithPRTitleResolver / WithLinkPreviewResolver.
 	}
 	h.chatMaxOutputTokens = int64(DefaultAIChatMaxOutputTokens)
-	h.aiDailyLimits = DefaultAILimits().perDay()
+	h.aiDailyLimits, h.sharedAILimit = DefaultAILimits().perDay(), DefaultAILimits().SelfSignUpPerDay
 	h.etagMemo = newETagMemo()
 	for _, opt := range opts {
 		opt(&h)
@@ -321,9 +331,11 @@ func registerAllRoutes(mux routeRegistrar, h handler) {
 	registerBoardRoutes(mux, h)
 	registerItemRoutes(mux, h)
 	registerAuthRoutes(mux, h)
+	registerTrialRoutes(mux, h)
 	registerGoogleRoutes(mux, h)
 	registerGitHubRoutes(mux, h)
 	registerAppleRoutes(mux, h)
+	registerXRoutes(mux, h)
 	registerAPIKeyRoutes(mux, h)
 	registerUserRoutes(mux, h)
 	registerProjectAIChatRoutes(mux, h)
@@ -332,6 +344,7 @@ func registerAllRoutes(mux routeRegistrar, h handler) {
 	registerProjectAIProposalRoutes(mux, h)
 	registerProjectRoutes(mux, h)
 	registerProjectMemberRoutes(mux, h)
+	registerProjectInvitationRoutes(mux, h)
 	registerSprintRoutes(mux, h)
 	registerCoverageRoutes(mux, h)
 	registerCodeLineRoutes(mux, h)
@@ -631,7 +644,7 @@ func (h handler) getItem(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	attachPRTitles(r.Context(), h.prTitleResolver, &c)
+	attachPRTitles(r.Context(), h.prTitlesFor(r), &c)
 	ticket.remember(replyJSONWithETag(w, r, c))
 }
 func (h handler) activeProjectForByNumber(ctx context.Context) (int64, error) {
@@ -700,7 +713,7 @@ func (h handler) getItemByNumber(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	attachPRTitles(r.Context(), h.prTitleResolver, &card)
+	attachPRTitles(r.Context(), h.prTitlesFor(r), &card)
 	ticket.remember(replyJSONWithETag(w, r, card))
 }
 func (h handler) batchPRTitles(w http.ResponseWriter, r *http.Request) {
@@ -747,7 +760,7 @@ func (h handler) batchPRTitles(w http.ResponseWriter, r *http.Request) {
 		}
 		titles[url] = FallbackPRTitle(url)
 	}
-	for i, label := range resolvePRTitleLabels(r.Context(), h.prTitleResolver, allowedURLs) {
+	for i, label := range h.prTitlesFor(r).labels(r.Context(), allowedURLs) {
 		titles[allowedURLs[i]] = label
 	}
 	reply(w, 200, map[string]map[string]string{"titles": titles})

@@ -112,11 +112,34 @@ CREATE TABLE IF NOT EXISTS project_members (
  CONSTRAINT fk_project_members_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
  CONSTRAINT fk_project_members_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+CREATE TABLE IF NOT EXISTS project_invitations (
+ id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ project_id BIGINT NOT NULL,
+ login_name VARCHAR(80) NOT NULL,
+ user_id BIGINT NULL,
+ invited_by_user_id BIGINT NOT NULL,
+ created_at DATETIME(6) NOT NULL,
+ declined_at DATETIME(6) NULL,
+ UNIQUE KEY uq_project_invitations_login (project_id, login_name),
+ INDEX project_invitations_user_id (user_id),
+ INDEX project_invitations_invited_by (invited_by_user_id),
+ CONSTRAINT fk_project_invitations_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+ CONSTRAINT fk_project_invitations_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL,
+ CONSTRAINT fk_project_invitations_invited_by FOREIGN KEY (invited_by_user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 CREATE TABLE IF NOT EXISTS user_active_projects (
  user_id BIGINT NOT NULL PRIMARY KEY,
  project_id BIGINT NOT NULL,
  CONSTRAINT fk_user_active_projects_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
  CONSTRAINT fk_user_active_projects_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+CREATE TABLE IF NOT EXISTS user_hidden_projects (
+ user_id BIGINT NOT NULL,
+ project_id BIGINT NOT NULL,
+ PRIMARY KEY (user_id, project_id),
+ INDEX user_hidden_projects_project_id (project_id),
+ CONSTRAINT fk_user_hidden_projects_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+ CONSTRAINT fk_user_hidden_projects_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 CREATE TABLE IF NOT EXISTS user_ai_daily_usage (
  user_id BIGINT NOT NULL,
@@ -126,12 +149,29 @@ CREATE TABLE IF NOT EXISTS user_ai_daily_usage (
  PRIMARY KEY (user_id, kind),
  CONSTRAINT fk_user_ai_daily_usage_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+-- Keep in sync with backend/internal/kanban/ai_shared_usage_migrate.go.
+CREATE TABLE IF NOT EXISTS ai_self_signup_usage (
+ id TINYINT NOT NULL PRIMARY KEY,
+ usage_date DATE NOT NULL,
+ used INT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+INSERT IGNORE INTO ai_self_signup_usage (id, usage_date, used) VALUES (1, '2000-01-01', 0);
 CREATE TABLE IF NOT EXISTS user_signups (
  user_id BIGINT NOT NULL PRIMARY KEY,
  ip_bucket VARCHAR(64) NOT NULL DEFAULT '',
  created_at DATETIME(6) NOT NULL,
  INDEX user_signups_created_at (created_at),
  CONSTRAINT fk_user_signups_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+CREATE TABLE IF NOT EXISTS trial_users (
+ user_id BIGINT NOT NULL PRIMARY KEY,
+ ip_bucket VARCHAR(64) NOT NULL DEFAULT '',
+ created_at DATETIME(6) NOT NULL,
+ expires_at DATETIME(6) NOT NULL,
+ writes INT NOT NULL DEFAULT 0,
+ INDEX trial_users_created_at (created_at),
+ INDEX trial_users_expires_at (expires_at),
+ CONSTRAINT fk_trial_users_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 CREATE TABLE IF NOT EXISTS user_list_filters (
  user_id BIGINT NOT NULL,
@@ -427,6 +467,7 @@ CREATE TABLE IF NOT EXISTS project_ai_chat_images (
  bytes LONGBLOB NOT NULL,
  message_id BIGINT NULL,
  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+ byte_size INT NOT NULL DEFAULT 0,
  CONSTRAINT fk_project_ai_chat_image_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
  CONSTRAINT fk_project_ai_chat_image_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
  CONSTRAINT fk_project_ai_chat_image_message FOREIGN KEY (message_id) REFERENCES project_ai_messages(id) ON DELETE CASCADE,
@@ -456,7 +497,8 @@ CREATE TABLE IF NOT EXISTS item_attachments (
  CONSTRAINT fk_attachment_item FOREIGN KEY (item_id) REFERENCES items(id) ON DELETE CASCADE,
  CONSTRAINT fk_attachment_comment FOREIGN KEY (comment_id) REFERENCES item_comments(id) ON DELETE CASCADE,
  UNIQUE KEY uq_attachment_object_key (object_key),
- INDEX attachments_item_id (item_id, id)
+ INDEX attachments_item_id (item_id, id),
+ INDEX attachments_created_by (created_by_user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 -- Keep in sync with backend/internal/kanban/label_migrate.go (labelsDDL / itemLabelsDDL).
 -- item_labels references items and labels: it must stay after both.

@@ -18,6 +18,7 @@ import {
   ProjectAIProposal,
 } from './api';
 import {
+  AI_EXHAUSTED_MEMBER_MESSAGE,
   AI_EXHAUSTED_MESSAGE,
   AI_LOW_REMAINING_MESSAGE,
   AI_UNCONFIGURED_MESSAGE,
@@ -205,7 +206,7 @@ function setup(
     providers: [
       provideRouter([]),
       { provide: Api, useValue: stubs },
-      { provide: AuthSession, useValue: { user, isAdmin: () => false } },
+      { provide: AuthSession, useValue: { user, isAdmin: () => user()?.role === 'admin' } },
       { provide: ProjectSession, useValue: { activeId, recheckIfRefused } },
     ],
   });
@@ -2273,11 +2274,13 @@ describe('ProjectAiChat', () => {
       useLatestReopen();
     });
 
+    const admin: User = { ...userOf(1), role: 'admin' };
+
     it('blocks compose when unconfigured and does not POST', () => {
       const getAICredits = vi.fn(() =>
         of({ ...okCredits, configured: false, remainingTokens: 0, limitTokens: 100, unlimited: false }),
       );
-      const { f, c, api } = setup({ getAICredits });
+      const { f, c, api } = setup({ getAICredits }, { user: admin });
       expect(c.blockReason()).toBe('unconfigured');
       expect(f.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(
         AI_UNCONFIGURED_MESSAGE,
@@ -2301,7 +2304,7 @@ describe('ProjectAiChat', () => {
       const getAICredits = vi.fn(() =>
         of({ ...okCredits, unlimited: false, limitTokens: 1000, usedTokens: 1000, remainingTokens: 0 }),
       );
-      const { f, c, api } = setup({ getAICredits });
+      const { f, c, api } = setup({ getAICredits }, { user: admin });
       expect(c.blockReason()).toBe('exhausted');
       expect(f.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(
         AI_EXHAUSTED_MESSAGE,
@@ -2310,6 +2313,18 @@ describe('ProjectAiChat', () => {
       c.draft.set('hi');
       c.send();
       expect(api.postProjectAIChat).not.toHaveBeenCalled();
+    });
+
+    it('does not send a member to the settings, where only admins can change the limit', () => {
+      const exhausted = { ...okCredits, unlimited: false, limitTokens: null, remainingTokens: 0 };
+      const getAICredits = vi.fn(() => of<AICredits>(exhausted));
+      const { f, c } = setup({ getAICredits });
+      const alert = () => f.nativeElement.querySelector('.ai-chat-error') as HTMLElement;
+      expect(alert().textContent!.trim()).toBe(AI_EXHAUSTED_MEMBER_MESSAGE);
+      c.credits.set({ ...okCredits, configured: false });
+      f.detectChanges();
+      expect(alert().textContent!.trim()).toBe(AI_UNCONFIGURED_MESSAGE);
+      expect(alert().querySelector('a')).toBeNull();
     });
 
     it('shows low remaining status and still sends', () => {
@@ -3496,7 +3511,7 @@ describe('チャットからTodoを作成', () => {
   });
 
   it('画像のみでもTodoを作成し、コピー中の連打を防ぎ部分失敗を通知する', () => {
-    const result = new Subject<{ attached: number; failed: number }>();
+    const result = new Subject<{ attached: number; failed: number; message?: string }>();
     const copy = vi.fn(() => result);
     const { f, c, api } = setup({ attachmentsFromAIChatImages: copy });
     const revoke = vi.fn();
@@ -3516,10 +3531,10 @@ describe('チャットからTodoを作成', () => {
       expect(copy).toHaveBeenCalledExactlyOnceWith(348, [42, 43], 1);
       expect(c.composeInactive()).toBe(true);
       expect(revoke).not.toHaveBeenCalled();
-      result.next({ attached: 1, failed: 1 });
+      result.next({ attached: 1, failed: 1, message: '上限です。' });
       f.detectChanges();
       expect(text(f)).toContain('#348');
-      expect(text(f)).toContain('失敗');
+      expect(text(f)).toContain('上限です。 チャット画像の添付に 1 件失敗しました。');
       expect(c.pendingImages()).toEqual([]);
       expect(revoke).toHaveBeenCalledTimes(2);
       expect(todoToggle(f).checked).toBe(false);
@@ -3733,6 +3748,26 @@ describe('今日の残り件数', () => {
     expect(text(f)).not.toContain('タイトルと説明をAIで校正します');
   });
 
+  it('会員登録した人とお試しの合計の上限に達したら、残りの代わりに伝え、校正の案内を出さない', () => {
+    const base = withDaily(17, 5).daily!;
+    const shared = (daily: Partial<AICredits['daily']>): AICredits => ({
+      ...okCredits,
+      daily: { ...base, sharedUsedUp: true, ...daily },
+    });
+    const { f, c } = setup({ getAICredits: vi.fn(() => of(shared({}))) });
+    const reached = '今日は、会員登録した人とお試しの合計の上限に達しました。';
+    expect(daily(f)?.textContent).toBe(
+      `AIに聞く: ${reached}12月25日0時（日本時間）から、また使えます。`,
+    );
+    todoToggle(f).click();
+    for (const credits of [shared({}), shared({ chat: null, format: null })]) {
+      c.credits.set(credits);
+      f.detectChanges();
+      expect(daily(f)?.textContent).toBe(`AIでの校正: ${reached}原文のまま作成します。`);
+      expect(text(f)).not.toContain('タイトルと説明をAIで校正します');
+    }
+  });
+
   it.each([
     ['上限の無い人', () => of({ ...okCredits, daily: null })],
     ['前の版の応答', () => of(okCredits)],
@@ -3868,6 +3903,16 @@ describe('今日の残り件数', () => {
     c.send();
     expect(postProjectAIChat).toHaveBeenCalledTimes(2);
     expect(postProjectAIChat.mock.calls[1]).toEqual(postProjectAIChat.mock.calls[0]);
+  });
+
+  it('会員登録した人とお試しの合計の上限で断られた文も戻す', () => {
+    const error = { code: 'ai_shared_daily_limit', message: '合計の上限です。' };
+    const { f, c } = setup({ postProjectAIChat: vi.fn(() => throwError(() => ({ status: 429, error }))) });
+    c.draft.set('質問');
+    c.send();
+    f.detectChanges();
+    expect(c.draft()).toBe('質問');
+    expect(errorOf(f)).toBe('合計の上限です。');
   });
 
   it('編集の再送信が断られたら、編集中に戻る', () => {

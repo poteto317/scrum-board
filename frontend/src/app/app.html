@@ -23,6 +23,12 @@
       <app-header-menu [projectSwitching]="projectSession.switching()" />
     </div>
   </header>
+  @if (trial.active()) {
+    <app-trial-banner />
+  }
+  @if (showInvitationNotice()) {
+    <app-invitation-notice />
+  }
   @if (auth.loadError()) {
     <div class="state-panel" role="alert">{{ auth.loadError() }}</div>
   }

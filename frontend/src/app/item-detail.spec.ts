@@ -1385,6 +1385,69 @@ describe('ItemDetail copy command menu and management', () => {
     expect(feedback.textContent).toContain(COPY_COMMAND_FAILURE);
   });
 
+  describe('who gets the commands', () => {
+    const parts = (f: { nativeElement: HTMLElement }) =>
+      ['.copy-command-button', '.manage-commands', '.card-commands-picker'].filter(
+        (selector) => f.nativeElement.querySelector(selector) !== null,
+      );
+    const all = ['.copy-command-button', '.manage-commands', '.card-commands-picker'];
+    const picker = (f: { nativeElement: HTMLElement }) =>
+      f.nativeElement.querySelector('.card-commands-picker')!.textContent!;
+    const member = { ...authStub, isAdmin: () => false };
+    const none = () => of({ templates: [] });
+
+    it('gives an admin all of them with an empty catalog, to add the first one', () => {
+      const { f } = create({}, []);
+      expect(parts(f)).toEqual(all);
+      expect(picker(f)).toContain('カタログが空です');
+    });
+
+    it('gives a member none with an empty catalog: the member may not see them', () => {
+      expect(parts(create({}, [], member).f)).toEqual([]);
+    });
+
+    it('gives a member all once the catalog has one, chosen for the item or not', () => {
+      const { f } = create({ listItemCommandTemplatesByNumber: vi.fn(none) }, [template], member);
+      expect(parts(f)).toEqual(all);
+      expect(picker(f)).toContain(template.name);
+    });
+
+    it('reads the catalog again for someone else, and only then', () => {
+      const user = signal<Record<string, unknown> | null>({ id: 1, role: 'admin' });
+      const listCommandTemplates = vi
+        .fn()
+        .mockReturnValueOnce(of({ templates: [template] }))
+        .mockImplementation(none);
+      const { f } = create({ listCommandTemplates }, [template], {
+        ...authStub,
+        user,
+        isAdmin: () => user()?.['role'] === 'admin',
+      });
+      user.set({ id: 1, role: 'admin' });
+      user.set(null);
+      f.detectChanges();
+      expect(listCommandTemplates).toHaveBeenCalledTimes(1);
+      user.set({ id: 2, role: 'member' });
+      f.detectChanges();
+      expect(listCommandTemplates).toHaveBeenCalledTimes(2);
+      expect(parts(f)).toEqual([]);
+    });
+
+    it('tells a member that the catalog could not be read', () => {
+      const { f } = create(
+        {
+          listItemCommandTemplatesByNumber: vi.fn(none),
+          listCommandTemplates: vi.fn(() => throwError(() => ({ status: 0 }))),
+        },
+        [],
+        member,
+      );
+      expect(parts(f)).toEqual(all);
+      expect(picker(f)).toContain('コマンド一覧を読み込めませんでした');
+      expect(picker(f)).not.toContain('カタログが空です');
+    });
+  });
+
   it('shows an empty notice and does not copy when no templates exist', () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', {

@@ -280,15 +280,37 @@ type Repository interface {
 	PatchProject(context.Context, int64, ProjectPatch) (Project, error)
 	UpdateProject(context.Context, int64, string) (Project, error)
 	DeleteProject(context.Context, int64) error
+	// ListHiddenProjectIDs returns the projects the user of ctx took out of the project menu, by id.
+	// It may name projects the user can no longer use.
+	ListHiddenProjectIDs(context.Context) ([]int64, error)
+	// SetProjectHidden: ErrNotFound when the user of ctx cannot use the project.
+	SetProjectHidden(ctx context.Context, projectID int64, hidden bool) error
 	// ListProjectMembers lists the members by id. The caller must have checked access to the project.
 	ListProjectMembers(ctx context.Context, projectID int64) ([]User, error)
 	// AddProjectMember: ErrNotFound when the project or the user is gone. added is false when the
-	// user already was a member.
+	// user already was a member. Like RemoveProjectMember it deletes the invitations of the user.
 	// The caller must have checked that the actor may manage the project.
 	AddProjectMember(ctx context.Context, projectID, userID int64) (added bool, err error)
 	// RemoveProjectMember: ErrNotFound when userID is not a member. The caller must have checked that
 	// the actor may manage the project or is the member leaving it.
 	RemoveProjectMember(ctx context.Context, projectID, userID int64) error
+	// InviteToProject invites whoever has loginName, and returns the invitation the project already has for
+	// that name when there is one (created is false). It returns ErrNotFound without the project,
+	// ErrAlreadyMember or ErrInvitationLimit, but never tells the caller that nobody has the name. The caller must have checked that inviterID may manage
+	// the project.
+	InviteToProject(ctx context.Context, projectID, inviterID int64, loginName string, now time.Time) (inv ProjectInvitation, created bool, err error)
+	// ListProjectInvitations lists the invitations of the project that have not run out, by id, with the
+	// declined ones. The caller must have checked that the actor may manage the project.
+	ListProjectInvitations(ctx context.Context, projectID int64, now time.Time) ([]ProjectInvitation, error)
+	// CancelProjectInvitation: ErrNotFound when the project has no such invitation. The caller must have
+	// checked that the actor may manage the project.
+	CancelProjectInvitation(ctx context.Context, projectID, id int64) error
+	// ListReceivedInvitations lists the invitations userID can answer, by id.
+	ListReceivedInvitations(ctx context.Context, userID int64, now time.Time) ([]ReceivedInvitation, error)
+	// AcceptInvitation makes userID a member, DeclineInvitation hides the invitation from them. Both return
+	// the project, or ErrNotFound for an invitation userID cannot answer.
+	AcceptInvitation(ctx context.Context, id, userID int64, now time.Time) (projectID int64, err error)
+	DeclineInvitation(ctx context.Context, id, userID int64, now time.Time) (projectID int64, err error)
 	// ListCoMembers lists the users who share a project with userID, without userID, by id.
 	ListCoMembers(ctx context.Context, userID int64) ([]User, error)
 	ReorderProjects(context.Context, []int64) ([]Project, error)
@@ -331,6 +353,8 @@ type Repository interface {
 	// ListLivingItemsAfter returns up to limit living (not deleted, not archived) items
 	// with id > afterID in ascending id order. limit <= 0 is an error.
 	ListLivingItemsAfter(ctx context.Context, afterID int64, limit int) ([]Item, error)
+	// UserInAdminProject answers whether the user is a member of a project of an admin.
+	UserInAdminProject(ctx context.Context, userID int64) (bool, error)
 	ListCommandTemplates(context.Context) ([]CommandTemplate, error)
 	CreateCommandTemplate(context.Context, CommandTemplateInput) (CommandTemplate, error)
 	UpdateCommandTemplate(context.Context, int64, CommandTemplatePatch) (CommandTemplate, error)
@@ -449,6 +473,14 @@ type Repository interface {
 	// AIDailyUses is how many uses of each kind the user has on day, or on a later day that
 	// was already counted (an instance whose clock is behind sees the newer day). A kind without a use may be missing.
 	AIDailyUses(ctx context.Context, userID int64, day string) (map[AIDailyKind]int, error)
+	// ReserveSharedAIUse adds one use to the count that sign-ups and trials share on day, and returns the
+	// new count. ok is false, and nothing is added, when limit is already reached. ReleaseSharedAIUse gives
+	// a use back.
+	ReserveSharedAIUse(ctx context.Context, day string, limit int) (used int, ok bool, err error)
+	ReleaseSharedAIUse(ctx context.Context, day string) error
+	SharedAIUses(ctx context.Context, day string) (int, error)
+	// SignedUpThemselves reports whether the user made the account in sign-up. It is false for a trial.
+	SignedUpThemselves(ctx context.Context, userID int64) (bool, error)
 	ListAttachments(context.Context, int64) ([]Attachment, error)
 	CreateAttachment(ctx context.Context, blobs BlobStorage, itemID int64, field string, commentID *int64, name, contentType string, size int64, body io.Reader, userID *int64) (Attachment, error)
 	GetAttachment(ctx context.Context, itemID, id int64) (Attachment, error)
@@ -476,7 +508,16 @@ type Repository interface {
 	// SignUpUser creates a member account for someone who signed up from the network ipBucket. in comes
 	// from normalizeSignUp. It returns ErrSignUpNetworkLimit, ErrSignUpDailyLimit or ErrSignUpBusy, or
 	// ErrLoginNameTaken for a name that is not available (see loginNameUnavailable).
-	SignUpUser(ctx context.Context, in UserCreateInput, ipBucket string, quota SignUpQuota, now time.Time) (User, error)
+	SignUpUser(ctx context.Context, in UserCreateInput, ipBucket string, quota AccountQuota, now time.Time) (User, error)
+	// StartTrial creates a temporary member account (User.Trial is set) for the network ipBucket. It returns
+	// ErrTrialNetworkLimit, ErrTrialDailyLimit or ErrTrialBusy.
+	StartTrial(ctx context.Context, ipBucket string, quota AccountQuota, now time.Time) (User, error)
+	// CountTrialWrite counts a request of a trial that changes something, or returns ErrTrialWriteLimit.
+	CountTrialWrite(ctx context.Context, userID int64) error
+	// PurgeTrials deletes the trials that ended by endedBy (nil: every trial) with all they made, at most
+	// max of them (0: no limit), and returns how many it deleted. One that fails does not stop the others.
+	PurgeTrials(ctx context.Context, endedBy *time.Time, max int) (int64, error)
+	// UpdateUser and AddProjectMember return ErrNotFound for a trial account.
 	UpdateUser(context.Context, int64, UserPatch, int64) (User, error)
 	InsertSecurityAuditEvent(context.Context, SecurityAuditEvent) error
 	ListSecurityAuditEvents(context.Context, int) ([]SecurityAuditEvent, error)

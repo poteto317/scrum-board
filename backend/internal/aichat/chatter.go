@@ -6,7 +6,7 @@
 //     model in a loop, running the tools the model asks for in between
 //     (POST /api/projects/{id}/ai-chat, kanban.ProjectChatter).
 //
-// Both turn every model failure into a *Failure without upstream text (failure.go).
+// Both turn every model failure into an *aicall.Failure without upstream text (failure.go).
 package aichat
 
 import (
@@ -15,6 +15,7 @@ import (
 
 	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
+	"scrumboard/internal/aicall"
 	"scrumboard/internal/kanban"
 )
 
@@ -37,14 +38,14 @@ func New(apiKey, model string, maxTokens int64, opts ...option.RequestOption) *C
 	return &Chatter{model: model, maxTokens: maxTokens, client: anthropic.NewClient(all...)}
 }
 
-// Chat asks Claude to reply. Every failure becomes a *Failure without upstream text.
+// Chat asks Claude to reply. Every failure becomes an *aicall.Failure without upstream text.
 func (c *Chatter) Chat(ctx context.Context, system string, messages []kanban.ChatTurn) (string, int64, int64, error) {
 	if len(messages) == 0 {
-		return "", 0, 0, &Failure{Kind: kindInvalidReq}
+		return "", 0, 0, &aicall.Failure{Kind: aicall.KindInvalidRequest}
 	}
 	params, ok := turnParams(messages, 0)
 	if !ok {
-		return "", 0, 0, &Failure{Kind: kindInvalidReq}
+		return "", 0, 0, &aicall.Failure{Kind: aicall.KindInvalidRequest}
 	}
 	message, err := c.client.Messages.New(ctx, anthropic.MessageNewParams{
 		Model:     anthropic.Model(c.model),
@@ -56,21 +57,21 @@ func (c *Chatter) Chat(ctx context.Context, system string, messages []kanban.Cha
 		return "", 0, 0, classify(err)
 	}
 	if message == nil {
-		return "", 0, 0, &Failure{Kind: kindInvalidOutput}
+		return "", 0, 0, &aicall.Failure{Kind: aicall.KindInvalidOutput}
 	}
 	inTok, outTok := message.Usage.InputTokens, message.Usage.OutputTokens
 	switch message.StopReason {
 	case anthropic.StopReasonEndTurn:
 	case anthropic.StopReasonRefusal:
-		return "", inTok, outTok, &Failure{Kind: kindRefusal}
+		return "", inTok, outTok, &aicall.Failure{Kind: aicall.KindRefusal}
 	case anthropic.StopReasonMaxTokens:
-		return "", inTok, outTok, &Failure{Kind: kindTruncated}
+		return "", inTok, outTok, &aicall.Failure{Kind: aicall.KindTruncated}
 	default:
-		return "", inTok, outTok, &Failure{Kind: kindInvalidOutput}
+		return "", inTok, outTok, &aicall.Failure{Kind: aicall.KindInvalidOutput}
 	}
 	out := strings.TrimSpace(messageText(message))
 	if out == "" {
-		return "", inTok, outTok, &Failure{Kind: kindInvalidOutput}
+		return "", inTok, outTok, &aicall.Failure{Kind: aicall.KindInvalidOutput}
 	}
 	return out, inTok, outTok, nil
 }

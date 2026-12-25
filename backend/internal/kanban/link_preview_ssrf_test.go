@@ -203,7 +203,7 @@ func TestLinkPreviewResolveUsesInjectedLookup(t *testing.T) {
 		return nil, nil
 	})
 	r := newLinkPreviewResolverWithClient(&http.Client{Transport: rt}, privateLookup(&calls))
-	if _, ok := r.Resolve(t.Context(), "https://named.example/"); ok {
+	if _, ok := r.Resolve(t.Context(), "https://named.example/", unlimitedFetches); ok {
 		t.Fatal("want no title for a private answer")
 	}
 	if calls.Load() != 1 {
@@ -217,7 +217,7 @@ func TestNewLinkPreviewResolverSharesOneLookup(t *testing.T) {
 	t.Parallel()
 	var calls atomic.Int32
 	r := newLinkPreviewResolver(privateLookup(&calls))
-	if _, ok := r.Resolve(t.Context(), "https://named.example/"); ok {
+	if _, ok := r.Resolve(t.Context(), "https://named.example/", unlimitedFetches); ok {
 		t.Fatal("want no title for a private answer")
 	}
 	if calls.Load() != 1 {
@@ -228,5 +228,43 @@ func TestNewLinkPreviewResolverSharesOneLookup(t *testing.T) {
 	}
 	if calls.Load() != 2 {
 		t.Fatalf("dial did not use the same lookup: calls=%d", calls.Load())
+	}
+}
+
+// A refresh checks the address again, and a refused address counts like a fetch.
+func TestLinkPreviewRefreshChecksTheAddress(t *testing.T) {
+	var lookups, requests atomic.Int32
+	lookup := func(context.Context, string, string) ([]net.IP, error) {
+		if lookups.Add(1) == 1 {
+			return []net.IP{net.ParseIP("93.184.216.34")}, nil
+		}
+		return []net.IP{net.ParseIP("10.0.0.1")}, nil
+	}
+	r := newLinkPreviewResolverWithClient(&http.Client{Transport: linkPreviewRoundTripFunc(func(*http.Request) (*http.Response, error) {
+		requests.Add(1)
+		return htmlResponse(`<title>T</title>`, ""), nil
+	})}, lookup)
+	clock, l := newFakeClock(), newTitleFetchLimit("link")
+	r.now = clock.now
+	idle := func() bool { r.mu.Lock(); defer r.mu.Unlock(); return len(r.inflight) == 0 }
+	allow := l.allowFor(withUser(t.Context(), member(1)), clock.now)
+	r.Resolve(t.Context(), "https://example.com/", allow)
+	clock.advance(titleFreshFor)
+	r.Resolve(t.Context(), "https://example.com/", allow)
+	eventually(t, "the refresh", idle)
+	if lookups.Load() != 2 || requests.Load() != 1 || len(l.person.hits[1]) != 2 {
+		t.Errorf("%d lookups, %d requests, counted %d", lookups.Load(), requests.Load(), len(l.person.hits[1]))
+	}
+	r.mu.Lock()
+	r.cache["https://localhost/"] = titleCacheEntry{label: "L", ok: true, okAt: clock.now(), expiry: clock.now()}
+	r.mu.Unlock()
+	r.Resolve(t.Context(), "https://localhost/", allow)
+	eventually(t, "the refresh of localhost", idle)
+	if requests.Load() != 1 {
+		t.Error("localhost was requested")
+	}
+	before := lookups.Load()
+	if _, ok := r.Resolve(t.Context(), "https://other.example/", refuse); ok || lookups.Load() != before {
+		t.Error("a refused caller caused a DNS request")
 	}
 }

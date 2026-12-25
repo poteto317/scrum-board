@@ -61,9 +61,17 @@ func (h handler) replyAICredits(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	// configured matches GET /api/ai/usage (chatter wired when ANTHROPIC_API_KEY is set).
-	view := BuildAICreditsView(u, h.chatter != nil)
+	// configured matches GET /api/ai/usage (a chat is wired when a provider's API key is set).
+	view := BuildAICreditsView(u, h.aiChatConfigured())
+	if u, ok := CurrentUser(r.Context()); !ok || u.Role != RoleAdmin {
+		view = hideWorkspaceUsage(view)
+	}
+	view.ChatModels, view.FormatConfigured = h.projectModels.views(), h.formatter != nil
 	if view.Daily, err = h.aiDailyView(r.Context()); err != nil {
+		fail(w, err)
+		return
+	}
+	if view.SelfSignUpDaily, err = h.selfSignUpDailyView(r.Context()); err != nil {
 		fail(w, err)
 		return
 	}

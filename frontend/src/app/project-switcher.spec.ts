@@ -283,8 +283,8 @@ describe('ProjectSwitcher', () => {
   it('opens the list below the trigger', async () => {
     const { f } = setup();
     openProjectMenu(f);
-    const panel = f.nativeElement.querySelector('#project-select-list') as HTMLElement;
-    expect(panel).toBeTruthy();
+    const panel = f.nativeElement.querySelector('.project-dropdown') as HTMLElement;
+    expect(panel.querySelector('#project-select-list')).toBeTruthy();
     expect(getComputedStyle(panel).top).toBe('100%');
     expect(getComputedStyle(panel).position).toBe('absolute');
     expect(getComputedStyle(panel).left).toBe('50%');
@@ -295,7 +295,196 @@ describe('ProjectSwitcher', () => {
     expect(panel.style.maxHeight).toMatch(/^\d+px$/);
     const maxHeightPx = Number.parseInt(panel.style.maxHeight, 10);
     expect(maxHeightPx).toBeGreaterThan(0);
-    expect(maxHeightPx).toBeLessThanOrEqual(360);
+    expect(maxHeightPx).toBeLessThanOrEqual(400);
+  });
+
+  describe('choosing the projects to list', () => {
+    const three = [...projects, { id: 3, name: '三', position: 2 }];
+
+    function setupHidden(hiddenProjectIds: number[], extra: Record<string, unknown> = {}) {
+      const made = setup({
+        listProjects: vi.fn(() => of({ projects: three, hiddenProjectIds })),
+        setProjectHidden: vi.fn(() => of({})),
+        ...extra,
+      });
+      document.body.appendChild(made.f.nativeElement);
+      return made;
+    }
+    const openButton = (f: { nativeElement: HTMLElement }) =>
+      f.nativeElement.querySelector<HTMLButtonElement>('.project-visibility-open');
+    const panel = (f: { nativeElement: HTMLElement }) =>
+      f.nativeElement.querySelector<HTMLElement>('#project-visibility-panel');
+    function openPanel(f: { detectChanges: () => void; nativeElement: HTMLElement }) {
+      openProjectMenu(f);
+      openButton(f)!.click();
+      f.detectChanges();
+    }
+
+    it('lists neither the hidden projects nor loads their boards', () => {
+      const { f } = setupHidden([2]);
+      const refresh = vi.spyOn(TestBed.inject(ProjectBoardCache), 'refreshOthers');
+      openProjectMenu(f);
+      expect(projectOptionLabels(f)).toEqual(['メイン', '三']);
+      expect(refresh.mock.lastCall?.[3]).toEqual([1, 3]);
+    });
+
+    it('lists the open project even when it is hidden, and the button when all are', () => {
+      const { f } = setupHidden([1, 2, 3]);
+      openProjectMenu(f);
+      expect(projectOptionLabels(f)).toEqual(['メイン']);
+      expect(openButton(f)).toBeTruthy();
+    });
+
+    it('has no button with a single project', () => {
+      const { f } = setupHidden([], { listProjects: vi.fn(() => of({ projects: [three[0]] })) });
+      openProjectMenu(f);
+      expect(projectOptionLabels(f)).toEqual(['メイン']);
+      expect(openButton(f)).toBeNull();
+    });
+
+    it('opens the panel in place of the list, and the list shows the choice', () => {
+      const { f, api } = setupHidden([]);
+      openPanel(f);
+      expect(f.nativeElement.querySelector('#project-select-list')).toBeNull();
+      expect(projectTrigger(f).getAttribute('aria-expanded')).toBe('true');
+      expect(projectTrigger(f).getAttribute('aria-controls')).toBe('project-visibility-panel');
+      const boxes = panel(f)!.querySelectorAll('input');
+      expect(document.activeElement).toBe(boxes[0]);
+      boxes[1].click();
+      expect((api as unknown as { setProjectHidden: unknown }).setProjectHidden).toHaveBeenCalledWith(
+        2,
+        true,
+      );
+      projectTrigger(f).click();
+      f.detectChanges();
+      expect(panel(f)).toBeNull();
+      openProjectMenu(f);
+      expect(projectOptionLabels(f)).toEqual(['メイン', '三']);
+    });
+
+    it.each([
+      ['the button', (f: { nativeElement: HTMLElement }) => panel(f)!.querySelector('button')!.click()],
+      [
+        'Escape',
+        () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+      ],
+    ])('closes with %s and goes back to the trigger', async (_name, close) => {
+      const { f } = setupHidden([]);
+      openPanel(f);
+      close(f);
+      f.detectChanges();
+      await Promise.resolve();
+      expect(panel(f)).toBeNull();
+      expect(document.activeElement).toBe(projectTrigger(f));
+    });
+
+    it('stays open for a press inside, and closes for one outside', () => {
+      const { f } = setupHidden([]);
+      openPanel(f);
+      panel(f)!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      f.detectChanges();
+      expect(panel(f)).toBeTruthy();
+      document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      f.detectChanges();
+      expect(panel(f)).toBeNull();
+    });
+
+    it('closes the list when the focus leaves, not when it moves to the button', () => {
+      const { f } = setupHidden([]);
+      const outside = document.body.appendChild(document.createElement('button'));
+      projectTrigger(f).focus();
+      openProjectMenu(f);
+      openButton(f)!.focus();
+      f.detectChanges();
+      expect(openButton(f)).toBeTruthy();
+      outside.focus();
+      f.detectChanges();
+      expect(openButton(f)).toBeNull();
+      outside.remove();
+    });
+
+    it('does not prefetch the backlog of a hidden project', async () => {
+      const backlog = vi.fn(() => of({ items: [], columns: [] }));
+      const { f } = setupHidden([2], { backlog });
+      TestBed.inject(Router).resetConfig([{ path: 'backlog', component: SpecStubPage }]);
+      await TestBed.inject(Router).navigateByUrl('/backlog');
+      const prefetch = vi.spyOn(TestBed.inject(ProjectBoardCache), 'prefetchBacklog');
+      openProjectMenu(f);
+      expect(prefetch.mock.calls.map((call) => call[1])).toEqual([3]);
+    });
+
+    it('closes when no project is open, and does not come back by itself', () => {
+      const { f, session } = setupHidden([]);
+      openPanel(f);
+      session.activeId.set(null);
+      f.detectChanges();
+      session.activeId.set(1);
+      f.detectChanges();
+      expect(panel(f)).toBeNull();
+    });
+
+    it('closes when the focus leaves, not when it moves inside or nowhere', () => {
+      const { f } = setupHidden([]);
+      const outside = document.body.appendChild(document.createElement('button'));
+      openPanel(f);
+      panel(f)!.querySelector('button')!.focus();
+      f.detectChanges();
+      expect(panel(f)).toBeTruthy();
+      panel(f)!.querySelector('button')!.blur();
+      f.detectChanges();
+      expect(panel(f)).toBeTruthy();
+      panel(f)!.querySelector('button')!.focus();
+      outside.focus();
+      f.detectChanges();
+      expect(panel(f)).toBeNull();
+      expect(document.activeElement).toBe(outside);
+      outside.remove();
+    });
+
+    it('closes when the focus moves on to the repository link', () => {
+      const projects = three.map((p) => ({ ...p, repositoryUrl: 'https://github.com/org/repo' }));
+      const { f } = setupHidden([], {
+        listProjects: vi.fn(() => of({ projects, hiddenProjectIds: [] })),
+      });
+      openPanel(f);
+      panel(f)!.querySelector('button')!.focus();
+      f.nativeElement.querySelector('.project-repo-link').focus();
+      f.detectChanges();
+      expect(panel(f)).toBeNull();
+    });
+
+    it('does not switch projects with Enter on the trigger while the panel is open', () => {
+      const { f, api } = setupHidden([]);
+      openPanel(f);
+      for (const key of ['ArrowDown', 'Enter', ' ']) {
+        const event = new KeyboardEvent('keydown', { key, cancelable: true });
+        projectTrigger(f).dispatchEvent(event);
+        // The browser turns Enter and Space into the click that closes the panel.
+        expect(event.defaultPrevented).toBe(false);
+      }
+      f.detectChanges();
+      expect(panel(f)).toBeTruthy();
+      expect(api.patchBoardSettings).not.toHaveBeenCalled();
+    });
+
+    it('closes when the page changes', async () => {
+      const { f } = setupHidden([]);
+      openPanel(f);
+      await TestBed.inject(Router).navigateByUrl('/?project=2').catch(() => undefined);
+      f.detectChanges();
+      expect(panel(f)).toBeNull();
+    });
+
+    it('closes when only one project is left, and does not come back by itself', () => {
+      const { f, session } = setupHidden([]);
+      openPanel(f);
+      session.projects.set([three[0]]);
+      f.detectChanges();
+      expect(panel(f)).toBeNull();
+      session.projects.set(three);
+      f.detectChanges();
+      expect(panel(f)).toBeNull();
+    });
   });
 
   it('uses the enlarged trigger size from the component stylesheet', () => {

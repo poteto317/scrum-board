@@ -259,3 +259,28 @@ describe('UsersPage user updates', () => {
     });
   });
 });
+
+describe('UsersPage logout', () => {
+  it.each([
+    [undefined, 0],
+    ['2026-12-26T05:05:00Z', 1],
+  ])('asks first only during a trial (%s)', (trialEndsAt, asked) => {
+    const logout = vi.fn(() => of(undefined));
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: Api, useValue: { listUsers: () => of([]) } },
+        {
+          provide: AuthSession,
+          useValue: { isAdmin: () => false, user: () => ({ ...bob, trialEndsAt }), logout },
+        },
+      ],
+    });
+    TestBed.createComponent(UsersPage).componentInstance.logout();
+    expect(confirm).toHaveBeenCalledTimes(asked);
+    expect(logout).toHaveBeenCalledTimes(1 - asked);
+    TestBed.resetTestingModule();
+    vi.restoreAllMocks();
+  });
+});

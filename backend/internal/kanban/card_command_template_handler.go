@@ -23,6 +23,13 @@ func (h handler) listItemCommandTemplatesByNumber(w http.ResponseWriter, r *http
 	if _, _, ok := h.requireView(w, r, card); !ok {
 		return
 	}
+	if sees, err := h.seesCommandTemplates(r); err != nil {
+		fail(w, err)
+		return
+	} else if !sees {
+		reply(w, 200, map[string][]CommandTemplate{"templates": {}})
+		return
+	}
 	list, err := h.repo.ListItemCommandTemplates(r.Context(), card.ID)
 	if err != nil {
 		fail(w, err)
@@ -49,6 +56,13 @@ func (h handler) replaceItemCommandTemplatesByNumber(w http.ResponseWriter, r *h
 	if _, ok := h.requireActiveEdit(w, r, card); !ok {
 		return
 	}
+	if sees, err := h.seesCommandTemplates(r); err != nil {
+		fail(w, err)
+		return
+	} else if !sees { // the choice of those who see them would be lost
+		reply(w, 403, map[string]string{"message": msgForbidden})
+		return
+	}
 	ids, ok := decodeTemplateIDs(w, r)
 	if !ok {
 		return
@@ -62,6 +76,13 @@ func (h handler) replaceItemCommandTemplatesByNumber(w http.ResponseWriter, r *h
 }
 
 func (h handler) listCommandTemplateDefaults(w http.ResponseWriter, r *http.Request) {
+	if sees, err := h.seesCommandTemplates(r); err != nil {
+		fail(w, err)
+		return
+	} else if !sees {
+		reply(w, 200, map[string][]int64{"templateIds": {}})
+		return
+	}
 	ids, err := h.repo.ListCommandTemplateDefaults(r.Context())
 	if err != nil {
 		fail(w, err)

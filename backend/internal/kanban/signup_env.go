@@ -20,17 +20,23 @@ type SignUpConfig struct {
 // SIGNUP_DAILY_LIMIT.
 func ParseSignUpConfig(getenv func(string) string) SignUpConfig {
 	cfg := SignUpConfig{PerDay: defaultSignUpsPerDay}
-	switch raw := strings.TrimSpace(getenv("SIGNUP_ENABLED")); strings.ToLower(raw) {
-	case "true":
-		cfg.Enabled = true
-	case "", "false":
-	default:
-		slog.Warn("SIGNUP_ENABLED ignored; sign-up stays off", "reason", "neither true nor false")
-	}
+	cfg.Enabled = parseOptIn(getenv, "SIGNUP_ENABLED")
 	if v, ok, warn := parseRequiredBoundedInt(getenv("SIGNUP_DAILY_LIMIT"), maxSignUpsPerDayEnv); ok {
 		cfg.PerDay = v
 	} else if warn != "" {
 		slog.Warn("SIGNUP_DAILY_LIMIT ignored; using default", "reason", warn, "default", cfg.PerDay)
 	}
 	return cfg
+}
+
+// parseOptIn reads a setting that is off unless it is "true", so that a typo does not turn it on.
+func parseOptIn(getenv func(string) string, key string) bool {
+	switch strings.ToLower(strings.TrimSpace(getenv(key))) {
+	case "true":
+		return true
+	case "", "false":
+	default:
+		slog.Warn(key+" ignored; it stays off", "reason", "neither true nor false")
+	}
+	return false
 }

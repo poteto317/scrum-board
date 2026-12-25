@@ -85,6 +85,9 @@ func (r MySQLRepository) initializeProjectAIChat(ctx context.Context, lockWaitSe
 	if err = migrateProjectAIChatImageBytes(ctx, conn); err != nil {
 		return err
 	}
+	if err = migrateProjectAIChatImageSizes(ctx, conn); err != nil {
+		return err
+	}
 	// 3. – 5. a table from before the conversations gets the column, the index and the foreign key.
 	if err = migrateProjectAIMessages(ctx, conn); err != nil {
 		return err

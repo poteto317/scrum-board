@@ -57,6 +57,7 @@ function authStub(opts: { status?: string; user?: { id: number; loginName: strin
   return {
     status: signal(opts.status ?? 'authenticated'),
     user: signal(user),
+    isAdmin: () => user?.role === 'admin',
   };
 }
 

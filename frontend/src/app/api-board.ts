@@ -1,5 +1,5 @@
 import type { HttpClient } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { Observable, map } from 'rxjs';
 import { projectQuery } from './api-query';
 import { ConditionalGetResult, getJSONConditional } from './conditional-get';
 import { ItemOrderColumn } from './item-order';
@@ -11,7 +11,9 @@ import {
   Item,
   Column,
   Project,
+  ProjectInvitation,
   ProjectMember,
+  ReceivedInvitation,
   RoadmapEdit,
   RoadmapView,
 } from './models';
@@ -77,7 +79,10 @@ export function boardApi(http: HttpClient) {
       );
     },
     listProjects() {
-      return http.get<{ projects: Project[] }>('/api/projects');
+      return http.get<{ projects: Project[]; hiddenProjectIds?: number[] }>('/api/projects');
+    },
+    setProjectHidden(id: number, hidden: boolean) {
+      return http.put<{ hidden: boolean }>(`/api/projects/${id}/hidden`, { hidden });
     },
     createProject(name: string) {
       return http.post<Project>('/api/projects', { name });
@@ -108,6 +113,31 @@ export function boardApi(http: HttpClient) {
     },
     removeProjectMember(id: number, userId: number) {
       return http.delete<void>(`/api/projects/${id}/members/${userId}`);
+    },
+    listProjectInvitations(id: number) {
+      return http.get<{ invitations: ProjectInvitation[] }>(`/api/projects/${id}/invitations`);
+    },
+    /** created は、同じ名前への招待がまだ無かったとき true */
+    inviteToProject(id: number, loginName: string) {
+      return http
+        .post<ProjectInvitation>(
+          `/api/projects/${id}/invitations`,
+          { loginName },
+          { observe: 'response' },
+        )
+        .pipe(map((res) => ({ invitation: res.body!, created: res.status === 201 })));
+    },
+    cancelProjectInvitation(id: number, invitationId: number) {
+      return http.delete<void>(`/api/projects/${id}/invitations/${invitationId}`);
+    },
+    listReceivedInvitations() {
+      return http.get<{ invitations: ReceivedInvitation[] }>('/api/invitations');
+    },
+    acceptInvitation(id: number) {
+      return http.post<{ projectId: number }>(`/api/invitations/${id}/accept`, {});
+    },
+    declineInvitation(id: number) {
+      return http.post<void>(`/api/invitations/${id}/decline`, {});
     },
     createColumn(name: string, projectId?: number) {
       return http.post<Column>('/api/columns', { name }, projectQuery(projectId));

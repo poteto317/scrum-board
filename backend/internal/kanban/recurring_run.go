@@ -3,6 +3,7 @@ package kanban
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"log/slog"
 	"time"
 )
@@ -24,12 +25,13 @@ func (r MySQLRepository) RunRecurring(ctx context.Context) (created, skipped, fa
 	return created, skipped, failed, nil
 }
 
-// listEnabledRecurringRules is RunRecurring-only (not project-scoped CRUD list).
+// listEnabledRecurringRules is RunRecurring-only (not project-scoped CRUD list). It leaves out the rules of
+// trials: anyone could create hundreds of them, and they would keep the job from the others.
 func listEnabledRecurringRules(ctx context.Context, db *sql.DB) ([]RecurringRule, error) {
 	rows, err := db.QueryContext(ctx, `
 SELECT id, project_id, name, title, description, cron, timezone, column_id, enabled,
        last_fired_at, created_at, updated_at, interval_weeks, interval_start
-FROM recurring_rules WHERE enabled=1
+FROM recurring_rules WHERE enabled=1 AND project_id NOT IN (`+trialProjectsSQL+`)
 ORDER BY id ASC`)
 	if err != nil {
 		return nil, err
@@ -89,13 +91,18 @@ func (r MySQLRepository) runOneRecurringRule(ctx context.Context, id int64, now 
 	}
 
 	projectID := rule.ProjectID
-	_, err = createItemInTx(ctx, tx, ItemInput{
+	_, err = createItemInTx(withoutUser(ctx), tx, ItemInput{
 		ColumnID:        rule.ColumnID,
 		ProjectID:       &projectID,
 		Title:           title,
 		Description:     description,
 		CreatedByUserID: nil,
 	})
+	if errors.Is(err, ErrItemLimit) {
+		// Not a failure to look into. last_fired_at stays, so a run after some items are gone creates one.
+		slog.Info("recurring run skipped: item limit", "ruleId", id, "projectId", projectID)
+		return 0, 1, 0
+	}
 	if err != nil {
 		slog.Error("recurring run create", "ruleId", id, "error", err)
 		return 0, 0, 1

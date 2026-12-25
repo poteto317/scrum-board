@@ -43,16 +43,22 @@ func auditUserCreate(actorID int64, clientIP string, created User) {
 	)
 }
 
-func auditSignUpSuccess(created User, clientIP string) {
-	securityAudit(slog.LevelInfo, "auth.signup", "success",
+// The events of the accounts people create themselves.
+const (
+	signUpEvent = "auth.signup"
+	trialEvent  = "auth.trial"
+)
+
+func auditAccountCreated(event string, created User, clientIP string) {
+	securityAudit(slog.LevelInfo, event, "success",
 		"client_ip", clientIP,
 		"target_user_id", created.ID,
 		"login_name", created.LoginName,
 	)
 }
 
-func auditSignUpRefused(code, clientIP string) {
-	securityAudit(slog.LevelWarn, "auth.signup", "failure", "reason", code, "client_ip", clientIP)
+func auditAccountRefused(event, code, clientIP string) {
+	securityAudit(slog.LevelWarn, event, "failure", "reason", code, "client_ip", clientIP)
 }
 
 // auditUserUpdateIfNeeded emits user.update when a privilege-related field actually changed.
@@ -113,6 +119,17 @@ func auditProjectMember(event string, actorID, projectID, targetUserID int64, cl
 		"project_id", projectID,
 		"target_user_id", targetUserID,
 	)
+}
+
+// auditProjectInvitation records one of the project.member.invite events. The login name that was typed is
+// never logged: it may be anything.
+func auditProjectInvitation(event string, actorID, projectID, invitationID int64, clientIP string, attrs ...any) {
+	securityAudit(slog.LevelInfo, event, "success", append([]any{
+		"actor_user_id", actorID,
+		"client_ip", clientIP,
+		"project_id", projectID,
+		"invitation_id", invitationID,
+	}, attrs...)...)
 }
 
 func auditItemACLUpdate(actorID, itemID int64, clientIP, viewAccess, editAccess string, viewUserCount, editUserCount int) {

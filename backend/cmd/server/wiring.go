@@ -13,9 +13,13 @@ import (
 	"scrumboard/internal/aichat"
 	"scrumboard/internal/aiformat"
 	"scrumboard/internal/kanban"
+	"scrumboard/internal/openaichat"
 )
 
 const defaultModel = "claude-haiku-5-5"
+
+// defaultOpenAIModel is OpenAI's small model, as defaultModel is Claude's.
+const defaultOpenAIModel = "gpt-6-luna"
 
 // minSchedulerJobTokenBytes is the shortest accepted SCHEDULER_JOB_TOKEN; openssl rand -hex 32 yields 64 bytes.
 const minSchedulerJobTokenBytes = 32
@@ -32,11 +36,20 @@ func checkSchedulerJobToken(getenv func(string) string) error {
 }
 
 func anthropicKeyAndModel(getenv func(string) string) (key, model string) {
+	return keyAndModel(getenv, "ANTHROPIC", defaultModel)
+}
+
+func openAIKeyAndModel(getenv func(string) string) (key, model string) {
+	return keyAndModel(getenv, "OPENAI", defaultOpenAIModel)
+}
+
+// keyAndModel reads <prefix>_API_KEY and <prefix>_MODEL.
+func keyAndModel(getenv func(string) string, prefix, fallback string) (key, model string) {
 	// Secrets often come with a trailing newline; sent as is, the key would fail in the HTTP client with no useful message.
-	key = strings.TrimSpace(getenv("ANTHROPIC_API_KEY"))
-	model = strings.TrimSpace(getenv("ANTHROPIC_MODEL"))
+	key = strings.TrimSpace(getenv(prefix + "_API_KEY"))
+	model = strings.TrimSpace(getenv(prefix + "_MODEL"))
 	if model == "" {
-		model = defaultModel
+		model = fallback
 	}
 	return key, model
 }
@@ -52,8 +65,8 @@ func newFormatter(getenv func(string) string, opts ...option.RequestOption) kanb
 }
 
 // newChatter returns the Claude-backed chat client, or a nil interface when ANTHROPIC_API_KEY is empty.
-// The returned value also implements kanban.ProjectChatter (the tool loop); kanban.WithAIChat
-// checks for that and then enables the project chat as well, so one client serves both chats.
+// The returned value also implements kanban.ProjectChatter (the tool loop), so one client serves
+// both chats (see projectChatModels).
 func newChatter(getenv func(string) string, maxTokens int64, opts ...option.RequestOption) kanban.ItemChatter {
 	key, model := anthropicKeyAndModel(getenv)
 	if key == "" {
@@ -62,18 +75,35 @@ func newChatter(getenv func(string) string, maxTokens int64, opts ...option.Requ
 	return aichat.New(key, model, maxTokens, opts...)
 }
 
-// buildHandler assembles the API handler. The AI endpoint is only wired up when a key is configured; the key is never logged.
+// projectChatModels are the models the project chat offers: Claude when there is a Claude chatter
+// (newChatter), and OpenAI when OPENAI_API_KEY is set.
+func projectChatModels(getenv func(string) string, claude kanban.ItemChatter, maxTokens int64, opts ...openaichat.Option) []kanban.ProjectChatModel {
+	var models []kanban.ProjectChatModel
+	if chatter, ok := claude.(kanban.ProjectChatter); ok {
+		_, model := anthropicKeyAndModel(getenv)
+		models = append(models, kanban.ProjectChatModel{Provider: kanban.AIProviderClaude, Model: model, Chatter: chatter})
+	}
+	if key, model := openAIKeyAndModel(getenv); key != "" {
+		models = append(models, kanban.ProjectChatModel{Provider: kanban.AIProviderOpenAI, Model: model, Chatter: openaichat.New(key, model, maxTokens, opts...)})
+	}
+	return models
+}
+
+// buildHandler assembles the API handler. The AI endpoints are only wired up when a key is configured; the keys are never logged.
 func buildHandler(repo kanban.Repository, getenv func(string) string, opts ...option.RequestOption) http.Handler {
 	limits := kanban.ParseAILimits(getenv)
 	handlerOpts := []kanban.Option{kanban.WithGoogleClientID(getenv("GOOGLE_CLIENT_ID"))}
 	handlerOpts = append(handlerOpts, kanban.WithGitHubLogin(getenv("GITHUB_OAUTH_CLIENT_ID"), getenv("GITHUB_OAUTH_CLIENT_SECRET")))
 	handlerOpts = append(handlerOpts, kanban.WithAppleLogin(kanban.ParseAppleLoginConfig(getenv)))
+	handlerOpts = append(handlerOpts, kanban.WithXLogin(getenv("X_LOGIN_CLIENT_ID"), getenv("X_LOGIN_CLIENT_SECRET")))
 	if formatter := newFormatter(getenv, opts...); formatter != nil {
 		handlerOpts = append(handlerOpts, kanban.WithItemFormatter(formatter))
 	}
-	if chatter := newChatter(getenv, int64(limits.ChatMaxOutputTokens), opts...); chatter != nil {
+	chatter := newChatter(getenv, int64(limits.ChatMaxOutputTokens), opts...)
+	if chatter != nil {
 		handlerOpts = append(handlerOpts, kanban.WithAIChat(chatter))
 	}
+	handlerOpts = append(handlerOpts, kanban.WithProjectChatModels(projectChatModels(getenv, chatter, int64(limits.ChatMaxOutputTokens))...))
 	handlerOpts = append(handlerOpts, kanban.WithAILimits(limits))
 	handlerOpts = append(handlerOpts, kanban.WithPublicOrigin(getenv("PUBLIC_ORIGIN")))
 	handlerOpts = append(handlerOpts, kanban.WithSchedulerJobToken(strings.TrimSpace(getenv("SCHEDULER_JOB_TOKEN"))))
@@ -82,6 +112,8 @@ func buildHandler(repo kanban.Repository, getenv func(string) string, opts ...op
 		handlerOpts = append(handlerOpts, kanban.WithFirebasePublicConfig(firebase))
 	}
 	handlerOpts = append(handlerOpts, kanban.WithSignUp(signUpConfig(getenv, firebase != nil)))
+	// Unlike sign-up, a trial needs no later login: it stays available with Firebase.
+	handlerOpts = append(handlerOpts, kanban.WithTrial(kanban.ParseTrialConfig(getenv)))
 	if projectID := strings.TrimSpace(getenv("FIREBASE_PROJECT_ID")); projectID != "" {
 		handlerOpts = append(handlerOpts, kanban.WithFirebaseTokenVerifier(kanban.NewGoogleFirebaseVerifier(projectID)))
 	}

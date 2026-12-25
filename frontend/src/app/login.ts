@@ -11,11 +11,12 @@ import { NAVIGATE_OUT } from './navigate-out';
 import { oauthLoginUrl } from './oauth-login';
 import { oauthNotice } from './oauth-notice';
 import { enabledOAuthProviders, type OAuthProvider, oauthProviders } from './oauth-provider';
+import { TrialStart } from './trial-start';
 import { from, switchMap } from 'rxjs';
 
 @Component({
   selector: 'app-login',
-  imports: [GoogleButton, ReactiveFormsModule, RouterLink],
+  imports: [GoogleButton, ReactiveFormsModule, RouterLink, TrialStart],
   templateUrl: './login.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './login.css',
@@ -45,17 +46,21 @@ export class Login implements OnInit {
 
   readonly signUpOpen = signal(false);
 
+  readonly trialOpen = signal(false);
+
   ngOnInit() {
     const params = this.route.snapshot.queryParamMap;
     for (const provider of oauthProviders) {
       const result = oauthNotice(provider, params.get(provider.key), 'login');
       if (result) this.error.set(result.text);
     }
+    if (params.get('trial') === 'ended') this.error.set('お試しの期限が切れました。');
     this.api.publicConfig().subscribe({
       next: (cfg) => {
         this.googleClientId.set(cfg.googleClientId?.trim() ?? '');
         this.oauthLogins.set(enabledOAuthProviders(cfg));
         this.signUpOpen.set(cfg.signup === true);
+        this.trialOpen.set(cfg.trial === true);
         this.firebase.set(cfg.firebase ?? null);
         this.configLoaded.set(true);
       },

@@ -6,8 +6,9 @@
 
 - Todo / Doing / Review / Done / Closeの5列から始めるボード（プロジェクトごと）
 - ワークスペース内のプロジェクトでボード／バックログの表示を切り替え（ヘッダーで作成・改名・空プロジェクトの削除、詳細から所属移動）。列とその並び順、カードの配置、携帯の画面で最初に開く列はプロジェクトごと
-- プロジェクトごとの参加者（プロジェクト画面の「参加者」で確認・追加・削除。参加していないプロジェクトは見えない。管理者は全プロジェクトを扱える）
+- プロジェクトごとの参加者（プロジェクト画面の「参加者」で確認・招待・削除。作成者は招待し、相手が承認すると参加者になる。管理者はすぐに追加できる。参加していないプロジェクトは見えない。管理者は全プロジェクトを扱える）
 - 会員登録（任意。`SIGNUP_ENABLED=true` のときだけ、誰でもアカウントを作れる。[会員登録](#会員登録)）。管理者以外が作れるプロジェクトは 1 人 3 件まで
+- お試し（任意。`TRIAL_ENABLED=true` のときだけ、誰でもアカウント無しで、見本のデータが入った自分専用の環境を 24 時間使える。[お試し](#お試し)）
 - 任意のステータス列をプロジェクトの末尾へ追加（プロジェクト内で同名不可・1〜60文字）
 - アイテムの追加（追加ダイアログにステータス選択は無く常に Todo）、詳細表示、編集、削除
 - 詳細画面でステータスを選択して移動（移動先列の末尾へ）
@@ -19,6 +20,7 @@
 - Done・Closeから10日経過したアイテムのプロジェクト別アーカイブ（サイドバーの「アーカイブ」から参照、編集権限があれば元の列へ解除）
 - MySQLへの永続化
 - APIで下書き（タイトル・説明）を渡すと、AI（Claude）が整えたTodoのアイテムを起票（任意。`ANTHROPIC_API_KEY`を設定したときだけで、料金が発生し、下書きがAnthropicへ送信されます。[OpenAPI: refined](docs/openapi.yaml)）
+- 「AIに聞く」で、Claude と OpenAI のモデルを選んで質問（任意。`ANTHROPIC_API_KEY`・`OPENAI_API_KEY`のうち、設定したものだけが選べます。[OpenAI を使う](#openai-を使う)）
 
 ## ステータス（列）と表示の設定
 
@@ -42,7 +44,7 @@ docker compose up -d --build
 
 **パスワードについて:** `.env.example` の `DB_PASSWORD`（初期値 `scrum_dev`）と `MYSQL_ROOT_PASSWORD`（初期値 `root_dev_only`）、および初期 admin（`AUTH_USER` / `ADMIN_INITIAL_PASSWORD`、既定 `admin` / `local_dev_admin`）はローカル Docker 専用です。共有サーバーやインターネットへ出す環境では必ず別の強いパスワードへ変更し、開発用の値をそのまま使わないでください。空の DB では API 起動時に admin をシードします（`ADMIN_INITIAL_PASSWORD` は 8 文字以上。`AUTH_PASSWORD` を使う場合は必ず別値）。
 
-**プロジェクトの参加者について:** この機能を入れて最初に起動したとき、その時点の全ユーザーが、その時点の全プロジェクトの参加者になります。その後に管理者が作ったユーザーは、参加者に追加されるまでプロジェクトが見えません。カバレッジや行数の記録に使うユーザーを新しく作った場合も、記録先のプロジェクトへの追加が必要です。この機能より前の版に戻すと、全プロジェクトが全員に見え、外した人のプロジェクト用の API キーも使えるようになります。戻している間に作ったプロジェクトは参加者が 0 人になるので、もう一度更新した後に管理者が追加してください。
+**プロジェクトの参加者について:** この機能を入れて最初に起動したとき、その時点の全ユーザーが、その時点の全プロジェクトの参加者になります。その後に管理者が作ったユーザーは、参加者になる（管理者が追加するか、招待を承認する）まで、プロジェクトが見えません。カバレッジや行数の記録に使うユーザーを新しく作った場合も、記録先のプロジェクトへの追加（管理者が行う）が必要です。この機能より前の版に戻すと、全プロジェクトが全員に見え、外した人のプロジェクト用の API キーも使えるようになります。戻している間に作ったプロジェクトは参加者が 0 人になるので、もう一度更新した後に管理者が追加してください。
 
 **ラベルについて:** ラベルはプロジェクトごとです。この版を入れて最初に起動したとき、共有だったラベルを、使っているプロジェクトごとに分けます。アイテムに付いているラベルの名前と色は変わりません。どのアイテムにも付いていないラベルは、並び順で先頭のプロジェクトだけに残ります（ゴミ箱とアーカイブのアイテムに付いていれば、使っているものとして分けます）。新しいプロジェクトのラベルは 0 件から始まり、プロジェクトを削除するとそのラベルも消えます。
 
@@ -60,6 +62,19 @@ docker compose up -d --build
 - 公開が終わったら、前から開いていた画面は読み込み直してください。列の内部の番号が変わるため、そのままではステータスや繰り返しのルールの保存、AI の提案の適用が断られることがあります。絞り込みを保存すると、ステータスの選択が外れることもあります。
 
 **絞り込みとヘッダーメニューについて:** ボードとバックログの絞り込みと、ヘッダーメニューで隠す項目は、利用者ごと・プロジェクトごとの設定です。この版を入れて最初に起動したとき、全員で共有していた設定を、そのときの利用者が使えるプロジェクトのそれぞれに写します。その後は、互いに影響しません。
+
+**コマンドのテンプレートの見える範囲について:** この版から、共通のコマンドのテンプレートは、管理者と、管理者が作ったプロジェクトの参加者だけに見えます。会員登録を使わない環境でも変わります。見えなくなる人は、公開の前に次で調べられます（会員登録した人は除いています）。引き続き使ってもらうときは、管理者が作ったプロジェクトの参加者に加えてください。
+
+```sql
+SELECT u.id, u.login_name, u.display_name FROM users u
+WHERE u.role <> 'admin' AND u.disabled = 0
+  AND NOT EXISTS (SELECT 1 FROM user_signups s WHERE s.user_id = u.id)
+  AND NOT EXISTS (SELECT 1 FROM trial_users t WHERE t.user_id = u.id)
+  AND NOT EXISTS (
+    SELECT 1 FROM project_members m JOIN projects p ON p.id = m.project_id
+    LEFT JOIN users creator ON creator.id = p.created_by_user_id
+    WHERE m.user_id = u.id AND (creator.id IS NULL OR creator.role = 'admin'));
+```
 
 **認証について:** ブラウザではアプリのログイン画面で認証し、Cookie セッションを使います。初期管理者のログイン名はシード時の `AUTH_USER`、初期パスワードは `ADMIN_INITIAL_PASSWORD` です。変更後は現在のパスワードを使ってください。Firebase 設定時はメールアドレスとパスワードでログインします。CLI はユーザー API キーを推奨します。ブラウザ・API ともに Basic 認証は使用できません。各 API の認証要件は [OpenAPI](docs/openapi.yaml) を参照してください。Compose はローカル専用です。
 
@@ -144,10 +159,14 @@ Goの環境変数（ホストで`go run`する場合、ルートの`.env`は自�
 | `DB_PASSWORD` | `scrum_dev`（ローカル専用。公開環境では変更必須） |
 | `DB_NAME` | `scrumboard` |
 | `LISTEN_ADDRESS` | `127.0.0.1:8080` |
-| `ANTHROPIC_API_KEY` | 空（未設定ならAI起票APIだけが503） |
+| `ANTHROPIC_API_KEY` | 空（未設定なら、AI 起票・校正・アイテム単位のチャットが 503。「AIに聞く」で Claude を選べない） |
 | `ANTHROPIC_MODEL` | 空（`claude-haiku-5-5`。`effort`に対応したモデルのみ） |
+| `OPENAI_API_KEY` | 空（未設定なら「AIに聞く」で OpenAI を選べない。[OpenAI を使う](#openai-を使う)） |
+| `OPENAI_MODEL` | 空（`gpt-6-luna`。画像の入力・ツール・`low`の推論に対応したモデルのみ） |
 | `AI_CHAT_DAILY_LIMIT` / `AI_FORMAT_DAILY_LIMIT` | `20`（1 人 1 日の「AIに聞く」の件数と、校正・AI 起票の件数。`0` は上限なし。[docs/ai-ops-limits.md](docs/ai-ops-limits.md)） |
+| `AI_SELF_SIGNUP_DAILY_LIMIT` | `200`（自分で登録した人とお試しの人の、全員の合計の 1 日の AI の件数。`0` は上限なし） |
 | `SIGNUP_ENABLED` / `SIGNUP_DAILY_LIMIT` | 空（無効）／ `100`（会員登録の可否と、24 時間に登録できる人数。[会員登録](#会員登録)） |
+| `TRIAL_ENABLED` / `TRIAL_DAILY_LIMIT` | 空（無効）／ `50`（お試しの可否と、24 時間に始められる数。[お試し](#お試し)） |
 | `AI_RATE_LIMIT_PER_MINUTE` ほか | 既定オフ／長さ・maxTokens 上書きは [docs/ai-ops-limits.md](docs/ai-ops-limits.md) |
 | `ATTACHMENT_GCS_BUCKET` | 空（未設定なら画像・動画のアップロードは503。ローカルテストは MemoryBlobStorage）。Cloud Run では `deploy-gcp.sh` が作成・権限付与・設定する（詳細はスクリプトの冒頭） |
 
@@ -171,6 +190,7 @@ frontend/src/app/
   id-list.ts           id の配列への追加と除去
   project-setting-sync.ts    ヘッダーメニューと一覧の絞り込みの設定を、プロジェクトごとに持つ
   workspace-setting-sync.ts  上の 1 プロジェクト分の読み込みと保存
+  project-visibility.ts      ヘッダーの選択の一覧から隠したプロジェクトと、その保存
   test/                スペックで使う補助（dialog の差し替え、Item のテストデータ）
   column-drag.directive.ts  列の並べ替え操作
   command-menu*.ts     ボード・バックログのコマンドメニューと、3画面で使うメニューの一覧
@@ -184,6 +204,9 @@ backend/
   cmd/server/wiring.go APIキーの有無によるAI機能の組み込み
   cmd/server/migrations.go 起動時マイグレーションの一覧と実行
   internal/aiformat/   Claude API（公式Go SDK）で下書きを整える
+  internal/aichat/     Claude API（公式Go SDK）でチャットに答える
+  internal/openaichat/ OpenAI の Responses API（net/http）でチャットに答える
+  internal/aicall/     2 つのチャットに共通の部品（失敗の分類、使用量、ツールの実行）
   internal/kanban/
     model.go           型とRepositoryインターフェース
     handler.go         ミドルウェアの組み立てと全経路の入口（registerAllRoutes）、基本の項目の経路と処理。経路の登録は機能のファイルごとの registerXxxRoutes
@@ -211,7 +234,7 @@ backend/
 4. `handler.go`→`Repository`→`repository.go`でGo側の処理を追う。
 5. SQLの外部キー・一意制約とGoのエラー応答の関係を見る。
 
-Angularのstandalone components、Router、HttpClient、Reactive Forms、Signalsを使用。Goは標準`net/http`と`database/sql`、MySQL接続には`go-sql-driver/mysql`を使用しています。AI起票だけは公式のAnthropic Go SDK（`anthropic-sdk-go/v2`）を使います。SDKを使うのは`internal/aiformat`と、組み立てを行う`cmd/server/wiring.go`（テストで接続先を差し替えるオプションの型だけ）で、`internal/kanban`は依存しません。ORMや大規模な状態管理ライブラリは導入せず、学習で処理を追える構成にしています。
+Angularのstandalone components、Router、HttpClient、Reactive Forms、Signalsを使用。Goは標準`net/http`と`database/sql`、MySQL接続には`go-sql-driver/mysql`を使用しています。Claudeの呼び出しには公式のAnthropic Go SDK（`anthropic-sdk-go/v2`）を使います。SDKを使うのは`internal/aiformat`・`internal/aichat`と、組み立てを行う`cmd/server/wiring.go`（テストで接続先を差し替えるオプションの型だけ）で、`internal/kanban`は依存しません。OpenAIの呼び出しは標準の`net/http`だけです。ORMや大規模な状態管理ライブラリは導入せず、学習で処理を追える構成にしています。
 
 ## API
 
@@ -239,12 +262,12 @@ HTTP API の**契約正本**は [OpenAPI（`docs/openapi.yaml`）](docs/openapi.
 | GET | `/api/archive?projectId={id}&limit=&before=` | プロジェクト別アーカイブ一覧（既定 limit 50・応答 `{items,nextBefore}`） |
 | POST | `/api/items/{id}/unarchive?projectId={id}` | アーカイブ解除して元の列（Done または Close）へ戻す |
 | POST | `/api/archive/auto-archive` | Done・Closeから10日経過したアイテムを自動アーカイブ（Scheduler token または管理者セッション） |
-| GET | `/api/command-templates` | コマンドテンプレート一覧 |
+| GET | `/api/command-templates` | コマンドテンプレート一覧（管理者と、管理者が作ったプロジェクトの参加者。ほかの人には空） |
 | POST | `/api/command-templates` | コマンドテンプレート追加 |
 | PATCH | `/api/command-templates/{id}` | コマンドテンプレート更新 |
 | DELETE | `/api/command-templates/{id}` | コマンドテンプレート削除 |
-| GET/PUT | `/api/items/by-number/{n}/command-templates` | アイテムの表示セット |
-| GET/PUT | `/api/command-template-defaults` | 新規アイテム初期テンプレート |
+| GET/PUT | `/api/items/by-number/{n}/command-templates` | アイテムの表示セット（テンプレートを見られない人には、GET は空、PUT は 403） |
+| GET/PUT | `/api/command-template-defaults` | 新規アイテム初期テンプレート（見られない人には空。PUT は管理者のみ） |
 | POST | `/api/command-templates/apply-to-all-items` | 全アイテム表示セット置換 |
 | GET | `/api/health` | 起動確認 |
 
@@ -321,7 +344,7 @@ docker compose -p scrumboard-smoke down -v
 
 今回はローカル学習用・単一ボードの構成です。アプリにはセッションログインとロール／ACL があります（詳細は最短起動節と `SECURITY.md`）。複数テナント、リアルタイム共同編集などは含みません。各サービスはホストのループバックアドレスにだけ公開します。
 
-アイテム数に業務上の上限は設けていません。一覧は一括取得なので、大規模データに進む段階でページングや仮想スクロールを追加できます。同時編集は最後の保存が優先です。
+アイテム数の上限は、管理者以外が作ったプロジェクトだけにあります（2,000 件。管理者の操作は除きます）。一覧は一括取得なので、大規模データに進む段階でページングや仮想スクロールを追加できます。同時編集は最後の保存が優先です。
 
 拡張の例:
 
@@ -375,11 +398,11 @@ docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysqldump
 
 URLは起動時に `backend/internal/kanban/pr_link.go` が準備する補助表 `item_pr_links` に保存します（1アイテム複数行）。既存のアイテム・番号は変更しません。既存DBの更新では、APIを停止してバックアップを取り、新しいAPIとWebへ切り替えてください。起動時に旧スキーマ（1アイテム1行）から自動移行します。MySQLボリュームの削除や再初期化は不要です。古いAPIに戻してもURLデータは補助表に残りますが、古い画面では表示できません。
 
-更新前のバックアップから復元する場合は、ダンプに含まれない補助表が取り残されないよう、復元の前にAPIを止めて補助表を削除してください。取り残された行は、復元で戻ったアイテムやその後に作ったアイテムと内部IDが重なり、別のアイテムにPR URLや番号が付くおそれがあります。`project_members`（プロジェクトの参加者）と`user_active_projects`（利用者ごとの使用中のプロジェクト）、`user_ai_daily_usage`（利用者ごとのAIの今日の件数）、`user_signups`（自分で登録した利用者）、`user_oauth_accounts`（Apple アカウントの連携）に残った行も、内部IDが重なった別のプロジェクトや利用者に適用されるおそれがあります。`project_board_settings`（プロジェクトごとの表示の設定）、`user_list_filters`（絞り込み）、`user_header_menus`（ヘッダーメニュー）に行が残ると、復元した設定より優先されます。更新後に保存したPR URLは失われ、番号は次のAPI起動時に作成日時・内部ID順で採番し直されます。
+更新前のバックアップから復元する場合は、ダンプに含まれない補助表が取り残されないよう、復元の前にAPIを止めて補助表を削除してください。取り残された行は、復元で戻ったアイテムやその後に作ったアイテムと内部IDが重なり、別のアイテムにPR URLや番号が付くおそれがあります。`project_members`（プロジェクトの参加者）、`project_invitations`（プロジェクトへの招待）、`user_active_projects`（利用者ごとの使用中のプロジェクト）、`user_hidden_projects`（利用者ごとの、選択の一覧から隠したプロジェクト）、`user_ai_daily_usage`（利用者ごとのAIの今日の件数）、`user_signups`（自分で登録した利用者）、`user_oauth_accounts`（Apple と X のアカウントの連携）に残った行も、内部IDが重なった別のプロジェクトや利用者に適用されるおそれがあります。`trial_users`（お試しの利用者）に行が残ると、内部IDが重なった本物の利用者が、お試しとして消されるおそれがあります。`project_board_settings`（プロジェクトごとの表示の設定）、`user_list_filters`（絞り込み）、`user_header_menus`（ヘッダーメニュー）に行が残ると、復元した設定より優先されます。更新後に保存したPR URLは失われ、番号は次のAPI起動時に作成日時・内部ID順で採番し直されます。
 
 ```sh
 docker compose stop api
-docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --default-character-set=utf8mb4 -uroot "$MYSQL_DATABASE" -e "SET FOREIGN_KEY_CHECKS=0; DROP TABLE IF EXISTS item_history, item_pr_links, item_numbers, item_number_sequence, project_members, user_active_projects, user_ai_daily_usage, user_signups, user_oauth_accounts, project_board_settings, user_list_filters, user_header_menus;"'
+docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --default-character-set=utf8mb4 -uroot "$MYSQL_DATABASE" -e "SET FOREIGN_KEY_CHECKS=0; DROP TABLE IF EXISTS item_history, item_pr_links, item_numbers, item_number_sequence, project_invitations, project_members, user_active_projects, user_hidden_projects, user_ai_daily_usage, user_signups, trial_users, user_oauth_accounts, project_board_settings, user_list_filters, user_header_menus;"'
 docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --default-character-set=utf8mb4 -uroot' < backups/<更新前のダンプ>.sql
 docker compose start api
 ```
@@ -502,7 +525,7 @@ gcloud sql users create scrum \
 
 **添付の上限とメモリ:** 添付は画像・PDF が 1 ファイル 5MiB、動画（MP4・WebM・MOV）が 25MiB までです。動画は縮小せずサーバーのメモリに読み込むため、Cloud Run のメモリは `deploy-gcp.sh` で 1Gi にしています（同時 4 枠 × 25MiB の約 3 倍に nginx の一時ファイルを含めた見積もり）。アップロードの本体上限は nginx `client_max_body_size` 27m、Cloud Run の 1 リクエスト上限 32MiB 以内です。
 
-**秘密の正本は Secret Manager です。** `export` した `DB_PASSWORD` / `ADMIN_INITIAL_PASSWORD` / `SCHEDULER_JOB_TOKEN`（および任意の `ANTHROPIC_API_KEY`・`GITHUB_OAUTH_CLIENT_SECRET`・`APPLE_LOGIN_PRIVATE_KEY`）はスクリプトが SM に載せる一時入力であり、Cloud Run の平文環境変数には残りません（`--set-secrets` + 平文の `--remove-env-vars`）。必須 3 秘密は **再デプロイでも毎回 require**（シード後もキーを残し、値はローテ可）。`ANTHROPIC_API_KEY` は **任意**: 非空なら SM（既定 `scrum-board-anthropic-api-key`）へ載せてマウントし、空なら `--set-secrets` から除外して既存マウントも外れ AI は 503 のままです。`GITHUB_OAUTH_CLIENT_SECRET` も任意で、`GITHUB_OAUTH_CLIENT_ID` と両方あるときだけ SM（既定 `scrum-board-github-oauth-client-secret`）へ載せてマウントします。`APPLE_LOGIN_PRIVATE_KEY` も任意で、ほかの 3 つの `APPLE_LOGIN_*` とすべてあるときだけ SM（既定 `scrum-board-apple-login-private-key`）へ載せてマウントします。
+**秘密の正本は Secret Manager です。** `export` した `DB_PASSWORD` / `ADMIN_INITIAL_PASSWORD` / `SCHEDULER_JOB_TOKEN`（および任意の `ANTHROPIC_API_KEY`・`OPENAI_API_KEY`・`GITHUB_OAUTH_CLIENT_SECRET`・`APPLE_LOGIN_PRIVATE_KEY`・`X_LOGIN_CLIENT_SECRET`）はスクリプトが SM に載せる一時入力であり、Cloud Run の平文環境変数には残りません（`--set-secrets` + 平文の `--remove-env-vars`）。必須 3 秘密は **再デプロイでも毎回 require**（シード後もキーを残し、値はローテ可）。`ANTHROPIC_API_KEY` は **任意**: 非空なら SM（既定 `scrum-board-anthropic-api-key`）へ載せてマウントし、空なら `--set-secrets` から除外して既存マウントも外れ、Claude は使えません。`OPENAI_API_KEY` も同じで、非空なら SM（既定 `scrum-board-openai-api-key`）へ載せてマウントし、空なら外れます。`GITHUB_OAUTH_CLIENT_SECRET` も任意で、`GITHUB_OAUTH_CLIENT_ID` と両方あるときだけ SM（既定 `scrum-board-github-oauth-client-secret`）へ載せてマウントします。`APPLE_LOGIN_PRIVATE_KEY` も任意で、ほかの 3 つの `APPLE_LOGIN_*` とすべてあるときだけ SM（既定 `scrum-board-apple-login-private-key`）へ載せてマウントします。`X_LOGIN_CLIENT_SECRET` も任意で、`X_LOGIN_CLIENT_ID` と両方あるときだけ SM（既定 `scrum-board-x-login-client-secret`）へ載せてマウントします。
 
 ```sh
 export GCP_PROJECT=YOUR_GCP_PROJECT_ID   # 必須。自分のプロジェクト ID に置き換える
@@ -515,6 +538,9 @@ export AUTH_USER=kanban
 export ADMIN_INITIAL_PASSWORD='STRONG_ADMIN_INITIAL_PASSWORD'  # 初期 admin。旧入口パスワードと別値 → SM scrum-board-admin-initial-password
 # 任意: AI を有効にするときだけ。→ SM scrum-board-anthropic-api-key（平文 Cloud Run env には残さない）
 # export ANTHROPIC_API_KEY='YOUR_ANTHROPIC_API_KEY'
+# 任意: 「AIに聞く」で OpenAI も選べるようにするときだけ（先に「OpenAI を使う」の節を読む）。鍵は → SM scrum-board-openai-api-key。渡さずにデプロイすると外れる
+# export OPENAI_API_KEY='YOUR_OPENAI_API_KEY'
+# export OPENAI_MODEL=gpt-6-luna
 # 任意: GitHub ログインを有効にするときだけ（2 つとも指定する）。secret は → SM scrum-board-github-oauth-client-secret
 # export GITHUB_OAUTH_CLIENT_ID='YOUR_GITHUB_OAUTH_CLIENT_ID'
 # export GITHUB_OAUTH_CLIENT_SECRET='YOUR_GITHUB_OAUTH_CLIENT_SECRET'
@@ -523,15 +549,25 @@ export ADMIN_INITIAL_PASSWORD='STRONG_ADMIN_INITIAL_PASSWORD'  # 初期 admin。
 # export APPLE_LOGIN_TEAM_ID='YOUR_TEAM_ID'
 # export APPLE_LOGIN_KEY_ID='YOUR_KEY_ID'
 # export APPLE_LOGIN_PRIVATE_KEY="$(cat /リポジトリの外/AuthKey_YOUR_KEY_ID.p8)"
+# 任意: X ログインを有効にするときだけ（2 つとも指定する。料金がかかるので、先に「X でログインする」の節を読む）。secret は → SM scrum-board-x-login-client-secret
+# export X_LOGIN_CLIENT_ID='YOUR_X_CLIENT_ID'
+# export X_LOGIN_CLIENT_SECRET='YOUR_X_CLIENT_SECRET'
 # 任意: 会員登録を有効にするときだけ（先に「会員登録」の節を読む）。渡さずにデプロイすると無効に戻る
 # export SIGNUP_ENABLED=true
 # export SIGNUP_DAILY_LIMIT=100
+# 任意: お試しを有効にするときだけ（先に「お試し」の節を読む）。渡さずにデプロイすると無効に戻り、使っている途中のお試しも止まる
+# export TRIAL_ENABLED=true
+# export TRIAL_DAILY_LIMIT=50
+# 任意: 登録した人とお試しの人の、AI の合計の 1 日の件数を変えるときだけ。渡さずにデプロイすると 200 に戻る
+# export AI_SELF_SIGNUP_DAILY_LIMIT=200
 # 任意: SM リソース名の上書き
 # export SECRET_ID_DB_PASSWORD=...
 # export SECRET_ID_ADMIN_INITIAL_PASSWORD=...
 # export SECRET_ID_ANTHROPIC_API_KEY=...
+# export SECRET_ID_OPENAI_API_KEY=...
 # export SECRET_ID_GITHUB_OAUTH_CLIENT_SECRET=...
 # export SECRET_ID_APPLE_LOGIN_PRIVATE_KEY=...
+# export SECRET_ID_X_LOGIN_CLIENT_SECRET=...
 # 省略可: 未設定ならスクリプトが https://example.com で起動し、デプロイ後に実 URL へ自動更新する
 # export PUBLIC_ORIGIN='https://scrum-board-xxxxx.asia-northeast1.run.app'
 
@@ -541,7 +577,7 @@ gcloud services enable secretmanager.googleapis.com --project="$GCP_PROJECT"
 ./scripts/deploy-gcp.sh
 ```
 
-スクリプトは `secretmanager.googleapis.com` を有効化し、必須 3 秘密（DB / AUTH / ADMIN / SCHEDULER。と非空なら Anthropic・GitHub OAuth・Apple の秘密鍵）を create / versions add します。
+スクリプトは `secretmanager.googleapis.com` を有効化し、必須 3 秘密（DB / AUTH / ADMIN / SCHEDULER。と非空なら Anthropic・OpenAI・GitHub OAuth・Apple の秘密鍵・X の Client Secret）を create / versions add します。
 
 **ランタイム SA:** 既定 `${SERVICE_NAME}-runtime@${GCP_PROJECT}.iam.gserviceaccount.com`（account-id 全体は 6-30 文字のため、`SERVICE_NAME` は `-runtime` 分を含めこの上限に収まる長さにする。収まらない／既存 SA を使う場合は `RUNTIME_SERVICE_ACCOUNT`）。付与は `roles/cloudsql.client` と各シークレットの `roles/secretmanager.secretAccessor`。`gcloud run deploy --service-account=…` で載せ、プロジェクト既定の Compute SA は使いません。デプロイ実行者にはその SA への `roles/iam.serviceAccountUser`（actAs）が必要です（不足時は手動付与）。
 
@@ -573,7 +609,7 @@ gcloud projects get-iam-policy "$GCP_PROJECT" \
 #   --filter="bindings.role:roles/secretmanager.secretAccessor AND bindings.members:serviceAccount:${RUNTIME_SA}"
 ```
 
-アーカイブ・ゴミ箱 purge・セッション purge・recurring run の Cloud Scheduler ジョブは、デプロイ時には作成・実行されません。ゴミ箱 purge のジョブは、ゴミ箱の一覧が削除をしないため、実質必須です（#130）。セッション purge（`POST /api/sessions/purge`、ensure-sessions-purge-scheduler.sh、既定 03:20 Asia/Tokyo）はログイン時の機会削除もあるため必須ではありませんが、ログインが稀な環境では推奨です。 AIチャット未リンク画像 purge（`POST /api/ai-chat-images/purge`、ensure-ai-chat-images-purge-scheduler.sh、既定 03:40 Asia/Tokyo、TTL 24h）はログイン時掃除が無いため推奨です。ほかのジョブは必要なものだけ、デプロイ後に同じ `GCP_PROJECT` / `GCP_REGION` と Cloud Run の `SCHEDULER_JOB_TOKEN`、`PUBLIC_ORIGIN` を設定して個別スクリプトを実行してください（各 ensure スクリプト先頭でも `cloudscheduler.googleapis.com` を enable します。§1 の一覧は初回セットアップ用）。アーカイブは毎日 03:30（Asia/Tokyo）です。ゴミ箱 purge のジョブが無い環境では、保持期間（30 日）を過ぎた行は一覧に出なくなりますが、DB と添付の実体には残ります（ゴミ箱の一覧は読み取りだけで、削除しません）。
+アーカイブ・ゴミ箱 purge・セッション purge・recurring run の Cloud Scheduler ジョブは、デプロイ時には作成・実行されません。ゴミ箱 purge のジョブは、ゴミ箱の一覧が削除をしないため、実質必須です（#130）。セッション purge（`POST /api/sessions/purge`、ensure-sessions-purge-scheduler.sh、既定 03:20 Asia/Tokyo）はログイン時の機会削除もあるため必須ではありませんが、ログインが稀な環境では推奨です。 AIチャット未リンク画像 purge（`POST /api/ai-chat-images/purge`、ensure-ai-chat-images-purge-scheduler.sh、既定 03:40 Asia/Tokyo、TTL 24h）はログイン時掃除が無いため推奨です。お試しの purge（`POST /api/trials/purge`、ensure-trials-purge-scheduler.sh、既定 毎時 10 分）は、`TRIAL_ENABLED=true` にするなら必須です（[お試し](#お試し)）。ほかのジョブは必要なものだけ、デプロイ後に同じ `GCP_PROJECT` / `GCP_REGION` と Cloud Run の `SCHEDULER_JOB_TOKEN`、`PUBLIC_ORIGIN` を設定して個別スクリプトを実行してください（各 ensure スクリプト先頭でも `cloudscheduler.googleapis.com` を enable します。§1 の一覧は初回セットアップ用）。アーカイブは毎日 03:30（Asia/Tokyo）です。ゴミ箱 purge のジョブが無い環境では、保持期間（30 日）を過ぎた行は一覧に出なくなりますが、DB と添付の実体には残ります（ゴミ箱の一覧は読み取りだけで、削除しません）。
 
 `SCHEDULER_JOB_TOKEN` は **32 バイト以上**（空白なし）が必須です。`openssl rand -hex 32` で作れます。短い値だとサーバーが起動に失敗し、`deploy-gcp.sh` と ensure スクリプトは gcloud を呼ぶ前に止まります（#337）。既存の Secret Manager の値が短くないかは、値を表示せずに長さだけで確かめます（32 より小さければ新しい版を作ってから再デプロイ）。
 
@@ -591,7 +627,7 @@ export PUBLIC_ORIGIN="$SERVICE_URL"
 ./scripts/ensure-recurring-run-scheduler.sh
 ```
 
-**イメージタグとハードニング:** `deploy/Dockerfile` のベースイメージは digest 固定、API プロセスはコンテナ内の非 root ユーザーで起動します。`deploy-gcp.sh` は **クリーンな git 作業ツリー** 上で `git rev-parse HEAD` を Artifact Registry のタグにし、Cloud Run デプロイもその **SHA タグ** を参照します（`:latest` は併記 push のみ）。デプロイ／nginx／ルート `.dockerignore`／Actions ピン／stylesheet onload／GCP_PROJECT フォールバック／任意 Anthropic SM／添付バケットを直す前後で `./scripts/check-deploy-image-hardening.sh`・`./scripts/check-nginx-tls-headers.sh`・`./scripts/check-nginx-gzip.sh`・`./scripts/check-nginx-cache.sh`・`./scripts/check-nginx-real-ip.sh`・`./scripts/check-root-dockerignore.sh`・`./scripts/check-workflow-action-pins.sh`・`./scripts/check-no-deferred-stylesheet-onload.sh`・`./scripts/check-no-gcp-project-fallback.sh`・`./scripts/check-deploy-anthropic-optional.sh`・`./scripts/check-deploy-attachment-bucket.sh`・`./scripts/check-deploy-db-target.sh` を実行してください（`secret-scan` workflow の `deploy-guards` job でも同セット＋該当 `--selftest` を実行。gzip は `./scripts/check-nginx-gzip.sh --selftest`、キャッシュ指定は `./scripts/check-nginx-cache.sh --selftest`、接続元 IP の復元は `./scripts/check-nginx-real-ip.sh --selftest`、Anthropic 任意マウントは `./scripts/check-deploy-anthropic-optional.sh --selftest` も）。ロールバックは過去のコミット SHA タグを `--image` に指定して再デプロイします。
+**イメージタグとハードニング:** `deploy/Dockerfile` のベースイメージは digest 固定、API プロセスはコンテナ内の非 root ユーザーで起動します。`deploy-gcp.sh` は **クリーンな git 作業ツリー** 上で `git rev-parse HEAD` を Artifact Registry のタグにし、Cloud Run デプロイもその **SHA タグ** を参照します（`:latest` は併記 push のみ）。デプロイ／nginx／ルート `.dockerignore`／Actions ピン／stylesheet onload／GCP_PROJECT フォールバック／任意の AI の鍵の SM／添付バケットを直す前後で `./scripts/check-deploy-image-hardening.sh`・`./scripts/check-nginx-tls-headers.sh`・`./scripts/check-nginx-gzip.sh`・`./scripts/check-nginx-cache.sh`・`./scripts/check-nginx-real-ip.sh`・`./scripts/check-root-dockerignore.sh`・`./scripts/check-workflow-action-pins.sh`・`./scripts/check-no-deferred-stylesheet-onload.sh`・`./scripts/check-no-gcp-project-fallback.sh`・`./scripts/check-deploy-anthropic-optional.sh`・`./scripts/check-deploy-attachment-bucket.sh`・`./scripts/check-deploy-db-target.sh` を実行してください（`secret-scan` workflow の `deploy-guards` job でも同セット＋該当 `--selftest` を実行。gzip は `./scripts/check-nginx-gzip.sh --selftest`、キャッシュ指定は `./scripts/check-nginx-cache.sh --selftest`、接続元 IP の復元は `./scripts/check-nginx-real-ip.sh --selftest`、Anthropic 任意マウントは `./scripts/check-deploy-anthropic-optional.sh --selftest` も）。ロールバックは過去のコミット SHA タグを `--image` に指定して再デプロイします。
 
 **`PUBLIC_ORIGIN`:** entrypoint は `http://` / `https://` 必須（`placeholder.invalid` は拒否）。未指定時は一時値 `https://example.com` で起動し、`deploy-gcp.sh` がデプロイ後にサービス URL へ自動更新します。リンクコピーと `rewrite-origins` の置換先はこの値と一致させます。
 
@@ -604,7 +640,7 @@ gcloud run services describe scrum-board \
   --region="$GCP_REGION" --project="$GCP_PROJECT" \
   --format='yaml(spec.template.spec.containers[0].env)'
 # DB_PASSWORD / ADMIN_INITIAL_PASSWORD に value: 平文が無く、secret 参照であること
-# ANTHROPIC_API_KEY を渡してデプロイした場合も value: 平文が無く、secret 参照であること（空ならキー自体が無い）
+# ANTHROPIC_API_KEY・OPENAI_API_KEY を渡してデプロイした場合も value: 平文が無く、secret 参照であること（空ならキー自体が無い）
 ```
 
 ### 4. 動作確認
@@ -706,24 +742,77 @@ DELETE a FROM user_oauth_accounts a JOIN users u ON u.id = a.user_id
 WHERE a.provider = 'apple' AND u.login_name = '<ログイン名>';
 ```
 
+### X でログインする
+
+GitHub と同じく、既存ユーザーが設定画面の「X と連携」で自分の X アカウントを連携すると、次回からログイン画面の「X でログイン」を使えます。連携先は 1 人 1 アカウントで、登録後の変更・解除は画面からはできません。ユーザーの自動作成は行いません。X の画面ではポストを見る権限も求められますが（利用者の確認に X が必要としています）、読み取るのは利用者の ID だけです。
+
+**本物の X での動作はまだ確かめていません。** テストは偽の X で行いました。有効にしたら、下の 5 を必ず行ってください。
+
+**X の料金がかかります。** ログインか連携のたびに、利用者の情報を 1 回読み取ります（2026 年 12 月の時点で 1 回 0.010 ドル。最新の額は X の料金の説明で確かめてください）。アプリの回数制限は失敗だけを数えるので、全体の額は抑えられません。[会員登録](#会員登録)を有効にしていると、外部の人も連携を繰り返して読み取りを起こせます。支出の上限に達すると、全員が X でログインできなくなります。
+
+1. X の Developer Console で、残高を用意し、**支出の上限を先に設定します。**
+2. アプリを作り、OAuth 2.0 を有効にします。種類は「Web App」（Client Secret を使うもの）、戻り先（Callback URI）は `<PUBLIC_ORIGIN>/api/auth/x/callback` です。戻り先は 1 文字でも違うと断られます。`scripts/deploy-gcp.sh` で配備する場合は、配備の後に表示される `PUBLIC_ORIGIN` を登録し、その URL で開きます。
+3. サーバーに `X_LOGIN_CLIENT_ID` と `X_LOGIN_CLIENT_SECRET`（OAuth 2.0 の Client ID と Client Secret。API Key とは別）を設定します。`PUBLIC_ORIGIN` とそろったときだけ有効です。Docker Compose では、代わりに `COMPOSE_PUBLIC_ORIGIN` に書きます。`scripts/deploy-gcp.sh` で配備する場合は、配備のたびに 2 つとも環境変数で渡します（Client Secret は Secret Manager に登録してマウントします）。渡さないと無効に戻ります。
+4. 手元で試すときは、`localhost` ではなく `127.0.0.1` を使います（X の指定）。`COMPOSE_PUBLIC_ORIGIN`、X に登録する戻り先、ブラウザーで開く URL の 3 つを、ポート番号まで同じにします。`COMPOSE_PUBLIC_ORIGIN` はほかのログインにも効くので、変えた後に `localhost` で開くとパスワードのログインも断られます。GitHub に `localhost` で登録した戻り先なども `127.0.0.1` に変えてください。
+5. 設定画面で連携し、ログアウトして X でログインします。未連携の別アカウントでログインできないことと、X の画面でやめるとログイン画面に戻ることも確かめます。X の画面にエラーが出て戻らないときは、Client ID と戻り先（手順 2）を確かめます。戻ってから失敗するときは、ログの `x oauth failed` を見ます。`x user lookup: status …` は、Developer Console の残高と支出の上限を先に確かめます。`x token exchange: status …` は、Client ID・Client Secret・戻り先の誤りを疑います。これが無く、監査ログの `auth.login`（`auth_method=x`）に `failure` があれば、連携していないアカウント、無効にした利用者、X の画面でやめた場合のどれかです。`locked` は失敗の回数の上限です。`x login` か `x link` のエラーは、データベースなどサーバー側の失敗です。どれも無いときは、`PUBLIC_ORIGIN` と同じ URL で開いているかを確かめます。
+
+間違えて連携したときは、バックアップを取ってから、利用者のログイン名を指定して連携を消します。本人が設定画面で連携し直せます。
+
+```sql
+DELETE a FROM user_oauth_accounts a JOIN users u ON u.id = a.user_id
+WHERE a.provider = 'x' AND u.login_name = '<ログイン名>';
+```
+
+### OpenAI を使う
+
+「AIに聞く」で、Claude のほかに OpenAI のモデルを選べるようにできます。鍵はサーバーに 1 つだけ設定し、人ごとには持ちません。鍵を設定しなければ、選択欄は出ず、OpenAI へは何も送りません。
+
+**設定する前に決めること**
+
+- **送るもの:** OpenAI を選んだ質問では、質問、その会話のやりとり、添付した画像、答えるために読んだアイテムの内容が OpenAI へ送られます。画面にもその案内が出ます。`store: false` を付けて送りますが、不正利用の監視のための記録は、OpenAI に最大 30 日残ります。
+- **選べる人:** ログインした全員です（会員登録した人と、お試しの人を含みます）。1 日の件数（1 人 20 件。会員登録した人とお試しの人は、合計でも 200 件。どちらも既定）と利用上限は、Claude と共通です。
+- **費用:** アプリは件数とトークンを数えますが、料金は数えません。先に OpenAI の管理画面で費用の上限を決めてください（[docs/ai-ops-limits.md](docs/ai-ops-limits.md)）。
+
+**手順**
+
+1. OpenAI の管理画面で、このアプリ専用のプロジェクトと API キーを作ります。
+2. ローカルでは `.env` の `OPENAI_API_KEY` に書き、`docker compose up -d` で反映します。本番では `scripts/deploy-gcp.sh` を動かすときの環境変数で渡し、最後に出る `OpenAI:` の行で、有効かどうかを確かめます。どちらも、別の用途でシェルに `export` した `OPENAI_API_KEY` があるとそれを使います。使いたくないときは、先に `unset OPENAI_API_KEY` してください。
+3. モデルを変えるときだけ `OPENAI_MODEL` を渡します。画像の入力、ツール、`low` の推論に対応したモデルが必要です。
+4. 起動したら、「AIに聞く」で確かめます。Claude の鍵もあるときは「使うAI」で OpenAI を選びます（OpenAI の鍵だけのときは、選択欄は出ず、送り先の案内だけが出ます）。普通の質問、アイテムを探す質問、画像を付けた質問に答えが返ることと、Claude の鍵もあるときは、途中で Claude から切り替えた会話でも返ることを確かめます。**このアプリは、偽の OpenAI を相手にしたテストだけで作ってあり、本物とはまだ通信していません。**
+
+**差し替えと取り消し**
+
+- 本番では、デプロイのたびに `OPENAI_API_KEY` と `OPENAI_MODEL` を渡します。渡さないと外れ、OpenAI は選べなくなります。
+- 差し替えるときは、新しい鍵を渡してデプロイし、答えが返ることを確かめてから、古い鍵を OpenAI の管理画面で消します。
+- やめるときは、渡さずにデプロイします。鍵が漏れたおそれがあるときは、先に OpenAI の管理画面で鍵を消してください（その間、OpenAI を選んだ質問は失敗し、Claude は使えます）。
+- `ANTHROPIC_API_KEY` が無く OpenAI の鍵だけのときも「AIに聞く」は使えますが、校正・AI での起票・アイテム単位のチャットは使えません。
+
 ### 会員登録
 
 `SIGNUP_ENABLED=true` にすると、ログイン画面に「アカウントを作る」が出て、誰でもログイン名とパスワードでアカウントを作れます。既定は無効です。`true` 以外の値と、Firebase のログインを設定した環境では無効のままです。`scripts/deploy-gcp.sh` はデプロイのたびに環境変数を置き換えるので、有効にしておく間は毎回渡してください。
 
 登録した人は一般の利用者（`member`）で、自分で作った、または追加されたプロジェクトだけを使えます。登録できるのは、24 時間で、同じ接続元から 5 人、全体で 100 人（`SIGNUP_DAILY_LIMIT`、1〜10000）までです。
 
-次の 2 つは、会員登録が無効でも、全員に適用します。
+次の制限は、会員登録が無効でも適用します。管理者の操作と、管理者が作ったプロジェクトには、件数と容量の上限はありません。
 
 - 管理者以外が作れるプロジェクトは 3 件まで。
+- 管理者以外が作ったプロジェクトに入れられるのは、アイテムが 2,000 件（アーカイブとゴミ箱を含む）、繰り返しルールが 20 件（止めているルールを含む）まで。
+- 1 人が保存できる添付は、管理者以外が作ったプロジェクトの分を合わせて 100 MiB まで（アーカイブとゴミ箱のアイテムの分と、「AIに聞く」の画像と動画を含む）。送っていない画像と動画は、1 日たつと消します（次に画像を送るときか、容量が足りないとき）。
 - 非公開リポジトリの PR のタイトルは表示しない。
+- AI の全体の使用量と上限は、管理者だけが見られる。ほかの人には、自分の今日の残りと、使えないときの理由だけを見せる。
+- 共通のコマンドのテンプレートは、管理者と、管理者が作ったプロジェクトの参加者だけが見て選べる（作成者の記録が無い古いプロジェクトは、管理者が作ったものとして扱う）。
+- リンクの題名と PR のタイトルを外部へ取りに行くのは、1 人につき 1 時間に各 60 回まで。PR のタイトルは、管理者以外の全員の合計でも 1 時間に 1,000 回まで。管理者には、この上限が無い。取ってから 10 分以内の題名を使う分は数えない。
 
 **公開する前に決めること。** 次の点は、知らない人が使うと困ることがあります。
 
-- AI の費用: 上限は 1 人ごとなので、登録した人が増えた分だけ合計が増えます。全体の上限は累計で、使い切ると全員の AI が止まります。
-- 参加者の追加: プロジェクトの作成者は、ログイン名だけで、相手の承認なしに自分のプロジェクトへ追加できます。ログイン名があるかと表示名も、1 時間に 30 回まで調べられます。
-- 容量: 添付はプロジェクトごとに 100 MiB までです。アイテムと定期ルールの数には上限がありません。
-- 外部への取得: リンクの表示と PR のタイトルの取得に、1 人ごとの回数の上限がありません。
-- 全員に見えるもの: AI の全体の使用量と、コマンドのテンプレート。
+- AI の費用: 登録した人とお試しの人が 1 日に使える件数は、合わせて 200 件（`AI_SELF_SIGNUP_DAILY_LIMIT`）までです。早い者勝ちなので、1 つの接続元から作った 5 アカウントで使い切れます。使い切っても、管理者と、管理者が追加した人の AI は止まりません。ただし、累計のトークンの上限は全員に共通で、使い切ると管理者を含む全員の AI が止まります。
+- 上限に近づいたときの通知: 件数は設定画面で見られますが、通知は届きません。通知が要るなら、[ログから作ります](docs/ai-ops-limits.md#上限に近づいたことに気づく)。
+- 招待: 知らない人からも招待が届き、プロジェクトの名前と表示名が見えます。相手は断れます。管理者が招待した人を無効にすると、その人の招待は止まります。
+- 容量: 件数と添付の上限は上のとおりです。コメント、ロードマップの項目、スプリント、カバレッジなどの記録の数には、上限がありません。
+- ゴミ箱の掃除: ゴミ箱のアイテムは 30 日で画面から消えますが、掃除のジョブ（`POST /api/trash/purge`）が動くまで、件数と添付の上限に数えます。公開するときは、このジョブを必ず作ってください。
+- 上限に達したとき: 参加者 1 人が、プロジェクトのアイテムとルールの枠を使い切れます。見える人を絞ったアイテムは、プロジェクトの作成者にも見えず消せないので、管理者が消します。繰り返しルールは、画面に知らせずに止まります（ログに `recurring run skipped: item limit` が出ます）。
+- 題名の取得が上限に達したとき: 画面には知らせません。取ってある題名は 1 時間まで表示し、無ければ PR は `owner/repo#番号`、リンクはホスト名で表示します。PR が 11 件以上あるアイテムを開いたままにすると、10 分ごとの取り直しで 60 回に達します。ログには、1 人の上限は `title fetches: person limit reached`（`kind` が `pr` か `link`、`user_id` が利用者の ID）、全員の合計は `title fetches: shared limit reached` が、1 時間に 1 回まで出ます。回数はサーバーのインスタンスごとに数えるので、2 台で動いている間は最大で 2 倍になります。直近の 1 時間にどちらのログも無いのに番号のままの PR は、非公開か削除済みか、GitHub から取れていないと考えられます（お試しの利用者と、アイテムの 51 件目以降の PR は、いつも番号です）。
+- コマンドのテンプレート: 管理者のプロジェクトに招待した人には、会員登録した人でも見えます。登録した人を管理者にすると、その人のプロジェクトの参加者にも見えます。管理者を一般の利用者に戻すと、その人のプロジェクトだけに参加している人には見えなくなります。
 
 登録した人の一覧:
 
@@ -732,10 +821,51 @@ SELECT u.id, u.login_name, u.display_name, u.disabled, s.created_at
 FROM user_signups s JOIN users u ON u.id = s.user_id ORDER BY s.created_at;
 ```
 
-止めるときは、`SIGNUP_ENABLED` を外してデプロイします。登録済みの人はそのまま使えます。個別に止めるには、ユーザー画面で無効にします。無効にした人のプロジェクトの定期ルールは動き続けるので、要らなければ管理者がそのプロジェクトで止めてください。
+止めるときは、`SIGNUP_ENABLED` を外してデプロイします。登録済みの人はそのまま使えます。個別に止めるには、ユーザー画面で無効にします。無効にした人のプロジェクトの繰り返しルールは動き続けるので、要らなければ管理者がそのプロジェクトで止めてください。
 
-この機能より前の版へ戻すときは、次の順に行います。前の版には、プロジェクトの数の上限と、非公開リポジトリのタイトルの対策がありません。さらに前の版は、全員に全部のプロジェクトを見せます。
+この機能より前の版へ戻すときは、次の順に行います。前の版には、プロジェクトの数、アイテムとルールの件数、1 人あたりの添付の容量、題名を取りに行く回数の上限と、非公開リポジトリのタイトルの対策がありません。さらに前の版は、全員に全部のプロジェクトを見せます。
 
 1. `SIGNUP_ENABLED` を外してデプロイし、登録を止める。
 2. 登録した人を無効にする: `UPDATE users SET disabled = 1 WHERE id IN (SELECT user_id FROM user_signups);`
 3. 前の版へ戻す。
+
+### お試し
+
+`TRIAL_ENABLED=true` にすると、ログイン画面に「登録せずに試す」が出て、誰でもアカウント無しで試せます。押すたびに、その人専用の一時的な利用者と見本のプロジェクトを作り、24 時間で消します。既定は無効です。会員登録やほかのログインの設定とは関係なく使えます。
+
+有効にする手順:
+
+1. `TRIAL_ENABLED=true` を渡して `scripts/deploy-gcp.sh` を実行する。環境変数はデプロイのたびに置き換わるので、有効にしておく間は毎回渡す。
+2. 掃除のジョブを作る。画面で「24時間で消えます」と案内するので、**必ず**作る。ほかの定期ジョブと同じ `SCHEDULER_JOB_TOKEN` が Cloud Run に設定されていることを確かめ、同じ値を `export` してから実行する（取り出し方は、上の Cloud Scheduler の説明にある）。
+
+   ```sh
+   GCP_PROJECT=... PUBLIC_ORIGIN="$SERVICE_URL" ./scripts/ensure-trials-purge-scheduler.sh
+   ```
+
+始められるのは、24 時間で、同じ接続元から 5 回、全体で 50 回（`TRIAL_DAILY_LIMIT`、1〜1000）までです。1 つのお試しで、変更は 500 回、AI は合わせて 3 回までです。
+
+お試しでは、添付と画像の追加、参加者の追加と招待、API キー、外部アカウントの連携、パスワードの変更、リンクと PR のタイトルの取得、共通のコマンドのテンプレート、AI の全体の使用量は使えません。繰り返しルールと毎週のスプリントは設定できますが、実行はしません。お試しの利用者とそのプロジェクトは、管理者の一覧や検索には出ません。
+
+**公開する前に決めること。**
+
+- AI の費用: AI への依頼は、最大で 1 日に 150 件（50 × 3）増えます。会員登録した人の分と合わせて、1 日 200 件（`AI_SELF_SIGNUP_DAILY_LIMIT`）を超えません。累計のトークンの上限はほかの利用者と共通で、使い切ると管理者を含む全員の AI が止まります。上限に近づいたときの通知は、[会員登録](#会員登録)と同じです。
+- 接続元の数え方: 学校や会社などの 1 つの回線からは、24 時間で 6 人目から始められません。
+
+調べるとき（順に、始めた日ごとの数、期限を 2 時間以上過ぎて残っている数、AI を使った回数）:
+
+```sql
+SELECT DATE(created_at) AS day_utc, COUNT(*) FROM trial_users GROUP BY day_utc ORDER BY day_utc;
+SELECT COUNT(*) FROM trial_users WHERE expires_at < UTC_TIMESTAMP() - INTERVAL 2 HOUR;
+SELECT COALESCE(SUM(used), 0) FROM user_ai_daily_usage WHERE kind = 'trial';
+```
+
+消したお試しは数に入りません。2 つ目が 0 でなければ、掃除のジョブが動いているかを確かめてください。
+
+止めるときは、`TRIAL_ENABLED` を外してデプロイします。使っている途中のお試しもすぐに止まり、次の掃除で、期限を待たずにすべて消えます。
+
+この機能より前の版へ戻すときは、次の順に行います。前の版には、お試しの期限と制限が無く、お試しのプロジェクトが管理者の一覧に出ます。
+
+1. `TRIAL_ENABLED` を外してデプロイする。
+2. `POST /api/trials/purge` を呼び（掃除のジョブを手動で実行する）、`SELECT COUNT(*) FROM trial_users;` が 0 になったことを確かめる。
+3. 掃除のジョブ（`scrum-board-trials-purge`）を止める。前の版には、この経路が無い。
+4. 前の版へ戻す。

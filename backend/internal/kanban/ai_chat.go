@@ -61,8 +61,15 @@ type AICreditsView struct {
 	Approximate     bool   `json:"approximate"`
 	Period          string `json:"period"`
 	Configured      bool   `json:"configured"`
+	// ChatModels are the models the project chat offers, the default first.
+	ChatModels []AIChatModelView `json:"chatModels"`
+	// FormatConfigured reports whether proofreading and AI card creation can be used.
+	FormatConfigured bool `json:"formatConfigured"`
 	// Daily is what the caller has left today; nil when the caller has no daily limit.
 	Daily *AIDailyView `json:"daily"`
+	// SelfSignUpDaily is today's count of sign-ups and trials together; nil for everyone but admins, and
+	// when there is nothing to show (see selfSignUpDailyView).
+	SelfSignUpDaily *AIDailyQuota `json:"selfSignUpDaily"`
 }
 
 // BuildAICreditsView maps usage counters into the credits API view.

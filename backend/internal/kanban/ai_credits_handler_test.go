@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -86,6 +87,45 @@ func TestAICreditsAuthAndAdmin(t *testing.T) {
 	}
 	if !view.Unlimited {
 		t.Fatalf("after clear: %+v", view)
+	}
+}
+
+// Only admins see what the whole workspace used. The others learn that nothing is left.
+func TestAICreditsHideTheWorkspaceFromMembers(t *testing.T) {
+	m := fresh()
+	member := memberSession(t, m)
+	h := NewHandler(m)
+	m.aiUsage = AIUsage{InputTokens: 4000, OutputTokens: 321}
+	view := func(session string) string {
+		t.Helper()
+		w := requestWithCookie(h, "GET", "/api/ai/credits", "", session)
+		got, _, ok := strings.Cut(w.Body.String(), `,"approximate"`)
+		if w.Code != 200 || !ok {
+			t.Fatalf("%d %s", w.Code, w.Body)
+		}
+		return got
+	}
+	limit := func(n int64) *int64 { return &n }
+	const open = `{"limitTokens":null,"usedTokens":0,"remainingTokens":null,"unlimited":true`
+	const usedUp = `{"limitTokens":null,"usedTokens":0,"remainingTokens":0,"unlimited":false`
+	for _, tc := range []struct {
+		limit         *int64
+		admin, member string
+	}{
+		{nil, `{"limitTokens":null,"usedTokens":4321,"remainingTokens":null,"unlimited":true`, open},
+		{limit(4322), `{"limitTokens":4322,"usedTokens":4321,"remainingTokens":1,"unlimited":false`, open},
+		{limit(4321), `{"limitTokens":4321,"usedTokens":4321,"remainingTokens":0,"unlimited":false`, usedUp},
+		{limit(5), `{"limitTokens":5,"usedTokens":4321,"remainingTokens":0,"unlimited":false`, usedUp},
+	} {
+		if err := m.SetAICreditLimit(t.Context(), tc.limit); err != nil {
+			t.Fatal(err)
+		}
+		if got := view(HandlerTestSessionID); got != tc.admin {
+			t.Errorf("admin: %s\nwant %s", got, tc.admin)
+		}
+		if got := view(member); got != tc.member {
+			t.Errorf("member: %s\nwant %s", got, tc.member)
+		}
 	}
 }
 

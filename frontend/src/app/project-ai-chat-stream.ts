@@ -1,4 +1,4 @@
-import type { ProjectAIChatPostResponse } from './api-ai';
+import type { AIProvider, ProjectAIChatPostResponse } from './api-ai';
 
 /** Negative ids for in-flight turn placeholders (match server unstored ids). */
 export const STREAMING_USER_MESSAGE_ID = -2;
@@ -20,6 +20,7 @@ export function buildProjectAIChatPostBody(
   replaceFromMessageId?: number,
   crossProjectSearch = false,
   imageIds?: number[],
+  provider?: AIProvider,
 ): Record<string, unknown> {
   return {
     message,
@@ -30,6 +31,7 @@ export function buildProjectAIChatPostBody(
       ? { replaceFromMessageId }
       : {}),
     ...(imageIds != null && imageIds.length > 0 ? { imageIds } : {}),
+    ...(provider ? { provider } : {}),
   };
 }
 

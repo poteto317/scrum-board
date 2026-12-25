@@ -2,7 +2,7 @@
 # Build deploy/Dockerfile, push to Artifact Registry, deploy Cloud Run (+ Cloud SQL or an external
 # MySQL-compatible DB such as TiDB Cloud Starter).
 # Passwords (ADMIN_INITIAL_PASSWORD, DB_PASSWORD) and optional
-# ANTHROPIC_API_KEY are written to Secret Manager and mounted with --set-secrets —
+# ANTHROPIC_API_KEY / OPENAI_API_KEY are written to Secret Manager and mounted with --set-secrets —
 # never left as plaintext Cloud Run env vars.
 # Non-secret config still uses --env-vars-file (avoids comma/= parsing issues in --set-env-vars).
 #
@@ -17,15 +17,24 @@
 #     does not remove an earlier cloudsql.client grant; remove it by hand once Cloud SQL is gone.
 # Optional: GCP_REGION (default asia-northeast1), AR_REPO, SERVICE_NAME, PUBLIC_ORIGIN,
 #   ANTHROPIC_API_KEY (non-empty → SM mount; empty → omit from --set-secrets, clears prior mount),
+#   OPENAI_API_KEY (same; non-empty → people can choose OpenAI in the project chat, and the project's
+#   text goes there), OPENAI_MODEL (unset → gpt-6-luna). Pass both every time too,
 #   AI_CHAT_DAILY_LIMIT, AI_FORMAT_DAILY_LIMIT (AI uses per person and day; unset → 20, 0 → no limit.
 #   Each deploy replaces every env var, so pass a changed value every time),
+#   AI_SELF_SIGNUP_DAILY_LIMIT (AI uses a day of everyone who signed up or is on a trial, together;
+#   unset → 200, 0 → no limit. Pass a changed value every time too),
 #   SIGNUP_ENABLED (true → anyone can create an account; unset → off; read "会員登録" in README.md first),
 #   SIGNUP_DAILY_LIMIT (accounts in 24 hours, unset → 100). Pass both every time too: a deploy without
 #   SIGNUP_ENABLED turns sign-up off,
+#   TRIAL_ENABLED (true → anyone can try the app for 24 hours without an account; unset → off; read
+#   "お試し" in README.md first: it needs the trials purge job), TRIAL_DAILY_LIMIT (trials in 24 hours,
+#   unset → 50). Pass both every time too: a deploy without TRIAL_ENABLED ends the running trials,
 #   GITHUB_OAUTH_CLIENT_ID and GITHUB_OAUTH_CLIENT_SECRET (both non-empty → GitHub login on;
 #   the secret is SM mounted),
 #   APPLE_LOGIN_CLIENT_ID, APPLE_LOGIN_TEAM_ID, APPLE_LOGIN_KEY_ID and APPLE_LOGIN_PRIVATE_KEY (all
 #   non-empty → Apple login on; the private key is SM mounted),
+#   X_LOGIN_CLIENT_ID and X_LOGIN_CLIENT_SECRET (both non-empty → X login on; the secret is SM mounted.
+#   X charges for each login: read "X でログインする" in README.md first),
 #   SECRET_ID_*,
 #   RUNTIME_SERVICE_ACCOUNT (full email; skip create; must already exist),
 #   ATTACHMENT_GCS_BUCKET (default ${GCP_PROJECT}-attachments; created if missing; the runtime SA gets
@@ -71,8 +80,10 @@ SECRET_ID_DB_PASSWORD="${SECRET_ID_DB_PASSWORD:-scrum-board-db-password}"
 SECRET_ID_ADMIN_INITIAL_PASSWORD="${SECRET_ID_ADMIN_INITIAL_PASSWORD:-scrum-board-admin-initial-password}"
 SECRET_ID_SCHEDULER_JOB_TOKEN="${SECRET_ID_SCHEDULER_JOB_TOKEN:-scrum-board-scheduler-job-token}"
 SECRET_ID_ANTHROPIC_API_KEY="${SECRET_ID_ANTHROPIC_API_KEY:-scrum-board-anthropic-api-key}"
+SECRET_ID_OPENAI_API_KEY="${SECRET_ID_OPENAI_API_KEY:-scrum-board-openai-api-key}"
 SECRET_ID_GITHUB_OAUTH_CLIENT_SECRET="${SECRET_ID_GITHUB_OAUTH_CLIENT_SECRET:-scrum-board-github-oauth-client-secret}"
 SECRET_ID_APPLE_LOGIN_PRIVATE_KEY="${SECRET_ID_APPLE_LOGIN_PRIVATE_KEY:-scrum-board-apple-login-private-key}"
+SECRET_ID_X_LOGIN_CLIENT_SECRET="${SECRET_ID_X_LOGIN_CLIENT_SECRET:-scrum-board-x-login-client-secret}"
 
 GITHUB_OAUTH_CLIENT_ID_TRIMMED="$(printf '%s' "${GITHUB_OAUTH_CLIENT_ID:-}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
 GITHUB_OAUTH_CLIENT_SECRET_TRIMMED="$(printf '%s' "${GITHUB_OAUTH_CLIENT_SECRET:-}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
@@ -94,10 +105,26 @@ elif [[ -n "$APPLE_LOGIN_CLIENT_ID_TRIMMED$APPLE_LOGIN_TEAM_ID_TRIMMED$APPLE_LOG
   echo "warning: set all of APPLE_LOGIN_CLIENT_ID, APPLE_LOGIN_TEAM_ID, APPLE_LOGIN_KEY_ID and APPLE_LOGIN_PRIVATE_KEY; Apple login stays off" >&2
 fi
 
+X_LOGIN_CLIENT_ID_TRIMMED="$(printf '%s' "${X_LOGIN_CLIENT_ID:-}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+X_LOGIN_CLIENT_SECRET_TRIMMED="$(printf '%s' "${X_LOGIN_CLIENT_SECRET:-}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+MOUNT_X_LOGIN=0
+if [[ -n "$X_LOGIN_CLIENT_ID_TRIMMED" && -n "$X_LOGIN_CLIENT_SECRET_TRIMMED" ]]; then
+  MOUNT_X_LOGIN=1
+elif [[ -n "$X_LOGIN_CLIENT_ID_TRIMMED$X_LOGIN_CLIENT_SECRET_TRIMMED" ]]; then
+  echo "warning: set both X_LOGIN_CLIENT_ID and X_LOGIN_CLIENT_SECRET; X login stays off" >&2
+fi
+
 ANTHROPIC_API_KEY_TRIMMED="$(printf '%s' "${ANTHROPIC_API_KEY:-}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
 MOUNT_ANTHROPIC=0
 if [[ -n "$ANTHROPIC_API_KEY_TRIMMED" ]]; then
   MOUNT_ANTHROPIC=1
+fi
+
+OPENAI_API_KEY_TRIMMED="$(printf '%s' "${OPENAI_API_KEY:-}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+OPENAI_MODEL_TRIMMED="$(printf '%s' "${OPENAI_MODEL:-}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+MOUNT_OPENAI=0
+if [[ -n "$OPENAI_API_KEY_TRIMMED" ]]; then
+  MOUNT_OPENAI=1
 fi
 
 require GCP_PROJECT
@@ -409,6 +436,25 @@ classify_password_env_yaml() {
   fi
 }
 
+# After a deploy an AI key must be a secret reference when it was given, and absent when it was not.
+# Args: the variable, 1 when it was given, its state (classify_env_keys_yaml).
+assert_ai_key_env() {
+  local key="$1" given="$2" state="$3"
+  if [[ "$given" -eq 1 && "$state" != "secret" ]]; then
+    echo "error: ${key} must be a secret reference after deploy (got ${state})" >&2
+    return 1
+  fi
+  if [[ "$given" -ne 1 && "$state" != "missing" ]]; then
+    echo "error: ${key} must be absent when unset (got ${state})" >&2
+    return 1
+  fi
+  if [[ "$given" -eq 1 ]]; then
+    echo "==> ${key} secret env assert ok"
+  else
+    echo "==> ${key} absent (not configured) assert ok"
+  fi
+}
+
 yaml_env_value() {
   local s="$1"
   s="${s//\\/\\\\}"
@@ -469,6 +515,11 @@ if [[ "$MOUNT_ANTHROPIC" -eq 1 ]]; then
   OPT_SECRET_ID+=("$SECRET_ID_ANTHROPIC_API_KEY")
   OPT_SECRET_VAL+=("$ANTHROPIC_API_KEY_TRIMMED")
 fi
+if [[ "$MOUNT_OPENAI" -eq 1 ]]; then
+  OPT_SECRET_ENV+=(OPENAI_API_KEY)
+  OPT_SECRET_ID+=("$SECRET_ID_OPENAI_API_KEY")
+  OPT_SECRET_VAL+=("$OPENAI_API_KEY_TRIMMED")
+fi
 if [[ "$MOUNT_GITHUB_OAUTH" -eq 1 ]]; then
   OPT_SECRET_ENV+=(GITHUB_OAUTH_CLIENT_SECRET)
   OPT_SECRET_ID+=("$SECRET_ID_GITHUB_OAUTH_CLIENT_SECRET")
@@ -478,6 +529,11 @@ if [[ "$MOUNT_APPLE_LOGIN" -eq 1 ]]; then
   OPT_SECRET_ENV+=(APPLE_LOGIN_PRIVATE_KEY)
   OPT_SECRET_ID+=("$SECRET_ID_APPLE_LOGIN_PRIVATE_KEY")
   OPT_SECRET_VAL+=("$APPLE_LOGIN_PRIVATE_KEY_TRIMMED")
+fi
+if [[ "$MOUNT_X_LOGIN" -eq 1 ]]; then
+  OPT_SECRET_ENV+=(X_LOGIN_CLIENT_SECRET)
+  OPT_SECRET_ID+=("$SECRET_ID_X_LOGIN_CLIENT_SECRET")
+  OPT_SECRET_VAL+=("$X_LOGIN_CLIENT_SECRET_TRIMMED")
 fi
 if [[ "${#OPT_SECRET_ENV[@]}" -ne "${#OPT_SECRET_ID[@]}" || "${#OPT_SECRET_ENV[@]}" -ne "${#OPT_SECRET_VAL[@]}" ]]; then
   echo "error: OPT_SECRET_* parallel arrays length mismatch" >&2
@@ -539,17 +595,32 @@ trap 'rm -f "$ENV_VARS_FILE" "$ENV_YAML_FILE" ${KEYS_STATE_FILE:+"$KEYS_STATE_FI
     echo "APPLE_LOGIN_TEAM_ID: $(yaml_env_value "$APPLE_LOGIN_TEAM_ID_TRIMMED")"
     echo "APPLE_LOGIN_KEY_ID: $(yaml_env_value "$APPLE_LOGIN_KEY_ID_TRIMMED")"
   fi
+  if [[ "$MOUNT_X_LOGIN" -eq 1 ]]; then
+    echo "X_LOGIN_CLIENT_ID: $(yaml_env_value "$X_LOGIN_CLIENT_ID_TRIMMED")"
+  fi
+  if [[ "$MOUNT_OPENAI" -eq 1 && -n "$OPENAI_MODEL_TRIMMED" ]]; then
+    echo "OPENAI_MODEL: $(yaml_env_value "$OPENAI_MODEL_TRIMMED")"
+  fi
   if [[ -n "${AI_CHAT_DAILY_LIMIT:-}" ]]; then
     echo "AI_CHAT_DAILY_LIMIT: $(yaml_env_value "$AI_CHAT_DAILY_LIMIT")"
   fi
   if [[ -n "${AI_FORMAT_DAILY_LIMIT:-}" ]]; then
     echo "AI_FORMAT_DAILY_LIMIT: $(yaml_env_value "$AI_FORMAT_DAILY_LIMIT")"
   fi
+  if [[ -n "${AI_SELF_SIGNUP_DAILY_LIMIT:-}" ]]; then
+    echo "AI_SELF_SIGNUP_DAILY_LIMIT: $(yaml_env_value "$AI_SELF_SIGNUP_DAILY_LIMIT")"
+  fi
   if [[ -n "${SIGNUP_ENABLED:-}" ]]; then
     echo "SIGNUP_ENABLED: $(yaml_env_value "$SIGNUP_ENABLED")"
   fi
   if [[ -n "${SIGNUP_DAILY_LIMIT:-}" ]]; then
     echo "SIGNUP_DAILY_LIMIT: $(yaml_env_value "$SIGNUP_DAILY_LIMIT")"
+  fi
+  if [[ -n "${TRIAL_ENABLED:-}" ]]; then
+    echo "TRIAL_ENABLED: $(yaml_env_value "$TRIAL_ENABLED")"
+  fi
+  if [[ -n "${TRIAL_DAILY_LIMIT:-}" ]]; then
+    echo "TRIAL_DAILY_LIMIT: $(yaml_env_value "$TRIAL_DAILY_LIMIT")"
   fi
   echo "AUTH_USER: $(yaml_env_value "$AUTH_USER")"
   echo "ATTACHMENT_GCS_BUCKET: $(yaml_env_value "$ATTACHMENT_GCS_BUCKET")"
@@ -594,16 +665,18 @@ gcloud run services describe "$SERVICE_NAME" \
 
 REMOVE_ENV_KEYS=()
 ANTHROPIC_STATE=missing
+OPENAI_STATE=missing
 KEYS_STATE_FILE="$(mktemp)"
 classify_env_keys_yaml "$ENV_YAML_FILE" \
-  DB_PASSWORD ADMIN_INITIAL_PASSWORD ANTHROPIC_API_KEY >"$KEYS_STATE_FILE"
+  DB_PASSWORD ADMIN_INITIAL_PASSWORD ANTHROPIC_API_KEY OPENAI_API_KEY >"$KEYS_STATE_FILE"
 while IFS=$'\t' read -r key state; do
   if [[ "$state" == "plain" ]]; then
     REMOVE_ENV_KEYS+=("$key")
   fi
-  if [[ "$key" == "ANTHROPIC_API_KEY" ]]; then
-    ANTHROPIC_STATE="$state"
-  fi
+  case "$key" in
+    ANTHROPIC_API_KEY) ANTHROPIC_STATE="$state" ;;
+    OPENAI_API_KEY) OPENAI_STATE="$state" ;;
+  esac
 done <"$KEYS_STATE_FILE"
 rm -f "$KEYS_STATE_FILE"
 
@@ -620,6 +693,7 @@ if [[ "${#REMOVE_ENV_KEYS[@]}" -gt 0 ]]; then
     --project="$GCP_PROJECT" \
     --format='yaml(spec.template.spec.containers[0].env)' >"$ENV_YAML_FILE"
   ANTHROPIC_STATE="$(classify_env_key_yaml "$ENV_YAML_FILE" ANTHROPIC_API_KEY)"
+  OPENAI_STATE="$(classify_env_key_yaml "$ENV_YAML_FILE" OPENAI_API_KEY)"
 fi
 
 case "$(classify_password_env_yaml "$ENV_YAML_FILE")" in
@@ -630,19 +704,8 @@ case "$(classify_password_env_yaml "$ENV_YAML_FILE")" in
     ;;
 esac
 
-if [[ "$MOUNT_ANTHROPIC" -eq 1 ]]; then
-  if [[ "$ANTHROPIC_STATE" != "secret" ]]; then
-    echo "error: ANTHROPIC_API_KEY must be a secret reference after deploy (got ${ANTHROPIC_STATE})" >&2
-    exit 1
-  fi
-  echo "==> ANTHROPIC_API_KEY secret env assert ok"
-else
-  if [[ "$ANTHROPIC_STATE" != "missing" ]]; then
-    echo "error: ANTHROPIC_API_KEY must be absent when unset (got ${ANTHROPIC_STATE})" >&2
-    exit 1
-  fi
-  echo "==> ANTHROPIC_API_KEY absent (AI unconfigured) assert ok"
-fi
+assert_ai_key_env ANTHROPIC_API_KEY "$MOUNT_ANTHROPIC" "$ANTHROPIC_STATE"
+assert_ai_key_env OPENAI_API_KEY "$MOUNT_OPENAI" "$OPENAI_STATE"
 
 SERVICE_URL="$(gcloud run services describe "$SERVICE_NAME" \
   --region="$GCP_REGION" \
@@ -672,6 +735,11 @@ if [[ "$MOUNT_ANTHROPIC" -eq 1 ]]; then
 else
   echo "Anthropic: not mounted (ANTHROPIC_API_KEY empty)"
 fi
+if [[ "$MOUNT_OPENAI" -eq 1 ]]; then
+  echo "OpenAI: people can choose it in the project chat (model: ${OPENAI_MODEL_TRIMMED:-the default}); secret: ${SECRET_ID_OPENAI_API_KEY} (value not shown)"
+else
+  echo "OpenAI: not mounted (OPENAI_API_KEY empty)"
+fi
 echo ""
 echo "Smoke:"
 echo "  curl -sS -o /dev/null -w '%{http_code}\\n' '${SERVICE_URL}/health'   # expect 200"
@@ -686,6 +754,8 @@ echo "Sessions purge (recommended when logins are rare; daily 03:20 Asia/Tokyo P
 echo "  GCP_PROJECT=${GCP_PROJECT} PUBLIC_ORIGIN=${PUBLIC_ORIGIN} ./scripts/ensure-sessions-purge-scheduler.sh"
 echo "AI chat pending images purge (recommended; daily 03:40 Asia/Tokyo POST /api/ai-chat-images/purge; TTL 24h):"
 echo "  GCP_PROJECT=${GCP_PROJECT} PUBLIC_ORIGIN=${PUBLIC_ORIGIN} ./scripts/ensure-ai-chat-images-purge-scheduler.sh"
+echo "Trials purge (REQUIRED with TRIAL_ENABLED=true; hourly POST /api/trials/purge; the login page promises deletion after 24 hours):"
+echo "  GCP_PROJECT=${GCP_PROJECT} PUBLIC_ORIGIN=${PUBLIC_ORIGIN} ./scripts/ensure-trials-purge-scheduler.sh"
 echo "Archive (daily 03:30 Asia/Tokyo POST /api/archive/auto-archive):"
 echo "  GCP_PROJECT=${GCP_PROJECT} PUBLIC_ORIGIN=${PUBLIC_ORIGIN} ./scripts/ensure-archive-scheduler.sh"
 echo "Recurring run (every 15m POST /api/recurring/run):"

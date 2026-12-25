@@ -9,7 +9,7 @@ import {
 } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { injectAfterLogin, injectReturnUrlParams } from './login-flow';
+import { TOO_MANY_REQUESTS, injectAfterLogin, injectReturnUrlParams } from './login-flow';
 import { Api } from './api';
 import { errorMessage } from './api-error';
 import { AuthSession } from './auth-session';
@@ -91,9 +91,7 @@ export class SignUp implements OnInit {
 function signUpErrorMessage(err: unknown): string {
   const status = (err as { status?: unknown } | null)?.status;
   // nginx の 429 には文が無い
-  if (status === 429) {
-    return errorMessage(err, '混み合っています。少し待ってから、もう一度お試しください。');
-  }
+  if (status === 429) return errorMessage(err, TOO_MANY_REQUESTS);
   // code の無い 503 は、処理の途中の時間切れ
   const code = (err as { error?: { code?: unknown } | null } | null)?.error?.code;
   const refused =

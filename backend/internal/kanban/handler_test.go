@@ -40,12 +40,16 @@ type memoryRepo struct {
 	cardTemplateIDs      map[int64][]int64
 	defaultTemplateIDs   []int64
 	settings             BoardSettings
-	userActive           map[int64]int64 // user_active_projects
-	signups              []memorySignUp  // user_signups
+	userActive           map[int64]int64        // user_active_projects
+	hiddenProjects       map[viewKey]bool       // user_hidden_projects
+	signups              []memorySignUp         // user_signups
+	trials               map[int64]*memoryTrial // trial_users, by user
 	createSessionFail    error
 	// members is project_members: project ids by user. nil puts everyone in every project, which is
 	// what the tests that are not about membership expect.
 	members                  map[int64][]int64
+	invitations              []memoryInvitation // project_invitations
+	nextInvitationID         int64
 	settingsFail             error
 	boardMetaFail            error
 	boardCalls               atomic.Int64
@@ -106,6 +110,9 @@ type memoryRepo struct {
 	aiUsageMu                sync.Mutex
 	aiDaily                  map[aiDailyKey]aiDailyRow
 	aiDailyErr               error // returned by the three daily use methods
+	aiShared                 aiDailyRow
+	aiSharedErr              error // returned by the three shared use methods
+	signedUpErr              error // returned by SignedUpThemselves
 	aiUsage                  AIUsage
 	projectAIMessages        map[int64]memoryProjectAIMessage
 	// project chat conversations (ai_project_chat_memory_test.go)
@@ -489,6 +496,9 @@ func (m *memoryRepo) CreateItem(ctx context.Context, in ItemInput) (Item, error)
 	if !m.validColumn(projectID, in.ColumnID) {
 		return Item{}, ErrColumn
 	}
+	if err := m.checkItemRoom(ctx, projectID); err != nil {
+		return Item{}, err
+	}
 	urls := append([]string(nil), in.PRURLs...)
 	if urls == nil {
 		urls = []string{}
@@ -571,6 +581,9 @@ func (m *memoryRepo) UpdateItem(ctx context.Context, id int64, p ItemPatch) (Ite
 		}
 	}
 	if destProject != sourceProject {
+		if err := m.checkItemRoom(ctx, destProject); err != nil {
+			return Item{}, err
+		}
 		c.ProjectID = destProject
 		c.Number = m.nextItemNumber(destProject)
 		c.ColumnID = destColumn
@@ -925,13 +938,23 @@ func (m *memoryRepo) ReorderBacklog(ctx context.Context, cardIDs []int64) ([]Ite
 	return changed, nil
 }
 
-// withMemberProjects mirrors MySQLRepository.withMemberProjects.
-func (m *memoryRepo) withMemberProjects(u User) User {
+// withProjectAccess mirrors MySQLRepository.withProjectAccess.
+func (m *memoryRepo) withProjectAccess(u User) User {
 	ids := m.members[u.ID]
 	if m.members == nil {
 		for _, p := range m.projects {
 			ids = append(ids, p.ID)
 		}
+	}
+	if u.Role == RoleAdmin {
+		ids = nil
+		for _, p := range m.projects {
+			if m.madeByTrial(p) {
+				ids = append(ids, p.ID)
+			}
+		}
+		u.trialProjects = someProjects(ids).ids
+		return u
 	}
 	u.memberOf = someProjects(ids)
 	return u
@@ -956,15 +979,51 @@ func (m *memoryRepo) ListProjectMembers(_ context.Context, projectID int64) ([]U
 }
 
 func (m *memoryRepo) AddProjectMember(_ context.Context, projectID, userID int64) (bool, error) {
-	if !m.validProject(projectID) || !slices.ContainsFunc(m.users, func(u User) bool { return u.ID == userID }) {
+	if !m.validProject(projectID) || !slices.ContainsFunc(m.users, func(u User) bool { return u.ID == userID && u.Trial == nil }) {
 		return false, ErrNotFound
 	}
+	m.deleteInvitationsOf(projectID, userID)
 	members := m.memberIDs()
 	if slices.Contains(members[userID], projectID) {
 		return false, nil
 	}
 	members[userID] = append(members[userID], projectID)
+	delete(m.hiddenProjects, viewKey{userID, projectID})
 	return true, nil
+}
+
+func (m *memoryRepo) ListHiddenProjectIDs(ctx context.Context) ([]int64, error) {
+	user, ok := CurrentUser(ctx)
+	if !ok {
+		return nil, nil
+	}
+	var ids []int64
+	for key := range m.hiddenProjects {
+		if key.userID == user.ID {
+			ids = append(ids, key.projectID)
+		}
+	}
+	slices.Sort(ids)
+	return ids, nil
+}
+
+func (m *memoryRepo) SetProjectHidden(ctx context.Context, projectID int64, hidden bool) error {
+	user, ok := CurrentUser(ctx)
+	if !ok {
+		return errViewSettingsUser
+	}
+	if !m.usableProject(ctx, projectID) {
+		return ErrNotFound
+	}
+	if !hidden {
+		delete(m.hiddenProjects, viewKey{user.ID, projectID})
+		return nil
+	}
+	if m.hiddenProjects == nil {
+		m.hiddenProjects = map[viewKey]bool{}
+	}
+	m.hiddenProjects[viewKey{user.ID, projectID}] = true
+	return nil
 }
 
 func (m *memoryRepo) RemoveProjectMember(_ context.Context, projectID, userID int64) error {
@@ -973,6 +1032,7 @@ func (m *memoryRepo) RemoveProjectMember(_ context.Context, projectID, userID in
 	if i < 0 {
 		return ErrNotFound
 	}
+	m.deleteInvitationsOf(projectID, userID)
 	members[userID] = slices.Delete(members[userID], i, i+1)
 	return nil
 }
@@ -1152,7 +1212,8 @@ func (m *memoryRepo) DeleteProject(ctx context.Context, id int64) error {
 			n++
 		}
 	}
-	if n > 0 || len(m.projects) <= 1 {
+	others := slices.DeleteFunc(slices.Clone(m.projects), func(p Project) bool { return p.ID == id || m.madeByTrial(p) })
+	if n > 0 || len(others) == 0 {
 		return ErrProjectConflict
 	}
 	maps.DeleteFunc(m.userActive, func(_, projectID int64) bool { return projectID == id })
@@ -1164,6 +1225,7 @@ func (m *memoryRepo) DeleteProject(ctx context.Context, id int64) error {
 		}
 	}
 	m.labels = slices.DeleteFunc(m.labels, func(l Label) bool { return l.ProjectID == id })
+	m.invitations = slices.DeleteFunc(m.invitations, func(i memoryInvitation) bool { return i.projectID == id })
 	next := make([]Project, 0, len(m.projects)-1)
 	for _, p := range m.projects {
 		if p.ID != id {
@@ -1514,6 +1576,13 @@ func (m *memoryRepo) GetColumnByName(_ context.Context, projectID int64, name st
 func (m *memoryRepo) History(ctx context.Context, number, projectID, before int64) (HistoryPage, error) {
 	_, err := m.GetItemByNumber(ctx, number, projectID)
 	return HistoryPage{Events: []HistoryEvent{}}, err
+}
+
+func (m *memoryRepo) UserInAdminProject(_ context.Context, userID int64) (bool, error) {
+	mine := m.memberIDs()[userID]
+	return slices.ContainsFunc(m.projects, func(p Project) bool {
+		return slices.Contains(mine, p.ID) && !m.memberCreatedProject(p.ID)
+	}), nil
 }
 
 func (m *memoryRepo) ListCommandTemplates(context.Context) ([]CommandTemplate, error) {
@@ -2118,6 +2187,48 @@ func (m *memoryRepo) AIDailyUses(_ context.Context, userID int64, day string) (m
 		}
 	}
 	return uses, nil
+}
+
+func (m *memoryRepo) ReserveSharedAIUse(_ context.Context, day string, limit int) (int, bool, error) {
+	m.aiUsageMu.Lock()
+	defer m.aiUsageMu.Unlock()
+	if m.aiSharedErr != nil {
+		return 0, false, m.aiSharedErr
+	}
+	row := m.aiShared
+	if row.day < day {
+		row = aiDailyRow{day: day}
+	}
+	if row.used >= limit {
+		return 0, false, nil
+	}
+	row.used++
+	m.aiShared = row
+	return row.used, true, nil
+}
+
+func (m *memoryRepo) ReleaseSharedAIUse(ctx context.Context, day string) error {
+	m.aiUsageMu.Lock()
+	defer m.aiUsageMu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if m.aiSharedErr != nil {
+		return m.aiSharedErr
+	}
+	if m.aiShared.day == day && m.aiShared.used > 0 {
+		m.aiShared.used--
+	}
+	return nil
+}
+
+func (m *memoryRepo) SharedAIUses(_ context.Context, day string) (int, error) {
+	m.aiUsageMu.Lock()
+	defer m.aiUsageMu.Unlock()
+	if m.aiSharedErr != nil || m.aiShared.day < day {
+		return 0, m.aiSharedErr
+	}
+	return m.aiShared.used, nil
 }
 
 func (m *memoryRepo) SetAICreditLimit(_ context.Context, limit *int64) error {

@@ -17,45 +17,57 @@ func nextTokyoMidnight(t time.Time) time.Time {
 	return time.Date(y, m, d+1, 0, 0, 0, 0, tokyo)
 }
 
-// aiDailyLimitFor is the user's limit for kind; 0 means none. Admins have none.
-func (h handler) aiDailyLimitFor(u User, kind AIDailyKind) int {
+// trialAILimit is how often a trial may use the AI, all kinds together.
+const trialAILimit = 3
+
+// aiAllowance is how often a user may use the AI for one kind of work, and how the uses are counted.
+type aiAllowance struct {
+	countAs AIDailyKind
+	day     string    // the day the uses are kept under
+	limit   int       // 0 means none
+	resetAt time.Time // zero when used up is used up
+}
+
+// aiAllowanceFor returns the allowance of u. Admins have no limit. A trial keeps the day it started, so its
+// uses do not start again from zero at midnight, and the limits of the environment do not matter to it.
+func (h handler) aiAllowanceFor(u User, kind AIDailyKind, now time.Time) aiAllowance {
+	if u.Trial != nil {
+		return aiAllowance{countAs: aiTrial, day: tokyoDay(u.Trial.StartedAt), limit: trialAILimit}
+	}
+	a := aiAllowance{countAs: kind, day: tokyoDay(now), limit: h.aiDailyLimits[kind], resetAt: nextTokyoMidnight(now)}
 	if u.Role == RoleAdmin {
-		return 0
+		a.limit = 0
 	}
-	return h.aiDailyLimits[kind]
+	return a
 }
 
-// aiDailyReservation is one use counted before the model is called. The zero value holds nothing.
-type aiDailyReservation struct {
-	repo   Repository
-	userID int64
-	kind   AIDailyKind
-	day    string
+func (a aiAllowance) refusal() string {
+	if a.countAs == aiTrial {
+		return fmt.Sprintf("お試しで AI を使えるのは %d 回までです。", a.limit)
+	}
+	return aiDailyLimitMessage(a.countAs, a.limit, a.resetAt)
 }
 
-// reserveAIDailyUse counts one use of the caller, or answers the request itself (429 ai_daily_limit,
-// or the storage failure) and returns false. Release the reservation when the model is not called.
-func (h handler) reserveAIDailyUse(w http.ResponseWriter, r *http.Request, kind AIDailyKind, writeErr func(http.ResponseWriter, int, string, string)) (aiDailyReservation, bool) {
-	u, ok := CurrentUser(r.Context())
-	if !ok {
-		return aiDailyReservation{}, true
+// aiRelease gives one counted use back.
+type aiRelease func(context.Context) error
+
+// reserveOwnAIUse counts one use of u in the allowance a and returns how to give it back (nil when there is
+// no limit). It answers the request itself (429 ai_daily_limit, or the storage failure) and returns false
+// when the model may not be called.
+func (h handler) reserveOwnAIUse(w http.ResponseWriter, r *http.Request, u User, a aiAllowance, writeErr func(http.ResponseWriter, int, string, string)) (aiRelease, bool) {
+	if a.limit == 0 {
+		return nil, true
 	}
-	limit := h.aiDailyLimitFor(u, kind)
-	if limit == 0 {
-		return aiDailyReservation{}, true
-	}
-	now := h.now()
-	day := tokyoDay(now)
-	allowed, err := h.repo.ReserveAIDailyUse(r.Context(), u.ID, kind, day, limit)
+	allowed, err := h.repo.ReserveAIDailyUse(r.Context(), u.ID, a.countAs, a.day, a.limit)
 	if err != nil {
 		fail(w, err)
-		return aiDailyReservation{}, false
+		return nil, false
 	}
 	if !allowed {
-		writeErr(w, http.StatusTooManyRequests, "ai_daily_limit", aiDailyLimitMessage(kind, limit, nextTokyoMidnight(now)))
-		return aiDailyReservation{}, false
+		writeErr(w, http.StatusTooManyRequests, "ai_daily_limit", a.refusal())
+		return nil, false
 	}
-	return aiDailyReservation{repo: h.repo, userID: u.ID, kind: kind, day: day}, true
+	return func(ctx context.Context) error { return h.repo.ReleaseAIDailyUse(ctx, u.ID, a.countAs, a.day) }, true
 }
 
 func aiDailyLimitMessage(kind AIDailyKind, limit int, reset time.Time) string {
@@ -66,20 +78,20 @@ func aiDailyLimitMessage(kind AIDailyKind, limit int, reset time.Time) string {
 	return fmt.Sprintf("%s1日%d件までです。%d月%d日0時（日本時間）から、また使えます。", what, limit, reset.Month(), reset.Day())
 }
 
-// release gives the use back, also once the client is gone. If that fails, the user has one use
-// less that day.
-func (a aiDailyReservation) release() {
-	if a.repo == nil {
+// run gives the use back, also once the client is gone. If that fails, the limit has one use less that
+// day. A nil aiRelease holds nothing.
+func (give aiRelease) run(limit string) {
+	if give == nil {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), aiDailyReleaseTimeout)
 	defer cancel()
-	if err := a.repo.ReleaseAIDailyUse(ctx, a.userID, a.kind, a.day); err != nil {
-		slog.Error("ai daily use not released", "kind", string(a.kind))
+	if err := give(ctx); err != nil {
+		slog.Error("ai daily use not released", "limit", limit)
 	}
 }
 
-// AIDailyQuota is a user's daily limit of one kind and what is left of it today.
+// AIDailyQuota is a daily limit and what is left of it today: a user's limit of one kind, or the shared one.
 type AIDailyQuota struct {
 	Limit     int `json:"limit"`
 	Used      int `json:"used"`
@@ -88,9 +100,12 @@ type AIDailyQuota struct {
 
 // AIDailyView is the caller's part of the AICreditsView. A kind without a limit is nil.
 type AIDailyView struct {
-	ResetAt string        `json:"resetAt"`
+	ResetAt string        `json:"resetAt"` // empty when the uses never come back (a trial)
 	Chat    *AIDailyQuota `json:"chat"`
 	Format  *AIDailyQuota `json:"format"`
+	// SharedUsedUp is true when the caller is under the shared limit of sign-ups and trials and it is
+	// reached. The count itself is only for admins (AICreditsView.SelfSignUpDaily).
+	SharedUsedUp bool `json:"sharedUsedUp"`
 }
 
 // aiDailyView is what the caller has left today, or nil when no daily limit applies to the caller.
@@ -99,20 +114,29 @@ func (h handler) aiDailyView(ctx context.Context) (*AIDailyView, error) {
 	if !ok {
 		return nil, nil
 	}
-	chat, format := h.aiDailyLimitFor(u, AIDailyChat), h.aiDailyLimitFor(u, AIDailyFormat)
-	if chat == 0 && format == 0 {
-		return nil, nil
-	}
 	now := h.now()
-	uses, err := h.repo.AIDailyUses(ctx, u.ID, tokyoDay(now))
+	chat, format := h.aiAllowanceFor(u, AIDailyChat, now), h.aiAllowanceFor(u, AIDailyFormat, now)
+	usedUp, shares, err := h.sharedAIUsedUp(ctx, u, now)
 	if err != nil {
 		return nil, err
 	}
-	return &AIDailyView{
-		ResetAt: tokyoTime(nextTokyoMidnight(now)),
-		Chat:    newAIDailyQuota(chat, uses[AIDailyChat]),
-		Format:  newAIDailyQuota(format, uses[AIDailyFormat]),
-	}, nil
+	if chat.limit == 0 && format.limit == 0 && !shares {
+		return nil, nil
+	}
+	uses, err := h.repo.AIDailyUses(ctx, u.ID, chat.day) // the day is the same for both
+	if err != nil {
+		return nil, err
+	}
+	view := &AIDailyView{
+		Chat:   newAIDailyQuota(chat.limit, uses[chat.countAs]),
+		Format: newAIDailyQuota(format.limit, uses[format.countAs]),
+
+		SharedUsedUp: usedUp,
+	}
+	if !chat.resetAt.IsZero() {
+		view.ResetAt = tokyoTime(chat.resetAt)
+	}
+	return view, nil
 }
 
 func newAIDailyQuota(limit, used int) *AIDailyQuota {

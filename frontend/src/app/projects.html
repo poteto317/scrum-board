@@ -7,7 +7,7 @@
       <p class="eyebrow">PROJECTS</p>
       <h1 #heading tabindex="-1">プロジェクト<span class="heading-dot">.</span></h1>
       <p>
-        追加・名称変更・並び替え・参加者の確認ができます。削除と参加者の追加・削除は、作成者と管理者だけができます。切替はヘッダーのセレクトのままです。
+        追加・名称変更・並び替え・参加者の確認ができます。削除と、参加者の招待・削除は、作成者と管理者だけができます。切替はヘッダーのセレクトのままです。
       </p>
     </div>
     <button
@@ -21,6 +21,9 @@
   </div>
 
   <p role="status">{{ notice() }}</p>
+  @if (!trial.active()) {
+    <app-received-invitations (emptied)="heading.focus()" />
+  }
   @if (projectSession.error()) {
     <div class="state-panel" role="alert">{{ projectSession.error() }}</div>
   }

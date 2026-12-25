@@ -29,7 +29,7 @@ func (m *memoryRepo) CountPendingProjectAIChatImages(_ context.Context, projectI
 }
 
 func (m *memoryRepo) CreateProjectAIChatImage(
-	_ context.Context,
+	ctx context.Context,
 	projectID, userID int64,
 	contentType string,
 	data []byte,
@@ -38,6 +38,7 @@ func (m *memoryRepo) CreateProjectAIChatImage(
 	if projectID <= 0 || userID <= 0 || len(data) == 0 || int64(len(data)) > attachmentMaxBytesFor(contentType) {
 		return ProjectAIChatImage{}, ErrAttachmentInvalid
 	}
+	m.dropExpiredChatImages(userID, nil)
 	var pendingCount int
 	var pendingBytes int64
 	for _, row := range m.projectAIChatImages {
@@ -47,6 +48,9 @@ func (m *memoryRepo) CreateProjectAIChatImage(
 		}
 	}
 	if err := checkPendingLimits(int64(pendingCount), pendingBytes, int64(len(data))); err != nil {
+		return ProjectAIChatImage{}, err
+	}
+	if err := m.checkUserAttachmentRoom(ctx, projectID, userID, int64(len(data))); err != nil {
 		return ProjectAIChatImage{}, err
 	}
 	m.nextProjectAIChatImageID++

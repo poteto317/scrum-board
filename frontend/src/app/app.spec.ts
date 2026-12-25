@@ -69,6 +69,7 @@ function setupApp(
     me: vi.fn(() =>
       of({ id: 1, loginName: 'admin', displayName: 'admin', role: 'admin', disabled: false }),
     ),
+    listReceivedInvitations: vi.fn(() => of({ invitations: [] })),
     listProjects: vi.fn(() => of({ projects })),
     board: vi.fn(() =>
       of({
@@ -129,6 +130,19 @@ describe('App header and sidebar', () => {
     await TestBed.inject(Router).navigateByUrl('/login');
     f.detectChanges();
     expect(search()).toBeNull();
+  });
+
+  it('shows the trial banner below the header only during a trial', () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    const publicConfig = () => of({ publicOrigin: '' });
+    expect(setup().f.nativeElement.querySelector('app-trial-banner')).toBeNull();
+    TestBed.resetTestingModule();
+    const trialEndsAt = new Date(Date.now() + 3600_000).toISOString();
+    const me = () => of({ id: 1, loginName: 'trial-1', displayName: 'お試し', disabled: false, trialEndsAt });
+    const { f } = setup({ me, publicConfig });
+    const banner = f.nativeElement.querySelector('app-trial-banner');
+    expect(banner.previousElementSibling.matches('.app-header')).toBe(true);
+    vi.unstubAllGlobals();
   });
 
   it('renders the project switcher centered in the header', () => {
@@ -701,6 +715,7 @@ async function setupAppAtUrl(url: string, extra: Record<string, unknown> = {}) {
     me: vi.fn(() =>
       of({ id: 1, loginName: 'admin', displayName: 'admin', role: 'admin', disabled: false }),
     ),
+    listReceivedInvitations: vi.fn(() => of({ invitations: [] })),
     listProjects: vi.fn(() => of({ projects })),
     board: vi.fn(() =>
       of({
@@ -743,6 +758,7 @@ describe('App project name deep link', () => {
     const url = `/?project=${encodeURIComponent(target.name)}`;
     const api = {
       me: vi.fn(() => of({ id: 1, loginName: 'a', displayName: 'a', role: 'admin', disabled: false })),
+      listReceivedInvitations: vi.fn(() => of({ invitations: [] })),
       listProjects: vi.fn(() => of({ projects })),
       board: vi.fn(() => of({ columns: [], items: [], settings: { cardLayout: 'pack', activeProjectId: 1 } })),
       headerMenu: vi.fn(() => of(headerMenuPrefs)),
@@ -844,6 +860,7 @@ describe('App project URL deep link', () => {
       me: vi.fn(() =>
         of({ id: 1, loginName: 'admin', displayName: 'admin', role: 'admin', disabled: false }),
       ),
+      listReceivedInvitations: vi.fn(() => of({ invitations: [] })),
       listProjects: vi.fn(() => pendingProjects.asObservable()),
       board: vi.fn(() => pendingBoard.asObservable()),
       patchBoardSettings: vi.fn((body: { activeProjectId: number }) =>
@@ -892,6 +909,7 @@ describe('App project URL deep link', () => {
       me: vi.fn(() =>
         of({ id: 1, loginName: 'admin', displayName: 'admin', role: 'admin', disabled: false }),
       ),
+      listReceivedInvitations: vi.fn(() => of({ invitations: [] })),
       listProjects: vi.fn(() => pendingProjects.asObservable()),
       board: vi.fn(() => pendingBoard.asObservable()),
       patchBoardSettings: vi.fn((body: { activeProjectId: number }) =>

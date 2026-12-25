@@ -15,6 +15,7 @@ import (
 
 	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
+	"scrumboard/internal/aicall"
 	"scrumboard/internal/kanban"
 )
 
@@ -528,22 +529,22 @@ func TestToolLoopRequestForbidsToolsOnlyOnTheLastCall(t *testing.T) {
 }
 
 func TestUsageTotalAddsCacheCreationAndReadToInput(t *testing.T) {
-	var total usageTotal
-	total.add(anthropic.Usage{InputTokens: 10, OutputTokens: 3, CacheCreationInputTokens: 4, CacheReadInputTokens: 5})
-	if total.in != 19 || total.out != 3 {
-		t.Fatalf("in=%d out=%d", total.in, total.out)
+	var total aicall.Usage
+	addUsage(&total, anthropic.Usage{InputTokens: 10, OutputTokens: 3, CacheCreationInputTokens: 4, CacheReadInputTokens: 5})
+	if total.In != 19 || total.Out != 3 {
+		t.Fatalf("in=%d out=%d", total.In, total.Out)
 	}
 }
 
 func TestUsageTotalEstimateFailedCallIgnoresCacheFields(t *testing.T) {
-	var total usageTotal
-	total.add(anthropic.Usage{InputTokens: 10, OutputTokens: 3, CacheCreationInputTokens: 4, CacheReadInputTokens: 5})
-	before := total.in
-	total.sent.WriteString("estimate-body")
+	var total aicall.Usage
+	addUsage(&total, anthropic.Usage{InputTokens: 10, OutputTokens: 3, CacheCreationInputTokens: 4, CacheReadInputTokens: 5})
+	before := total.In
+	total.Sent("estimate-body")
 	estIn, _ := kanban.EstimateAIUsageTokens("estimate-body")
-	total.estimateFailedCall()
-	if total.in != before+estIn || total.out != 3 {
-		t.Fatalf("estimate must add conventional input only: in=%d want=%d out=%d", total.in, before+estIn, total.out)
+	total.EstimateFailedCall()
+	if total.In != before+estIn || total.Out != 3 {
+		t.Fatalf("estimate must add conventional input only: in=%d want=%d out=%d", total.In, before+estIn, total.Out)
 	}
 }
 
@@ -698,10 +699,11 @@ func TestTurnParamsSendsVideosAsTextOnly(t *testing.T) {
 		t.Fatalf("note should count the videos: %v", mixed[1]["text"])
 	}
 	// A video adds nothing to the usage estimate.
-	var total usageTotal
-	appendChatTurnSentApprox(&total, "", []kanban.ChatTurn{{Role: kanban.AIRoleUser, Images: []kanban.ChatImage{{MediaType: "video/mp4", Data: make([]byte, 1000)}}}})
-	if total.sentExtraRunes != 0 {
-		t.Fatalf("sentExtraRunes=%d", total.sentExtraRunes)
+	var total aicall.Usage
+	total.SentTurns("", []kanban.ChatTurn{{Role: kanban.AIRoleUser, Images: []kanban.ChatImage{{MediaType: "video/mp4", Data: make([]byte, 1000)}}}})
+	total.EstimateFailedCall()
+	if total.In != 1 { // the least a failed call counts
+		t.Fatalf("in=%d", total.In)
 	}
 }
 

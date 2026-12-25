@@ -60,9 +60,13 @@ func migrationSteps(repo kanban.MySQLRepository, getenv func(string) string) []m
 		{"InitializeUsers", repo.InitializeUsers},
 		// References both projects and users.
 		{"InitializeProjectMembers", repo.InitializeProjectMembers},
+		{"InitializeProjectInvitations", repo.InitializeProjectInvitations},
 		{"InitializeUserActiveProjects", repo.InitializeUserActiveProjects},
+		{"InitializeUserHiddenProjects", repo.InitializeUserHiddenProjects},
 		{"InitializeUserAIDailyUsage", repo.InitializeUserAIDailyUsage},
+		{"InitializeAISelfSignUpUsage", repo.InitializeAISelfSignUpUsage},
 		{"InitializeUserSignups", repo.InitializeUserSignups},
+		{"InitializeTrialUsers", repo.InitializeTrialUsers},
 		// Hands out the shared list filter and header menu to the members.
 		{"InitializeUserViewSettings", repo.InitializeUserViewSettings},
 		// project_ai_messages references users: it cannot be part of InitializeAIChat, which runs before InitializeUsers.
