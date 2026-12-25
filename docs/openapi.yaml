@@ -885,7 +885,7 @@ paths:
                 mobileBoardColumnId:
                   type: integer
                   nullable: true
-                  description: 携帯の画面で最初に開く列。対象のプロジェクトの列の id だけを指定できる
+                  description: 以前の画面が、携帯の幅で最初に開く列に使っていた設定。いまの画面は使わない。対象のプロジェクトの列の id だけを指定できる
                 activeProjectId:
                   type: integer
                   format: int64
