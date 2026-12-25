@@ -52,7 +52,7 @@ func TestCreateProjectAIChatImageConcurrentUploadsStayWithinCapMySQL(t *testing.
 		switch {
 		case err == nil:
 			ok++
-		case errors.Is(err, errProjectAIChatImagePendingBytes), errors.Is(err, errProjectAIChatImageBusy):
+		case errors.Is(err, errProjectAIChatImagePendingBytes), errors.Is(err, errUserAttachmentsBusy):
 		default:
 			t.Errorf("unexpected error: %v", err)
 		}
@@ -67,7 +67,7 @@ WHERE project_id=1 AND user_id=1 AND message_id IS NULL`).Scan(&stored); err != 
 	}
 	// The named lock is released: a new upload is not "busy" (it fails only on the cap).
 	_, err := r.CreateProjectAIChatImage(ctx, 1, 1, "video/mp4", data)
-	if errors.Is(err, errProjectAIChatImageBusy) {
+	if errors.Is(err, errUserAttachmentsBusy) {
 		t.Fatalf("lock still held: %v", err)
 	}
 }

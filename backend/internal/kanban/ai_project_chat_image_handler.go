@@ -70,17 +70,19 @@ func (h handler) createProjectAIChatImageBody(w http.ResponseWriter, r *http.Req
 		invalid(w, msgProjectChatImageType)
 		return
 	}
-	// The count and byte limits of the unlinked uploads are checked and the row inserted in one
+	// The limits of the unlinked uploads and of the person are checked and the row inserted in one
 	// transaction by the repository, so concurrent uploads cannot pass them together.
 	created, err := h.repo.CreateProjectAIChatImage(r.Context(), project.ID, user.ID, contentType, data)
+	if status, message := userAttachmentRefusal(err); status != 0 {
+		reply(w, status, map[string]string{"message": message})
+		return
+	}
 	if err != nil {
 		switch {
 		case errors.Is(err, errProjectAIChatImagePendingFull):
 			invalid(w, msgProjectChatImagePendingMax)
 		case errors.Is(err, errProjectAIChatImagePendingBytes):
 			invalid(w, msgProjectChatImagePendingBytes)
-		case errors.Is(err, errProjectAIChatImageBusy):
-			reply(w, http.StatusServiceUnavailable, map[string]string{"message": attachmentSlotBusyMsg})
 		case errors.Is(err, ErrAttachmentInvalid):
 			invalid(w, msgProjectChatImageType)
 		default:
@@ -172,7 +174,7 @@ func (h handler) purgeExpiredPendingAIChatImages(w http.ResponseWriter, r *http.
 	if !ok {
 		return
 	}
-	cutoff := h.now().UTC().Add(-projectAIChatImagePendingTTL)
+	cutoff := expiredPendingCutoff(h.now())
 	n, err := h.repo.PurgeExpiredPendingProjectAIChatImages(ctx, cutoff)
 	if err != nil {
 		fail(w, err)

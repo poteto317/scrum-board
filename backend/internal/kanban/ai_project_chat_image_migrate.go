@@ -18,6 +18,7 @@ const projectAIChatImagesDDL = `CREATE TABLE IF NOT EXISTS project_ai_chat_image
   bytes LONGBLOB NOT NULL,
   message_id BIGINT NULL,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  byte_size INT NOT NULL DEFAULT 0,
   CONSTRAINT fk_project_ai_chat_image_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
   CONSTRAINT fk_project_ai_chat_image_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
   CONSTRAINT fk_project_ai_chat_image_message FOREIGN KEY (message_id) REFERENCES project_ai_messages(id) ON DELETE CASCADE,
@@ -42,4 +43,25 @@ func migrateProjectAIChatImageBytes(ctx context.Context, conn *sql.Conn) error {
 		return fmt.Errorf("alter project_ai_chat_images.bytes: %w", err)
 	}
 	return nil
+}
+
+// migrateProjectAIChatImageSizes adds byte_size, so that adding up the sizes does not read the images, and
+// fills it in. It fills on every start: an older server still writes rows with 0.
+func migrateProjectAIChatImageSizes(ctx context.Context, conn *sql.Conn) error {
+	var columns int
+	err := conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM information_schema.COLUMNS
+ WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'project_ai_chat_images' AND COLUMN_NAME = 'byte_size'`).Scan(&columns)
+	if err != nil {
+		return fmt.Errorf("check project_ai_chat_images.byte_size: %w", err)
+	}
+	if columns == 0 {
+		if _, err := conn.ExecContext(ctx, `ALTER TABLE project_ai_chat_images ADD COLUMN byte_size INT NOT NULL DEFAULT 0`); err != nil {
+			return fmt.Errorf("add project_ai_chat_images.byte_size: %w", err)
+		}
+	}
+	ids, err := queryIDs(ctx, conn, `SELECT id FROM project_ai_chat_images WHERE byte_size = 0`)
+	if err != nil {
+		return fmt.Errorf("list project_ai_chat_images without a size: %w", err)
+	}
+	return fillChatImageSizes(ctx, conn, ids)
 }

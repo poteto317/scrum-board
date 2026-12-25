@@ -56,7 +56,7 @@ func memoryLimitsWorld(t *testing.T) limitsWorld {
 		addAttachment: func(itemID, userID, size int64) {
 			id := m.nextAttachmentID
 			m.nextAttachmentID++
-			m.attachments[id] = memoryAttachment{Attachment: Attachment{ID: id, ItemID: itemID, ByteSize: size}}
+			m.attachments[id] = memoryAttachment{Attachment: Attachment{ID: id, ItemID: itemID, ByteSize: size}, userID: &userID}
 		},
 		addImage: func(projectID, userID, size int64, age time.Duration, sent bool) int64 {
 			m.nextProjectAIChatImageID++

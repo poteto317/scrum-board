@@ -62,8 +62,6 @@ const (
 var (
 	errProjectAIChatImagePendingFull  = errors.New("project ai chat image pending count")
 	errProjectAIChatImagePendingBytes = errors.New("project ai chat image pending bytes")
-	// errProjectAIChatImageBusy: the upload lock of the user×project was not free in time.
-	errProjectAIChatImageBusy = errors.New("project ai chat image upload busy")
 )
 
 // checkPendingLimits applies the limits of the unlinked uploads of one user×project to what is

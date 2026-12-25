@@ -13,6 +13,7 @@ import (
 type memoryAttachment struct {
 	Attachment
 	objectKey string
+	userID    *int64
 }
 
 func sumProjectAttachmentBytes(m *memoryRepo, projectID int64) int64 {
@@ -58,7 +59,7 @@ func (m *memoryRepo) CreateAttachment(
 	name, contentType string,
 	_ int64,
 	body io.Reader,
-	_ *int64,
+	userID *int64,
 ) (Attachment, error) {
 	if blobs == nil {
 		return Attachment{}, ErrBlobStorageUnavailable
@@ -94,6 +95,16 @@ func (m *memoryRepo) CreateAttachment(
 	if sumProjectAttachmentBytes(m, projectID)+int64(len(data)) > quotaOrDefault(m.maxProjectAttachmentBytes) {
 		return Attachment{}, ErrAttachmentQuota
 	}
+	if userID != nil {
+		err := m.checkUserAttachmentRoom(ctx, projectID, *userID, int64(len(data)))
+		if err != nil {
+			m.dropExpiredChatImages(*userID)
+			err = m.checkUserAttachmentRoom(ctx, projectID, *userID, int64(len(data)))
+		}
+		if err != nil {
+			return Attachment{}, err
+		}
+	}
 	if commentID != nil {
 		c, ok := m.comments[*commentID]
 		if !ok || c.ItemID != itemID {
@@ -116,7 +127,7 @@ func (m *memoryRepo) CreateAttachment(
 		OriginalName: name,
 		CreatedAt:    time.Now().UTC(),
 	}
-	m.attachments[id] = memoryAttachment{Attachment: a, objectKey: key}
+	m.attachments[id] = memoryAttachment{Attachment: a, objectKey: key, userID: userID}
 	return a, nil
 }
 

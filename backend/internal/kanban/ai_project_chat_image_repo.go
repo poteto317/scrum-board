@@ -19,13 +19,8 @@ WHERE project_id=? AND user_id=? AND message_id IS NULL`, projectID, userID).Sca
 	return n, err
 }
 
-// projectAIChatImageLockWaitSeconds is how long an upload waits for the lock of its user×project.
-const projectAIChatImageLockWaitSeconds = 5
-
-func projectAIChatImageLockName(projectID, userID int64) string {
-	return fmt.Sprintf("scrum:aichatimg:%d:%d", userID, projectID)
-}
-
+// CreateProjectAIChatImage checks the limits and stores the image, unsent. userID must be the user of ctx:
+// the role comes from ctx, the usage from userID.
 func (r MySQLRepository) CreateProjectAIChatImage(
 	ctx context.Context,
 	projectID, userID int64,
@@ -35,53 +30,15 @@ func (r MySQLRepository) CreateProjectAIChatImage(
 	if projectID <= 0 || userID <= 0 || len(data) == 0 || int64(len(data)) > attachmentMaxBytesFor(contentType) {
 		return ProjectAIChatImage{}, ErrAttachmentInvalid
 	}
-	// The limits of the unlinked uploads (count and bytes per user×project) are checked and the
-	// row inserted in one transaction, inside a named lock of that user×project: two uploads of
-	// one user×project run one after another and cannot both pass the check, while the projects
-	// row stays unlocked (a slow BLOB insert would otherwise hold up every write that needs the
-	// project's foreign key). The lock lives on one connection, so the transaction uses it too.
-	conn, err := r.DB.Conn(ctx)
+	// The limits are checked and the row inserted while no other upload of the user runs, so two uploads
+	// cannot both pass. The projects row stays unlocked: a slow BLOB insert would otherwise hold up every
+	// write that needs the project's foreign key.
+	var id int64
+	err := withUserAttachmentsTx(ctx, r.DB, userID, func(tx *sql.Tx) (err error) {
+		id, err = insertProjectAIChatImage(ctx, tx, projectID, userID, contentType, data)
+		return err
+	})
 	if err != nil {
-		return ProjectAIChatImage{}, err
-	}
-	defer conn.Close()
-	release, err := acquireNamedLock(ctx, conn, projectAIChatImageLockName(projectID, userID), projectAIChatImageLockWaitSeconds)
-	if errors.Is(err, errNamedLockBusy) {
-		return ProjectAIChatImage{}, errProjectAIChatImageBusy
-	}
-	if err != nil {
-		return ProjectAIChatImage{}, err
-	}
-	defer release()
-	tx, err := conn.BeginTx(ctx, nil)
-	if err != nil {
-		return ProjectAIChatImage{}, err
-	}
-	defer tx.Rollback()
-	var existingProject int64
-	if err = tx.QueryRowContext(ctx, `SELECT id FROM projects WHERE id=?`, projectID).Scan(&existingProject); err != nil {
-		return ProjectAIChatImage{}, dbError(err)
-	}
-	var pendingCount, pendingBytes int64
-	if err = tx.QueryRowContext(ctx, `
-SELECT COUNT(*), COALESCE(SUM(OCTET_LENGTH(bytes)), 0) FROM project_ai_chat_images
-WHERE project_id=? AND user_id=? AND message_id IS NULL`, projectID, userID).Scan(&pendingCount, &pendingBytes); err != nil {
-		return ProjectAIChatImage{}, err
-	}
-	if err = checkPendingLimits(pendingCount, pendingBytes, int64(len(data))); err != nil {
-		return ProjectAIChatImage{}, err
-	}
-	res, err := tx.ExecContext(ctx, `
-INSERT INTO project_ai_chat_images (project_id, user_id, content_type, bytes)
-VALUES (?, ?, ?, ?)`, projectID, userID, contentType, data)
-	if err != nil {
-		return ProjectAIChatImage{}, fmt.Errorf("insert project ai chat image: %w", err)
-	}
-	id, err := res.LastInsertId()
-	if err != nil {
-		return ProjectAIChatImage{}, err
-	}
-	if err = tx.Commit(); err != nil {
 		return ProjectAIChatImage{}, err
 	}
 	return ProjectAIChatImage{
@@ -93,6 +50,40 @@ VALUES (?, ?, ?, ?)`, projectID, userID, contentType, data)
 		ContentURL:  projectAIChatImageContentPath(projectID, id),
 		CreatedAt:   time.Now().UTC(),
 	}, nil
+}
+
+// insertProjectAIChatImage runs in withUserAttachmentsTx.
+func insertProjectAIChatImage(ctx context.Context, tx *sql.Tx, projectID, userID int64, contentType string, data []byte) (int64, error) {
+	size := int64(len(data))
+	var existingProject int64
+	if err := tx.QueryRowContext(ctx, `SELECT id FROM projects WHERE id=?`, projectID).Scan(&existingProject); err != nil {
+		return 0, dbError(err)
+	}
+	if err := deleteExpiredPendingImagesOfUser(ctx, tx, userID, expiredPendingCutoff(time.Now())); err != nil {
+		return 0, err
+	}
+	if err := fillChatImageSizesOfUser(ctx, tx, userID); err != nil {
+		return 0, err
+	}
+	var pendingCount, pendingBytes int64
+	if err := tx.QueryRowContext(ctx, `
+SELECT COUNT(*), COALESCE(SUM(byte_size), 0) FROM project_ai_chat_images
+WHERE project_id=? AND user_id=? AND message_id IS NULL`, projectID, userID).Scan(&pendingCount, &pendingBytes); err != nil {
+		return 0, err
+	}
+	if err := checkPendingLimits(pendingCount, pendingBytes, size); err != nil {
+		return 0, err
+	}
+	if err := checkUserAttachmentRoom(ctx, tx, projectID, userID, size); err != nil {
+		return 0, err
+	}
+	res, err := tx.ExecContext(ctx, `
+INSERT INTO project_ai_chat_images (project_id, user_id, content_type, bytes, byte_size)
+VALUES (?, ?, ?, ?, ?)`, projectID, userID, contentType, data, size)
+	if err != nil {
+		return 0, fmt.Errorf("insert project ai chat image: %w", err)
+	}
+	return res.LastInsertId()
 }
 
 func (r MySQLRepository) GetProjectAIChatImage(
@@ -287,11 +278,61 @@ WHERE project_id=? AND user_id=? AND message_id IN (%s) ORDER BY id`, placeholde
 	return nil
 }
 
+// fillChatImageSizesOfUser fills in the sizes that a server without byte_size left out.
+func fillChatImageSizesOfUser(ctx context.Context, tx *sql.Tx, userID int64) error {
+	unsized, err := queryIDs(ctx, tx, `SELECT id FROM project_ai_chat_images WHERE user_id = ? AND byte_size = 0`, userID)
+	if err != nil {
+		return err
+	}
+	return fillChatImageSizes(ctx, tx, unsized)
+}
+
+// deleteExpiredPendingImagesOfUser is PurgeExpiredPendingProjectAIChatImages for one user: nobody can delete
+// these images on screen, and the purge job may be missing.
+func deleteExpiredPendingImagesOfUser(ctx context.Context, tx *sql.Tx, userID int64, cutoff time.Time) error {
+	// By id: a DELETE by user would lock the gaps where other people insert.
+	ids, err := queryIDs(ctx, tx, `SELECT id FROM project_ai_chat_images WHERE user_id = ? AND `+expiredPendingSQL, userID, cutoff)
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		// The condition again: the image may have been sent meanwhile.
+		if _, err := tx.ExecContext(ctx, `DELETE FROM project_ai_chat_images WHERE id = ? AND `+expiredPendingSQL, id, cutoff); err != nil {
+			return fmt.Errorf("delete expired chat image %d: %w", id, err)
+		}
+	}
+	return nil
+}
+
+// fillChatImageSizes writes byte_size one row at a time, by id: one UPDATE of them all would lock every row
+// it reads.
+func fillChatImageSizes(ctx context.Context, q dbQuerier, ids []int64) error {
+	for _, id := range ids {
+		var size int64
+		err := q.QueryRowContext(ctx, `SELECT OCTET_LENGTH(bytes) FROM project_ai_chat_images WHERE id = ?`, id).Scan(&size)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue // deleted meanwhile
+		}
+		if err == nil {
+			_, err = q.ExecContext(ctx, `UPDATE project_ai_chat_images SET byte_size = ? WHERE id = ?`, size, id)
+		}
+		if err != nil {
+			return fmt.Errorf("size of chat image %d: %w", id, err)
+		}
+	}
+	return nil
+}
+
+// expiredPendingSQL is the condition of an unsent image that has expired; its argument is the cutoff.
+const expiredPendingSQL = `message_id IS NULL AND created_at <= ?`
+
+func expiredPendingCutoff(now time.Time) time.Time {
+	return now.UTC().Add(-projectAIChatImagePendingTTL)
+}
+
 // PurgeExpiredPendingProjectAIChatImages deletes unlinked images at or before cutoff.
 func (r MySQLRepository) PurgeExpiredPendingProjectAIChatImages(ctx context.Context, cutoff time.Time) (int64, error) {
-	res, err := r.DB.ExecContext(ctx, `
-DELETE FROM project_ai_chat_images
-WHERE message_id IS NULL AND created_at <= ?`, cutoff.UTC())
+	res, err := r.DB.ExecContext(ctx, `DELETE FROM project_ai_chat_images WHERE `+expiredPendingSQL, cutoff.UTC())
 	if err != nil {
 		return 0, err
 	}

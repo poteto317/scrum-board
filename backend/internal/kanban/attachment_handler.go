@@ -423,25 +423,44 @@ func attachmentTooLargeMessage(contentType string) string {
 	return msgAttachmentImageTooLarge
 }
 
-func failAttachment(w http.ResponseWriter, err error) {
+// userAttachmentRefusal returns the status and the message for an upload that the limit of the user refuses,
+// and 0 for any other error.
+func userAttachmentRefusal(err error) (int, string) {
 	switch {
-	case errors.Is(err, ErrNotFound):
-		reply(w, http.StatusNotFound, map[string]string{"message": "添付が見つかりません。"})
-	case errors.Is(err, ErrAttachmentLimit):
-		invalid(w, "添付はアイテムあたり20件までです。")
-	case errors.Is(err, ErrAttachmentQuota):
-		invalid(w, "このプロジェクトの添付容量の上限に達しています。")
-	case errors.Is(err, errAttachmentVideoTooLarge):
-		invalid(w, msgAttachmentVideoTooLarge)
-	case errors.Is(err, errAttachmentImageTooLarge):
-		invalid(w, msgAttachmentImageTooLarge)
-	case errors.Is(err, ErrAttachmentInvalid):
-		invalid(w, "添付の形式またはサイズを確認してください。")
-	case errors.Is(err, ErrBlobStorageUnavailable):
-		reply(w, http.StatusServiceUnavailable, map[string]string{"message": "添付ストレージが設定されていません。"})
-	default:
-		fail(w, err)
+	case errors.Is(err, ErrAttachmentUserQuota):
+		return http.StatusBadRequest, msgAttachmentUserQuota
+	case errors.Is(err, errUserAttachmentsBusy):
+		return http.StatusServiceUnavailable, attachmentSlotBusyMsg
 	}
+	return 0, ""
+}
+
+// attachmentRefusal returns the status and the message for an upload that a rule refuses, and 0 for any
+// other error.
+func attachmentRefusal(err error) (int, string) {
+	switch {
+	case errors.Is(err, ErrAttachmentLimit):
+		return http.StatusBadRequest, "添付はアイテムあたり20件までです。"
+	case errors.Is(err, ErrAttachmentQuota):
+		return http.StatusBadRequest, "このプロジェクトの添付容量の上限に達しています。"
+	case errors.Is(err, errAttachmentVideoTooLarge):
+		return http.StatusBadRequest, msgAttachmentVideoTooLarge
+	case errors.Is(err, errAttachmentImageTooLarge):
+		return http.StatusBadRequest, msgAttachmentImageTooLarge
+	case errors.Is(err, ErrAttachmentInvalid):
+		return http.StatusBadRequest, "添付の形式またはサイズを確認してください。"
+	case errors.Is(err, ErrBlobStorageUnavailable):
+		return http.StatusServiceUnavailable, "添付ストレージが設定されていません。"
+	}
+	return userAttachmentRefusal(err)
+}
+
+func failAttachment(w http.ResponseWriter, err error) {
+	if status, message := attachmentRefusal(err); status != 0 {
+		reply(w, status, map[string]string{"message": message})
+		return
+	}
+	failNotFound(w, err, "添付が見つかりません。")
 }
 
 func (h handler) purgeBlobsBestEffort(r *http.Request, keys []string) {

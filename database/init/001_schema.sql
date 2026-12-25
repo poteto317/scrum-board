@@ -459,6 +459,7 @@ CREATE TABLE IF NOT EXISTS project_ai_chat_images (
  bytes LONGBLOB NOT NULL,
  message_id BIGINT NULL,
  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+ byte_size INT NOT NULL DEFAULT 0,
  CONSTRAINT fk_project_ai_chat_image_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
  CONSTRAINT fk_project_ai_chat_image_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
  CONSTRAINT fk_project_ai_chat_image_message FOREIGN KEY (message_id) REFERENCES project_ai_messages(id) ON DELETE CASCADE,
@@ -488,7 +489,8 @@ CREATE TABLE IF NOT EXISTS item_attachments (
  CONSTRAINT fk_attachment_item FOREIGN KEY (item_id) REFERENCES items(id) ON DELETE CASCADE,
  CONSTRAINT fk_attachment_comment FOREIGN KEY (comment_id) REFERENCES item_comments(id) ON DELETE CASCADE,
  UNIQUE KEY uq_attachment_object_key (object_key),
- INDEX attachments_item_id (item_id, id)
+ INDEX attachments_item_id (item_id, id),
+ INDEX attachments_created_by (created_by_user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 -- Keep in sync with backend/internal/kanban/label_migrate.go (labelsDDL / itemLabelsDDL).
 -- item_labels references items and labels: it must stay after both.
