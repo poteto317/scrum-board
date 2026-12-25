@@ -202,8 +202,8 @@
           </p>
         }
 
-        @if (showProofreadHint()) {
-          <p class="ai-chat-status">タイトルと説明をAIで校正します。校正できない場合は原文で作成します。</p>
+        @if (proofreadHint()) {
+          <p class="ai-chat-status">{{ proofreadHint() }}</p>
         }
         @if (creatingTodo() || todoNotice()) {
           <p class="ai-chat-status" role="status">{{ creatingTodo() ? 'Todoを作成中…' : todoNotice() }}</p>
@@ -219,6 +219,9 @@
           </p>
         }
 
+        @if (providerNotice()) {
+          <p id="ai-chat-provider" class="ai-chat-status">{{ providerNotice() }}</p>
+        }
         @if (dailyMessage()) {
           <p id="ai-chat-daily" class="ai-chat-status">{{ dailyMessage() }}</p>
         }
@@ -232,7 +235,7 @@
             [ngModel]="draft()"
             (ngModelChange)="draft.set($event)"
             [attr.disabled]="composeInactive() ? true : null"
-            [attr.aria-describedby]="dailyMessage() ? 'ai-chat-daily' : null"
+            [attr.aria-describedby]="inputDescribedBy()"
             maxlength="4000"
             placeholder="質問や依頼を入力…"
             (keydown.enter)="onComposeKeydown($event)"
@@ -275,6 +278,23 @@
           }
           <div class="ai-chat-compose-actions">
             <div class="ai-chat-options">
+              @if (aiChoice.models().length > 1) {
+                <label class="ai-chat-model">
+                  使うAI
+                  <select
+                    name="provider"
+                    [disabled]="todoMode()"
+                    (change)="aiChoice.choose(aiChoice.models()[model.selectedIndex].provider)"
+                    #model
+                  >
+                    @for (m of aiChoice.models(); track m.provider) {
+                      <option [value]="m.provider" [selected]="m.provider === aiChoice.provider()">
+                        {{ chatModelLabel(m) }}
+                      </option>
+                    }
+                  </select>
+                </label>
+              }
               <label class="ai-chat-cross-project">
                 <input
                   type="checkbox"

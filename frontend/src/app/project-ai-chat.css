@@ -239,6 +239,23 @@
   margin: 0;
   padding: 0;
 }
+.ai-chat-model {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: 100%;
+  font-size: 0.85rem;
+  color: var(--muted, #666);
+}
+.ai-chat-model select {
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  padding: 0.25rem 0.5rem;
+}
 .ai-chat-send {
   flex-shrink: 0;
   transition:

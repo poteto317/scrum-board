@@ -18,6 +18,11 @@ export const PROJECT_AI_QUEUED_SEND_DROPPED_SWITCH =
 /** 待機中の送信を破棄したとき（credits / apply / unsettled 等。詳細は blockedMessage 優先） */
 export const PROJECT_AI_QUEUED_SEND_DROPPED_BLOCKED = '送信できません。';
 
+/** Todo の作成の前に出す、校正の案内 */
+export const PROJECT_AI_TODO_PROOFREAD_HINT =
+  'タイトルと説明をAIで校正します。校正できない場合は原文で作成します。';
+export const PROJECT_AI_TODO_NO_PROOFREAD_HINT = '校正は使えないため、入力したまま作ります。';
+
 /** 戻した画像が 1 回に付けられる数を超えたとき（断られた理由の後に続ける） */
 export function droppedAttachmentsMessage(max: number, dropped: number): string {
   return `添付は${max}件までのため、${dropped}件を外しました。`;
