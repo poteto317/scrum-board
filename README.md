@@ -6,7 +6,7 @@
 
 - Todo / Doing / Review / Done / Closeの5列から始めるボード（プロジェクトごと）
 - ワークスペース内のプロジェクトでボード／バックログの表示を切り替え（ヘッダーで作成・改名・空プロジェクトの削除、詳細から所属移動）。列とその並び順、カードの配置、携帯の画面で最初に開く列はプロジェクトごと
-- プロジェクトごとの参加者（プロジェクト画面の「参加者」で確認・追加・削除。参加していないプロジェクトは見えない。管理者は全プロジェクトを扱える）
+- プロジェクトごとの参加者（プロジェクト画面の「参加者」で確認・招待・削除。作成者は招待し、相手が承認すると参加者になる。管理者はすぐに追加できる。参加していないプロジェクトは見えない。管理者は全プロジェクトを扱える）
 - 会員登録（任意。`SIGNUP_ENABLED=true` のときだけ、誰でもアカウントを作れる。[会員登録](#会員登録)）。管理者以外が作れるプロジェクトは 1 人 3 件まで
 - お試し（任意。`TRIAL_ENABLED=true` のときだけ、誰でもアカウント無しで、見本のデータが入った自分専用の環境を 24 時間使える。[お試し](#お試し)）
 - 任意のステータス列をプロジェクトの末尾へ追加（プロジェクト内で同名不可・1〜60文字）
@@ -44,7 +44,7 @@ docker compose up -d --build
 
 **パスワードについて:** `.env.example` の `DB_PASSWORD`（初期値 `scrum_dev`）と `MYSQL_ROOT_PASSWORD`（初期値 `root_dev_only`）、および初期 admin（`AUTH_USER` / `ADMIN_INITIAL_PASSWORD`、既定 `admin` / `local_dev_admin`）はローカル Docker 専用です。共有サーバーやインターネットへ出す環境では必ず別の強いパスワードへ変更し、開発用の値をそのまま使わないでください。空の DB では API 起動時に admin をシードします（`ADMIN_INITIAL_PASSWORD` は 8 文字以上。`AUTH_PASSWORD` を使う場合は必ず別値）。
 
-**プロジェクトの参加者について:** この機能を入れて最初に起動したとき、その時点の全ユーザーが、その時点の全プロジェクトの参加者になります。その後に管理者が作ったユーザーは、参加者に追加されるまでプロジェクトが見えません。カバレッジや行数の記録に使うユーザーを新しく作った場合も、記録先のプロジェクトへの追加が必要です。この機能より前の版に戻すと、全プロジェクトが全員に見え、外した人のプロジェクト用の API キーも使えるようになります。戻している間に作ったプロジェクトは参加者が 0 人になるので、もう一度更新した後に管理者が追加してください。
+**プロジェクトの参加者について:** この機能を入れて最初に起動したとき、その時点の全ユーザーが、その時点の全プロジェクトの参加者になります。その後に管理者が作ったユーザーは、参加者になる（管理者が追加するか、招待を承認する）まで、プロジェクトが見えません。カバレッジや行数の記録に使うユーザーを新しく作った場合も、記録先のプロジェクトへの追加（管理者が行う）が必要です。この機能より前の版に戻すと、全プロジェクトが全員に見え、外した人のプロジェクト用の API キーも使えるようになります。戻している間に作ったプロジェクトは参加者が 0 人になるので、もう一度更新した後に管理者が追加してください。
 
 **ラベルについて:** ラベルはプロジェクトごとです。この版を入れて最初に起動したとき、共有だったラベルを、使っているプロジェクトごとに分けます。アイテムに付いているラベルの名前と色は変わりません。どのアイテムにも付いていないラベルは、並び順で先頭のプロジェクトだけに残ります（ゴミ箱とアーカイブのアイテムに付いていれば、使っているものとして分けます）。新しいプロジェクトのラベルは 0 件から始まり、プロジェクトを削除するとそのラベルも消えます。
 
@@ -383,11 +383,11 @@ docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysqldump
 
 URLは起動時に `backend/internal/kanban/pr_link.go` が準備する補助表 `item_pr_links` に保存します（1アイテム複数行）。既存のアイテム・番号は変更しません。既存DBの更新では、APIを停止してバックアップを取り、新しいAPIとWebへ切り替えてください。起動時に旧スキーマ（1アイテム1行）から自動移行します。MySQLボリュームの削除や再初期化は不要です。古いAPIに戻してもURLデータは補助表に残りますが、古い画面では表示できません。
 
-更新前のバックアップから復元する場合は、ダンプに含まれない補助表が取り残されないよう、復元の前にAPIを止めて補助表を削除してください。取り残された行は、復元で戻ったアイテムやその後に作ったアイテムと内部IDが重なり、別のアイテムにPR URLや番号が付くおそれがあります。`project_members`（プロジェクトの参加者）と`user_active_projects`（利用者ごとの使用中のプロジェクト）、`user_ai_daily_usage`（利用者ごとのAIの今日の件数）、`user_signups`（自分で登録した利用者）、`user_oauth_accounts`（Apple と X のアカウントの連携）に残った行も、内部IDが重なった別のプロジェクトや利用者に適用されるおそれがあります。`trial_users`（お試しの利用者）に行が残ると、内部IDが重なった本物の利用者が、お試しとして消されるおそれがあります。`project_board_settings`（プロジェクトごとの表示の設定）、`user_list_filters`（絞り込み）、`user_header_menus`（ヘッダーメニュー）に行が残ると、復元した設定より優先されます。更新後に保存したPR URLは失われ、番号は次のAPI起動時に作成日時・内部ID順で採番し直されます。
+更新前のバックアップから復元する場合は、ダンプに含まれない補助表が取り残されないよう、復元の前にAPIを止めて補助表を削除してください。取り残された行は、復元で戻ったアイテムやその後に作ったアイテムと内部IDが重なり、別のアイテムにPR URLや番号が付くおそれがあります。`project_members`（プロジェクトの参加者）、`project_invitations`（プロジェクトへの招待）、`user_active_projects`（利用者ごとの使用中のプロジェクト）、`user_ai_daily_usage`（利用者ごとのAIの今日の件数）、`user_signups`（自分で登録した利用者）、`user_oauth_accounts`（Apple と X のアカウントの連携）に残った行も、内部IDが重なった別のプロジェクトや利用者に適用されるおそれがあります。`trial_users`（お試しの利用者）に行が残ると、内部IDが重なった本物の利用者が、お試しとして消されるおそれがあります。`project_board_settings`（プロジェクトごとの表示の設定）、`user_list_filters`（絞り込み）、`user_header_menus`（ヘッダーメニュー）に行が残ると、復元した設定より優先されます。更新後に保存したPR URLは失われ、番号は次のAPI起動時に作成日時・内部ID順で採番し直されます。
 
 ```sh
 docker compose stop api
-docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --default-character-set=utf8mb4 -uroot "$MYSQL_DATABASE" -e "SET FOREIGN_KEY_CHECKS=0; DROP TABLE IF EXISTS item_history, item_pr_links, item_numbers, item_number_sequence, project_members, user_active_projects, user_ai_daily_usage, user_signups, trial_users, user_oauth_accounts, project_board_settings, user_list_filters, user_header_menus;"'
+docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --default-character-set=utf8mb4 -uroot "$MYSQL_DATABASE" -e "SET FOREIGN_KEY_CHECKS=0; DROP TABLE IF EXISTS item_history, item_pr_links, item_numbers, item_number_sequence, project_invitations, project_members, user_active_projects, user_ai_daily_usage, user_signups, trial_users, user_oauth_accounts, project_board_settings, user_list_filters, user_header_menus;"'
 docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --default-character-set=utf8mb4 -uroot' < backups/<更新前のダンプ>.sql
 docker compose start api
 ```
@@ -777,7 +777,7 @@ WHERE a.provider = 'x' AND u.login_name = '<ログイン名>';
 
 - AI の費用: 登録した人とお試しの人が 1 日に使える件数は、合わせて 200 件（`AI_SELF_SIGNUP_DAILY_LIMIT`）までです。早い者勝ちなので、1 つの接続元から作った 5 アカウントで使い切れます。使い切っても、管理者と、管理者が追加した人の AI は止まりません。ただし、累計のトークンの上限は全員に共通で、使い切ると管理者を含む全員の AI が止まります。
 - 上限に近づいたときの通知: 件数は設定画面で見られますが、通知は届きません。通知が要るなら、[ログから作ります](docs/ai-ops-limits.md#上限に近づいたことに気づく)。
-- 参加者の追加: プロジェクトの作成者は、ログイン名だけで、相手の承認なしに自分のプロジェクトへ追加できます。ログイン名があるかと表示名も、1 時間に 30 回まで調べられます。
+- 招待: 知らない人からも招待が届き、プロジェクトの名前と表示名が見えます。相手は断れます。管理者が招待した人を無効にすると、その人の招待は止まります。
 - 容量: 添付はプロジェクトごとに 100 MiB までです。アイテムと定期ルールの数には上限がありません。
 - 外部への取得: リンクの表示と PR のタイトルの取得に、1 人ごとの回数の上限がありません。
 - 全員に見えるもの: AI の全体の使用量と、コマンドのテンプレート。
@@ -812,7 +812,7 @@ FROM user_signups s JOIN users u ON u.id = s.user_id ORDER BY s.created_at;
 
 始められるのは、24 時間で、同じ接続元から 5 回、全体で 50 回（`TRIAL_DAILY_LIMIT`、1〜1000）までです。1 つのお試しで、変更は 500 回、AI は合わせて 3 回までです。
 
-お試しでは、添付と画像の追加、参加者の追加、API キー、外部アカウントの連携、パスワードの変更、リンクと PR のタイトルの取得、共通のコマンドのテンプレート、AI の全体の使用量は使えません。定期ルールと毎週のスプリントは設定できますが、実行はしません。お試しの利用者とそのプロジェクトは、管理者の一覧や検索には出ません。
+お試しでは、添付と画像の追加、参加者の追加と招待、API キー、外部アカウントの連携、パスワードの変更、リンクと PR のタイトルの取得、共通のコマンドのテンプレート、AI の全体の使用量は使えません。定期ルールと毎週のスプリントは設定できますが、実行はしません。お試しの利用者とそのプロジェクトは、管理者の一覧や検索には出ません。
 
 **公開する前に決めること。**
 
