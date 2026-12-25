@@ -48,11 +48,11 @@ func TestProjectMembersAPI(t *testing.T) {
 		{"member lists", 3, "GET", members, "", 200, both},
 		{"admin lists", 1, "GET", members, "", 200, both},
 		{"stranger lists", 4, "GET", members, "", 404, ""},
-		{"creator adds", 2, "POST", members, `{"loginName":" stranger "}`, 201, `{"id":4,"loginName":"stranger","displayName":"STRANGER","isCreator":false}`},
-		{"admin adds", 1, "POST", members, `{"loginName":"stranger"}`, 201, ""},
-		{"already a member", 2, "POST", members, `{"loginName":"member"}`, 200, ""},
-		{"unknown login name", 2, "POST", members, `{"loginName":"nobody"}`, 404, ""},
-		{"no login name", 2, "POST", members, `{"loginName":" "}`, 400, ""},
+		{"creator adds", 2, "POST", members, `{"loginName":"stranger"}`, 403, `{"message":"参加者の追加は、招待に変わりました。画面を再読み込みしてください。"}`},
+		{"admin adds", 1, "POST", members, `{"loginName":" stranger "}`, 201, `{"id":4,"loginName":"stranger","displayName":"STRANGER","isCreator":false}`},
+		{"already a member", 1, "POST", members, `{"loginName":"member"}`, 200, ""},
+		{"unknown login name", 1, "POST", members, `{"loginName":"nobody"}`, 404, ""},
+		{"no login name", 1, "POST", members, `{"loginName":" "}`, 400, ""},
 		{"member adds", 3, "POST", members, `{"loginName":"stranger"}`, 403, ""},
 		{"stranger adds themself", 4, "POST", members, `{"loginName":"stranger"}`, 404, ""},
 		{"creator removes", 2, "DELETE", members + "/3", "", 204, ""},
@@ -89,7 +89,7 @@ func TestProjectMemberChangesAreAudited(t *testing.T) { // not parallel: it repl
 	log := withAuditLog(t)
 	const members = "/api/projects/2/members"
 	for _, body := range []string{`{"loginName":"stranger"}`, `{"loginName":"stranger"}`, `{"loginName":"nobody"}`} {
-		requestWithCookie(h, "POST", members, body, sessions[2])
+		requestWithCookie(h, "POST", members, body, sessions[1])
 	}
 	requestWithCookie(h, "DELETE", members+"/3", "", sessions[2])
 	requestWithCookie(h, "DELETE", members+"/3", "", sessions[2])
@@ -98,7 +98,7 @@ func TestProjectMemberChangesAreAudited(t *testing.T) { // not parallel: it repl
 			t.Errorf("%s logged %d times, want once: %s", event, n, log)
 		}
 	}
-	for _, attr := range []string{`"actor_user_id":2`, `"project_id":2`, `"target_user_id":4`, `"target_user_id":3`} {
+	for _, attr := range []string{`"actor_user_id":1`, `"actor_user_id":2`, `"project_id":2`, `"target_user_id":4`, `"target_user_id":3`} {
 		if !strings.Contains(log.String(), attr) {
 			t.Errorf("no %s in %s", attr, log)
 		}
@@ -177,29 +177,36 @@ func TestProjectCanManage(t *testing.T) {
 	}
 }
 
-// Every try tells whether a login name exists, so the ones that add nobody count too.
+// Tries that add nobody count too, and adding and inviting count together.
 func TestAddProjectMemberIsLimited(t *testing.T) {
 	t.Parallel()
 	now := time.Now().UTC()
 	m, h, sessions := memberFixture(t, WithClock(func() time.Time { return now }))
-	m.sessions[sessions[1]] = Session{ID: sessions[1], UserID: 1, ExpiresAt: now.Add(24 * time.Hour)}
+	m.putSession(Session{ID: sessions[1], UserID: 1, ExpiresAt: now.Add(24 * time.Hour)})
 	m.putSession(Session{ID: sessions[2], UserID: 2, ExpiresAt: now.Add(24 * time.Hour)})
-	add := func(user int64) int {
-		return requestWithCookie(h, "POST", "/api/projects/2/members", `{"loginName":"nobody"}`, sessions[user]).Code
+	request := func(user int64, route string) int {
+		return requestWithCookie(h, "POST", "/api/projects/2/"+route, `{"loginName":"nobody"}`, sessions[user]).Code
 	}
-	for i := range memberAddsPerHour {
-		if code := add(2); code != 404 {
+	add := func(user int64) int { return request(user, "members") }
+	invite := func(user int64) int { return request(user, "invitations") }
+	if code := invite(1); code != 201 {
+		t.Fatalf("inviting = %d, want 201", code)
+	}
+	for i := range memberAddsPerHour - 1 {
+		if code := add(1); code != 404 {
 			t.Fatalf("try %d = %d, want 404", i+1, code)
 		}
 	}
-	if code := add(2); code != http.StatusTooManyRequests {
-		t.Errorf("one more = %d, want 429", code)
+	for _, code := range []int{add(1), invite(1)} {
+		if code != http.StatusTooManyRequests {
+			t.Errorf("one more = %d, want 429", code)
+		}
 	}
-	if code := add(1); code != 404 {
-		t.Errorf("someone else = %d, want 404", code)
+	if code := invite(2); code != 200 {
+		t.Errorf("someone else = %d, want 200", code)
 	}
 	now = now.Add(time.Hour + time.Second)
-	if code := add(2); code != 404 {
+	if code := add(1); code != 404 {
 		t.Errorf("an hour later = %d, want 404", code)
 	}
 }

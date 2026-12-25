@@ -9,6 +9,9 @@ import (
 // trial, store files or show what is not the trial's. A test makes sure that every route is decided.
 var trialForbiddenRoutes = []string{
 	"POST /api/projects/{id}/members", "DELETE /api/projects/{id}/members/{userId}",
+	"GET /api/projects/{id}/invitations", "POST /api/projects/{id}/invitations",
+	"DELETE /api/projects/{id}/invitations/{invitationId}",
+	"GET /api/invitations", "POST /api/invitations/{id}/accept", "POST /api/invitations/{id}/decline",
 	"GET /api/users/me/api-keys", "POST /api/users/me/api-keys",
 	"POST /api/users/me/api-keys/projects/{projectId}", "DELETE /api/users/me/api-keys/{id}",
 	"GET /api/users/me/google", "POST /api/users/me/google",

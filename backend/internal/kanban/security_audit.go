@@ -121,6 +121,17 @@ func auditProjectMember(event string, actorID, projectID, targetUserID int64, cl
 	)
 }
 
+// auditProjectInvitation records one of the project.member.invite events. The login name that was typed is
+// never logged: it may be anything.
+func auditProjectInvitation(event string, actorID, projectID, invitationID int64, clientIP string, attrs ...any) {
+	securityAudit(slog.LevelInfo, event, "success", append([]any{
+		"actor_user_id", actorID,
+		"client_ip", clientIP,
+		"project_id", projectID,
+		"invitation_id", invitationID,
+	}, attrs...)...)
+}
+
 func auditItemACLUpdate(actorID, itemID int64, clientIP, viewAccess, editAccess string, viewUserCount, editUserCount int) {
 	securityAudit(slog.LevelInfo, "item.acl.update", "success",
 		"actor_user_id", actorID,

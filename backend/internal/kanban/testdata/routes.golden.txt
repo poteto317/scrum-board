@@ -11,6 +11,7 @@ DELETE /api/perf-records/{id}	handler.deletePerfRecord
 DELETE /api/projects/{id}	handler.deleteProject
 DELETE /api/projects/{id}/ai-chat	handler.clearProjectAIChat
 DELETE /api/projects/{id}/ai-conversations/{cid}	handler.deleteProjectAIConversation
+DELETE /api/projects/{id}/invitations/{invitationId}	handler.cancelProjectInvitation
 DELETE /api/projects/{id}/members/{userId}	handler.removeProjectMember
 DELETE /api/recurring-rules/{id}	handler.deleteRecurringRule
 DELETE /api/sprints/{id}	handler.deleteSprint
@@ -37,6 +38,7 @@ GET /api/coverage-records	coverageHandler.listCoverageRecords
 GET /api/coverage-records/{id}	coverageHandler.getCoverageRecord
 GET /api/header-menu	handler.getHeaderMenu
 GET /api/health	inline
+GET /api/invitations	handler.listReceivedInvitations
 GET /api/item-templates	handler.listItemTemplates
 GET /api/item-titles	handler.itemTitles
 GET /api/items/by-number/{number}	handler.getItemByNumber
@@ -56,6 +58,7 @@ GET /api/projects/{id}/ai-chat	handler.latestProjectAIChat
 GET /api/projects/{id}/ai-chat-images/{iid}/content	handler.getProjectAIChatImageContent
 GET /api/projects/{id}/ai-conversations	handler.listProjectAIConversations
 GET /api/projects/{id}/ai-conversations/{cid}	handler.getProjectAIConversation
+GET /api/projects/{id}/invitations	handler.listProjectInvitations
 GET /api/projects/{id}/members	handler.listProjectMembers
 GET /api/public-config	handler.publicConfig
 GET /api/recurring-rules	handler.listRecurringRules
@@ -106,6 +109,8 @@ POST /api/columns	handler.createColumn
 POST /api/command-templates	handler.createCommandTemplate
 POST /api/command-templates/apply-to-all-items	handler.applyCommandTemplatesToAllItems
 POST /api/coverage-records	coverageHandler.createCoverageRecord
+POST /api/invitations/{id}/accept	handler.acceptInvitation
+POST /api/invitations/{id}/decline	handler.declineInvitation
 POST /api/item-search	handler.searchItems
 POST /api/item-templates	handler.createItemTemplate
 POST /api/items	handler.createItem
@@ -124,6 +129,7 @@ POST /api/pr-titles	handler.batchPRTitles
 POST /api/projects	handler.createProject
 POST /api/projects/{id}/ai-chat	handler.postProjectAIChat
 POST /api/projects/{id}/ai-chat-images	handler.createProjectAIChatImage
+POST /api/projects/{id}/invitations	handler.inviteToProject
 POST /api/projects/{id}/members	handler.addProjectMember
 POST /api/recurring-rules	handler.createRecurringRule
 POST /api/recurring/run	handler.runRecurring

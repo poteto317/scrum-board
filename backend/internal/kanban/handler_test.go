@@ -47,6 +47,8 @@ type memoryRepo struct {
 	// members is project_members: project ids by user. nil puts everyone in every project, which is
 	// what the tests that are not about membership expect.
 	members                  map[int64][]int64
+	invitations              []memoryInvitation // project_invitations
+	nextInvitationID         int64
 	settingsFail             error
 	boardMetaFail            error
 	boardCalls               atomic.Int64
@@ -973,6 +975,7 @@ func (m *memoryRepo) AddProjectMember(_ context.Context, projectID, userID int64
 	if !m.validProject(projectID) || !slices.ContainsFunc(m.users, func(u User) bool { return u.ID == userID && u.Trial == nil }) {
 		return false, ErrNotFound
 	}
+	m.deleteInvitationsOf(projectID, userID)
 	members := m.memberIDs()
 	if slices.Contains(members[userID], projectID) {
 		return false, nil
@@ -987,6 +990,7 @@ func (m *memoryRepo) RemoveProjectMember(_ context.Context, projectID, userID in
 	if i < 0 {
 		return ErrNotFound
 	}
+	m.deleteInvitationsOf(projectID, userID)
 	members[userID] = slices.Delete(members[userID], i, i+1)
 	return nil
 }
@@ -1179,6 +1183,7 @@ func (m *memoryRepo) DeleteProject(ctx context.Context, id int64) error {
 		}
 	}
 	m.labels = slices.DeleteFunc(m.labels, func(l Label) bool { return l.ProjectID == id })
+	m.invitations = slices.DeleteFunc(m.invitations, func(i memoryInvitation) bool { return i.projectID == id })
 	next := make([]Project, 0, len(m.projects)-1)
 	for _, p := range m.projects {
 		if p.ID != id {

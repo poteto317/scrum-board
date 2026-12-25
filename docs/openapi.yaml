@@ -4212,7 +4212,7 @@ paths:
     post:
       summary: プロジェクトの参加者の追加
       operationId: post_api_projects_id_members
-      description: 作成者と管理者だけが追加できる。1 人あたり 1 時間に 30 回まで（追加できなかった要求も数える）。
+      description: 管理者だけが追加できる。作成者は招待を使う。1 人あたり、招待と合わせて 1 時間に 30 回まで（追加できなかった要求も数える）。
       parameters:
       - name: id
         in: path
@@ -4256,7 +4256,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '403':
-          description: 作成者でも管理者でもない参加者
+          description: 管理者ではない参加者（作成者を含む）
           content:
             application/json:
               schema:
@@ -4317,6 +4317,300 @@ paths:
                 $ref: '#/components/schemas/Error'
         '404':
           description: プロジェクトが無い、参加していない、または対象が参加者ではない
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+      - apiKeyAuth: []
+  /api/projects/{id}/invitations:
+    get:
+      summary: プロジェクトの招待中の一覧
+      operationId: get_api_projects_id_invitations
+      description: 作成者と管理者だけが使える。断られた招待も、期限まで出る。
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [invitations]
+                properties:
+                  invitations:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ProjectInvitation'
+        '400':
+          description: id が正しくない
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未認証
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 作成者でも管理者でもない参加者、またはお試しの利用者
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: プロジェクトが無い、または参加していない
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+      - apiKeyAuth: []
+    post:
+      summary: プロジェクトへの招待
+      operationId: post_api_projects_id_invitations
+      description: 作成者と管理者だけが使える。そのログイン名の人がいてもいなくても、応答は同じ。招待は 14 日で切れる。1 人あたり、参加者の追加と合わせて 1 時間に 30 回まで。
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [loginName]
+              properties:
+                loginName:
+                  type: string
+                  maxLength: 80
+                  description: 招待する人のログイン名。前後の空白は除く。
+      responses:
+        '200':
+          description: 既に招待中だった。応答の内容と期限は変わらない。最初の招待の後で登録した人には、これで届く
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectInvitation'
+        '201':
+          description: 招待した
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectInvitation'
+        '400':
+          description: ログイン名が空、80 文字を超える、または制御文字を含む
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未認証
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 作成者でも管理者でもない参加者、またはお試しの利用者
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: プロジェクトが無い、または参加していない
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: 既に参加者（`code` は `already_member`）、または招待中が 20 件（`invitation_limit`）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: 招待の回数の上限
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+      - apiKeyAuth: []
+  /api/projects/{id}/invitations/{invitationId}:
+    delete:
+      summary: 招待の取り消し
+      operationId: delete_api_projects_id_invitations_invitationid
+      description: 作成者と管理者だけが使える。
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: invitationId
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '204':
+          description: 取り消した（本文なし）
+        '400':
+          description: id が正しくない
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未認証
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 作成者でも管理者でもない参加者、またはお試しの利用者
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: プロジェクトが無い、参加していない、または招待が無い
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+      - apiKeyAuth: []
+  /api/invitations:
+    get:
+      summary: 自分に届いた招待の一覧
+      operationId: get_api_invitations
+      description: 期限内で、断っておらず、招待した人が今も招待できる招待だけを返す。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [invitations]
+                properties:
+                  invitations:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ReceivedInvitation'
+        '401':
+          description: 未認証
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: お試しの利用者
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+      - apiKeyAuth: []
+  /api/invitations/{id}/accept:
+    post:
+      summary: 招待を受けて参加する
+      operationId: post_api_invitations_id_accept
+      description: 既に参加者だったときも 200 を返し、招待を消す。
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: 参加した
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [projectId]
+                properties:
+                  projectId:
+                    type: integer
+        '400':
+          description: id が正しくない
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未認証
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: お試しの利用者
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 本人あてで有効な招待が無い（期限切れ、取り消し、断った後を含む）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+      - apiKeyAuth: []
+  /api/invitations/{id}/decline:
+    post:
+      summary: 招待を断る
+      operationId: post_api_invitations_id_decline
+      description: 断ったことは、招待した人には伝わらない。
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '204':
+          description: 断った（本文なし）
+        '400':
+          description: id が正しくない
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未認証
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: お試しの利用者
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 本人あてで有効な招待が無い（期限切れ、取り消し、断った後を含む）
           content:
             application/json:
               schema:
@@ -6722,6 +7016,37 @@ components:
       name: X-Scheduler-Token
       description: Cloud Scheduler 向け共有トークン（サーバ環境変数 SCHEDULER_JOB_TOKEN と一致。32 バイト以上が必須で、未満だとサーバーは起動しない）。誤ったトークンは IP 単位で数え、15 分以内に 5 回で 15 分間、トークンでの認証を通さない（正しいトークンも 403。管理者セッションは通る）
   schemas:
+    ProjectInvitation:
+      type: object
+      required: [id, loginName, expiresAt]
+      properties:
+        id:
+          type: integer
+        loginName:
+          type: string
+          description: 招待した人が入力したログイン名。その人がいるとは限らない。
+        expiresAt:
+          type: string
+          format: date-time
+    ReceivedInvitation:
+      type: object
+      required: [id, projectName, invitedBy, expiresAt]
+      properties:
+        id:
+          type: integer
+        projectName:
+          type: string
+        invitedBy:
+          type: object
+          required: [loginName, displayName]
+          properties:
+            loginName:
+              type: string
+            displayName:
+              type: string
+        expiresAt:
+          type: string
+          format: date-time
     ProjectMember:
       type: object
       required: [id, loginName, displayName, isCreator]

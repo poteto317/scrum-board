@@ -283,12 +283,29 @@ type Repository interface {
 	// ListProjectMembers lists the members by id. The caller must have checked access to the project.
 	ListProjectMembers(ctx context.Context, projectID int64) ([]User, error)
 	// AddProjectMember: ErrNotFound when the project or the user is gone. added is false when the
-	// user already was a member.
+	// user already was a member. Like RemoveProjectMember it deletes the invitations of the user.
 	// The caller must have checked that the actor may manage the project.
 	AddProjectMember(ctx context.Context, projectID, userID int64) (added bool, err error)
 	// RemoveProjectMember: ErrNotFound when userID is not a member. The caller must have checked that
 	// the actor may manage the project or is the member leaving it.
 	RemoveProjectMember(ctx context.Context, projectID, userID int64) error
+	// InviteToProject invites whoever has loginName, and returns the invitation the project already has for
+	// that name when there is one (created is false). It returns ErrNotFound without the project,
+	// ErrAlreadyMember or ErrInvitationLimit, but never tells the caller that nobody has the name. The caller must have checked that inviterID may manage
+	// the project.
+	InviteToProject(ctx context.Context, projectID, inviterID int64, loginName string, now time.Time) (inv ProjectInvitation, created bool, err error)
+	// ListProjectInvitations lists the invitations of the project that have not run out, by id, with the
+	// declined ones. The caller must have checked that the actor may manage the project.
+	ListProjectInvitations(ctx context.Context, projectID int64, now time.Time) ([]ProjectInvitation, error)
+	// CancelProjectInvitation: ErrNotFound when the project has no such invitation. The caller must have
+	// checked that the actor may manage the project.
+	CancelProjectInvitation(ctx context.Context, projectID, id int64) error
+	// ListReceivedInvitations lists the invitations userID can answer, by id.
+	ListReceivedInvitations(ctx context.Context, userID int64, now time.Time) ([]ReceivedInvitation, error)
+	// AcceptInvitation makes userID a member, DeclineInvitation hides the invitation from them. Both return
+	// the project, or ErrNotFound for an invitation userID cannot answer.
+	AcceptInvitation(ctx context.Context, id, userID int64, now time.Time) (projectID int64, err error)
+	DeclineInvitation(ctx context.Context, id, userID int64, now time.Time) (projectID int64, err error)
 	// ListCoMembers lists the users who share a project with userID, without userID, by id.
 	ListCoMembers(ctx context.Context, userID int64) ([]User, error)
 	ReorderProjects(context.Context, []int64) ([]Project, error)

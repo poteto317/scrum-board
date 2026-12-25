@@ -60,6 +60,7 @@ func migrationSteps(repo kanban.MySQLRepository, getenv func(string) string) []m
 		{"InitializeUsers", repo.InitializeUsers},
 		// References both projects and users.
 		{"InitializeProjectMembers", repo.InitializeProjectMembers},
+		{"InitializeProjectInvitations", repo.InitializeProjectInvitations},
 		{"InitializeUserActiveProjects", repo.InitializeUserActiveProjects},
 		{"InitializeUserAIDailyUsage", repo.InitializeUserAIDailyUsage},
 		{"InitializeAISelfSignUpUsage", repo.InitializeAISelfSignUpUsage},

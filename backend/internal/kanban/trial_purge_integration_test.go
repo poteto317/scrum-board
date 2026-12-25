@@ -94,6 +94,7 @@ func addEverything(t *testing.T, r MySQLRepository, userID, projectID int64) {
 	insert(`INSERT INTO item_command_templates(item_id, template_id) VALUES(?, ?)`, item, template)
 	insert(`INSERT INTO item_related_items(item_id, position, kind, url) VALUES(?, 0, 'url', 'https://example.com/')`, item)
 	insert(`INSERT INTO project_board_settings(project_id) VALUES(?)`, projectID)
+	insert(`INSERT INTO project_invitations(project_id, login_name, user_id, invited_by_user_id, created_at) VALUES(?, 'x', ?, ?, NOW(6))`, projectID, userID, userID)
 	insert(`INSERT INTO weekly_reports(user_id, week_start, fields) VALUES(?, '2027-01-04', '{}')`, userID)
 	if _, err := r.UpdateItem(t.Context(), item, ItemPatch{PRURLs: &[]string{outsiderPRURL}}); err != nil {
 		t.Fatal(err)

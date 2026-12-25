@@ -30,7 +30,7 @@ type handler struct {
 	aiDailyLimits map[AIDailyKind]int
 	// sharedAILimit is AILimits.SelfSignUpPerDay.
 	sharedAILimit int
-	// memberAdds limits how often a user may add a project member: each try tells whether a login name exists.
+	// memberAdds limits how often a user may add or invite a project member.
 	memberAdds    *slidingLimiter
 	loginAttempts LoginAttemptLimiter
 	// apiKeyAttempts limits API-key failures (same thresholds, separate counters).
@@ -339,6 +339,7 @@ func registerAllRoutes(mux routeRegistrar, h handler) {
 	registerProjectAIProposalRoutes(mux, h)
 	registerProjectRoutes(mux, h)
 	registerProjectMemberRoutes(mux, h)
+	registerProjectInvitationRoutes(mux, h)
 	registerSprintRoutes(mux, h)
 	registerCoverageRoutes(mux, h)
 	registerCodeLineRoutes(mux, h)

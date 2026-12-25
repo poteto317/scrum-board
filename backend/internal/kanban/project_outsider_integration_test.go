@@ -55,6 +55,7 @@ func outsiderMySQLFixture(t *testing.T, r MySQLRepository, admin, owner User) in
 		{`INSERT INTO recurring_rules(id, project_id, name, title, description, cron, timezone, column_id) VALUES(11, 2, ?, 't', '', '0 9 * * 1', 'UTC', 1)`, []any{outsiderSecret}},
 		{`INSERT INTO sprint_weekly_rules(id, project_id, name, goal) VALUES(11, 2, ?, '')`, []any{outsiderSecret}},
 		{`INSERT INTO sprints(id, project_id, name, goal, start_date, end_date, status) VALUES(11, 2, ?, '', '2027-01-04', '2027-01-10', 'planned')`, []any{outsiderSecret}},
+		{`INSERT INTO project_invitations(id, project_id, login_name, invited_by_user_id, created_at) VALUES(11, 2, ?, 1, NOW(6))`, []any{outsiderSecret}},
 		{`INSERT INTO sprints(id, project_id, name, goal, start_date, end_date, status) VALUES(12, 4, ?, '', '2027-01-04', '2027-01-10', 'active')`, []any{outsiderSecret}},
 	} {
 		if _, err := r.DB.Exec(q.query, q.args...); err != nil {
