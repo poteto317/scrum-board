@@ -7,6 +7,7 @@ import { normalizeBoardMeta } from './board-data';
 import { fetchBoardMeta } from './conditional-get';
 import { Project } from './models';
 import { ProjectBoardCache } from './project-board-cache';
+import { ProjectVisibility } from './project-visibility';
 
 export const PROJECT_NAME_REQUIRED = 'プロジェクト名を1〜80文字で入力してください。';
 
@@ -42,6 +43,7 @@ export function parseActiveProjectId(value: unknown): number | null {
 export class ProjectSession {
   private readonly api = inject(Api);
   private readonly boardCache = inject(ProjectBoardCache);
+  private readonly visibility = inject(ProjectVisibility);
   readonly projects = signal<Project[]>([]);
   readonly activeId = signal<number | null>(null);
   /** True after the first successful load (projects + activeId hydrate). */
@@ -76,6 +78,14 @@ export class ProjectSession {
   private loadGeneration = 0;
   private readonly loading$ = new BehaviorSubject(false);
 
+  constructor() {
+    // The list may still have a project the user cannot use any more. A load in progress may have
+    // read it before the change.
+    this.visibility.saveFailed$.subscribe(() => {
+      this.whenLoaded().subscribe(() => this.recheck());
+    });
+  }
+
   /** Reset workspace project state when the authenticated subject changes. */
   clearSubjectState(): void {
     this.loadGeneration++;
@@ -87,6 +97,7 @@ export class ProjectSession {
     this.mutating.set(false);
     this.error.set('');
     this.ephemeralActiveView.set(false);
+    this.visibility.clear();
     this.subjectClearedSubject.next();
   }
 
@@ -198,6 +209,7 @@ export class ProjectSession {
           this.fetchWorkspace(silent);
           return;
         }
+        this.visibility.adopt(projects.hiddenProjectIds ?? []);
         const list = sortProjects(projects.projects ?? []);
         if (list.length === 0) {
           this.enterNoProjects();
@@ -221,9 +233,15 @@ export class ProjectSession {
     });
   }
 
-  /** Everything a change by the user replaces; `projects` is a new array after each one. */
+  /** Everything a change by the user replaces; `projects` and `hiddenIds` are new after each one. */
   private workspaceState(): readonly unknown[] {
-    return [this.projects(), this.activeId(), this.ephemeralActiveView(), this.switching()];
+    return [
+      this.projects(),
+      this.activeId(),
+      this.ephemeralActiveView(),
+      this.switching(),
+      this.visibility.hiddenIds(),
+    ];
   }
 
   /** Take over a non-empty list. The screens reload when the project on screen changes with it. */

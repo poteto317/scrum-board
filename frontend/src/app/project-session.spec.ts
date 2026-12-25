@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ProjectSession, PROJECT_NAME_REQUIRED } from './project-session';
 import type { Project } from './models';
 import { ProjectBoardCache } from './project-board-cache';
+import { ProjectVisibility } from './project-visibility';
 
 const main = { id: 1, name: 'メイン', position: 0 };
 const next = { id: 2, name: '次', position: 1 };
@@ -26,8 +27,8 @@ describe('ProjectSession', () => {
     TestBed.resetTestingModule();
   });
 
-  function flushLoad(activeProjectId = 1) {
-    http.expectOne('/api/projects').flush({ projects: [main, next] });
+  function flushLoad(activeProjectId = 1, hiddenProjectIds?: number[]) {
+    http.expectOne('/api/projects').flush({ projects: [main, next], hiddenProjectIds });
     http.expectNone('/api/board');
     http.expectOne('/api/board/meta').flush({
       columns: [],
@@ -42,6 +43,59 @@ describe('ProjectSession', () => {
     expect(session.activeId()).toBe(2);
     expect(session.bootstrapped()).toBe(true);
     expect(session.error()).toBe('');
+  });
+
+  describe('hidden projects', () => {
+    const visibility = () => TestBed.inject(ProjectVisibility);
+    const hidden = () => [...visibility().hiddenIds()];
+
+    it('come with the project list and go with the user', () => {
+      session.load();
+      flushLoad(1, [2]);
+      expect(hidden()).toEqual([2]);
+      session.clearSubjectState();
+      expect(hidden()).toEqual([]);
+    });
+
+    it('are none when the answer does not name them', () => {
+      session.load();
+      flushLoad();
+      expect(hidden()).toEqual([]);
+    });
+
+    it.each([
+      ['before', true],
+      ['after', false],
+    ])('are loaded again when a change made %s the load is saved during it', (_name, first) => {
+      session.load();
+      flushLoad();
+      if (first) visibility().setHidden(next, true);
+      session.recheck();
+      const old = http.expectOne('/api/projects');
+      if (!first) visibility().setHidden(next, true);
+      http.expectOne('/api/projects/2/hidden').flush({ hidden: true });
+      old.flush({ projects: [main, next], hiddenProjectIds: [] });
+      http.expectOne('/api/board/meta').flush({ columns: [], settings: { activeProjectId: 1 } });
+      expect(hidden()).toEqual([2]);
+      flushLoad(1, [2]);
+      expect(hidden()).toEqual([2]);
+    });
+
+    it('have the list loaded again when a change fails during a load', () => {
+      session.load();
+      flushLoad();
+      session.recheck();
+      const old = http.expectOne('/api/projects');
+      visibility().setHidden(next, true);
+      http
+        .expectOne('/api/projects/2/hidden')
+        .flush({ error: 'not found' }, { status: 404, statusText: 'Not Found' });
+      old.flush({ projects: [main, next], hiddenProjectIds: [] });
+      http.expectOne('/api/board/meta').flush({ columns: [], settings: { activeProjectId: 1 } });
+      http.expectOne('/api/projects').flush({ projects: [main], hiddenProjectIds: [] });
+      http.expectOne('/api/board/meta').flush({ columns: [], settings: { activeProjectId: 1 } });
+      expect(session.projects()).toEqual([main]);
+    });
   });
 
   it('sets activeId before projects on load', () => {

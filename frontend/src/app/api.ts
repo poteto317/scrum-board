@@ -67,6 +67,7 @@ export class Api {
   readonly boardMetaConditional = this.boardArea.boardMetaConditional;
   readonly patchBoardSettings = this.boardArea.patchBoardSettings;
   readonly listProjects = this.boardArea.listProjects;
+  readonly setProjectHidden = this.boardArea.setProjectHidden;
   readonly createProject = this.boardArea.createProject;
   readonly patchProject = this.boardArea.patchProject;
   readonly deleteProject = this.boardArea.deleteProject;
