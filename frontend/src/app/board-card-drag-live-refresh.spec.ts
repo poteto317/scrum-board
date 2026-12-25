@@ -246,6 +246,18 @@ describe('Board live refresh while a card is dragged', () => {
     f.destroy();
   });
 
+  it('does not poll while the board settings are being saved', async () => {
+    const { f, board, component } = await setup();
+    component.settingsSaving.set(true);
+    await vi.advanceTimersByTimeAsync(POLL_MS * 2);
+    expect(board).toHaveBeenCalledTimes(1);
+
+    component.settingsSaving.set(false);
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(board).toHaveBeenCalledTimes(2);
+    f.destroy();
+  });
+
   it('does not let a poll that started before a save overwrite the saved order when it answers late', async () => {
     const reorderItems = vi.fn(() =>
       of({ items: [B, A, C, D, E].map((c, position) => ({ ...c, position })) }),
