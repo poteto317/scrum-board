@@ -68,6 +68,10 @@ func (r MySQLRepository) ApplyCommandTemplatesToAllItems(ctx context.Context, te
 		return err
 	}
 	defer tx.Rollback()
+	// Before the item rows, like every writer that locks more than one of them.
+	if _, err = lockColumnRows(ctx, tx); err != nil {
+		return err
+	}
 	if err = validateTemplateIDsTx(ctx, tx, ids); err != nil {
 		return err
 	}

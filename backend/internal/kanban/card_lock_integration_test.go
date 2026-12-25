@@ -49,6 +49,7 @@ func TestCardWritesDoNotDeadlockMySQL(t *testing.T) {
 	for i := 0; i < 60; i++ {
 		col := int64(1 + i%3)
 		moveTo := int64(2 + i%2)
+		deletedFrom := int64(1 + i%2)
 		title := "edited"
 		run(func() error {
 			_, err := r.CreateItem(ctx, ItemInput{ColumnID: col, Title: "n"})
@@ -70,7 +71,8 @@ func TestCardWritesDoNotDeadlockMySQL(t *testing.T) {
 			return err
 		})
 		run(func() error {
-			c, err := r.CreateItem(ctx, ItemInput{ColumnID: col, Title: "d"})
+			// Not in Done: with these the column could pass its limit, and the archive would take an item another writer is about to use.
+			c, err := r.CreateItem(ctx, ItemInput{ColumnID: deletedFrom, Title: "d"})
 			if err != nil {
 				return err
 			}
@@ -403,6 +405,17 @@ func TestCardWritersQueueOnTheAllColumnsLockMySQL(t *testing.T) {
 			}
 			_, err = r.ReorderBacklog(ctx, ids)
 			return err
+		},
+		"ReplaceSprintItems": func(r MySQLRepository, a, b Item) error {
+			sprint, err := r.CreateSprint(ctx, SprintCreateInput{ProjectID: 1, Name: "s", StartDate: "2026-12-01", EndDate: "2026-12-14"})
+			if err != nil {
+				return err
+			}
+			_, err = r.ReplaceSprintItems(ctx, sprint.ID, []int64{a.ID, b.ID}, nil)
+			return err
+		},
+		"ApplyCommandTemplatesToAllItems": func(r MySQLRepository, _, _ Item) error {
+			return r.ApplyCommandTemplatesToAllItems(ctx, nil)
 		},
 		"ImportHistory": func(r MySQLRepository, a, _ Item) error {
 			return r.ImportHistory(ctx, []HistoricalRecord{{Number: a.Number, ItemID: a.ID, CreatedAt: a.CreatedAt, Key: "k", OccurredAt: a.CreatedAt, Note: "verified import"}})
