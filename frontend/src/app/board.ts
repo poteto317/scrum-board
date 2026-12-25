@@ -54,6 +54,7 @@ import {
   ITEM_TOUCH_DRAG_DELAY_MS,
   columnIdFromDropListId,
   dropListIdForColumn,
+  placeBelowColumn,
   sortColumnItems,
 } from './item-order';
 import { computeAutoScrollDelta, moveColumn } from './column-order';
@@ -886,12 +887,15 @@ export class Board implements OnInit {
       event.currentIndex,
     );
     if (!next) return;
+    // A free project is drawn packed on a phone, so its heights are not seen there: do not carry the old one over.
+    const placesFree = this.cardLayout() === 'free' && previousColumnId !== columnId;
     const title = dragged.title;
     const columnName = this.data().columns.find((c) => c.id === columnId)?.name ?? '';
     this.persistItemOrder(
-      next,
+      placesFree ? placeBelowColumn(next, dragged.id) : next,
       affectedColumnIds(previousColumnId, columnId),
       `${title}を${columnName}の${event.currentIndex + 1}番目へ移動しました`,
+      { includeOffsetYs: placesFree },
     );
   }
 

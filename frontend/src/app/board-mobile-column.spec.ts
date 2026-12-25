@@ -27,6 +27,32 @@ function freeBoard() {
   });
 }
 
+function withCardsInSecondColumn(board: Board, cardLayout: 'pack' | 'free') {
+  board.data.update((d) => ({
+    ...d,
+    settings: { ...d.settings, cardLayout },
+    items: [
+      ...d.items,
+      itemFixture({ id: 2, columnId: 2, title: 'B', position: 0, offsetY: 0 }),
+      itemFixture({ id: 3, columnId: 2, title: 'C', position: 1, offsetY: 150 }),
+    ],
+  }));
+}
+
+/** What CDK sends when item 1, the only card of column 1, is dropped at `currentIndex` of column 2. */
+function dropOnSecondColumn(board: Board, currentIndex: number) {
+  board.onItemDrop(
+    {
+      previousContainer: { id: board.dropListId(1) },
+      container: { id: board.dropListId(2) },
+      previousIndex: 0,
+      currentIndex,
+      item: { data: board.data().items[0] },
+    } as never,
+    2,
+  );
+}
+
 describe('Board mobile columns', () => {
   const reorderItems = vi.fn(() => of({ items: [] }));
   let matchMediaMatches = false;
@@ -167,19 +193,30 @@ describe('Board mobile columns', () => {
     const { board } = await open(true);
     // Without the link, letting go over another column would save a new place in the old one.
     expect(board.connectedLists(1)).toEqual([2, 3].map((id) => board.dropListId(id)));
-    board.onItemDrop(
-      {
-        previousContainer: { id: board.dropListId(1) },
-        container: { id: board.dropListId(2) },
-        previousIndex: 0,
-        currentIndex: 0,
-        item: { data: board.data().items[0] },
-      } as never,
-      2,
-    );
+    dropOnSecondColumn(board, 0);
+    expect(reorderItems).toHaveBeenCalledWith([
+      { columnId: 1, itemIds: [], offsetYs: [] },
+      { columnId: 2, itemIds: [1], offsetYs: [0] },
+    ]);
+  });
+
+  it('mobile: an item moved in a free project goes below the cards of the new column', async () => {
+    const { board } = await open(true);
+    withCardsInSecondColumn(board, 'free');
+    dropOnSecondColumn(board, 2);
+    expect(reorderItems).toHaveBeenCalledWith([
+      { columnId: 1, itemIds: [], offsetYs: [] },
+      { columnId: 2, itemIds: [2, 3, 1], offsetYs: [0, 150, 310] },
+    ]);
+  });
+
+  it('mobile: an item moved in a packed project sends no heights', async () => {
+    const { board } = await open(true);
+    withCardsInSecondColumn(board, 'pack');
+    dropOnSecondColumn(board, 1);
     expect(reorderItems).toHaveBeenCalledWith([
       { columnId: 1, itemIds: [] },
-      { columnId: 2, itemIds: [1] },
+      { columnId: 2, itemIds: [2, 1, 3] },
     ]);
   });
 
