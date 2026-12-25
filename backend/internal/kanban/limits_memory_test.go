@@ -66,9 +66,9 @@ func (m *memoryRepo) checkUserAttachmentRoom(ctx context.Context, projectID, use
 	return fitsUserAttachments(used, add)
 }
 
-func (m *memoryRepo) dropExpiredChatImages(userID int64) {
+func (m *memoryRepo) dropExpiredChatImages(userID int64, keep []int64) {
 	cutoff := expiredPendingCutoff(time.Now())
-	maps.DeleteFunc(m.projectAIChatImages, func(_ int64, img memoryProjectAIChatImage) bool {
-		return img.meta.UserID == userID && img.meta.MessageID == nil && !img.meta.CreatedAt.After(cutoff)
+	maps.DeleteFunc(m.projectAIChatImages, func(id int64, img memoryProjectAIChatImage) bool {
+		return !slices.Contains(keep, id) && img.meta.UserID == userID && img.meta.MessageID == nil && !img.meta.CreatedAt.After(cutoff)
 	})
 }

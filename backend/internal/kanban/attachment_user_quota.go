@@ -67,9 +67,21 @@ SELECT (SELECT COALESCE(SUM(a.byte_size), 0) FROM item_attachments a JOIN items 
 	return fitsUserAttachments(used, add)
 }
 
+type chatImagesToCopyKey struct{}
+
+// withChatImagesToCopy is ctx for one of several copies of chat images to an item: the images with these ids
+// come after it, so making room for it must not delete them.
+func withChatImagesToCopy(ctx context.Context, ids []int64) context.Context {
+	return context.WithValue(ctx, chatImagesToCopyKey{}, ids)
+}
+
+func chatImagesToCopy(ctx context.Context) []int64 {
+	ids, _ := ctx.Value(chatImagesToCopyKey{}).([]int64)
+	return ids
+}
+
 // makeUserAttachmentRoom is checkUserAttachmentRoom for a file of an item. It deletes the expired unsent chat
-// images only when there is no room: from-ai-chat-images copies such images one by one, and deleting early
-// would lose the ones not yet copied.
+// images only when there is no room: they may still be in the input of the chat.
 func makeUserAttachmentRoom(ctx context.Context, tx *sql.Tx, projectID, userID, add int64) error {
 	if err := fillChatImageSizesOfUser(ctx, tx, userID); err != nil {
 		return err
@@ -78,7 +90,7 @@ func makeUserAttachmentRoom(ctx context.Context, tx *sql.Tx, projectID, userID, 
 	if !errors.Is(err, ErrAttachmentUserQuota) {
 		return err
 	}
-	if err := deleteExpiredPendingImagesOfUser(ctx, tx, userID, expiredPendingCutoff(time.Now())); err != nil {
+	if err := deleteExpiredPendingImagesOfUser(ctx, tx, userID, expiredPendingCutoff(time.Now()), chatImagesToCopy(ctx)); err != nil {
 		return err
 	}
 	return checkUserAttachmentRoom(ctx, tx, projectID, userID, add)
