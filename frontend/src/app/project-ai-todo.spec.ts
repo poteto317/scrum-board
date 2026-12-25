@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom, of, Subject, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import type { BoardMeta, Item } from './models';
@@ -159,6 +160,16 @@ describe('createChatTodoWithImages', () => {
       expect(created).toEqual({ item: { number: 17 }, proofreadFailed: false, proofreadLimit: null, failed });
     }
     expect(api.createItem).toHaveBeenCalledTimes(2);
+  });
+
+  it('passes on why the server did not copy the images', async () => {
+    const api = withImages();
+    api.attachmentsFromAIChatImages
+      .mockReturnValueOnce(of({ attached: 1, failed: 1, message: '上限です。' }))
+      .mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 503, error: { message: '混雑しています。' } })));
+    for (const reason of ['上限です。', '混雑しています。']) {
+      expect(await firstValueFrom(createChatTodoWithImages(api, 8, '本文', [3, 7], () => true))).toMatchObject({ reason });
+    }
   });
 
   it('does not copy after switching projects while the Todo was being created', () => {
