@@ -4,28 +4,23 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } 
 import { EMPTY, catchError, fromEvent, interval, map, merge, of, startWith, switchMap } from 'rxjs';
 import { AuthSession } from './auth-session';
 import { API_WRITE_SUCCESS } from './api-write.interceptor';
-import { visibleCounts } from './status-counts';
 
-type CountResponse = { count: number; doing?: number; review?: number };
+type CountResponse = { count: number };
 
 @Component({
   selector: 'app-todo-count',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    @if (entries(); as counts) {
-      @if (counts.length) {
-        <span class="scope">全プロジェクト合計</span>
-      }
-      @for (entry of counts; track entry.label) {
-        <span>{{ entry.label }} {{ entry.count }}</span>
-      }
-    } @else {
+    @if (count(); as todo) {
+      <span class="scope">全プロジェクト</span>
+      <span>Todo {{ todo }}</span>
+    } @else if (count() === null) {
       —
     }
   `,
   host: {
     role: 'status',
-    '[hidden]': 'entries()?.length === 0',
+    '[hidden]': 'count() === 0',
     '[attr.aria-label]': 'label()',
     '[attr.title]': 'label()',
   },
@@ -55,12 +50,12 @@ export class TodoCount {
   private readonly subject = computed(() =>
     this.auth.status() === 'authenticated' ? this.auth.user()?.id : null,
   );
-  protected readonly entries = signal<ReturnType<typeof visibleCounts> | null>(null);
+  /** null while loading or after a failed read, which must not look like zero. */
+  protected readonly count = signal<number | null>(null);
   protected readonly label = computed(() => {
-    const entries = this.entries();
-    if (!entries) return '全プロジェクトの件数 —';
-    if (!entries.length) return null;
-    return '全プロジェクトの' + entries.map(({ label, count }) => `${label} ${count}件`).join('、');
+    const count = this.count();
+    if (count === null) return '全プロジェクトのTodo件数 —';
+    return count === 0 ? null : `全プロジェクトのTodo ${count}件`;
   });
 
   constructor() {
@@ -73,15 +68,15 @@ export class TodoCount {
     );
 
     effect((onCleanup) => {
-      this.entries.set(null);
+      this.count.set(null);
       if (this.subject() == null) return;
 
       const subscription = merge(writes, polling).pipe(
         switchMap(() => http.get<CountResponse>('/api/todo-count').pipe(
-          map(({ count, doing = 0, review = 0 }) => visibleCounts({ todo: count, doing, review })),
+          map(({ count }) => count),
           catchError(() => of(null)),
         )),
-      ).subscribe((count) => this.entries.set(count));
+      ).subscribe((count) => this.count.set(count));
       onCleanup(() => subscription.unsubscribe());
     });
   }
