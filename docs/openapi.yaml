@@ -1933,6 +1933,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '409':
+          description: プロジェクトのアイテムの上限（`code` は `item_limit`）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
       - apiKeyAuth: []
@@ -2156,7 +2162,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '503':
-          description: ストレージ未設定、または同時実行枠満杯（待たず即 503）
+          description: ストレージ未設定、または同時実行枠満杯（待たず即 503）、または同じ人の追加を 5 秒待っても順番が来ない
           content:
             application/json:
               schema:
@@ -2164,7 +2170,7 @@ paths:
       description: |
         許可 MIME: image/jpeg, image/png, image/gif, image/webp, application/pdf, video/mp4, video/webm, video/quicktime（MOV）。
         形式は宣言（Content-Type）と先頭バイトの両方で確かめる（一致しなければ 400）。
-        1 ファイル最大: 画像・PDF は 5 MiB、動画は 25 MiB（動画は縮小しない）。アイテム 20・プロジェクト合計 100 MiB は共通。同時アップロード／配信はサーバ側で 4 並列まで（共有枠）。
+        1 ファイル最大: 画像・PDF は 5 MiB、動画は 25 MiB（動画は縮小しない）。アイテム 20・プロジェクト合計 100 MiB・1 人あたり合計 100 MiB（AI チャットの画像と動画を含む。管理者の操作と、管理者が作ったプロジェクトは除く）は共通。同時アップロード／配信はサーバ側で 4 並列まで（共有枠）。
         アップロードは枠が無いと即 503。本文取得（GET content）は最大数秒枠を待ち、待ち切れ／キャンセルも 503。
         クライアントは成功時のみ本文へ挿入する。画像は `![label](/api/items/by-number/{n}/attachments/{id}/content)`、
         動画は画像記法のタイトルに `video` を付けた `![label](/api/items/by-number/{n}/attachments/{id}/content "video")`、
@@ -2237,6 +2243,9 @@ paths:
                     type: integer
                   failed:
                     type: integer
+                  message:
+                    type: string
+                    description: 最初に断られた理由（容量や件数の上限など）。無いときは付かない
         '400':
           description: 不正な imageIds（空・非正など）
           content:
@@ -3235,6 +3244,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '409':
+          description: プロジェクトのアイテムの上限（`code` は `item_limit`）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '415':
           description: Content-Type 不正
           content:
@@ -3370,7 +3385,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '409':
-          description: アーカイブ済みアイテムなど状態上編集できない場合。移動でラベルを作ると、移動先が 200 件を超える場合
+          description: アーカイブ済みアイテムなど状態上編集できない場合。移動でラベルを作ると、移動先が 200 件を超える場合。移動先のアイテムが上限に達している場合（`code` は `item_limit`）
           content:
             application/json:
               schema:
@@ -4626,7 +4641,8 @@ paths:
         ログインが必要。compose 用に jpeg/png/gif/webp の画像（5MiB 以下）、または video/mp4・video/webm・video/quicktime の動画（25MiB 以下）を 1 件アップロードする。
         形式は宣言と先頭バイトの両方で確かめる。応答の `id` を続く `POST /api/projects/{id}/ai-chat` の `imageIds` に渡す。
         PDF 不可。フィールド名は `file` のみ。
-        未送信（メッセージに紐づけ前）のアップロードは、ユーザー×プロジェクトごとに 20 件・合計 100MiB まで（超えると 400）。
+        未送信（メッセージに紐づけ前）のアップロードは、ユーザー×プロジェクトごとに 20 件・合計 100MiB まで（超えると 400）。1 日たった未送信分は、次の追加のときに消える。
+        添付と合わせて 1 人あたり合計 100MiB まで（超えると 400。管理者の操作と、管理者が作ったプロジェクトは除く）。
         動画は AI（LLM）へは渡さず、「動画を添付しました」という文言だけが文脈に加わる。
         添付と同じ同時実行枠（4）を使い、枠が無ければ即 503。アップロードの読み書き期限は 150 秒。
       parameters:
@@ -4655,7 +4671,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProjectAIChatImage'
         '400':
-          description: 形式・MIME・サイズ不正
+          description: 形式・MIME・サイズ不正、または容量・件数の上限
           content:
             application/json:
               schema:
@@ -4668,6 +4684,12 @@ paths:
                 $ref: '#/components/schemas/ErrorMessage'
         '404':
           description: プロジェクトが無い
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+        '503':
+          description: 同時実行枠満杯（待たず即 503）、または同じ人の追加を 5 秒待っても順番が来ない
           content:
             application/json:
               schema:
@@ -5615,6 +5637,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '409':
+          description: プロジェクトの繰り返しルールの上限（`code` は `recurring_rule_limit`）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
       - apiKeyAuth: []
@@ -5699,6 +5727,7 @@ paths:
           description: >-
             成功。ルールごとに title/description の {{weekStart}}/{{date}} をルール TZ で展開し、
             展開後の長さ検証に失敗したルールは起票せず failed に計上する（全体は 200）。
+            アイテムの上限で起票できなかったルールは skipped に計上する。
           content:
             application/json:
               schema:

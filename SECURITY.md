@@ -134,7 +134,12 @@ Decide on these before opening sign-up; none of them matters while it is off.
 
 - AI use is limited per person, and sign-ups and trials also share a daily limit (`AI_SELF_SIGNUP_DAILY_LIMIT`, 200 by default; `0` turns it off), which a few accounts can use up for the others. The overall token limit is cumulative and shared: once used up, AI stops for everyone.
 - The 409 of sign-up tells whether a login name is taken, 5 tries per network and 15 minutes. An invitation shows its project name and the inviter's display name to a stranger, who can decline it; disabling the inviter stops their invitations.
-- Attachments are limited to 100 MiB per project (3 projects per person); the number of items and recurring rules is not limited.
+- In projects not created by an admin, there can be 2,000 items (archive and trash included) and 20 recurring rules, and one person can store 100 MiB of attachments and AI chat media over all of them. Admins are exempt. Comments, roadmap nodes, sprints and records such as coverage are not limited.
+- One member can use up the items and rules of a project. The creator of the project cannot see or delete items whose viewers exclude them; an admin has to. At the limit, recurring rules stop without a notice on screen.
+- Attachments of a project that a person has left do not count for them. Neither do those of an item that moved to a project of an admin. Attachments on an item that the person can no longer edit do count, though they cannot delete them.
+- The limit of 100 MiB per project can be exceeded by moving items, and by different people who upload at the same moment.
+- Items in the trash count until the purge job (`POST /api/trash/purge`) runs; create that job before opening sign-up.
+- A version from before these limits does not apply them; while both versions run, uploads through the two do not wait for each other.
 - Link previews and PR titles have no limit per person. A PR title is not shown once GitHub reports the repository as private; a title seen while it was public can stay for 10 minutes, or an hour while GitHub does not answer.
 - The overall AI usage and the command templates are visible to every user.
 - Recurring rules of a disabled user keep running.
