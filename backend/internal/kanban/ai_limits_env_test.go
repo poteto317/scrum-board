@@ -108,4 +108,10 @@ func TestParseAILimitsPerDay(t *testing.T) {
 			t.Errorf("format %q: %+v", raw, format)
 		}
 	}
+	for raw, want := range map[string]int{"": 200, " 5 ": 5, "0": 0, "10000": 10000, "-1": 200, "abc": 200, "10001": 200} {
+		got := ParseAILimits(func(k string) string { return map[string]string{"AI_SELF_SIGNUP_DAILY_LIMIT": raw}[k] })
+		if got.SelfSignUpPerDay != want || got.ChatPerDay != 20 || got.FormatPerDay != 20 {
+			t.Errorf("self sign-up %q: %+v", raw, got)
+		}
+	}
 }

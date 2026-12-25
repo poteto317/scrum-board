@@ -71,6 +71,10 @@ func (h handler) replyAICredits(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	if view.SelfSignUpDaily, err = h.selfSignUpDailyView(r.Context()); err != nil {
+		fail(w, err)
+		return
+	}
 	reply(w, http.StatusOK, view)
 }
 
