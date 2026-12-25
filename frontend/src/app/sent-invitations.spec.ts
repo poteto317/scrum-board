@@ -211,6 +211,7 @@ describe('SentInvitations', () => {
   it('moves the focus also when cancelling fails', async () => {
     const failed = { status: 500, error: { message: '失敗' } };
     const s = await setup([both], { cancelProjectInvitation: () => throwError(() => failed) });
+    s.cancelButton('taro').focus(); // as with the keyboard
     await s.cancel('taro');
     expect(s.alert()).toBe('失敗');
     expect(s.names()).toEqual(['taro', 'jiro']);
