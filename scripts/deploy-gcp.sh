@@ -14,6 +14,8 @@
 #   text goes there), OPENAI_MODEL (unset → gpt-6-luna). Pass both every time too,
 #   AI_CHAT_DAILY_LIMIT, AI_FORMAT_DAILY_LIMIT (AI uses per person and day; unset → 20, 0 → no limit.
 #   Each deploy replaces every env var, so pass a changed value every time),
+#   AI_SELF_SIGNUP_DAILY_LIMIT (AI uses a day of everyone who signed up or is on a trial, together;
+#   unset → 200, 0 → no limit. Pass a changed value every time too),
 #   SIGNUP_ENABLED (true → anyone can create an account; unset → off; read "会員登録" in README.md first),
 #   SIGNUP_DAILY_LIMIT (accounts in 24 hours, unset → 100). Pass both every time too: a deploy without
 #   SIGNUP_ENABLED turns sign-up off,
@@ -548,6 +550,9 @@ trap 'rm -f "$ENV_VARS_FILE" "$ENV_YAML_FILE" ${KEYS_STATE_FILE:+"$KEYS_STATE_FI
   fi
   if [[ -n "${AI_FORMAT_DAILY_LIMIT:-}" ]]; then
     echo "AI_FORMAT_DAILY_LIMIT: $(yaml_env_value "$AI_FORMAT_DAILY_LIMIT")"
+  fi
+  if [[ -n "${AI_SELF_SIGNUP_DAILY_LIMIT:-}" ]]; then
+    echo "AI_SELF_SIGNUP_DAILY_LIMIT: $(yaml_env_value "$AI_SELF_SIGNUP_DAILY_LIMIT")"
   fi
   if [[ -n "${SIGNUP_ENABLED:-}" ]]; then
     echo "SIGNUP_ENABLED: $(yaml_env_value "$SIGNUP_ENABLED")"

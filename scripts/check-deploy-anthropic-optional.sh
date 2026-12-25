@@ -183,7 +183,7 @@ check_login GITHUB_OAUTH CLIENT_ID CLIENT_SECRET
 check_login APPLE_LOGIN CLIENT_ID TEAM_ID KEY_ID PRIVATE_KEY
 check_login X_LOGIN CLIENT_ID CLIENT_SECRET
 
-# A deploy replaces every variable, so the switches of sign-up and trials are written when given only.
+# A deploy replaces every variable, so the switches of sign-up and trials, and their AI limit, are written when given only.
 check_switches() {
   env -i PATH="$PATH" "$@" "$BASH_BIN" -c "
 set -euo pipefail
@@ -191,13 +191,14 @@ MOUNT_GITHUB_OAUTH=0; MOUNT_APPLE_LOGIN=0; MOUNT_X_LOGIN=0; MOUNT_OPENAI=0
 DB_USER=; DB_NAME=; DB_SOCKET=; PUBLIC_ORIGIN=; AUTH_USER=; ATTACHMENT_GCS_BUCKET=; ENV_VARS_FILE=/dev/stdout
 $yaml_fn
 $env_block
-" | grep -E '^(SIGNUP|TRIAL)_' || true
+" | grep -E '^(AI_SELF_SIGNUP|SIGNUP|TRIAL)_' || true
 }
-want='SIGNUP_ENABLED: "true"
+want='AI_SELF_SIGNUP_DAILY_LIMIT: "0"
+SIGNUP_ENABLED: "true"
 SIGNUP_DAILY_LIMIT: "7"
 TRIAL_ENABLED: "true"
 TRIAL_DAILY_LIMIT: "8"'
-got="$(check_switches SIGNUP_ENABLED=true SIGNUP_DAILY_LIMIT=7 TRIAL_ENABLED=true TRIAL_DAILY_LIMIT=8)"
+got="$(check_switches AI_SELF_SIGNUP_DAILY_LIMIT=0 SIGNUP_ENABLED=true SIGNUP_DAILY_LIMIT=7 TRIAL_ENABLED=true TRIAL_DAILY_LIMIT=8)"
 [[ "$got" == "$want" ]] || { echo "error: deploy-gcp.sh writes '$got' for sign-up and trials, want '$want'" >&2; exit 1; }
 got="$(check_switches)"
 [[ -z "$got" ]] || { echo "error: deploy-gcp.sh writes '$got' without the settings" >&2; exit 1; }
