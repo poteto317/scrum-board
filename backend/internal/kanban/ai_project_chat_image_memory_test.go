@@ -38,7 +38,7 @@ func (m *memoryRepo) CreateProjectAIChatImage(
 	if projectID <= 0 || userID <= 0 || len(data) == 0 || int64(len(data)) > attachmentMaxBytesFor(contentType) {
 		return ProjectAIChatImage{}, ErrAttachmentInvalid
 	}
-	m.dropExpiredChatImages(userID)
+	m.dropExpiredChatImages(userID, nil)
 	var pendingCount int
 	var pendingBytes int64
 	for _, row := range m.projectAIChatImages {

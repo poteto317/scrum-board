@@ -98,7 +98,7 @@ func (m *memoryRepo) CreateAttachment(
 	if userID != nil {
 		err := m.checkUserAttachmentRoom(ctx, projectID, *userID, int64(len(data)))
 		if err != nil {
-			m.dropExpiredChatImages(*userID)
+			m.dropExpiredChatImages(*userID, chatImagesToCopy(ctx))
 			err = m.checkUserAttachmentRoom(ctx, projectID, *userID, int64(len(data)))
 		}
 		if err != nil {

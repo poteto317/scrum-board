@@ -162,6 +162,23 @@ func TestAttachKeepsExpiredImagesWhileThereIsRoom(t *testing.T) {
 	})
 }
 
+func TestMakingRoomKeepsTheImagesToCopy(t *testing.T) {
+	eachLimitsWorld(t, func(t *testing.T, w limitsWorld) {
+		project := w.project(t, w.alice, "p")
+		item := w.item(t, project)
+		size := int64(len(pngBytes()))
+		w.addImage(project, w.alice.ID, maxAttachmentBytesPerUser-size-1, time.Hour, true)
+		w.addImage(project, w.alice.ID, size, 25*time.Hour, false)
+		next := w.addImage(project, w.alice.ID, 1, 25*time.Hour, false)
+		if err := w.attachWith(withChatImagesToCopy(t.Context(), []int64{next}), NewMemoryBlobStorage(), w.alice, item.ID); err != nil {
+			t.Fatal(err)
+		}
+		if ids := w.images(); len(ids) != 2 || !slices.Contains(ids, next) {
+			t.Errorf("left: %v, want the sent one and %d", ids, next)
+		}
+	})
+}
+
 // cancellingBlobs is a storage whose upload ends because the request was cancelled.
 type cancellingBlobs struct {
 	BlobStorage
@@ -375,6 +392,23 @@ func TestUserAttachmentQuotaAnswers(t *testing.T) {
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || w.Code != 200 || got.Attached != 0 || got.Failed != 1 || got.Message != msgAttachmentUserQuota {
 		t.Errorf("copy: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestCopyingExpiredImagesAtTheQuota(t *testing.T) {
+	h, m, item := fullUserHandler(t)
+	size := int64(len(pngBytes()))
+	sent := m.projectAIChatImages[1]
+	sent.meta.ByteSize = maxAttachmentBytesPerUser - 2*size
+	m.projectAIChatImages[1] = sent
+	for _, id := range []int64{2, 3} {
+		m.projectAIChatImages[id] = memoryProjectAIChatImage{data: pngBytes(), meta: ProjectAIChatImage{ID: id, ProjectID: 1, UserID: m.users[0].ID,
+			ContentType: "image/png", ByteSize: size, CreatedAt: time.Now().Add(-25 * time.Hour)}}
+	}
+	path := "/api/items/by-number/" + strconv.FormatInt(item.Number, 10) + "/attachments/from-ai-chat-images?projectId=1"
+	w := request(h, "POST", path, `{"imageIds":[2,3]}`)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"attached":2`) {
+		t.Errorf("%d %s", w.Code, w.Body)
 	}
 }
 

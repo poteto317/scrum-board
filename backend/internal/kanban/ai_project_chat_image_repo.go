@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 )
 
@@ -59,7 +60,7 @@ func insertProjectAIChatImage(ctx context.Context, tx *sql.Tx, projectID, userID
 	if err := tx.QueryRowContext(ctx, `SELECT id FROM projects WHERE id=?`, projectID).Scan(&existingProject); err != nil {
 		return 0, dbError(err)
 	}
-	if err := deleteExpiredPendingImagesOfUser(ctx, tx, userID, expiredPendingCutoff(time.Now())); err != nil {
+	if err := deleteExpiredPendingImagesOfUser(ctx, tx, userID, expiredPendingCutoff(time.Now()), nil); err != nil {
 		return 0, err
 	}
 	if err := fillChatImageSizesOfUser(ctx, tx, userID); err != nil {
@@ -288,14 +289,17 @@ func fillChatImageSizesOfUser(ctx context.Context, tx *sql.Tx, userID int64) err
 }
 
 // deleteExpiredPendingImagesOfUser is PurgeExpiredPendingProjectAIChatImages for one user: nobody can delete
-// these images on screen, and the purge job may be missing.
-func deleteExpiredPendingImagesOfUser(ctx context.Context, tx *sql.Tx, userID int64, cutoff time.Time) error {
+// these images on screen, and the purge job may be missing. It leaves the images in keep.
+func deleteExpiredPendingImagesOfUser(ctx context.Context, tx *sql.Tx, userID int64, cutoff time.Time, keep []int64) error {
 	// By id: a DELETE by user would lock the gaps where other people insert.
 	ids, err := queryIDs(ctx, tx, `SELECT id FROM project_ai_chat_images WHERE user_id = ? AND `+expiredPendingSQL, userID, cutoff)
 	if err != nil {
 		return err
 	}
 	for _, id := range ids {
+		if slices.Contains(keep, id) {
+			continue
+		}
 		// The condition again: the image may have been sent meanwhile.
 		if _, err := tx.ExecContext(ctx, `DELETE FROM project_ai_chat_images WHERE id = ? AND `+expiredPendingSQL, id, cutoff); err != nil {
 			return fmt.Errorf("delete expired chat image %d: %w", id, err)
