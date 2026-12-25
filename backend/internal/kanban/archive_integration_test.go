@@ -190,9 +190,11 @@ func TestMySQLArchiveDoneItemsBatchesOver100(t *testing.T) {
 	repo := MySQLRepository{DB: db}
 	cutoff := time.Now().UTC().Add(-archiveAfterDone - time.Minute)
 	const n = archiveBatchSize + 1
+	// Close: Done keeps only doneColumnLimit items.
+	closeID := mysqlColumnID(t, repo, "Close")
 	ids := make([]int64, 0, n)
 	for i := 0; i < n; i++ {
-		item, err := repo.CreateItem(ctx, ItemInput{ColumnID: 3, Title: "batch-" + strconv.Itoa(i)})
+		item, err := repo.CreateItem(ctx, ItemInput{ColumnID: closeID, Title: "batch-" + strconv.Itoa(i)})
 		if err != nil {
 			t.Fatal(err)
 		}

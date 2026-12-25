@@ -29,9 +29,11 @@ func columnRole(name string) ColumnRole {
 func (c Column) role() ColumnRole { return columnRole(c.Name) }
 
 // Finished reports whether items in the column count as finished: they get a done_at time and are
-// archived archiveAfterDone after it. Roadmap and sprint count only ColumnRoleDone.
+// archived archiveAfterDone after it (in Done also beyond doneColumnLimit items). Roadmap and sprint
+// count only ColumnRoleDone.
 func (r ColumnRole) Finished() bool { return r == ColumnRoleDone || r == ColumnRoleClose }
 
-// finishedColumnCondition is the SQL form of Finished for a board_columns row aliased c.
-// It is built from constants only; no input reaches it.
-const finishedColumnCondition = "(BINARY c.name=BINARY '" + doneColumnName + "' OR BINARY c.name=BINARY '" + closeColumnName + "')"
+// doneColumnCondition is the SQL form of ColumnRoleDone, and finishedColumnCondition that of Finished,
+// for a board_columns row aliased c. They are built from constants only; no input reaches them.
+const doneColumnCondition = "BINARY c.name=BINARY '" + doneColumnName + "'"
+const finishedColumnCondition = "(" + doneColumnCondition + " OR BINARY c.name=BINARY '" + closeColumnName + "')"

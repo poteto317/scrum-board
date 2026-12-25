@@ -433,6 +433,9 @@ VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, in.ColumnID, projectID, in.Title, in.Des
 	if err = appendHistory(ctx, tx, nil, card, "created"); err != nil {
 		return Item{}, err
 	}
+	if _, err = archiveDoneOverflowTx(ctx, tx, column, []int64{id}, time.Now().UTC()); err != nil {
+		return Item{}, err
+	}
 	return card, nil
 }
 func (r MySQLRepository) UpdateItem(ctx context.Context, id int64, p ItemPatch) (Item, error) {
@@ -513,6 +516,7 @@ func (r MySQLRepository) UpdateItem(ctx context.Context, id int64, p ItemPatch) 
 		projectChanged = true
 	}
 	statusChanged := false
+	var target Column // set when the item goes to another column or project
 	if p.ColumnID != nil || projectChanged {
 		from, to, changed, err := placeInColumn(columnsOf(cols, sourceProjectID), columnsOf(cols, c.ProjectID), sourceColumnID, p.ColumnID)
 		if err != nil {
@@ -520,6 +524,9 @@ func (r MySQLRepository) UpdateItem(ctx context.Context, id int64, p ItemPatch) 
 		}
 		if statusChanged = changed; statusChanged {
 			c.DoneAt = transitionDoneAt(c.DoneAt, from.role().Finished(), to.role().Finished(), now)
+		}
+		if changed || projectChanged {
+			target = to
 		}
 		c.ColumnID = to.ID
 	}
@@ -609,6 +616,9 @@ func (r MySQLRepository) UpdateItem(ctx context.Context, id int64, p ItemPatch) 
 		if err = clearRoadmapVerifiedForItemIDsTx(ctx, tx, []int64{id}); err != nil {
 			return Item{}, err
 		}
+	}
+	if _, err = archiveDoneOverflowTx(ctx, tx, target, []int64{id}, now); err != nil {
+		return Item{}, err
 	}
 	return c, tx.Commit()
 }

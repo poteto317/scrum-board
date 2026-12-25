@@ -99,7 +99,8 @@ SELECT id, project_id, column_id, done_at FROM items
 	if err != nil {
 		return Item{}, dbError(err)
 	}
-	if err = restoreIntoColumnTx(ctx, tx, id, columnID, doneAt, columnsOf(allColumns, projectID)); err != nil {
+	column, err := restoreIntoColumnTx(ctx, tx, id, columnID, doneAt, columnsOf(allColumns, projectID))
+	if err != nil {
 		return Item{}, err
 	}
 	if _, err = tx.ExecContext(ctx, "UPDATE items SET deleted_at=NULL WHERE id=?", id); err != nil {
@@ -110,6 +111,9 @@ SELECT id, project_id, column_id, done_at FROM items
 		return Item{}, err
 	}
 	if err = clearRoadmapVerifiedForItemIDsTx(ctx, tx, []int64{id}); err != nil {
+		return Item{}, err
+	}
+	if _, err = archiveDoneOverflowTx(ctx, tx, column, []int64{id}, time.Now().UTC()); err != nil {
 		return Item{}, err
 	}
 	return card, tx.Commit()
@@ -129,18 +133,21 @@ func planRestore(columnID int64, doneAt *time.Time, cols projectColumns, now tim
 	return to.ID, transitionDoneAt(doneAt, from.role().Finished(), to.role().Finished(), now), nil
 }
 
-// restoreIntoColumnTx writes the result of planRestore. A row that keeps both values is not rewritten.
-func restoreIntoColumnTx(ctx context.Context, tx *sql.Tx, id, columnID int64, doneAt sql.NullTime, cols projectColumns) error {
+// restoreIntoColumnTx writes the result of planRestore and returns the column the item is in now.
+// A row that keeps both values is not rewritten.
+func restoreIntoColumnTx(ctx context.Context, tx *sql.Tx, id, columnID int64, doneAt sql.NullTime, cols projectColumns) (Column, error) {
 	var previous *time.Time
 	if doneAt.Valid {
 		previous = &doneAt.Time
 	}
 	targetID, next, err := planRestore(columnID, previous, cols, time.Now().UTC())
 	if err != nil {
-		return err
+		return Column{}, err
 	}
-	_, err = tx.ExecContext(ctx, "UPDATE items SET column_id=?,done_at=? WHERE id=?", targetID, next, id)
-	return err
+	if _, err = tx.ExecContext(ctx, "UPDATE items SET column_id=?,done_at=? WHERE id=?", targetID, next, id); err != nil {
+		return Column{}, err
+	}
+	return cols.byID(targetID)
 }
 
 // PurgeExpiredTrash hard-deletes soft-deleted rows across all projects at/ past retention.

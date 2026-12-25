@@ -4,12 +4,14 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
 )
 
-// archiveAfterDone is how long an item stays on the board after it became Done or Close.
+// archiveAfterDone is how long an item stays on the board after it became Done or Close. In Done it can
+// go sooner: see doneColumnLimit.
 const archiveAfterDone = 10 * 24 * time.Hour
 const archiveBatchSize = 100
 const defaultArchiveListLimit = 50
@@ -104,7 +106,16 @@ WHERE id=? AND project_id=? AND deleted_at IS NULL AND archived_at IS NOT NULL`,
 	return items, nextBefore, nil
 }
 
+// ArchiveDoneItems is the daily job: it archives the items finished archiveAfterDone ago, then what
+// Done columns hold beyond doneColumnLimit. The second runs even if the first fails. It returns how
+// many items it archived in all.
 func (r MySQLRepository) ArchiveDoneItems(ctx context.Context) (int, error) {
+	due, dueErr := r.archiveDueItems(ctx)
+	overflow, overflowErr := r.ArchiveDoneOverflow(ctx)
+	return due + overflow, errors.Join(dueErr, overflowErr)
+}
+
+func (r MySQLRepository) archiveDueItems(ctx context.Context) (int, error) {
 	now := time.Now().UTC()
 	cutoff := now.Add(-archiveAfterDone)
 	var archived int
@@ -216,6 +227,29 @@ func archiveDoneCandidate(ctx context.Context, tx *sql.Tx, id int64, doneAt sql.
 	return true, nil
 }
 
+// archiveItemsTx archives active items in a fixed number of statements, apart from the roadmap nodes
+// they are linked to. Unlike archiveDoneCandidate it keeps updated_at: that is the edit time, and the
+// weekly report goes by it.
+func archiveItemsTx(ctx context.Context, tx *sql.Tx, ids []int64, now time.Time) error {
+	now = now.Truncate(time.Microsecond) // what the column holds, so that the history says the same
+	result, err := tx.ExecContext(ctx, `UPDATE items SET archived_at=?, updated_at=updated_at
+WHERE id IN (`+placeholders(len(ids))+`) AND deleted_at IS NULL AND archived_at IS NULL`, append([]any{now}, int64Args(ids)...)...)
+	if err != nil {
+		return err
+	}
+	changed, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if changed != int64(len(ids)) {
+		return fmt.Errorf("archived %d items, want %d", changed, len(ids))
+	}
+	if err = insertArchivedHistory(ctx, tx, ids, now); err != nil {
+		return err
+	}
+	return clearRoadmapVerifiedForItemIDsTx(ctx, tx, ids)
+}
+
 // latestFinishedTransitionAt is when the item last entered Done or Close from another column, from
 // its history. A Done<->Close move is not an entry: it keeps the finish time, so it must not restart
 // the archive timer.
@@ -304,6 +338,9 @@ WHERE id=? AND project_id=? AND deleted_at IS NULL AND archived_at IS NOT NULL`,
 		return Item{}, err
 	}
 	if err = clearRoadmapVerifiedForItemIDsTx(ctx, tx, []int64{id}); err != nil {
+		return Item{}, err
+	}
+	if _, err = archiveDoneOverflowTx(ctx, tx, restoreColumn, []int64{id}, now); err != nil {
 		return Item{}, err
 	}
 	if err = tx.Commit(); err != nil {

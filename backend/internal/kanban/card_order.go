@@ -161,6 +161,9 @@ func (r MySQLRepository) ReorderItems(ctx context.Context, orders []ItemColumnOr
 			return nil, err
 		}
 	}
+	if err = archiveDoneOverflowOfMoved(ctx, tx, own, moved, now); err != nil {
+		return nil, err
+	}
 	cards, err := listOrderedCards(ctx, tx, active)
 	if err != nil {
 		return nil, err
@@ -169,6 +172,23 @@ func (r MySQLRepository) ReorderItems(ctx context.Context, orders []ItemColumnOr
 		return nil, err
 	}
 	return cards, nil
+}
+
+// archiveDoneOverflowOfMoved applies the limit of Done to the columns the moved cards went to.
+func archiveDoneOverflowOfMoved(ctx context.Context, tx *sql.Tx, cols projectColumns, moved []appliedCardReorder, now time.Time) error {
+	entered := make(map[int64][]int64)
+	for _, row := range moved {
+		entered[row.ColumnID] = append(entered[row.ColumnID], row.ID)
+	}
+	for _, column := range cols {
+		if len(entered[column.ID]) == 0 {
+			continue
+		}
+		if _, err := archiveDoneOverflowTx(ctx, tx, column, entered[column.ID], now); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func appendMovedCardHistory(ctx context.Context, tx *sql.Tx, moved []appliedCardReorder, now time.Time) error {
