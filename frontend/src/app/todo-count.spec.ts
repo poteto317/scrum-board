@@ -18,6 +18,9 @@ describe('TodoCount', () => {
     return fixture.nativeElement.textContent.trim();
   }
 
+  const names = () =>
+    ['aria-label', 'title'].map((name) => fixture.nativeElement.getAttribute(name));
+
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     auth.status.set('authenticated');
@@ -43,30 +46,36 @@ describe('TodoCount', () => {
 
   it('distinguishes loading and errors from zero and recovers on the next poll', () => {
     expect(display()).toBe('—');
+    expect(names()).toEqual(Array(2).fill('全プロジェクトのTodo件数 —'));
     http.expectOne({ method: 'GET', url }).flush(null, { status: 500, statusText: 'Error' });
     expect(display()).toBe('—');
+    expect(names()).toEqual(Array(2).fill('全プロジェクトのTodo件数 —'));
     vi.advanceTimersByTime(30000);
     http.expectOne(url).flush({ count: 0 });
     expect(display()).toBe('');
     expect(fixture.nativeElement.hidden).toBe(true);
     expect(fixture.nativeElement.hasAttribute('aria-label')).toBe(false);
     vi.advanceTimersByTime(30000);
-    http.expectOne(url).flush({ count: 2, doing: 0, review: 1 });
-    fixture.detectChanges();
-    expect(fixture.nativeElement.hidden).toBe(false);
-    expect(fixture.nativeElement.getAttribute('aria-label')).toBe('全プロジェクトのTodo 2件、Review 1件');
+    http.expectOne(url).flush({ count: 2 });
     expect(display()).toContain('Todo 2');
-    expect(display()).toContain('Review 1');
-    expect(display()).not.toContain('Doing');
+    expect(fixture.nativeElement.hidden).toBe(false);
   });
 
-  it('shows Doing and Review even without Todo', () => {
-    http.expectOne(url).flush({ count: 0, doing: 3, review: 2 });
+  it('shows only the Todo count for all projects', () => {
+    http.expectOne(url).flush({ count: 2, doing: 3, review: 1 });
     fixture.detectChanges();
-    const labels = Array.from(fixture.nativeElement.children, (el: Element) => el.textContent);
-    expect(labels).toEqual(['全プロジェクト合計', 'Doing 3', 'Review 2']);
-    expect(display()).not.toContain('Todo');
-    expect(fixture.nativeElement.getAttribute('title')).toBe('全プロジェクトのDoing 3件、Review 2件');
+    expect(names()).toEqual(Array(2).fill('全プロジェクトのTodo 2件'));
+    const parts = Array.from(fixture.nativeElement.children, (el: Element) => el.textContent);
+    expect(parts).toEqual(['全プロジェクト', 'Todo 2']);
+    expect(display()).not.toMatch(/合計|Doing|Review/);
+  });
+
+  it('stays hidden without Todo even when Doing or Review has items', () => {
+    http.expectOne(url).flush({ count: 0, doing: 3, review: 2 });
+    expect(display()).toBe('');
+    expect(fixture.nativeElement.hidden).toBe(true);
+    expect(fixture.nativeElement.hasAttribute('aria-label')).toBe(false);
+    expect(fixture.nativeElement.hasAttribute('title')).toBe(false);
   });
 
   it.each(['/api/item-search', '/api/items/proofread'])('does not refetch after %s', (path) => {
