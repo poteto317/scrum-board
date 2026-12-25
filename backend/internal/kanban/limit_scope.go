@@ -2,7 +2,8 @@ package kanban
 
 import "context"
 
-// Whom the limits of the contents of a project and of the attachments of a person are for.
+// Which projects are not of an admin, and whom the limits of the contents of a project and of the
+// attachments of a person are for.
 
 // limitedCaller answers whether the limits are for the caller of ctx: everyone but admins, jobs included.
 func limitedCaller(ctx context.Context) bool {
@@ -15,9 +16,12 @@ func withoutUser(ctx context.Context) context.Context {
 	return context.WithValue(ctx, currentUserKey, nil)
 }
 
-// limitedProjectSQL is the condition that the project p was created by someone who is not an admin now. A
+// memberCreatedProjectSQL is the condition that the project p was created by someone who is not an admin now. A
 // project without a creator is older than members, when only admins had projects.
-const limitedProjectSQL = `EXISTS (SELECT 1 FROM users creator WHERE creator.id = p.created_by_user_id AND creator.role <> '` + RoleAdmin + `')`
+const memberCreatedProjectSQL = `EXISTS (SELECT 1 FROM users creator WHERE creator.id = p.created_by_user_id AND creator.role <> '` + RoleAdmin + `')`
+
+// limitedProjectSQL is the condition that the limits are for the project p.
+const limitedProjectSQL = memberCreatedProjectSQL
 
 // limitsApply answers whether the limits are for the caller of ctx in the project.
 func limitsApply(ctx context.Context, q backlogRowQuerier, projectID int64) (bool, error) {
