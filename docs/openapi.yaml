@@ -3909,7 +3909,7 @@ paths:
     post:
       summary: PR タイトル一括取得
       operationId: post_api_pr_titles
-      description: ログイン必須。GitHub API は、呼び出し元が閲覧できるアイテムの `prUrls` または履歴 `evidenceUrl` に登録済みの URL に限り利用する。未登録 URL は `owner/repo#n` 形式のフォールバックのみ。
+      description: ログイン必須。GitHub API は、呼び出し元が閲覧できるアイテムの `prUrls` または履歴 `evidenceUrl` に登録済みの URL に限り利用する。未登録 URL は `owner/repo#n` 形式のフォールバックのみ。管理者以外は、GitHub へ取りに行く回数が 1 人 1 時間に 60 回、全員の合計で 1,000 回まで（10 分以内に取ったタイトルを返すだけなら数えない）。超えても 200 で、1 時間以内に確かめたタイトルがあれば返し、無ければフォールバックを返す。
       responses:
         '200':
           description: 成功
@@ -3946,6 +3946,7 @@ paths:
         ログイン必須。リクエストの `urls` 配列は最大 20 件（重複・不正は落とし、残った正規化済み URL ごとにプレビューする）。
         レスポンス `previews` のキーはリクエストの trim 済み URL（フロントの normalize と同形）。成功は `{ "ok": true, "title": "..." }`、失敗は `{ "ok": false }`（title なし）。
         正規化に失敗した URL はキーを作らない。アプリ認証ヘッダは外向き要求に付与しない。
+        管理者以外は、外部へ取りに行く回数が 1 人 1 時間に 60 回まで（10 分以内に取ったタイトルを返すだけなら数えない）。超えても 200 で、1 時間以内に取れたタイトルがあれば返し、無ければ `{ "ok": false }` を返す。
       responses:
         '200':
           description: 成功

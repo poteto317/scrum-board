@@ -140,7 +140,8 @@ Decide on these before opening sign-up; none of them matters while it is off.
 - The limit of 100 MiB per project can be exceeded by moving items, and by different people who upload at the same moment.
 - Items in the trash count until the purge job (`POST /api/trash/purge`) runs; create that job before opening sign-up.
 - A version from before these limits does not apply them; while both versions run, uploads through the two do not wait for each other.
-- Link previews and PR titles have no limit per person. A PR title is not shown once GitHub reports the repository as private; a title seen while it was public can stay for 10 minutes, or an hour while GitHub does not answer.
+- The server fetches at most 60 link titles and 60 PR titles per person and hour, and 1,000 PR titles per hour for all people together. Admins have no limit and do not count toward the total. It counts in memory, per instance and since its start. A few people can use up the shared limit, which leaves the others with `owner/repo#number`; link titles have no shared limit, but at most 8 are fetched at the same time.
+- A PR title is not shown once GitHub reports the repository as private. A title seen while it was public can be shown until an hour after it was last confirmed: the server asks again after 10 minutes, but only when someone needs the title, and that request still gets the old one. So does everyone while GitHub does not answer or the limit is reached.
 - The overall AI usage and the command templates are visible to every user.
 - Recurring rules of a disabled user keep running.
 
