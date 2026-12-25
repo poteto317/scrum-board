@@ -40,6 +40,21 @@ export interface ProjectMember {
   isCreator: boolean;
 }
 
+/** 招待。招待した人には、その名前の人が居るかは分からない */
+export interface ProjectInvitation {
+  id: number;
+  loginName: string;
+  expiresAt: string;
+}
+
+/** 自分に届いた招待 */
+export interface ReceivedInvitation {
+  id: number;
+  projectName: string;
+  invitedBy: { loginName: string; displayName: string };
+  expiresAt: string;
+}
+
 export interface SecurityAuditEvent {
   id: number;
   createdAt: string;

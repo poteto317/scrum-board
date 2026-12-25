@@ -4,6 +4,8 @@ import { EMPTY, of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Api } from './api';
 import { AuthSession } from './auth-session';
+import { UserPublic } from './auth';
+import { ProjectInvitations } from './project-invitations';
 import { ProjectSession } from './project-session';
 import { ProjectsPage } from './projects';
 import { stubDialog } from './test/dialog-stub';
@@ -19,9 +21,11 @@ describe('ProjectsPage', () => {
     vi.restoreAllMocks();
   });
 
-  function setup(extra: Record<string, unknown> = {}) {
+  function setup(extra: Record<string, unknown> = {}, user: UserPublic | null = null) {
     const api = {
       listProjects: vi.fn(() => of({ projects })),
+      listReceivedInvitations: vi.fn(() => of({ invitations: [] })),
+      listProjectInvitations: vi.fn(() => of({ invitations: [] })),
       board: vi.fn(() =>
         of({
           columns: [],
@@ -49,10 +53,13 @@ describe('ProjectsPage', () => {
       imports: [ProjectsPage],
       providers: [provideRouter([]), { provide: Api, useValue: api }],
     });
+    TestBed.inject(AuthSession).user.set(user);
     const session = TestBed.inject(ProjectSession);
     session.projects.set(projects.map((p) => ({ ...p })));
     session.activeId.set(1);
     session.bootstrapped.set(true);
+    TestBed.inject(ProjectInvitations); // App uses it before any page is open
+    TestBed.tick();
     const f = TestBed.createComponent(ProjectsPage);
     f.detectChanges();
     return { f, api, session };
@@ -69,6 +76,49 @@ describe('ProjectsPage', () => {
       restoreDialog();
     }
   }
+
+  const received = {
+    id: 5,
+    projectName: '招待先',
+    invitedBy: { loginName: 'taro', displayName: '太郎' },
+    expiresAt: '2027-01-07T03:00:00Z',
+  };
+
+  it('says who may invite', () => {
+    const { f } = setup();
+    expect(f.nativeElement.querySelector('.page-heading').textContent).toContain(
+      '削除と、参加者の招待・削除は、作成者と管理者だけができます。',
+    );
+  });
+
+  it('reads the invitations when it opens, and moves the focus to its heading after the last', async () => {
+    const listReceivedInvitations = vi
+      .fn()
+      .mockReturnValueOnce(of({ invitations: [received] }))
+      .mockReturnValue(of({ invitations: [] }));
+    const { f } = setup({
+      listReceivedInvitations,
+      acceptInvitation: vi.fn(() => of({ projectId: 9 })),
+    });
+    document.body.append(f.nativeElement);
+    try {
+      expect(listReceivedInvitations).toHaveBeenCalledTimes(1);
+      f.nativeElement.querySelector('[aria-label="「招待先」に参加する"]').click();
+      f.detectChanges();
+      await f.whenStable();
+      expect(document.activeElement).toBe(f.nativeElement.querySelector('h1'));
+      expect(f.nativeElement.textContent).toContain('「招待先」に参加しました。');
+    } finally {
+      f.nativeElement.remove();
+    }
+  });
+
+  it('does not ask for invitations during a trial', () => {
+    const listReceivedInvitations = vi.fn(() => of({ invitations: [] }));
+    const user = { id: 1, trialEndsAt: '2026-12-26T05:05:00Z' } as UserPublic;
+    setup({ listReceivedInvitations }, user);
+    expect(listReceivedInvitations).not.toHaveBeenCalled();
+  });
 
   it('disables delete when only one project remains', () => {
     const { f, session } = setup();
@@ -274,7 +324,6 @@ describe('ProjectsPage', () => {
     ups[1].click();
     expect(api.reorderProjects).toHaveBeenCalledWith([2, 1]);
   });
-
 
   it('keeps the project and shows the server message when delete returns 409', () => {
     const { f, session } = setup({

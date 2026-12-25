@@ -15,6 +15,8 @@ import { Project } from './models';
 import { normalizeRepositoryUrlInput } from './project-repository-url';
 import { ProjectMembers } from './project-members';
 import { ProjectSession } from './project-session';
+import { ReceivedInvitations } from './received-invitations';
+import { Trial } from './trial';
 
 @Component({
   selector: 'app-projects',
@@ -23,6 +25,7 @@ import { ProjectSession } from './project-session';
     ReactiveFormsModule,
     Modal,
     ProjectMembers,
+    ReceivedInvitations,
     CdkDropList,
     CdkDrag,
     CdkDragHandle,
@@ -33,6 +36,7 @@ import { ProjectSession } from './project-session';
 })
 export class ProjectsPage {
   readonly projectSession = inject(ProjectSession);
+  protected readonly trial = inject(Trial);
 
   readonly modalOpen = signal(false);
   readonly formError = signal('');

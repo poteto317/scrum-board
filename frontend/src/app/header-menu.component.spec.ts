@@ -31,6 +31,7 @@ describe('HeaderMenu component', () => {
       me: vi.fn(() =>
         of({ id: 1, loginName: 'admin', displayName: 'admin', role: 'admin', disabled: false }),
       ),
+      listReceivedInvitations: vi.fn(() => of({ invitations: [] })),
       listProjects: vi.fn(() => of({ projects: [{ id: 1, name: 'P', position: 0 }] })),
       board: vi.fn(() =>
         of({ columns: [], items: [], settings: { cardLayout: 'pack', activeProjectId: 1 } }),

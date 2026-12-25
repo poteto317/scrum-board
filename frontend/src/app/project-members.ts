@@ -17,12 +17,13 @@ import { errorMessage } from './api-error';
 import { AuthSession } from './auth-session';
 import { Project, ProjectMember } from './models';
 import { ProjectSession } from './project-session';
+import { SentInvitations } from './sent-invitations';
 import { Trial } from './trial';
 
-/** The members of one project: the list, adding and removing for those who may, and leaving. */
+/** The members of one project: the list, adding for admins, removing for those who may, and leaving. */
 @Component({
   selector: 'app-project-members',
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, SentInvitations],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (error()) {
@@ -60,7 +61,7 @@ import { Trial } from './trial';
     } @else {
       <button type="button" class="secondary" (click)="load()">再読み込み</button>
     }
-    @if (project().canManage && !trial.active()) {
+    @if (project().canManage && auth.isAdmin()) {
       <form (submit)="$event.preventDefault(); add()">
         <label [attr.for]="inputId()">追加する人のログイン名</label>
         <div class="row">
@@ -77,6 +78,13 @@ import { Trial } from './trial';
       </form>
     }
     <p class="note" role="status">{{ notice() }}</p>
+    @if (project().canManage && !trial.active()) {
+      <app-sent-invitations
+        [project]="project()"
+        (changed)="reload$.next()"
+        (emptied)="focusList()"
+      />
+    }
   `,
   styles: `
     :host {
@@ -130,6 +138,7 @@ export class ProjectMembers {
   /** The user left and cannot see the project any more, so this component is about to go away. */
   readonly left = output<void>();
   private readonly listElement = viewChild<ElementRef<HTMLElement>>('list');
+  private readonly sent = viewChild(SentInvitations);
 
   readonly members = signal<ProjectMember[] | null>(null);
   readonly loading = signal(false);
@@ -141,7 +150,7 @@ export class ProjectMembers {
     () => this.saving() || this.session.mutating() || this.session.switching(),
   );
   protected readonly inputId = computed(() => `project-member-${this.project().id}`);
-  private readonly reload$ = new Subject<void>();
+  protected readonly reload$ = new Subject<void>();
   private readonly projectId = computed(() => this.project().id);
 
   constructor() {
@@ -211,7 +220,7 @@ export class ProjectMembers {
     const stays = this.auth.isAdmin();
     const consequence = stays
       ? ''
-      : 'このプロジェクトは開けなくなり、戻るには作成者か管理者に追加してもらう必要があります。';
+      : 'このプロジェクトは開けなくなり、戻るには、もう一度招待してもらう必要があります。';
     if (!window.confirm(`「${name}」から抜けますか？${consequence}`)) return;
     this.save(
       this.session.leave(this.projectId(), member.id),
@@ -225,12 +234,13 @@ export class ProjectMembers {
   }
 
   /** The button that was pressed goes away with its row, and would take the focus with it. */
-  private focusList(): void {
+  protected focusList(): void {
     this.listElement()?.nativeElement.focus();
   }
 
   /**
-   * Runs one change, then reads the list again: other people may have changed it too.
+   * Runs one change, then reads the list again: other people may have changed it too. The server deletes
+   * the invitations of whoever is added or removed, so those are read again as well.
    * gone runs instead of done when someone else was faster, and the row is about to go away.
    */
   private save<T>(
@@ -245,7 +255,9 @@ export class ProjectMembers {
       .pipe(
         tap((result) => {
           done(result);
-          if (reload) this.load();
+          if (!reload) return;
+          this.load();
+          this.sent()?.load();
         }),
         finalize(() => this.saving.set(false)),
       )
@@ -256,6 +268,7 @@ export class ProjectMembers {
           if (e.status === 404) {
             gone();
             this.reload$.next();
+            this.sent()?.load();
             this.session.recheck();
           }
         },

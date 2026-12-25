@@ -74,6 +74,12 @@ export class Api {
   readonly listProjectMembers = this.boardArea.listProjectMembers;
   readonly addProjectMember = this.boardArea.addProjectMember;
   readonly removeProjectMember = this.boardArea.removeProjectMember;
+  readonly listProjectInvitations = this.boardArea.listProjectInvitations;
+  readonly inviteToProject = this.boardArea.inviteToProject;
+  readonly cancelProjectInvitation = this.boardArea.cancelProjectInvitation;
+  readonly listReceivedInvitations = this.boardArea.listReceivedInvitations;
+  readonly acceptInvitation = this.boardArea.acceptInvitation;
+  readonly declineInvitation = this.boardArea.declineInvitation;
   readonly createColumn = this.boardArea.createColumn;
   readonly reorderColumns = this.boardArea.reorderColumns;
   readonly reorderItems = this.boardArea.reorderItems;
