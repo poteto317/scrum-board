@@ -15,14 +15,19 @@ describe('project-ai-chat-copy', () => {
   });
 
   it('tells why a new Todo was not proofread', () => {
-    const limited = { proofreadFailed: true, proofreadLimited: true };
+    const limited = { proofreadFailed: true, proofreadLimit: 'own' as const };
     expect(todoCreatedMessage(3, limited)).toBe(
       '今日のAIでの校正の上限に達したため、原文でTodo #3 を作成しました。',
     );
     expect(todoCreatedMessage(3, limited, true)).toBe(
       'お試しで使えるAIの回数を使い切ったため、原文でTodo #3 を作成しました。',
     );
-    expect(todoCreatedMessage(3, { proofreadFailed: false, proofreadLimited: false }, true)).toBe(
+    for (const trial of [false, true]) {
+      expect(
+        todoCreatedMessage(3, { proofreadFailed: true, proofreadLimit: 'shared' }, trial),
+      ).toBe('会員登録した人とお試しの、今日の合計の上限に達したため、原文でTodo #3 を作成しました。');
+    }
+    expect(todoCreatedMessage(3, { proofreadFailed: false, proofreadLimit: null }, true)).toBe(
       'Todo #3 を作成しました。',
     );
   });

@@ -402,6 +402,11 @@
             <p><strong>{{ lowRemainingMessage }}</strong></p>
           </div>
         }
+        @if (selfSignUpDailyNotice()) {
+          <div class="low-remaining self-signup-notice" role="status">
+            <p><strong>{{ selfSignUpDailyNotice() }}</strong></p>
+          </div>
+        }
         <dl class="usage-grid">
           <div>
             <dt>残り</dt>
@@ -419,6 +424,12 @@
             <dt>期間</dt>
             <dd>{{ displayPeriod(c) }}</dd>
           </div>
+          @if (c.selfSignUpDaily; as daily) {
+            <div class="self-signup-daily">
+              <dt>{{ selfSignUpDailyLabel }}</dt>
+              <dd>{{ daily.used }} / {{ daily.limit }} 件</dd>
+            </div>
+          }
         </dl>
         <p class="approximate-note">{{ approximateNote }}</p>
 

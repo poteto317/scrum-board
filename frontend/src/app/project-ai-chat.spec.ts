@@ -3733,6 +3733,26 @@ describe('今日の残り件数', () => {
     expect(text(f)).not.toContain('タイトルと説明をAIで校正します');
   });
 
+  it('会員登録した人とお試しの合計の上限に達したら、残りの代わりに伝え、校正の案内を出さない', () => {
+    const base = withDaily(17, 5).daily!;
+    const shared = (daily: Partial<AICredits['daily']>): AICredits => ({
+      ...okCredits,
+      daily: { ...base, sharedUsedUp: true, ...daily },
+    });
+    const { f, c } = setup({ getAICredits: vi.fn(() => of(shared({}))) });
+    const reached = '今日は、会員登録した人とお試しの合計の上限に達しました。';
+    expect(daily(f)?.textContent).toBe(
+      `AIに聞く: ${reached}12月25日0時（日本時間）から、また使えます。`,
+    );
+    todoToggle(f).click();
+    for (const credits of [shared({}), shared({ chat: null, format: null })]) {
+      c.credits.set(credits);
+      f.detectChanges();
+      expect(daily(f)?.textContent).toBe(`AIでの校正: ${reached}原文のまま作成します。`);
+      expect(text(f)).not.toContain('タイトルと説明をAIで校正します');
+    }
+  });
+
   it.each([
     ['上限の無い人', () => of({ ...okCredits, daily: null })],
     ['前の版の応答', () => of(okCredits)],
@@ -3868,6 +3888,16 @@ describe('今日の残り件数', () => {
     c.send();
     expect(postProjectAIChat).toHaveBeenCalledTimes(2);
     expect(postProjectAIChat.mock.calls[1]).toEqual(postProjectAIChat.mock.calls[0]);
+  });
+
+  it('会員登録した人とお試しの合計の上限で断られた文も戻す', () => {
+    const error = { code: 'ai_shared_daily_limit', message: '合計の上限です。' };
+    const { f, c } = setup({ postProjectAIChat: vi.fn(() => throwError(() => ({ status: 429, error }))) });
+    c.draft.set('質問');
+    c.send();
+    f.detectChanges();
+    expect(c.draft()).toBe('質問');
+    expect(errorOf(f)).toBe('合計の上限です。');
   });
 
   it('編集の再送信が断られたら、編集中に戻る', () => {

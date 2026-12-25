@@ -37,7 +37,7 @@ import { AuthSession } from './auth-session';
 import { ProjectSession } from './project-session';
 import { blockedReason, isComposeBlocked, isLowRemaining } from './ai-credits-state';
 import { TRIAL_NO_FILES, Trial } from './trial';
-import { dailyQuotaMessage, isDailyLimitError, isDailyQuotaUsedUp } from './ai-daily-quota';
+import { dailyLimitOf, dailyQuotaMessage, isDailyQuotaUsedUp } from './ai-daily-quota';
 import { AI_LOW_REMAINING_MESSAGE } from './ai-unavailable-copy';
 import {
   isAiChatAttachableType,
@@ -1028,7 +1028,7 @@ export class ProjectAiChat implements OnChanges {
             this.restorePreStreamMessages();
             this.onSendFailed(job.sentTo, err);
             this.loadCredits(scope, { keep: true });
-            if (isDailyLimitError(err) && sameConversation(job.sentTo, this.conversationId())) {
+            if (dailyLimitOf(err) && sameConversation(job.sentTo, this.conversationId())) {
               this.restoreRefused(job);
               return;
             }
