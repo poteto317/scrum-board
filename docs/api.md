@@ -38,7 +38,7 @@
 - お試しの利用者だけ、`GET /api/auth/me` とログインの応答に `trialEndsAt`（消える時刻）が付きます。
 - 参加者の変更、API キー、外部アカウントの連携、パスワードの変更、添付と画像の追加、`GET /api/ai/usage`、アイテムのコマンドのテンプレートの選択は、403（`trial_forbidden`）です。リンクと PR のタイトルは外部へ取りに行かず、共通のコマンドのテンプレートは空で返します。
 - 変更（`GET` と `HEAD` 以外）は 500 回までです。超えると 429（`trial_write_limit`）です。ログアウト、アイテムの検索、リンクと PR のタイトルの問い合わせは数えません。
-- AI は、「AIに聞く」と、校正・AI での起票を合わせて 3 回までです。超えると 429（`ai_daily_limit`）です。日が変わっても戻らないので、`GET /api/ai/credits` の `daily.resetAt` は空文字です。
+- AI は、「AIに聞く」と、校正・AI での起票を合わせて 3 回までです。超えると 429（`ai_daily_limit`）です。日が変わっても戻らないので、`GET /api/ai/credits` の `daily.resetAt` は空文字です。会員登録した人とお試しの人の合計の上限（既定は 1 日 200 件）に達したときも 429（`ai_shared_daily_limit`）です。
 - 定期ルールと毎週のスプリントは設定できますが、定期ジョブはお試しのプロジェクトを飛ばします。
 - お試しの利用者とそのプロジェクトは、管理者の一覧や検索に出ません。
 - `POST /api/trials/purge`（定期ジョブ）は、期限を過ぎたお試しを消し、`{"purged": 件数}` を返します。お試しが無効なときは、期限を待たずにすべて消します。
@@ -80,7 +80,7 @@
 
 ## プロジェクトの AI チャット
 
-`POST /api/projects/{id}/ai-chat` に `{"message": "...", "focusItemNumber": 12}`（`focusItemNumber` は任意）を送ると、AI がそのプロジェクトのアイテムを検索して答えます。AI が読めるのは、呼び出したユーザーが閲覧できるアイテムだけです（ゴミ箱は対象外）。サーバ上ではアイテムを直接書き換えません（書き換えは「提案」として返します。下記。フロントは `item_create` と `status_change`（横断検索オンの回答を除く）を応答直後に適用し、他 kind は利用者が画面で適用するまで反映しません）。回答までに数十秒かかることがあります（このリクエストだけ、制限時間は 50 秒）。`ANTHROPIC_API_KEY` と `OPENAI_API_KEY` がどちらも未設定なら `POST` は 503 です。1 人 1 日の上限（既定 20 件。アイテムのチャットと合計。管理者は対象外）に達すると 429（`code: ai_daily_limit`）です。残りは `GET /api/ai/credits` の `daily` で分かります。詳しくは [ai-ops-limits.md](ai-ops-limits.md)。
+`POST /api/projects/{id}/ai-chat` に `{"message": "...", "focusItemNumber": 12}`（`focusItemNumber` は任意）を送ると、AI がそのプロジェクトのアイテムを検索して答えます。AI が読めるのは、呼び出したユーザーが閲覧できるアイテムだけです（ゴミ箱は対象外）。サーバ上ではアイテムを直接書き換えません（書き換えは「提案」として返します。下記。フロントは `item_create` と `status_change`（横断検索オンの回答を除く）を応答直後に適用し、他 kind は利用者が画面で適用するまで反映しません）。回答までに数十秒かかることがあります（このリクエストだけ、制限時間は 50 秒）。`ANTHROPIC_API_KEY` と `OPENAI_API_KEY` がどちらも未設定なら `POST` は 503 です。1 人 1 日の上限（既定 20 件。アイテムのチャットと合計。管理者は対象外）に達すると 429（`code: ai_daily_limit`）です。会員登録した人とお試しの人には、全員の合計の上限（既定 1 日 200 件。校正と AI での起票も数えます）もあり、達すると 429（`code: ai_shared_daily_limit`）です。残りは `GET /api/ai/credits` の `daily` で分かります。合計の上限は、達したかどうか（`daily.sharedUsedUp`）だけが分かり、件数は管理者だけが `selfSignUpDaily` で見られます。詳しくは [ai-ops-limits.md](ai-ops-limits.md)。
 
 答える AI は、本文の `"provider": "claude"` か `"provider": "openai"` で選べます。選べるものは `GET /api/ai/credits` の `chatModels`（`[{"provider": "claude", "model": "claude-haiku-5-5"}, …]`）で分かり、付けなければ先頭のもの（Claude の鍵があれば Claude）が答えます。鍵の無いものを選ぶと 503（`code: ai_not_configured`）で、ほかの AI には送りません。`openai` を選ぶと、質問、会話のやりとり、画像、答えるために読んだアイテムの内容が OpenAI へ送られます。1 日の件数と利用上限は、どちらを選んでも共通です。校正・AI での起票・アイテム単位のチャットは Claude だけです（校正と起票が使えるかは `formatConfigured`）。
 
