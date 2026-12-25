@@ -11,7 +11,9 @@ func (m *memoryRepo) limitsApply(ctx context.Context, projectID int64) bool {
 	return limitedCaller(ctx) && m.limitedProject(projectID)
 }
 
-func (m *memoryRepo) limitedProject(id int64) bool {
+func (m *memoryRepo) limitedProject(id int64) bool { return m.memberCreatedProject(id) }
+
+func (m *memoryRepo) memberCreatedProject(id int64) bool {
 	return slices.ContainsFunc(m.projects, func(p Project) bool {
 		return p.ID == id && p.CreatedByUserID != nil && slices.ContainsFunc(m.users, func(u User) bool {
 			return u.ID == *p.CreatedByUserID && u.Role != RoleAdmin
