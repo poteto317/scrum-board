@@ -495,6 +495,9 @@ func (m *memoryRepo) CreateItem(ctx context.Context, in ItemInput) (Item, error)
 	if !m.validColumn(projectID, in.ColumnID) {
 		return Item{}, ErrColumn
 	}
+	if err := m.checkItemRoom(ctx, projectID); err != nil {
+		return Item{}, err
+	}
 	urls := append([]string(nil), in.PRURLs...)
 	if urls == nil {
 		urls = []string{}
@@ -577,6 +580,9 @@ func (m *memoryRepo) UpdateItem(ctx context.Context, id int64, p ItemPatch) (Ite
 		}
 	}
 	if destProject != sourceProject {
+		if err := m.checkItemRoom(ctx, destProject); err != nil {
+			return Item{}, err
+		}
 		c.ProjectID = destProject
 		c.Number = m.nextItemNumber(destProject)
 		c.ColumnID = destColumn

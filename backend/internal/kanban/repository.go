@@ -372,6 +372,9 @@ func createItemInTx(ctx context.Context, tx *sql.Tx, in ItemInput) (Item, error)
 	if err != nil {
 		return Item{}, err
 	}
+	if err := checkItemRoom(ctx, tx, projectID); err != nil {
+		return Item{}, err
+	}
 	number, err := lockNextNumber(ctx, tx, projectID)
 	if err != nil {
 		return Item{}, err
@@ -502,6 +505,9 @@ func (r MySQLRepository) UpdateItem(ctx context.Context, id int64, p ItemPatch) 
 		}
 		if *p.ProjectID <= 0 || !projectIDExists(projects, *p.ProjectID) {
 			return Item{}, ErrProject
+		}
+		if err := checkItemRoom(ctx, tx, *p.ProjectID); err != nil {
+			return Item{}, err
 		}
 		c.ProjectID = *p.ProjectID
 		projectChanged = true

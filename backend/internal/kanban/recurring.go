@@ -270,6 +270,9 @@ func (r MySQLRepository) CreateRecurringRule(ctx context.Context, projectID int6
 	if _, err = columnsOf(cols, projectID).byID(fields.ColumnID); err != nil {
 		return RecurringRule{}, err
 	}
+	if err := checkRecurringRuleRoom(ctx, tx, projectID); err != nil {
+		return RecurringRule{}, err
+	}
 	res, err := tx.ExecContext(ctx, `
 INSERT INTO recurring_rules(project_id, name, title, description, cron, timezone, column_id, enabled, interval_weeks, interval_start)
 VALUES(?,?,?,?,?,?,?,?,?,?)`, projectID, fields.Name, fields.Title, fields.Description, fields.Cron, fields.Timezone, fields.ColumnID, *fields.Enabled,

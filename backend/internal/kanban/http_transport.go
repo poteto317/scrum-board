@@ -69,6 +69,10 @@ func fail(w http.ResponseWriter, err error) {
 		reply(w, 409, map[string]string{"message": "バックログの構成が変更されています。最新を読み込んでからやり直してください。"})
 	case errors.Is(err, ErrProjectLimit):
 		replyCode(w, 409, "project_limit", msgProjectLimit)
+	case errors.Is(err, ErrItemLimit):
+		replyCode(w, 409, "item_limit", msgItemLimit)
+	case errors.Is(err, ErrRecurringRuleLimit):
+		replyCode(w, 409, "recurring_rule_limit", msgRecurringRuleLimit)
 	case errors.Is(err, ErrProjectConflict):
 		reply(w, 409, map[string]string{"message": "アイテムまたはスプリントがあるプロジェクト、または最後のプロジェクトは削除できません。"})
 	case errors.Is(err, ErrProjectMismatch):
