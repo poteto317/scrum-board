@@ -2083,7 +2083,8 @@ func (m *memoryRepo) AppendAITurn(_ context.Context, itemID int64, userBody, ass
 	m.aiMessages[uid] = AIMessage{ID: uid, ItemID: itemID, Role: AIRoleUser, Body: userBody, CreatedAt: now}
 	aid := m.nextAIMessageID
 	m.nextAIMessageID++
-	asst := AIMessage{ID: aid, ItemID: itemID, Role: AIRoleAssistant, Body: assistantBody, CreatedAt: now.Add(time.Nanosecond)}
+	// Equal timestamps use insertion IDs, even when consecutive turns share a clock tick.
+	asst := AIMessage{ID: aid, ItemID: itemID, Role: AIRoleAssistant, Body: assistantBody, CreatedAt: now}
 	if inTok > 0 {
 		v := int(inTok)
 		asst.InputTokens = &v
