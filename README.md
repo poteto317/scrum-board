@@ -289,7 +289,7 @@ node scripts/upload-coverage-record.mjs \
   --note "local kanban cover"
 ```
 
-環境変数: `SCRUM_BOARD_BASE_URL`、`SCRUM_BOARD_LOGIN_NAME`、`SCRUM_BOARD_LOGIN_PASSWORD`、`COVERAGE_PROJECT_ID`。GitHub Actions は `.github/workflows/coverage-upload.yml`（ステップ内で env が揃っているときだけ upload。未設定は skip）。詳細は `node scripts/upload-coverage-record.mjs --help`。
+環境変数: `SCRUM_BOARD_BASE_URL`、`SCRUM_BOARD_LOGIN_NAME`、`SCRUM_BOARD_LOGIN_PASSWORD`、`COVERAGE_PROJECT_ID`。GitHub Actions では `.github/workflows/coverage-upload.yml` が記録します（今は Actions を無効にしているので動きません。ステップ内で env が揃っているときだけ upload。未設定は skip）。詳細は `node scripts/upload-coverage-record.mjs --help`。
 
 ## コード行数の記録
 
@@ -303,7 +303,7 @@ node scripts/upload-code-lines-record.mjs --dry-run --dir /path/to/repository
 node scripts/upload-code-lines-record.mjs --dir /path/to/repository --project-id 1
 ```
 
-環境変数: `SCRUM_BOARD_BASE_URL`、`SCRUM_BOARD_LOGIN_NAME`、`SCRUM_BOARD_LOGIN_PASSWORD`、`CODE_LINES_PROJECT_ID`。このリポジトリは `.github/workflows/code-lines-upload.yml` で `main` への push ごとに記録します（プロジェクト ID は `CODE_LINES_PROJECT_ID`、無ければ `COVERAGE_PROJECT_ID`。未設定は skip）。対象の拡張子と除外、テストコードの判定は `scripts/count-code-lines.mjs` を参照してください。
+環境変数: `SCRUM_BOARD_BASE_URL`、`SCRUM_BOARD_LOGIN_NAME`、`SCRUM_BOARD_LOGIN_PASSWORD`、`CODE_LINES_PROJECT_ID`。このリポジトリの `.github/workflows/code-lines-upload.yml` は `main` への push ごとに記録しますが、今は Actions を無効にしているので動きません（プロジェクト ID は `CODE_LINES_PROJECT_ID`、無ければ `COVERAGE_PROJECT_ID`。未設定は skip）。対象の拡張子と除外、テストコードの判定は `scripts/count-code-lines.mjs` を参照してください。
 
 ## パフォーマンス計測記録のアップロード
 
@@ -340,6 +340,25 @@ docker compose -p scrumboard-smoke down -v
 ```
 
 `-p scrumboard-smoke` のスタックは専用のデータボリュームを持つため、`down -v` は使い捨て側だけを削除します。`-p` を付け忘れると普段使いのデータボリュームを削除するので、必ず付けてください。初期サンプルアイテムを削除・移動した状態などでは、初期サンプルを前提とする検査に注意してください。
+
+### マージの前の検査
+
+脆弱性（`govulncheck`、`npm audit`）、秘密情報（`gitleaks`）、デプロイの設定の検査です。GitHub Actions を無効にしているため、`dependency-vuln` と `secret-scan` のワークフローの代わりに、main に入れる前に手元で実行します。Git と Docker が必要で、数分かかります。
+
+```sh
+git fetch origin && git rebase origin/main
+./scripts/security-checks.sh
+```
+
+検査するのはコミット済みの内容（`HEAD`）と、その履歴です。Dependabot やほかの人の PR は、手元に取り出さずに、main で番号を指定して検査します。main より古い PR は断られるので、先に rebase します（Dependabot は、PR に `@dependabot rebase` と書く）。
+
+```sh
+git switch main && git pull
+git fetch origin pull/<番号>/head
+./scripts/security-checks.sh FETCH_HEAD
+```
+
+コミットの中身は、認証情報を渡さない使い捨てのコンテナの中だけで動かします。`gitleaks` が誤って見つけたものは、本物の秘密情報ではないことを確かめてから、表示された `Fingerprint` の先頭のコミットの番号を除いた形（`ファイル:ルール:行`）で `.gitleaksignore` に書きます（番号は、マージの rebase で変わるため）。使うのは、実行する側の `.gitleaksignore` です。
 
 ## 今後の拡張とMVPの範囲
 
@@ -618,7 +637,7 @@ export PUBLIC_ORIGIN="$SERVICE_URL"
 ./scripts/ensure-recurring-run-scheduler.sh
 ```
 
-**イメージタグとハードニング:** `deploy/Dockerfile` のベースイメージは digest 固定、API プロセスはコンテナ内の非 root ユーザーで起動します。`deploy-gcp.sh` は **クリーンな git 作業ツリー** 上で `git rev-parse HEAD` を Artifact Registry のタグにし、Cloud Run デプロイもその **SHA タグ** を参照します（`:latest` は併記 push のみ）。デプロイ／nginx／ルート `.dockerignore`／Actions ピン／stylesheet onload／GCP_PROJECT フォールバック／任意の AI の鍵の SM／添付バケットを直す前後で `./scripts/check-deploy-image-hardening.sh`・`./scripts/check-nginx-tls-headers.sh`・`./scripts/check-nginx-gzip.sh`・`./scripts/check-nginx-cache.sh`・`./scripts/check-nginx-real-ip.sh`・`./scripts/check-nginx-body-limit.sh`・`./scripts/check-root-dockerignore.sh`・`./scripts/check-workflow-action-pins.sh`・`./scripts/check-no-deferred-stylesheet-onload.sh`・`./scripts/check-no-gcp-project-fallback.sh`・`./scripts/check-deploy-anthropic-optional.sh`・`./scripts/check-deploy-attachment-bucket.sh` を実行してください（`secret-scan` workflow の `deploy-guards` job でも同セット＋該当 `--selftest` を実行。gzip は `./scripts/check-nginx-gzip.sh --selftest`、キャッシュ指定は `./scripts/check-nginx-cache.sh --selftest`、接続元 IP の復元は `./scripts/check-nginx-real-ip.sh --selftest`、本文の上限は `./scripts/check-nginx-body-limit.sh --selftest`、Anthropic 任意マウントは `./scripts/check-deploy-anthropic-optional.sh --selftest` も）。ロールバックは過去のコミット SHA タグを `--image` に指定して再デプロイします。
+**イメージタグとハードニング:** `deploy/Dockerfile` のベースイメージは digest 固定、API プロセスはコンテナ内の非 root ユーザーで起動します。`deploy-gcp.sh` は **クリーンな git 作業ツリー** 上で `git rev-parse HEAD` を Artifact Registry のタグにし、Cloud Run デプロイもその **SHA タグ** を参照します（`:latest` は併記 push のみ）。デプロイ／nginx／ルート `.dockerignore`／Actions ピン／stylesheet onload／GCP_PROJECT フォールバック／任意の AI の鍵の SM／添付バケットを直す前後で `./scripts/deploy-guards.sh`（`scripts/check-*.sh` の全部と、その `--selftest`。`envsubst` が必要）を実行してください。1 つだけなら、そのスクリプトを直接実行します。ロールバックは過去のコミット SHA タグを `--image` に指定して再デプロイします。
 
 **`PUBLIC_ORIGIN`:** entrypoint は `http://` / `https://` 必須（`placeholder.invalid` は拒否）。未指定時は一時値 `https://example.com` で起動し、`deploy-gcp.sh` がデプロイ後にサービス URL へ自動更新します。リンクコピーと `rewrite-origins` の置換先はこの値と一致させます。
 
