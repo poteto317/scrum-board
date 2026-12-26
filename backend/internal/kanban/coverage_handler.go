@@ -68,8 +68,8 @@ func (h coverageHandler) getCoverageRecord(w http.ResponseWriter, r *http.Reques
 
 // coverageCreateMaxBodyBytes fits the largest valid create body: maxCoveragePackageCount lines whose
 // maxCoveragePackageName-rune names are fully \u-escaped surrogate pairs (12 bytes a rune, about 1.2 MB)
-// plus the other fields. Revisit it when either limit changes. The proxies allow 6 MB
-// (frontend/nginx.conf, deploy/nginx.conf).
+// plus the other fields. Revisit it when either limit changes. The proxies allow exactly
+// this much (client_max_body_size 2m in frontend/nginx.conf and deploy/nginx.conf): raise both together.
 const coverageCreateMaxBodyBytes = 2 << 20
 
 func (h coverageHandler) createCoverageRecord(w http.ResponseWriter, r *http.Request) {
