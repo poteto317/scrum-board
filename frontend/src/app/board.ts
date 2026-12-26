@@ -82,6 +82,7 @@ import {
 } from './list-scroll-session';
 import {
   appliedListFilter,
+  columnItemFilterActive,
   itemMatchesFilter,
   listFilterActive,
   visibleBoardColumns,
@@ -262,6 +263,9 @@ export class Board implements OnInit {
       this.labelsSession.knownLabelIds(),
     ),
   );
+  private readonly itemFilterActive = computed(() =>
+    columnItemFilterActive(this.appliedFilter(), this.labelsSession.knownLabelIds()),
+  );
   readonly canReorderItems = computed(
     () =>
       !this.loading() &&
@@ -272,7 +276,7 @@ export class Board implements OnInit {
       !this.projectSession.switching() &&
       this.modal() === null &&
       !this.managingLabels() &&
-      !this.filterActive(),
+      !this.itemFilterActive(),
   );
   readonly cardLayout = computed(() =>
     this.data().settings.cardLayout === 'free' ? 'free' : 'pack',
@@ -932,6 +936,10 @@ export class Board implements OnInit {
     if (!this.canReorderItems()) return;
     const previousColumnId = columnIdFromDropListId(event.previousContainer.id);
     if (previousColumnId === null) return;
+    const visible = this.visibleColumns();
+    if (!visible.some((c) => c.id === previousColumnId) || !visible.some((c) => c.id === columnId)) {
+      return;
+    }
     // CDK's indexes refer to the list as it was when the drag began; if the card there is not the dragged one, the
     // list changed underneath the drag and the indexes would move some other card.
     const dragged = event.item.data as Item | undefined;
