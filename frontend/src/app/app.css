@@ -73,6 +73,15 @@
 .app-body.ai-chat-dock-open .app-main {
   padding-right: var(--ai-chat-dock-width);
 }
+/* The dock takes up to the full width: room for it, or a page that overflows, would push it off the edge. */
+@media (max-width: 639px) {
+  .app-body.ai-chat-dock-open {
+    overflow-x: clip;
+  }
+  .app-body.ai-chat-dock-open .app-main {
+    padding-right: 0;
+  }
+}
 .app-sidebar {
   position: relative;
   width: var(--app-sidebar-width, 220px);

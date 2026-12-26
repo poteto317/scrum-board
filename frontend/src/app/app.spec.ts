@@ -9,6 +9,7 @@ import { resolveProjectUrl } from './project-url-resolve';
 import { ProjectUrlSerializer } from './project-url-serializer';
 import { of, Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AI_CHAT_DOCK_MOBILE_MEDIA_QUERY } from './ai-chat-dock-width-prefs';
 import { Api } from './api';
 import { App } from './app';
 import { FavoritesSession } from './favorites-session';
@@ -19,6 +20,7 @@ import {
   SIDEBAR_WIDTH_CSS_VAR,
   SIDEBAR_WIDTH_PX_KEY,
 } from './sidebar-width-prefs';
+import { componentCss } from './test/component-css';
 
 @Component({ standalone: true, template: '' })
 class SpecStubPage {}
@@ -111,6 +113,36 @@ describe('App header and sidebar', () => {
   it('mounts a single back-to-top button host inside the app chrome', () => {
     const { f } = setup();
     expect(f.nativeElement.querySelectorAll('app-back-to-top').length).toBe(1);
+  });
+
+  it('marks the body only while the AI chat dock is open', async () => {
+    const { f } = setup();
+    await f.whenStable();
+    f.detectChanges();
+    const body = f.nativeElement.querySelector('.app-body') as HTMLElement;
+    const click = (selector: string) => {
+      (f.nativeElement.querySelector(selector) as HTMLButtonElement).click();
+      f.detectChanges();
+    };
+    expect(body.classList).not.toContain('ai-chat-dock-open');
+    click('.ai-chat-fab-entry');
+    expect(body.classList).toContain('ai-chat-dock-open');
+    click('.ai-chat-fab-close');
+    expect(body.classList).not.toContain('ai-chat-dock-open');
+  });
+
+  it('makes room for the open AI chat dock only on wide screens', () => {
+    const { f } = setup();
+    const cascadedValue = componentCss(f.nativeElement.querySelector('.app-body')!);
+    const body = '.app-body.ai-chat-dock-open';
+    const main = `${body} .app-main`;
+    expect(cascadedValue(main, 'padding-right')).toBe('var(--ai-chat-dock-width)');
+    expect(cascadedValue(body, 'overflow-x')).toBe('');
+
+    // The dock takes up to the full width here: a wider page would push it off the right edge.
+    const narrow = AI_CHAT_DOCK_MOBILE_MEDIA_QUERY;
+    expect(cascadedValue(main, 'padding-right', narrow)).toBe('0px');
+    expect(cascadedValue(body, 'overflow-x', narrow)).toBe('clip');
   });
 
   it('shows one shared Todo count immediately before the user info outside login', async () => {
