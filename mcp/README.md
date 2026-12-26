@@ -74,15 +74,15 @@ npm run build
 | `set_active_project` | アクティブプロジェクト切替（API キーの持ち主だけに効く。その人の画面も切り替わる。参加しているプロジェクトだけを指定できる） | **必須** `activeProjectId` |
 | `get_item` | 番号で取得 | **必須** `number`；任意 `projectId` |
 | `create_item` | 作成（列名を `GET /api/board/meta` から id 解決。`projectId` を指定すると、そのプロジェクトの列から選ぶ） | **必須** `title`, `description`, `column`；任意 `projectId`, `assignee` |
-| `update_status` | 列名で移動 | **必須** `number`, `status`；任意 `projectId` |
+| `update_status` | 列名で移動 | **必須** `number`, `status`；**Todo から動かすときは必須** `assignee`（`Cursor` / `Claude` / `Codex` / `Antigravity` のうち自分に当たるもの）；任意 `projectId` |
 | `update_assignee` | 担当者変更（空文字でクリア） | **必須** `number`, `assignee`；任意 `projectId` |
 | `update_item` | フィールド部分更新 | **必須** `number`；任意 `projectId`（**解決用のみ**）とパッチ（`title` / `description` / `dueAt` / `closeReason` / `prUrls`）のうち 1 つ以上 |
 
-`update_item` は get→`number`（と指定時 `projectId`）照合→正の内部 `id` で PATCH→応答の `id`/`number` 再照合します。`projectId` 引数は検索スコープのみ（所属変更は MCP MVP 外）。列移動は `update_status`、担当は `update_assignee` を使います。
+`update_item` は get→`number`（と指定時 `projectId`）照合→正の内部 `id` で PATCH→応答の `id`/`number` 再照合します。`projectId` 引数は検索スコープのみ（所属変更は MCP MVP 外）。列移動は `update_status`、担当だけの変更は `update_assignee` を使います。
 
 `create_item` は、列名を `projectId` のプロジェクトの列から選びます。ビルド済みの `dist` を使っている場合、更新を取り込んだ後に `mcp/` で `npm run build` をやり直してください。列はプロジェクトごとに分かれているため、古い `dist` で繋ぐと、`projectId` を指定しても使用中のプロジェクトの列から選んでしまいます。
 
-失敗時は `isError: true` とし、`HTTP <status>` や `network_error` / `invalid_json` / `identity_mismatch` / `column_not_found` / `no_patch_fields` などの短い固定文のみ返します（秘密・生ボディは出しません）。
+失敗時は `isError: true` とし、`HTTP <status>` や `network_error` / `invalid_json` / `identity_mismatch` / `column_not_found` / `no_patch_fields` などの短い固定文のみ返します（秘密・生ボディは出しません）。`update_status` で必須の `assignee` が無いときは、`assignee_required` と直し方を返します。
 
 ## 不足 API
 

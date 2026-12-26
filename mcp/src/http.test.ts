@@ -26,6 +26,26 @@ describe('createHttpClient', () => {
     }
   });
 
+  const failWith = (body: string, status: number) => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(body, { status })));
+    return createHttpClient({ baseUrl: 'http://x', apiKey: null }).request('PATCH', '/api/x', {});
+  };
+
+  it('maps the assignee_required code of a 400 to a fixed reason without the message', async () => {
+    const res = await failWith('{"code":"assignee_required","message":"secret"}', 400);
+    expect(res).toEqual({ ok: false, status: 400, reason: 'assignee_required' });
+  });
+
+  it.each([
+    ['another code', '{"code":"secret_code","message":"secret"}', 400],
+    ['no code', '{"message":"secret"}', 400],
+    ['not JSON', 'secret', 400],
+    ['null', 'null', 400],
+    ['another status', '{"code":"assignee_required"}', 403],
+  ])('keeps HTTP <status> for %s', async (_name, body, status) => {
+    expect(await failWith(body, status)).toEqual({ ok: false, status, reason: `HTTP ${status}` });
+  });
+
   it('maps network failure to network_error', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('ECONNREFUSED secret'); }));
     const res = await createHttpClient({ baseUrl: 'http://x', apiKey: null })

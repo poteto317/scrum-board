@@ -105,6 +105,33 @@ describe('createToolHandlers', () => {
     );
   });
 
+  it('update_status sends the assignee with the status', async () => {
+    const client = { request: vi.fn(async () => ({ ok: true, status: 200, data: { number: 8 } })) };
+    await createToolHandlers(client as HttpClient).update_status({
+      number: 8,
+      status: 'Doing',
+      assignee: 'Claude',
+    });
+    expect(client.request).toHaveBeenCalledWith('PATCH', '/api/items/by-number/8/status', {
+      status: 'Doing',
+      assignee: 'Claude',
+    });
+  });
+
+  it('update_status tells the agent how to answer assignee_required', async () => {
+    const client = {
+      request: vi.fn(async () => ({ ok: false, status: 400, reason: 'assignee_required' })),
+    };
+    const result = await createToolHandlers(client as HttpClient).update_status({
+      number: 8,
+      status: 'Doing',
+    });
+    expect(result.isError).toBe(true);
+    const { text } = result.content[0];
+    expect(text).toMatch(/^assignee_required: /);
+    for (const name of ['Cursor', 'Claude', 'Codex', 'Antigravity']) expect(text).toContain(name);
+  });
+
   it('update_assignee uses by-number assignee path', async () => {
     const client = {
       request: vi.fn(async () => ({ ok: true, status: 200, data: { number: 8 } })),
