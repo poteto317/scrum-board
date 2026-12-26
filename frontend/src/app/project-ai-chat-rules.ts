@@ -38,14 +38,6 @@ export function commentApplyError(body: string): string {
   return `コメントは${COMMENT_BODY_MAX}文字以内にしてください。長い応答は分割して追加してください。`;
 }
 
-/** 入力欄で送信になるキーか（Shift+Enter は改行、変換の確定の Enter は送らない） */
-export function isSendKey(
-  e: Pick<KeyboardEvent, 'key' | 'shiftKey' | 'isComposing' | 'keyCode'>,
-): boolean {
-  if (e.key !== 'Enter' || e.shiftKey) return false;
-  return !(e.isComposing || e.keyCode === 229);
-}
-
 /** 入力を止めている理由の文言。止めていなければ空文字 */
 export function blockedReasonMessage(reason: BlockedReason | null, isAdmin: boolean): string {
   if (reason === 'unconfigured') return AI_UNCONFIGURED_MESSAGE;
