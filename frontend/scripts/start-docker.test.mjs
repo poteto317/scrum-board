@@ -24,8 +24,8 @@ else if (args[0] === 'ci') {
   fs.mkdirSync('node_modules');
   if (process.env.FAIL_CI) process.exit(7);
   if (process.env.HOLD_CI) {
-    console.log('READY');
     process.on('SIGTERM', () => { fs.writeFileSync('signal', 'SIGTERM'); process.exit(0); });
+    console.log('READY');
     setInterval(() => {}, 1000);
   } else {
     fs.writeFileSync('node_modules/healthy', 'ok');
@@ -33,8 +33,8 @@ else if (args[0] === 'ci') {
   }
 } else if (args[0] === 'run') {
   if (process.env.HOLD_SERVER) {
-    console.log('READY');
     for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => { fs.writeFileSync('signal', signal); process.exit(0); });
+    console.log('READY');
     setInterval(() => {}, 1000);
   } else process.exit(Number(process.env.SERVER_EXIT || 0));
 } else process.exit(9);
