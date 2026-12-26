@@ -71,6 +71,8 @@ func fail(w http.ResponseWriter, err error) {
 		replyCode(w, 409, "project_limit", msgProjectLimit)
 	case errors.Is(err, ErrItemLimit):
 		replyCode(w, 409, "item_limit", msgItemLimit)
+	case errors.Is(err, ErrAPIKeyLimit):
+		replyCode(w, 409, "api_key_limit", msgAPIKeyLimit)
 	case errors.Is(err, ErrRecurringRuleLimit):
 		replyCode(w, 409, "recurring_rule_limit", msgRecurringRuleLimit)
 	case errors.Is(err, ErrProjectConflict):

@@ -1,6 +1,7 @@
 package kanban
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"os"
@@ -317,20 +318,49 @@ func (m *memoryRepo) CreateProjectAPIKey(ctx context.Context, userID, projectID 
 	}
 	return m.createAPIKey(userID, projectID, name)
 }
+
+// makeAPIKeyRoom is lockAPIKeyRoom and pruneRevokedAPIKeys.
+func (m *memoryRepo) makeAPIKeyRoom(userID int64) error {
+	role := ""
+	for _, u := range m.users {
+		if u.ID == userID {
+			role = u.Role
+			break
+		}
+	}
+	if role == "" {
+		return ErrNotFound
+	}
+	active := 0
+	var revoked []APIKey
+	for _, k := range m.apiKeys {
+		switch {
+		case k.UserID != userID:
+		case k.RevokedAt == nil:
+			active++
+		default:
+			revoked = append(revoked, k)
+		}
+	}
+	if err := checkAPIKeyRoom(role, active); err != nil {
+		return err
+	}
+	slices.SortFunc(revoked, func(a, b APIKey) int {
+		return cmp.Or(b.RevokedAt.Compare(*a.RevokedAt), cmp.Compare(b.ID, a.ID))
+	})
+	for _, k := range revoked[min(len(revoked), keptRevokedAPIKeys):] {
+		delete(m.apiKeys, k.ID)
+	}
+	return nil
+}
+
 func (m *memoryRepo) createAPIKey(userID, projectID int64, name string) (APIKeyCreated, error) {
 	name = strings.TrimSpace(name)
 	if err := validateAPIKeyName(name); err != nil {
 		return APIKeyCreated{}, err
 	}
-	found := false
-	for _, u := range m.users {
-		if u.ID == userID {
-			found = true
-			break
-		}
-	}
-	if !found {
-		return APIKeyCreated{}, ErrNotFound
+	if err := m.makeAPIKeyRoom(userID); err != nil {
+		return APIKeyCreated{}, err
 	}
 	plaintext, prefix, err := generateAPIKeyPlaintext(projectID)
 	if err != nil {
