@@ -1286,6 +1286,50 @@ describe('ItemDetail copy command menu and management', () => {
     el.dispatchEvent(new Event('input'));
   };
 
+  // jsdom has no layout, so this only guards the rules; the later rule wins, as in the browser.
+  it('stacks the heading above its buttons on narrow screens and wraps them on wide ones', () => {
+    const { f } = create();
+    const main = f.nativeElement.querySelector('main.detail-page') as HTMLElement;
+    const scope = main.getAttributeNames().find((n) => n.startsWith('_ngcontent-'))!;
+    const rules = Array.from(document.querySelectorAll('style'))
+      .filter((el) => (el.textContent ?? '').includes(`[${scope}]`))
+      .flatMap((el) => Array.from(el.sheet!.cssRules));
+    const cascadedValue = (selector: string, property: string, narrow: boolean) => {
+      const active = rules.flatMap((rule) => {
+        if (!(rule instanceof CSSMediaRule)) return [rule];
+        const applies = narrow && rule.media.mediaText === '(max-width: 750px)';
+        return applies ? Array.from(rule.cssRules) : [];
+      });
+      let value = '';
+      for (const rule of active) {
+        if (!(rule instanceof CSSStyleRule)) continue;
+        const selectors = rule.selectorText.replaceAll(`[${scope}]`, '').split(/\s*,\s*/);
+        if (selectors.includes(selector)) value = rule.style.getPropertyValue(property) || value;
+      }
+      return value;
+    };
+
+    expect(cascadedValue('.detail-heading', 'flex-direction', false)).toBe('');
+    expect(cascadedValue('.detail-heading', 'flex-wrap', false)).toBe('wrap');
+    expect(cascadedValue('.detail-heading-main', 'flex-basis', false)).toBe('230px');
+    expect(cascadedValue('.detail-heading-actions', 'flex-shrink', false)).not.toBe('0');
+    expect(cascadedValue('.detail-heading-actions', 'margin-left', false)).toBe('auto');
+    expect(cascadedValue('.detail-heading-toolbar', 'flex-wrap', false)).toBe('wrap');
+    expect(cascadedValue('.detail-copy-actions', 'flex-wrap', false)).toBe('wrap');
+    expect(cascadedValue('.copy-command', 'position', false)).toBe('relative');
+
+    expect(cascadedValue('.detail-heading', 'flex-direction', true)).toBe('column');
+    expect(cascadedValue('.detail-heading', 'flex-wrap', true)).toBe('nowrap');
+    expect(cascadedValue('.detail-heading', 'align-items', true)).toBe('stretch');
+    expect(cascadedValue('.detail-heading-main', 'flex-basis', true)).toBe('auto');
+    expect(cascadedValue('.detail-heading-actions', 'align-items', true)).toBe('flex-start');
+    expect(cascadedValue('.detail-heading-actions', 'margin-left', true)).toMatch(/^0(px)?$/);
+    // The menu opens from the right end of the whole row, or it would run off the left edge.
+    expect(cascadedValue('.detail-heading-actions', 'position', true)).toBe('relative');
+    expect(cascadedValue('.copy-command', 'position', true)).toBe('static');
+    f.destroy();
+  });
+
   it('copies immediately when only one template is linked without opening the menu', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', {

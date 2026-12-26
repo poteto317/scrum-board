@@ -13,20 +13,25 @@
 }
 .detail-heading {
   display: flex;
-  justify-content: space-between;
   align-items: flex-start;
+  flex-wrap: wrap;
   gap: 16px;
   margin: 36px 0 28px;
+}
+/* Enough for the heading on one line; the buttons move below it when less is left. */
+.detail-heading-main {
+  flex: 1 1 230px;
 }
 .detail-heading-actions {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 6px;
-  flex-shrink: 0;
+  margin-left: auto;
 }
 .detail-heading-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
@@ -379,6 +384,7 @@ h1 {
 }
 .detail-copy-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
@@ -411,6 +417,25 @@ h1 {
 }
 .manage-commands:hover {
   text-decoration: underline;
+}
+@media (max-width: 750px) {
+  .detail-heading {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+  }
+  .detail-heading-main {
+    flex: none;
+  }
+  .detail-heading-actions {
+    position: relative;
+    align-items: flex-start;
+    margin-left: 0;
+  }
+  /* The menu opens from the right end of the row: from its button it would run off the left edge. */
+  .copy-command {
+    position: static;
+  }
 }
 .command-template-list {
   list-style: none;
