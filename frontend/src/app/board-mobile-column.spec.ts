@@ -190,7 +190,7 @@ describe('Board mobile columns', () => {
     const { footer, toggle } = await open(isMobile);
     const all = '列の見出しはドラッグまたは左右矢印キー、アイテム左端のハンドルはドラッグで移動できます。上詰め配置ではハンドルの上下矢印キーでも並べ替えられます。';
     const column = '列は、すべてのステータスを表示しているときに移動できます。';
-    const item = 'アイテム左端のハンドルは、絞り込みをしていないときにドラッグで移動できます。';
+    const item = 'アイテム左端のハンドルは、検索・ラベルで絞り込んでいないときにドラッグで移動できます。';
     expect(footer()).toContain(all);
     expect(footer()).not.toContain(column);
     expect(footer()).not.toContain(item);
@@ -266,17 +266,82 @@ describe('Board mobile columns', () => {
   });
 
   it.each([
-    ['no status', [], true],
-    ['some statuses', [1], false],
-    ['every status', [1, 2, 3], true],
-  ])('mobile: with %s chosen, tells whether the items can move', async (_, statusIds, movable) => {
+    ['no status', []],
+    ['some statuses', [1]],
+    ['two statuses', [1, 2]],
+    ['every status', [1, 2, 3]],
+  ])('mobile: with %s chosen, keeps items movable', async (_, statusIds) => {
     const { board, help } = await open(true, { statusIds });
-    expect(board.canReorderItems()).toBe(movable);
+    expect(board.canReorderItems()).toBe(true);
     expect(help()).toBe(
-      movable
-        ? '左端のハンドルをドラッグして別の位置やステータスへ移動できます。ハンドルで上下矢印キーを押すと列内を移動できます。キーボードだけで別ステータスへ移す場合は、アイテムを開いてステータスを変更してください。'
-        : '保存中や絞り込み中などのため、いまはアイテムを移動できません。',
+      '左端のハンドルをドラッグして別の位置やステータスへ移動できます。ハンドルで上下矢印キーを押すと列内を移動できます。キーボードだけで別ステータスへ移す場合は、アイテムを開いてステータスを変更してください。',
     );
+  });
+
+  it.each([
+    ['search query', { query: 'none' }],
+    ['known label', { labelIds: [7] }],
+  ])('mobile: pauses item moving while filtering by %s', async (_, filter) => {
+    const { board, help } = await open(true, filter);
+    expect(board.canReorderItems()).toBe(false);
+    expect(help()).toBe('保存中や検索・ラベルでの絞り込み中などのため、いまはアイテムを移動できません。');
+    dropOnSecondColumn(board, 0);
+    expect(reorderItems).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['desktop', false],
+    ['mobile', true],
+  ])('%s: allows moving items between visible columns while another status is hidden', async (_, isMobile) => {
+    const { board } = await open(isMobile, { statusIds: [1, 2] });
+    withCardsInSecondColumn(board, 'pack');
+    expect(board.canReorderItems()).toBe(true);
+    expect(board.canReorder()).toBe(false);
+    dropOnSecondColumn(board, 1);
+    expect(reorderItems).toHaveBeenCalledWith([
+      { columnId: 1, itemIds: [] },
+      { columnId: 2, itemIds: [2, 1, 3] },
+    ]);
+  });
+
+  it('desktop: allows moving items between visible columns in free layout while another status is hidden', async () => {
+    const { board } = await open(false, { statusIds: [1, 2] });
+    withCardsInSecondColumn(board, 'free');
+    expect(board.isFreeLayout()).toBe(true);
+    expect(board.canReorderItems()).toBe(true);
+    expect(board.canReorder()).toBe(false);
+    dropOnSecondColumn(board, 0);
+    expect(reorderItems).toHaveBeenCalledWith([
+      { columnId: 1, itemIds: [], offsetYs: [] },
+      { columnId: 2, itemIds: [2, 1, 3], offsetYs: [0, 40, 150] },
+    ]);
+  });
+
+  it('ignores drops when source or target column is hidden', async () => {
+    const { board } = await open(false, { statusIds: [1, 2] });
+    const card1 = board.data().items[0];
+    board.onItemDrop(
+      {
+        previousContainer: { id: 'card-list-1' },
+        container: { id: 'card-list-3' },
+        previousIndex: 0,
+        currentIndex: 0,
+        item: { data: card1 },
+      } as never,
+      3,
+    );
+    expect(reorderItems).not.toHaveBeenCalled();
+    board.onItemDrop(
+      {
+        previousContainer: { id: 'card-list-3' },
+        container: { id: 'card-list-2' },
+        previousIndex: 0,
+        currentIndex: 0,
+        item: { data: card1 },
+      } as never,
+      2,
+    );
+    expect(reorderItems).not.toHaveBeenCalled();
   });
 
   it('mobile: an item can be dropped on another column', async () => {
