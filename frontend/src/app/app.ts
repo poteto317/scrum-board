@@ -30,6 +30,7 @@ import { ItemSearch } from './item-search';
 import { TodoCount } from './todo-count';
 import { isGuestPage } from './guest-page';
 import { InvitationNotice } from './invitation-notice';
+import { NavigationFailure } from './navigation-failure';
 import { ProjectInvitations } from './project-invitations';
 import { ProjectSwitcher } from './project-switcher';
 import { Trial } from './trial';
@@ -47,7 +48,7 @@ import {
 
 @Component({
   selector: 'app-root',
-  imports: [SidebarHistoryMenu, RouterLink, RouterLinkActive, RouterOutlet, HeaderMenu, ProjectSwitcher, ItemSearch, TodoCount, AiChatFab, BackToTop, NoProject, TrialBanner, InvitationNotice],
+  imports: [SidebarHistoryMenu, RouterLink, RouterLinkActive, RouterOutlet, HeaderMenu, ProjectSwitcher, ItemSearch, TodoCount, AiChatFab, BackToTop, NoProject, TrialBanner, InvitationNotice, NavigationFailure],
   templateUrl: './app.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './app.css',
