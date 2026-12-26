@@ -358,3 +358,10 @@
 - `deploy/Dockerfile` の `api-build` の段でできた `/server` は、`go version` で go1.27.5。
 - `go vet ./...` と `go test ./...` は、両方の版で通る。使い捨ての MySQL 8.4 につないだ `internal/kanban` の 1,571 件は、go1.27.5 ですべて通る（スキップなし）。
 - 本番には、次にデプロイするまで効かない。
+
+### API キーの本数の上限（#419）
+
+- テスト: `api_key_limit_test.go`（MySQL とメモリの両方）。21 本目は、全プロジェクト用も限定も 409 になる。管理者とほかの人は断られない。発行と失効を繰り返しても、失効した行は 21 行を超えない。残り 2 本のときの 8 件の同時の発行は、2 件だけが通る（MySQL）。限定キーの発行は、`projects` のロックを待たない（プロジェクトの作成と止まり合わない）。
+- 実装を 1 か所ずつ壊した 8 通り（`FOR UPDATE` を消す、`projects` をロックするなど）で、テストが落ちる。
+- 使い捨ての MySQL 8.4 につないだ `internal/kanban` の全テストは、2 件を除いて通る。`TestMySQLImportAndDeleteConcurrent` と `TestMySQLListSprintsStatementCountDoesNotGrowWithSprintsOrItems` は、手元の MySQL が遅いとテストの期限（20 秒と 3 秒）を超える。前者は変更前の main でも同じ条件で落ち、どちらも単独で動かすと変更後の版で通る。
+- 画面では確かめていない。断られた文が出る欄は、ほかの失敗と同じ。
