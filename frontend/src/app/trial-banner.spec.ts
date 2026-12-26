@@ -110,6 +110,16 @@ describe('TrialBanner', () => {
     expect(auth.logout).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps the trial and can be pressed again when the settings page cannot be loaded (#426)', async () => {
+    const { f, el, press, navigate, auth } = await setup();
+    navigate.mockRejectedValueOnce(new TypeError('Failed to fetch dynamically imported module'));
+    press('お試しを終える');
+    await settle();
+    await f.whenStable();
+    expect(auth.logout).not.toHaveBeenCalled();
+    expect(el.querySelector('button')!.disabled).toBe(false);
+  });
+
   it('leaves once, also when the logout fails after the banner is gone', async () => {
     const pending = new Subject<void>();
     const { f, press, auth, navigate } = await setup(undefined, () => pending);
