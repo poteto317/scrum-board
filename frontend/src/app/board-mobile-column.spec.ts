@@ -124,13 +124,17 @@ describe('Board mobile columns', () => {
     const drawn = () =>
       [...el.querySelectorAll<HTMLElement>('.kanban-column')].map((c) => Number(c.dataset['columnId']));
     const toggle = (name: string) => {
-      const label = [...el.querySelectorAll('.list-filter-status')].find((l) => l.textContent?.trim() === name);
-      label!.querySelector('input')!.click();
+      const btn = [...el.querySelectorAll<HTMLButtonElement>('button.list-filter-status')].find(
+        (b) => b.textContent?.trim() === name,
+      );
+      btn!.click();
       f.detectChanges();
     };
     const ticked = () =>
       board.data().columns.filter((_, i) =>
-        el.querySelectorAll<HTMLInputElement>('.list-filter-status input')[i].checked,
+        el.querySelectorAll<HTMLButtonElement>('button.list-filter-status')[i].getAttribute(
+          'aria-pressed',
+        ) === 'true',
       ).map((c) => c.id);
     const footer = () => el.querySelector('.board-footer')!.textContent!;
     const help = () => el.querySelector('#card-drag-help')!.textContent!.trim();
@@ -381,7 +385,7 @@ describe('Board mobile columns', () => {
   ])('%s: the board region says how to choose the columns', async (_, isMobile, more) => {
     const { el } = await open(isMobile);
     expect(el.querySelector('.board-scroll')!.getAttribute('aria-label')).toBe(
-      'かんばんボード。ステータスのチェックボックスで表示する列を絞り込めます。' + more,
+      'かんばんボード。ステータスを選んで表示する列を絞り込めます。' + more,
     );
   });
 
