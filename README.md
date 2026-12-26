@@ -213,6 +213,7 @@ backend/
     handler.go         ミドルウェアの組み立てと全経路の入口（registerAllRoutes）、基本の項目の経路と処理。経路の登録は機能のファイルごとの registerXxxRoutes
     http_transport.go  JSONの受け取り・ID解析・HTTP応答
     validation.go      タイトル・説明・列名の入力検証
+    agent_assignee.go  エージェントが Todo から動かすときの対応者の必須化
     status_handler.go  タスク番号と列名による状態変更（PATCH /api/items/by-number/{number}/status）
     assignee*.go       対応者ラベルの正規化・専用PATCH・起動時マイグレーション
     repository.go      プレースホルダー付きSQL、更新トランザクション
@@ -256,7 +257,7 @@ HTTP API の**契約正本**は [OpenAPI（`docs/openapi.yaml`）](docs/openapi.
 | GET | `/api/items/{id}` | アイテム詳細（内部 ID） |
 | GET | `/api/items/by-number/{number}/history` | 変更履歴 |
 | GET | `/api/items/by-number/{number}` | アイテム詳細（公開番号） |
-| PATCH | `/api/items/by-number/{number}/status` | ステータス（列名）変更 |
+| PATCH | `/api/items/by-number/{number}/status` | ステータス（列名）変更。画面以外から Todo のアイテムを動かすときは `assignee`（Cursor / Claude / Codex / Antigravity）が必須 |
 | PATCH | `/api/items/by-number/{number}/assignee` | 対応者変更 |
 | PATCH | `/api/items/{id}` | アイテム部分更新 |
 | DELETE | `/api/items/{id}` | 削除 |

@@ -11,6 +11,13 @@
 
 画面の `ITEM-007` や `/items/7` は公開タスク番号 `7` です。内部 ID とは別です。生成 AI から列を動かすときは内部 ID の `PATCH /api/items/{id}` を推測で使わず、公開番号の status API を使います。
 
+エージェント（curl・スクリプト・MCP）が Todo のアイテムをほかの列へ動かすときは、`assignee` が必須です。`Cursor` / `Claude` / `Codex` / `Antigravity` のうち、自分に当たるものを、状態の変更と同じ要求で送ります。
+
+- 無いとき、空のとき、4 つ以外のときは 400（`code` は `assignee_required`）で、アイテムは変わりません。既に対応者が入っていても必要です。
+- `PATCH /api/items/{id}` で `columnId` を変えるときも同じです。
+- Todo 以外からの移動と、Todo へ戻す移動では任意です。送ると、列と一緒に保存します。
+- 画面での操作には必要ありません。`Origin` か `Sec-Fetch-Site` のある要求を、画面からの要求とみなします。
+
 ## プロジェクトの参加者
 
 プロジェクトを使えるのは、参加者と管理者だけです。参加していないプロジェクトは、存在しないプロジェクトと同じ応答になります。アイテムの閲覧を「公開」にしても、参加者以外には見えません。
@@ -171,13 +178,13 @@ curl --fail-with-body --request POST \
   http://127.0.0.1:4200/api/auth/change-password
 ```
 
-ステータス変更:
+ステータス変更（Todo から動かすときは `assignee` が必須。自分に当たるものに替える）:
 
 ```sh
 curl --fail-with-body --request PATCH \
   --header 'Content-Type: application/json' \
   -b 'sb_session=SESSION_ID' \
-  --data '{"status":"Doing"}' \
+  --data '{"status":"Doing","assignee":"Claude"}' \
   http://127.0.0.1:4200/api/items/by-number/7/status
 ```
 

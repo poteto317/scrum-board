@@ -26,7 +26,7 @@ func TestStatusChangeByNumber(t *testing.T) {
 		status   string
 		columnID int64
 	}{{"Doing", 2}, {"Done", 3}, {"レビュー待ち", 4}, {" doing ", 2}, {strings.Repeat("あ", 60), 5}, {"Doing", 2}, {"Doing", 2}} {
-		data, _ := json.Marshal(map[string]string{"status": tc.status})
+		data, _ := json.Marshal(map[string]string{"status": tc.status, "assignee": "Claude"})
 		w := request(h, "PATCH", "/api/items/by-number/7/status", string(data))
 		if w.Code != 200 {
 			t.Fatalf("%q: %d %s", tc.status, w.Code, w.Body)
@@ -51,7 +51,7 @@ func TestStatusOfAnItemInAnotherProject(t *testing.T) {
 	r.cards[1] = Item{ID: 1, ProjectID: 2, Number: 1, ColumnID: 1, PRURLs: []string{}}
 	h := NewHandler(r)
 	const path = "/api/items/by-number/1/status?projectId=2"
-	if w := request(h, "PATCH", path, `{"status":"both"}`); w.Code != 200 || r.cards[1].ColumnID != 7 {
+	if w := request(h, "PATCH", path, `{"status":"both","assignee":"Claude"}`); w.Code != 200 || r.cards[1].ColumnID != 7 {
 		t.Errorf("= %d %s, column %d, want 7", w.Code, w.Body, r.cards[1].ColumnID)
 	}
 	elsewhere, unknown := request(h, "PATCH", path, `{"status":"OnlyOne"}`), request(h, "PATCH", path, `{"status":"Unknown"}`)
@@ -124,7 +124,7 @@ func TestStatusStorageFailures(t *testing.T) {
 				r.updateError = internal
 			}
 			before := r.cards[22]
-			w := request(NewHandler(r), "PATCH", "/api/items/by-number/7/status", `{"status":"Doing"}`)
+			w := request(NewHandler(r), "PATCH", "/api/items/by-number/7/status", `{"status":"Doing","assignee":"Claude"}`)
 			if w.Code != 500 || strings.Contains(w.Body.String(), internal.Error()) {
 				t.Fatalf("unsafe failure %d %s", w.Code, w.Body)
 			}

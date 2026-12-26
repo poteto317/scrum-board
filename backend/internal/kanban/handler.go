@@ -963,6 +963,10 @@ func (h handler) updateItem(w http.ResponseWriter, r *http.Request) {
 		invalid(w, msg)
 		return
 	}
+	if err := h.requireAgentAssignee(r, existing, p); err != nil {
+		fail(w, err)
+		return
+	}
 	c, e := h.repo.UpdateItem(r.Context(), n, p)
 	if e != nil {
 		fail(w, e)

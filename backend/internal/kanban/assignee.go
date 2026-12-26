@@ -7,7 +7,8 @@ import (
 )
 
 // PresetAssignees are the fixed agent labels shown as chips.
-// Keep in sync with frontend ASSIGNEE_PRESETS (assignee.ts).
+// Keep in sync with frontend ASSIGNEE_PRESETS (assignee.ts), mcp AGENTS (tools.ts) and
+// AGENTS in board_session.py of dev-flow-kit.
 var PresetAssignees = []string{"Cursor", "Claude", "Codex", "Antigravity"}
 
 const maxAssigneeLen = 60

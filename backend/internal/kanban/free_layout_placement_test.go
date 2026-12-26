@@ -34,7 +34,7 @@ func TestCreateAndMoveFreeOffsetY(t *testing.T) {
 		t.Fatalf("non-empty free create: %+v", second)
 	}
 
-	w = request(h, "PATCH", "/api/items/1", `{"columnId":2}`)
+	w = request(h, "PATCH", "/api/items/1", `{"columnId":2,"assignee":"Claude"}`)
 	if w.Code != 200 {
 		t.Fatalf("move to empty: %d %s", w.Code, w.Body)
 	}
@@ -48,7 +48,7 @@ func TestCreateAndMoveFreeOffsetY(t *testing.T) {
 
 	repo.cards[3] = Item{ID: 3, ProjectID: 1, Number: 3, ColumnID: 2, Title: "anchor", Position: 0, OffsetY: 40}
 	repo.next = 4
-	w = request(h, "PATCH", "/api/items/2", `{"columnId":2}`)
+	w = request(h, "PATCH", "/api/items/2", `{"columnId":2,"assignee":"Claude"}`)
 	if w.Code != 200 {
 		t.Fatalf("move to non-empty: %d %s", w.Code, w.Body)
 	}
@@ -81,7 +81,7 @@ func TestCreateFreeOffsetYCapsAtMax(t *testing.T) {
 		t.Fatalf("want OffsetY=%d, got %d", MaxOffsetY, created.OffsetY)
 	}
 
-	w = request(h, "PATCH", "/api/items/"+itoa(created.ID), `{"columnId":2}`)
+	w = request(h, "PATCH", "/api/items/"+itoa(created.ID), `{"columnId":2,"assignee":"Claude"}`)
 	if w.Code != 200 {
 		t.Fatalf("move to max column: %d %s", w.Code, w.Body)
 	}
@@ -113,7 +113,7 @@ func TestCreateAndMovePackLeavesOffsetY(t *testing.T) {
 		t.Fatalf("pack create: %+v", created)
 	}
 
-	w = request(h, "PATCH", "/api/items/1", `{"columnId":2}`)
+	w = request(h, "PATCH", "/api/items/1", `{"columnId":2,"assignee":"Claude"}`)
 	if w.Code != 200 {
 		t.Fatalf("move: %d %s", w.Code, w.Body)
 	}

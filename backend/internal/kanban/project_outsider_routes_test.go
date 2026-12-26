@@ -84,7 +84,7 @@ var outsiderCases = map[string]outsiderCase{
 	"PATCH /api/board/settings":                                          {path: "/api/board/settings", body: `{"activeProjectId":{P}}`},
 	"PATCH /api/items/by-number/{number}/assignee":                       {path: "/api/items/by-number/{N}/assignee?projectId={P}", body: `{"assignee":"x"}`},
 	"PATCH /api/items/by-number/{number}/comments/{id}":                  {path: "/api/items/by-number/{N}/comments/{X}?projectId={P}", body: `{"body":"x"}`},
-	"PATCH /api/items/by-number/{number}/status":                         {path: "/api/items/by-number/{N}/status?projectId={P}", body: `{"status":"Doing"}`},
+	"PATCH /api/items/by-number/{number}/status":                         {path: "/api/items/by-number/{N}/status?projectId={P}", body: `{"status":"Doing","assignee":"Claude"}`},
 	"PATCH /api/items/{id}":                                              {path: "/api/items/{X}", body: `{"title":"x"}`},
 	"PATCH /api/items/{id}/acl":                                          {path: "/api/items/{X}/acl", body: `{"viewAccess":"restricted","editAccess":"restricted","viewUserIds":[],"editUserIds":[]}`},
 	"PATCH /api/projects/{id}":                                           {path: "/api/projects/{P}", body: `{"name":"x"}`},

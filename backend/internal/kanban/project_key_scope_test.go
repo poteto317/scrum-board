@@ -73,7 +73,7 @@ func TestProjectKeyScopeHTTP(t *testing.T) {
 	check("PATCH", path, `{"body":"updated"}`, 200)
 	check("DELETE", path+"?projectId=1", "", 403)
 	check("DELETE", path, "", 204)
-	check("PATCH", "/api/items/by-number/1/status", `{"status":"Doing"}`, 200)
+	check("PATCH", "/api/items/by-number/1/status", `{"status":"Doing","assignee":"Claude"}`, 200)
 	if repo.cards[1].ColumnID != 1 || repo.cards[2].ColumnID != 2 {
 		t.Fatal("status updated wrong project")
 	}

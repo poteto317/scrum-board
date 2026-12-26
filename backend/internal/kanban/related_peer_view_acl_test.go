@@ -68,7 +68,7 @@ func TestStatusAssigneeOmitsRestrictedRelatedTitle(t *testing.T) {
 	h := NewHandler(m)
 	num := strconv.FormatInt(open.Number, 10)
 
-	w := requestWithCookie(h, "PATCH", "/api/items/by-number/"+num+"/status?projectId=1", `{"status":"Doing"}`, sess.ID)
+	w := requestWithCookie(h, "PATCH", "/api/items/by-number/"+num+"/status?projectId=1", `{"status":"Doing","assignee":"Claude"}`, sess.ID)
 	if w.Code != 200 {
 		t.Fatalf("status: %d %s", w.Code, w.Body)
 	}
@@ -97,7 +97,7 @@ func TestFilterBoardItemsRelatedACLFailureReturns500(t *testing.T) {
 	}{
 		{"board", "GET", "/api/board", ""},
 		{"backlog", "GET", "/api/backlog", ""},
-		{"status", "PATCH", "/api/items/by-number/" + strconv.FormatInt(open.Number, 10) + "/status?projectId=1", `{"status":"Doing"}`},
+		{"status", "PATCH", "/api/items/by-number/" + strconv.FormatInt(open.Number, 10) + "/status?projectId=1", `{"status":"Doing","assignee":"Claude"}`},
 		{"assignee", "PATCH", "/api/items/by-number/" + strconv.FormatInt(open.Number, 10) + "/assignee?projectId=1", `{"assignee":"mem"}`},
 		{"update", "PATCH", "/api/items/" + strconv.FormatInt(open.ID, 10), `{"title":"still-open"}`},
 	} {
