@@ -229,9 +229,15 @@ select {
 .page-heading {
   display: flex;
   align-items: flex-start;
-  justify-content: space-between;
   gap: 20px;
+  flex-wrap: wrap;
   margin: 37px 0 28px;
+}
+/* The title keeps at least 240px and takes the rest of the row; buttons that no longer fit beside it go below. */
+.page-heading > :first-child {
+  flex: 1 1 0;
+  min-width: min(100%, 240px);
+  overflow-wrap: anywhere;
 }
 .eyebrow {
   color: var(--accent);
