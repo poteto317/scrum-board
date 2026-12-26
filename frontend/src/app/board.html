@@ -94,7 +94,7 @@
       [attr.aria-label]="
         isBoardMobile()
           ? 'かんばんボード。ステータスのチェックボックスで表示する列を絞り込めます。'
-          : 'かんばんボード。列が多い場合は横スクロールできます。'
+          : 'かんばんボード。ステータスのチェックボックスで表示する列を絞り込めます。列が多い場合は横スクロールできます。'
       "
       (scroll)="closeCommandMenuOnViewportChange()"
       #columnDrag="appColumnDrag"
@@ -332,7 +332,14 @@
     <footer class="board-footer">
       <span
         ><span class="tip-icon" aria-hidden="true">i</span>
-        列の見出しはドラッグまたは左右矢印キー、アイテム左端のハンドルはドラッグで移動できます。上詰め配置ではハンドルの上下矢印キーでも並べ替えられます。</span
+        @if (hasHiddenColumns()) {
+          @if (!isBoardMobile()) {
+            列は、すべてのステータスを表示しているときに移動できます。
+          }
+          アイテム左端のハンドルは、絞り込みをしていないときにドラッグで移動できます。
+        } @else {
+          列の見出しはドラッグまたは左右矢印キー、アイテム左端のハンドルはドラッグで移動できます。上詰め配置ではハンドルの上下矢印キーでも並べ替えられます。
+        }</span
       ><span class="footer-note">少しずつ、よりよいチームへ。</span>
     </footer>
   }

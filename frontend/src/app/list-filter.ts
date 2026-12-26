@@ -88,6 +88,12 @@ export function shownStatusIds(statusIds: number[], knownColumnIds: number[]): n
   return chosen.length > 0 ? chosen : knownColumnIds;
 }
 
+/** The columns drawn on the board, in its order: the ones ticked in the filter bar. */
+export function visibleBoardColumns<T extends { id: number }>(columns: T[], statusIds: number[]): T[] {
+  const shown = shownStatusIds(statusIds, columns.map((c) => c.id));
+  return columns.filter((c) => shown.includes(c.id));
+}
+
 /**
  * `statusIds` after ticking or unticking one column. All and none are both kept as no filter, so that a column made
  * later is shown too. Ids that are not known here stay: they may be of the project being switched to.

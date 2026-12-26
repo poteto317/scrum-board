@@ -5,6 +5,7 @@ import {
   listFilterActive,
   normalizeStatusIds,
   shownStatusIds,
+  visibleBoardColumns,
   withStatusShown,
 } from './list-filter';
 
@@ -55,6 +56,19 @@ describe('shownStatusIds / withStatusShown', () => {
     ['keeps an unknown id when unticking one of all', [99], 1, false, [99, 2, 3]],
   ])('%s', (_, statusIds, columnId, on, expected) => {
     expect(withStatusShown(statusIds, [1, 2, 3], columnId, on)).toEqual(expected);
+  });
+});
+
+describe('visibleBoardColumns', () => {
+  it.each([
+    ['none chosen', [], [1, 2, 3]],
+    ['one chosen', [2], [2]],
+    ['chosen in another order', [3, 1], [1, 3]],
+    ['all chosen', [1, 2, 3], [1, 2, 3]],
+    ['only an unknown one', [99], [1, 2, 3]],
+  ])('draws the columns: %s', (_, statusIds, expected) => {
+    const columns = [{ id: 1 }, { id: 2 }, { id: 3 }];
+    expect(visibleBoardColumns(columns, statusIds).map((c) => c.id)).toEqual(expected);
   });
 });
 
