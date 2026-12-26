@@ -1,3 +1,4 @@
+import { withId } from './id-list';
 import type { Label } from './label';
 
 export type ListFilter = { query: string; statusIds: number[]; labelIds: number[] };
@@ -79,6 +80,27 @@ export function normalizeStatusIds(ids: number[], knownIds: number[]): number[] 
     out.push(id);
   }
   return out;
+}
+
+/** The columns whose items are shown, which are the ones ticked in the filter bar: all when none is chosen. */
+export function shownStatusIds(statusIds: number[], knownColumnIds: number[]): number[] {
+  const chosen = normalizeStatusIds(statusIds, knownColumnIds);
+  return chosen.length > 0 ? chosen : knownColumnIds;
+}
+
+/**
+ * `statusIds` after ticking or unticking one column. All and none are both kept as no filter, so that a column made
+ * later is shown too. Ids that are not known here stay: they may be of the project being switched to.
+ */
+export function withStatusShown(
+  statusIds: number[],
+  knownColumnIds: number[],
+  columnId: number,
+  on: boolean,
+): number[] {
+  const unknown = statusIds.filter((id) => !knownColumnIds.includes(id));
+  const shown = withId(shownStatusIds(statusIds, knownColumnIds), columnId, on);
+  return shown.length === knownColumnIds.length ? unknown : [...unknown, ...shown];
 }
 
 /** 一覧の応答の説明は先頭 500 文字まで（backend の listDescriptionRunes）なので、文字での絞り込みはその範囲だけを検索する（全文は詳細で取る）。 */

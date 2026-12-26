@@ -264,4 +264,14 @@ describe('ListFilterSession', () => {
     });
     expect(session.filter('board').labelIds).toEqual([8]);
   });
+
+  it('unticks a column before the first answer on what is loaded', () => {
+    session.load();
+    session.setStatusShown('board', [1, 2, 3], 1, false);
+    http.expectOne('/api/list-filter?projectId=1').flush({
+      board: { query: '', statusIds: [1, 2], labelIds: [] },
+      backlog: { query: '', statusIds: [], labelIds: [] },
+    });
+    expect(session.filter('board').statusIds).toEqual([2]);
+  });
 });

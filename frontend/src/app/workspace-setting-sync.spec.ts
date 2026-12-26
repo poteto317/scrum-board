@@ -620,8 +620,8 @@ describe('workspace setting sync: list filter only', () => {
       { query: 'b', statusIds: [1], labelIds: [3] },
     ],
     [
-      'toggleStatus',
-      (session) => session.toggleStatus('board', 2),
+      'setStatusShown',
+      (session) => session.setStatusShown('board', [1, 2, 3], 2, true),
       { query: 'a', statusIds: [1, 2], labelIds: [3] },
     ],
     [

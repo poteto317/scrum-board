@@ -2462,12 +2462,12 @@ describe('Board list filter', () => {
     expect(f.componentInstance.filteredItemCount()).toBe(2);
     expect(f.componentInstance.canReorderItems()).toBe(true);
 
-    f.componentInstance.listFilter.toggleStatus('board', 2);
+    f.componentInstance.listFilter.setStatusShown('board', [1, 2], 1, false);
     f.detectChanges();
     expect(f.componentInstance.filteredItemCount()).toBe(0);
     f.componentInstance.listFilter.clear('board');
     f.componentInstance.listFilter.setQuery('board', 'Beta');
-    f.componentInstance.listFilter.toggleStatus('board', 1);
+    f.componentInstance.listFilter.setStatusShown('board', [1, 2], 2, false);
     f.detectChanges();
     expect(f.componentInstance.filteredItemCount()).toBe(1);
     expect(f.nativeElement.textContent).toContain('Beta');

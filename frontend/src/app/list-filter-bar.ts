@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, inject, input, output, signal } fro
 import { labelBadgeVars } from './label';
 import { LabelManagerDialog } from './label-manager-dialog';
 import { LabelsSession } from './labels-session';
-import { ListFilterView, appliedListFilter } from './list-filter';
+import { ListFilterView, appliedListFilter, shownStatusIds } from './list-filter';
 import { ListFilterSession } from './list-filter-session';
 import { Column } from './models';
 
@@ -25,18 +25,25 @@ export class ListFilterBar {
   readonly labelsSession = inject(LabelsSession);
   readonly managingLabels = signal(false);
 
-  selectedStatusIds(): number[] {
-    return appliedListFilter(
-      this.session.filter(this.view()),
-      this.columns().map((c) => c.id),
-      this.labelsSession.knownLabelIds(),
-    ).statusIds;
+  /** The ticked columns, which are the ones shown: all of them without a filter. */
+  shownStatusIds(): number[] {
+    return shownStatusIds(this.session.filter(this.view()).statusIds, this.columnIds());
+  }
+
+  onStatusChange(box: HTMLInputElement, columnId: number): void {
+    this.session.setStatusShown(this.view(), this.columnIds(), columnId, box.checked);
+    // Unticking the last one shows everything: the bound value stays true, so Angular does not write it again.
+    box.checked = this.shownStatusIds().includes(columnId);
+  }
+
+  private columnIds(): number[] {
+    return this.columns().map((c) => c.id);
   }
 
   selectedLabelIds(): number[] {
     return appliedListFilter(
       this.session.filter(this.view()),
-      this.columns().map((c) => c.id),
+      this.columnIds(),
       this.labelsSession.knownLabelIds(),
     ).labelIds;
   }

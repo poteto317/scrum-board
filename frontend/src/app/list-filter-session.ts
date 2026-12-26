@@ -11,6 +11,7 @@ import {
   emptyListFilter,
   emptyWorkspaceListFilters,
   listFiltersEqual,
+  withStatusShown,
 } from './list-filter';
 import { ProjectSession } from './project-session';
 import { ProjectSettingSync } from './project-setting-sync';
@@ -69,9 +70,12 @@ export class ListFilterSession {
     this.editView(view, (f) => ({ ...f, query: clipped }));
   }
 
-  toggleStatus(view: ListFilterView, columnId: number) {
-    const on = !this.filter(view).statusIds.includes(columnId);
-    this.editView(view, (f) => ({ ...f, statusIds: withId(f.statusIds, columnId, on) }));
+  /** Ticks or unticks a column. `knownColumnIds` are the columns of the project on screen. */
+  setStatusShown(view: ListFilterView, knownColumnIds: number[], columnId: number, on: boolean) {
+    this.editView(view, (f) => ({
+      ...f,
+      statusIds: withStatusShown(f.statusIds, knownColumnIds, columnId, on),
+    }));
   }
 
   toggleLabel(view: ListFilterView, labelId: number) {

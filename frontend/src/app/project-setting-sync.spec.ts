@@ -180,7 +180,7 @@ describe('ProjectSettingSync', () => {
     session.load();
     TestBed.tick();
     session.setQuery('board', 'early');
-    session.toggleStatus('board', 5);
+    session.setStatusShown('board', [4, 5, 6], 5, true);
     session.toggleLabel('board', 7);
     expect(query()).toBe('early');
     await wait();

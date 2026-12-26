@@ -127,8 +127,13 @@ describe('Board mobile columns', () => {
       label!.querySelector('input')!.click();
       f.detectChanges();
     };
+    const board = f.componentInstance;
+    const ticked = () =>
+      board.data().columns.filter((_, i) =>
+        el.querySelectorAll<HTMLInputElement>('.list-filter-status input')[i].checked,
+      ).map((c) => c.id);
     const help = () => el.querySelector('#card-drag-help')!.textContent!.trim();
-    return { f, board: f.componentInstance, el, drawn, toggle, help };
+    return { f, board, el, drawn, toggle, ticked, help };
   }
 
   it('desktop: all columns even when a status is chosen, free layout honored', async () => {
@@ -149,15 +154,21 @@ describe('Board mobile columns', () => {
     expect(board.canReorder()).toBe(false);
   });
 
-  it('mobile: the status checkboxes choose the columns', async () => {
-    const { drawn, toggle } = await open(true);
+  it.each([
+    ['mobile', true],
+  ])('%s: the ticked statuses are the columns drawn', async (_, isMobile) => {
+    const { drawn, ticked, toggle } = await open(isMobile);
+    const both = () => [ticked(), drawn()];
+    expect(both()).toEqual([[1, 2, 3], [1, 2, 3]]);
     toggle('Done');
-    expect(drawn()).toEqual([3]);
-    toggle('Todo');
-    expect(drawn()).toEqual([1, 3]);
-    toggle('Todo');
+    expect(both()).toEqual([[1, 2], [1, 2]]);
+    toggle('Doing');
+    expect(both()).toEqual([[1], [1]]);
     toggle('Done');
-    expect(drawn()).toEqual([1, 2, 3]);
+    expect(both()).toEqual([[1, 3], [1, 3]]);
+    toggle('Done');
+    toggle('Todo');
+    expect(both()).toEqual([[1, 2, 3], [1, 2, 3]]);
   });
 
   it('mobile: ignores a chosen status that is not a column of the board', async () => {
