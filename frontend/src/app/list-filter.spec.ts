@@ -1,5 +1,6 @@
 import {
   appliedListFilter,
+  columnItemFilterActive,
   emptyListFilter,
   itemMatchesFilter,
   listFilterActive,
@@ -29,6 +30,15 @@ describe('appliedListFilter / listFilterActive', () => {
     expect(listFilterActive({ query: '', statusIds: [1, 2], labelIds: [] }, [1, 2])).toBe(false);
     expect(listFilterActive({ query: '', statusIds: [1, 2], labelIds: [10] }, [1, 2])).toBe(true);
     expect(listFilterActive({ query: '', statusIds: [1, 2], labelIds: [999] }, [1, 2], [10])).toBe(false);
+  });
+  it('detects filters that hide items inside a visible column', () => {
+    expect(columnItemFilterActive(emptyListFilter(), [10])).toBe(false);
+    expect(columnItemFilterActive({ query: '', statusIds: [1], labelIds: [] }, [10])).toBe(false);
+    expect(columnItemFilterActive({ query: '  ', statusIds: [1], labelIds: [] }, [10])).toBe(false);
+    expect(columnItemFilterActive({ query: 'a', statusIds: [], labelIds: [] }, [10])).toBe(true);
+    expect(columnItemFilterActive({ query: '', statusIds: [], labelIds: [10] }, [10])).toBe(true);
+    expect(columnItemFilterActive({ query: '', statusIds: [], labelIds: [999] }, [10])).toBe(false);
+    expect(columnItemFilterActive({ query: '', statusIds: [], labelIds: [10] }, null)).toBe(true);
   });
 });
 
