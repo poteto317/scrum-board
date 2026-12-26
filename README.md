@@ -42,6 +42,8 @@ chmod 600 .env   # 手元の .env は所有者のみ読める権限を推奨
 docker compose up -d --build
 ```
 
+`backend/Dockerfile` の Go と Alpine のイメージは、版の途中までしか固定していません。手元に古いイメージが残っていると、脆弱性の修正前の Go でビルドします。`docker compose build --pull` で作り直し、`docker compose up -d` で入れ替えてください（本番の `deploy/Dockerfile` は、ダイジェストで固定しています）。
+
 **パスワードについて:** `.env.example` の `DB_PASSWORD`（初期値 `scrum_dev`）と `MYSQL_ROOT_PASSWORD`（初期値 `root_dev_only`）、および初期 admin（`AUTH_USER` / `ADMIN_INITIAL_PASSWORD`、既定 `admin` / `local_dev_admin`）はローカル Docker 専用です。共有サーバーやインターネットへ出す環境では必ず別の強いパスワードへ変更し、開発用の値をそのまま使わないでください。空の DB では API 起動時に admin をシードします（`ADMIN_INITIAL_PASSWORD` は 8 文字以上。`AUTH_PASSWORD` を使う場合は必ず別値）。
 
 **プロジェクトの参加者について:** この機能を入れて最初に起動したとき、その時点の全ユーザーが、その時点の全プロジェクトの参加者になります。その後に管理者が作ったユーザーは、参加者になる（管理者が追加するか、招待を承認する）まで、プロジェクトが見えません。カバレッジや行数の記録に使うユーザーを新しく作った場合も、記録先のプロジェクトへの追加（管理者が行う）が必要です。この機能より前の版に戻すと、全プロジェクトが全員に見え、外した人のプロジェクト用の API キーも使えるようになります。戻している間に作ったプロジェクトは参加者が 0 人になるので、もう一度更新した後に管理者が追加してください。
@@ -385,7 +387,7 @@ docker compose stop api
 docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysqldump --default-character-set=utf8mb4 -uroot --single-transaction --databases "$MYSQL_DATABASE"' > "backups/scrumboard-$(date +%Y%m%d-%H%M%S).sql"
 ```
 
-ダンプの終了コードとSQLファイルが正常であることを確認してから `docker compose up -d --build api web` で更新します。ダンプに失敗した場合は更新せず `docker compose start api` で元のAPIを再開してください。UTF-8の文字列を照合するSQLクライアントにも `--default-character-set=utf8mb4` を指定します。
+ダンプの終了コードとSQLファイルが正常であることを確認してから、`docker compose build --pull api web` と `docker compose up -d api web` で更新します。ダンプに失敗した場合は更新せず `docker compose start api` で元のAPIを再開してください。UTF-8の文字列を照合するSQLクライアントにも `--default-character-set=utf8mb4` を指定します。
 
 画面URLは表示番号として解釈します。旧画面URLを内部IDとして推測するフォールバックは行いません。例えば `/items/18` はタスク番号18のアイテムを表し、内部ID18のアイテムを意味しません。
 
