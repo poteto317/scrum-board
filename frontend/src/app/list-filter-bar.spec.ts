@@ -37,6 +37,39 @@ describe('ListFilterBar', () => {
     restoreDialog();
   });
 
+  it.each(['board', 'backlog'] as const)('ticks the statuses that are shown on the %s', (view) => {
+    const fx = TestBed.createComponent(ListFilterBar);
+    fx.componentRef.setInput('view', view);
+    fx.componentRef.setInput('columns', [
+      { id: 1, name: 'Todo', position: 0 },
+      { id: 2, name: 'Doing', position: 1 },
+      { id: 3, name: 'Done', position: 2 },
+    ]);
+    fx.detectChanges();
+    const boxes = Array.from<HTMLInputElement>(
+      fx.nativeElement.querySelectorAll('.list-filter-status input'),
+    );
+    const click = (el: HTMLElement) => {
+      el.click();
+      fx.detectChanges();
+      return [boxes.map((b) => b.checked), filterSession.filter(view).statusIds];
+    };
+    const clear = Array.from<HTMLButtonElement>(fx.nativeElement.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'クリア',
+    )!;
+
+    expect(boxes.map((b) => b.checked)).toEqual([true, true, true]);
+    expect(click(boxes[1])).toEqual([[true, false, true], [1, 3]]);
+    expect(click(boxes[1])).toEqual([[true, true, true], []]);
+    click(boxes[0]);
+    expect(click(boxes[1])).toEqual([[false, false, true], [3]]);
+    // The last one: nothing would be left to show, so everything is shown again.
+    expect(click(boxes[2])).toEqual([[true, true, true], []]);
+    click(boxes[0]);
+    expect(click(clear)).toEqual([[true, true, true], []]);
+    fx.destroy();
+  });
+
   it('toggles label pills, clears query/status/labels, and emits managingLabelsChange', async () => {
     labelsSession.labels.set([
       { id: 10, name: 'Bug', color: '#ef4444' },
@@ -77,7 +110,7 @@ describe('ListFilterBar', () => {
     fx.detectChanges();
     expect(filterSession.filter('board')).toEqual({
       query: 'login',
-      statusIds: [1],
+      statusIds: [2],
       labelIds: [10],
     });
 

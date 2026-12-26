@@ -4,6 +4,8 @@ import {
   itemMatchesFilter,
   listFilterActive,
   normalizeStatusIds,
+  shownStatusIds,
+  withStatusShown,
 } from './list-filter';
 
 describe('appliedListFilter / listFilterActive', () => {
@@ -26,6 +28,33 @@ describe('appliedListFilter / listFilterActive', () => {
     expect(listFilterActive({ query: '', statusIds: [1, 2], labelIds: [] }, [1, 2])).toBe(false);
     expect(listFilterActive({ query: '', statusIds: [1, 2], labelIds: [10] }, [1, 2])).toBe(true);
     expect(listFilterActive({ query: '', statusIds: [1, 2], labelIds: [999] }, [1, 2], [10])).toBe(false);
+  });
+});
+
+describe('shownStatusIds / withStatusShown', () => {
+  it.each([
+    ['none chosen', [], [1, 2, 3]],
+    ['one chosen', [2], [2]],
+    ['all chosen', [1, 2, 3], [1, 2, 3]],
+    ['only an unknown one', [99], [1, 2, 3]],
+    ['an unknown one and a known one', [99, 2], [2]],
+  ])('shows the columns: %s', (_, statusIds, expected) => {
+    expect(shownStatusIds(statusIds, [1, 2, 3])).toEqual(expected);
+  });
+
+  it.each<[string, number[], number, boolean, number[]]>([
+    ['unticks one of all', [], 2, false, [1, 3]],
+    ['unticks one of all listed', [1, 2, 3], 2, false, [1, 3]],
+    ['ticks a second one', [1], 3, true, [1, 3]],
+    ['ticks the last missing one', [1, 3], 2, true, []],
+    ['unticks the last one', [1], 1, false, []],
+    ['ticks one that is ticked', [], 2, true, []],
+    ['keeps an unknown id when ticking', [99, 1], 2, true, [99, 1, 2]],
+    ['keeps an unknown id when unticking the last one', [99, 1], 1, false, [99]],
+    ['keeps an unknown id when all become ticked', [99, 1, 3], 2, true, [99]],
+    ['keeps an unknown id when unticking one of all', [99], 1, false, [99, 2, 3]],
+  ])('%s', (_, statusIds, columnId, on, expected) => {
+    expect(withStatusShown(statusIds, [1, 2, 3], columnId, on)).toEqual(expected);
   });
 });
 

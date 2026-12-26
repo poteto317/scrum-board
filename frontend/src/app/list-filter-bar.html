@@ -19,8 +19,8 @@
         <label class="list-filter-status">
           <input
             type="checkbox"
-            [checked]="selectedStatusIds().includes(column.id)"
-            (change)="session.toggleStatus(view(), column.id)"
+            [checked]="shownStatusIds().includes(column.id)"
+            (change)="onStatusChange($any($event.target), column.id)"
           />
           <span>{{ column.name }}</span>
         </label>
