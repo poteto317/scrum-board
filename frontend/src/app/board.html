@@ -56,6 +56,9 @@
       } @else {
         左端のハンドルをドラッグして別の位置やステータスへ移動できます。ハンドルで上下矢印キーを押すと列内を移動できます。キーボードだけで別ステータスへ移す場合は、アイテムを開いてステータスを変更してください。
       }
+      @if (canReorderItems() && updatedSortColumnId() !== null) {
+        Done は更新日時の新しい順に並んでいるため、列内の位置は変えられません。
+      }
     </p>
     <app-copy-feedback-banner
       [message]="copyFeedback()"
@@ -139,6 +142,33 @@
                 <h2>{{ column.name }}</h2>
                 <span class="column-count">{{ grouped().get(column.id)?.length || 0 }}</span>
               </div>
+              @if (isDoneColumn(column.name) && !isFreeLayout()) {
+                <button
+                  type="button"
+                  class="icon-button done-sort-toggle"
+                  title="更新日時の新しい順に並べる"
+                  aria-label="更新日時の新しい順に並べる"
+                  [attr.aria-pressed]="doneSortUpdated()"
+                  [disabled]="!canToggleDoneSort()"
+                  (click)="toggleDoneSort()"
+                >
+                  <svg
+                    aria-hidden="true"
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M7 4v16M3 16l4 4 4-4" />
+                    <circle cx="17" cy="9" r="5" />
+                    <path d="M17 6.5V9l1.5 1" />
+                  </svg>
+                </button>
+              }
               <button
                 class="icon-button"
                 draggable="false"
@@ -158,7 +188,7 @@
               [cdkDropListData]="grouped().get(column.id) || []"
               [cdkDropListConnectedTo]="connectedLists(column.id)"
               [cdkDropListDisabled]="!canReorderItems()"
-              [cdkDropListSortingDisabled]="isFreeLayout()"
+              [cdkDropListSortingDisabled]="isFreeLayout() || column.id === updatedSortColumnId()"
               [cdkDropListAutoScrollDisabled]="true"
               (cdkDropListDropped)="onItemDrop($event, column.id)"
             >
@@ -185,7 +215,7 @@
                       formatItemNumber(card.number) +
                       ' ' +
                       card.title +
-                      (isFreeLayout()
+                      (isFreeLayout() || column.id === updatedSortColumnId()
                         ? 'を移動（ドラッグ）'
                         : 'を移動（ドラッグまたは上下矢印キー）')
                     "

@@ -2,6 +2,7 @@ import { Modal } from './modal';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   afterNextRender,
+  ChangeDetectorRef,
   Component,
   computed,
   DestroyRef,
@@ -49,6 +50,7 @@ import {
   affectedColumnIds,
   applyFreeItemDrop,
   applyItemDrop,
+  applyItemDropWithUpdatedSort,
   buildItemOrderPayload,
   ItemOrderColumn,
   ITEM_AUTO_SCROLL_INTERVAL_MS,
@@ -57,6 +59,7 @@ import {
   columnIdFromDropListId,
   dropListIdForColumn,
   placeBelowColumn,
+  sortByUpdatedDesc,
   sortColumnItems,
 } from './item-order';
 import { computeAutoScrollDelta, moveColumn } from './column-order';
@@ -95,6 +98,7 @@ import { ProjectSession } from './project-session';
 import { bindProjectSwitchReload } from './project-switch-reload';
 import { AuthSession } from './auth-session';
 import { isDoneColumnName } from './column-role';
+import { readDoneSortUpdated, writeDoneSortUpdated } from './done-sort-storage';
 import { ItemTemplatesCreateSession } from './item-templates-create-session';
 import { ATTACHMENT_IMAGE_ACCEPT } from './attachment-image';
 import { scopedProjectId } from './api-query';
@@ -104,6 +108,9 @@ import { AddItemPanel } from './add-item-panel';
 import { AddItemDraft } from './add-item-draft';
 import { CommandMenuList } from './command-menu-list';
 import { Trial } from './trial';
+
+const UPDATED_SORT_FIXED_MESSAGE =
+  'Done は更新日時の新しい順に並んでいるため、位置は変えられません';
 
 @Component({
   selector: 'app-board',
@@ -154,6 +161,8 @@ export class Board implements OnInit {
   private readonly router = inject(Router);
   private readonly location = inject(Location);
   private readonly injector = inject(Injector);
+  /** Missing when a test makes the class without a view. */
+  private readonly changeDetector = inject(ChangeDetectorRef, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
   private readonly zone = inject(NgZone);
   readonly listFilter = inject(ListFilterSession);
@@ -270,6 +279,19 @@ export class Board implements OnInit {
   );
   /** Effective layout: the mobile view is always pack (persisted cardLayout unchanged). */
   readonly isFreeLayout = computed(() => !this.isBoardMobile() && this.cardLayout() === 'free');
+  private readonly doneColumnId = computed(
+    () => this.data().columns.find((c) => isDoneColumnName(c.name))?.id ?? null,
+  );
+  /** This browser's choice to show Done newest update first; the shared positions stay as they are. */
+  readonly doneSortUpdated = signal(readDoneSortUpdated());
+  readonly canToggleDoneSort = computed(
+    () => !this.reordering() && !this.layoutSwitching() && this.draggingItemId() === null,
+  );
+  /** The column shown newest update first, so its cards' places on the screen are not their positions; or null. */
+  readonly updatedSortColumnId = computed(() => {
+    if (!this.doneSortUpdated() || this.isFreeLayout() || this.layoutSwitching()) return null;
+    return this.doneColumnId();
+  });
   readonly visibleColumns = computed(() =>
     visibleBoardColumns(this.data().columns, this.appliedFilter().statusIds),
   );
@@ -317,6 +339,7 @@ export class Board implements OnInit {
   );
   readonly grouped = computed(() => {
     const free = this.isFreeLayout();
+    const updatedSortColumnId = this.updatedSortColumnId();
     const filter = this.appliedFilter();
     const groups = new Map<number, Item[]>();
     for (const column of this.data().columns) groups.set(column.id, []);
@@ -326,7 +349,10 @@ export class Board implements OnInit {
       groups.get(card.columnId)?.push(card);
     }
     for (const [columnId, list] of groups) {
-      groups.set(columnId, sortColumnItems(list, free));
+      groups.set(
+        columnId,
+        columnId === updatedSortColumnId ? sortByUpdatedDesc(list) : sortColumnItems(list, free),
+      );
     }
     return groups;
   });
@@ -345,12 +371,15 @@ export class Board implements OnInit {
   freeListMinHeight(columnId: number): number {
     return freeListMinHeightPx(this.grouped().get(columnId) ?? [], this.cardHeights());
   }
+  toggleDoneSort() {
+    if (!this.canToggleDoneSort()) return;
+    const on = !this.doneSortUpdated();
+    this.doneSortUpdated.set(on);
+    writeDoneSortUpdated(on);
+  }
   /** テンプレートから使う。 */
   readonly isDoneColumn = isDoneColumnName;
-  readonly done = computed(() => {
-    const id = this.data().columns.find((c) => isDoneColumnName(c.name))?.id;
-    return this.grouped().get(id ?? -1)?.length ?? 0;
-  });
+  readonly done = computed(() => this.grouped().get(this.doneColumnId() ?? -1)?.length ?? 0);
 
   constructor() {
     followProjectLabels(
@@ -879,6 +908,11 @@ export class Board implements OnInit {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
     if (!this.canReorderItems()) return;
+    if (columnId === this.updatedSortColumnId()) {
+      event.preventDefault();
+      this.reorderAnnouncement.set(UPDATED_SORT_FIXED_MESSAGE);
+      return;
+    }
     const toIndex = event.key === 'ArrowUp' ? index - 1 : index + 1;
     if (toIndex < 0 || toIndex >= list.length) return;
     event.preventDefault();
@@ -909,14 +943,21 @@ export class Board implements OnInit {
       return;
     }
 
-    const next = applyItemDrop(
-      this.data().items,
+    const updatedSortColumnId = this.updatedSortColumnId();
+    if (previousColumnId === columnId && columnId === updatedSortColumnId) {
+      this.reorderAnnouncement.set(UPDATED_SORT_FIXED_MESSAGE);
+      return;
+    }
+    const dropped = applyItemDropWithUpdatedSort(this.data().items, {
+      itemId: dragged.id,
       previousColumnId,
-      columnId,
-      event.previousIndex,
-      event.currentIndex,
-    );
-    if (!next) return;
+      currentColumnId: columnId,
+      currentIndex: event.currentIndex,
+      updatedSortColumnId,
+      now: Date.now(),
+    });
+    if (!dropped) return;
+    const { items: next, index: toIndex } = dropped;
     // A free project is drawn packed on a phone, so its heights are not seen there: do not carry the old one over.
     const placesFree = this.cardLayout() === 'free' && previousColumnId !== columnId;
     const title = dragged.title;
@@ -924,7 +965,7 @@ export class Board implements OnInit {
     this.persistItemOrder(
       placesFree ? placeBelowColumn(next, dragged.id) : next,
       affectedColumnIds(previousColumnId, columnId),
-      `${title}を${columnName}の${event.currentIndex + 1}番目へ移動しました`,
+      `${title}を${columnName}の${toIndex + 1}番目へ移動しました`,
       { includeOffsetYs: placesFree },
     );
   }
@@ -1054,6 +1095,8 @@ export class Board implements OnInit {
   }
 
   private measurePackOffsetsAsItems(): Item[] {
+    // The offsets are saved for everyone: draw Done by position first, not in this browser's own order.
+    this.changeDetector?.detectChanges();
     const d = this.data();
     return measurePackOffsetsAsItems(this.columnsContainer()?.nativeElement, d.columns, d.items);
   }

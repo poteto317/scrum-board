@@ -3,11 +3,14 @@ import {
   affectedColumnIds,
   applyFreeItemDrop,
   applyItemDrop,
+  applyItemDropWithUpdatedSort,
   buildAllColumnsOffsetPayload,
   buildItemOrderPayload,
   columnIdFromDropListId,
   dropListIdForColumn,
+  updatedAtAfterAll,
   placeBelowColumn,
+  sortByUpdatedDesc,
 } from './item-order';
 import { Item } from './models';
 import { itemFixture } from './test/item-fixture';
@@ -161,5 +164,83 @@ describe('placeBelowColumn', () => {
 
   it('stays within the largest height', () => {
     expect(heightOf1(at(2, 2, 100000))).toBe(100000);
+  });
+});
+
+describe('applyItemDropWithUpdatedSort', () => {
+  const items = [
+    card(1, 1, 0),
+    { ...card(11, 2, 0), updatedAt: '2026-12-01T00:00:00Z' },
+    { ...card(12, 2, 1), updatedAt: '2026-12-03T00:00:00Z' },
+  ];
+  const order = (list: Item[], columnId: number) =>
+    buildItemOrderPayload(list, [columnId])[0].itemIds;
+  const base = { updatedSortColumnId: 2, now: 0 };
+
+  it('puts a card dropped into the sorted column first, as its newest update', () => {
+    const res = applyItemDropWithUpdatedSort(items, {
+      ...base,
+      itemId: 1,
+      previousColumnId: 1,
+      currentColumnId: 2,
+      currentIndex: 2,
+    })!;
+    expect(res.index).toBe(0);
+    expect(order(res.items, 2)).toEqual([1, 11, 12]);
+    expect(res.items.find((i) => i.id === 1)!.updatedAt).toBe('2026-12-03T00:00:00.001Z');
+  });
+
+  it('moves the card with that id out of the sorted column, to the dropped place', () => {
+    const res = applyItemDropWithUpdatedSort(items, {
+      ...base,
+      itemId: 12,
+      previousColumnId: 2,
+      currentColumnId: 1,
+      currentIndex: 1,
+    })!;
+    expect(res.index).toBe(1);
+    expect(order(res.items, 1)).toEqual([1, 12]);
+    expect(order(res.items, 2)).toEqual([11]);
+    expect(res.items.find((i) => i.id === 12)!.updatedAt).toBe('2026-12-03T00:00:00Z');
+  });
+
+  it('gives nothing for a card that is not in the column', () => {
+    expect(
+      applyItemDropWithUpdatedSort(items, {
+        ...base,
+        itemId: 1,
+        previousColumnId: 2,
+        currentColumnId: 1,
+        currentIndex: 0,
+      }),
+    ).toBeNull();
+  });
+});
+
+describe('sorting by update time', () => {
+  const updated = (id: number, updatedAt: string) => ({ ...card(id, 1, id), updatedAt });
+
+  it('puts the newest first, comparing dates and not their text, and unreadable ones last', () => {
+    const items = [
+      updated(1, ''),
+      updated(2, '2026-12-03T00:00:00Z'),
+      updated(3, '2026-12-03T00:00:00.5Z'),
+      updated(4, '2026-12-04T00:00:00Z'),
+      updated(5, '2026-12-03T00:00:00.000Z'),
+      updated(6, ''),
+    ];
+    expect(sortByUpdatedDesc(items).map((i) => i.id)).toEqual([4, 3, 5, 2, 6, 1]);
+    expect(items.map((i) => i.id)).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+
+  it('gives a time after every update, or now when that is later', () => {
+    const now = Date.parse('2026-12-03T00:00:00Z');
+    expect(updatedAtAfterAll([], now)).toBe('2026-12-03T00:00:00.000Z');
+    expect(updatedAtAfterAll([updated(1, ''), updated(2, '2026-12-01T00:00:00Z')], now)).toBe(
+      '2026-12-03T00:00:00.000Z',
+    );
+    expect(updatedAtAfterAll([updated(1, '2026-12-05T00:00:00Z')], now)).toBe(
+      '2026-12-05T00:00:00.001Z',
+    );
   });
 });

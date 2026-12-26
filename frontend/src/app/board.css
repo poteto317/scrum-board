@@ -109,6 +109,13 @@
 .column-heading .icon-button {
   margin-left: auto;
 }
+.column-heading .done-sort-toggle + .icon-button {
+  margin-left: 0;
+}
+.done-sort-toggle[aria-pressed='true'] {
+  background: #e6ebdf;
+  color: var(--accent);
+}
 .card-list {
   display: flex;
   flex-direction: column;

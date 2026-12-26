@@ -35,6 +35,24 @@ export function sortColumnItems(cards: readonly Item[], free: boolean): Item[] {
   return cards.slice().sort(free ? sortFree : sortPack);
 }
 
+/** Newest update first; the times are compared as dates (their number of digits varies) and unreadable ones go last. */
+export function sortByUpdatedDesc(items: readonly Item[]): Item[] {
+  const time = (item: Item) => {
+    const ms = Date.parse(item.updatedAt);
+    return Number.isNaN(ms) ? -Infinity : ms;
+  };
+  return items.slice().sort((a, b) => {
+    const [ta, tb] = [time(a), time(b)];
+    return ta === tb ? b.id - a.id : tb > ta ? 1 : -1;
+  });
+}
+
+/** A time later than every item's update, even when this device's clock (`now`) is behind the server's. */
+export function updatedAtAfterAll(items: readonly Item[], now: number): string {
+  const times = items.map((i) => Date.parse(i.updatedAt)).filter((ms) => !Number.isNaN(ms));
+  return new Date(Math.max(now, ...times.map((ms) => ms + 1))).toISOString();
+}
+
 /** Returns null when indexes are out of range or the drop is a no-op. */
 export function applyItemDrop(
   cards: readonly Item[],
@@ -71,6 +89,36 @@ export function applyItemDrop(
   let next = replaceColumnItems(cards, previousColumnId, nextSource);
   next = replaceColumnItems(next, currentColumnId, nextDest);
   return next;
+}
+
+/**
+ * applyItemDrop for a board where one column may be shown newest update first (`updatedSortColumnId`). Places on the
+ * screen are not positions there, so the card is found by id, and one dropped into that column goes first: the move is
+ * its newest update. Until the server answers with the real time, `updatedAt` holds one that shows the card first.
+ */
+export function applyItemDropWithUpdatedSort(
+  items: readonly Item[],
+  drop: {
+    itemId: number;
+    previousColumnId: number;
+    currentColumnId: number;
+    currentIndex: number;
+    updatedSortColumnId: number | null;
+    now: number;
+  },
+): { items: Item[]; index: number } | null {
+  const { itemId, previousColumnId, currentColumnId } = drop;
+  const inColumn = (columnId: number) => items.filter((i) => i.columnId === columnId);
+  const previousIndex = sortColumnItems(inColumn(previousColumnId), false).findIndex(
+    (i) => i.id === itemId,
+  );
+  const intoSorted = currentColumnId === drop.updatedSortColumnId;
+  const index = intoSorted ? 0 : drop.currentIndex;
+  const next = applyItemDrop(items, previousColumnId, currentColumnId, previousIndex, index);
+  if (!next) return null;
+  if (!intoSorted) return { items: next, index };
+  const updatedAt = updatedAtAfterAll(inColumn(currentColumnId), drop.now);
+  return { items: next.map((i) => (i.id === itemId ? { ...i, updatedAt } : i)), index };
 }
 
 /** Same step as `freePlacementStepY` on the server, which places a card there when its status is changed in the detail. */
