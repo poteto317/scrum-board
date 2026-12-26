@@ -43,6 +43,7 @@
 # Memory: Cloud Run runs with 1Gi. A video is up to 25 MiB and is held in memory. Downloads:
 #   at most 8 videos at once (attachments and AI chat together; 8 x 25 MiB = 200 MiB), the rest
 #   get a 503. Uploads: about 3 copies of a video each, 4 concurrent slots, on top of that.
+#   Request bodies that nginx keeps: up to about 376 MiB (80 x 2 MiB + 8 x 27 MiB, deploy/nginx.conf).
 #   So 512Mi is not enough.
 # Cloud SQL: AI chat stores videos (up to 25 MiB) in a row, so set the instance flag
 #   max_allowed_packet to 32 MiB or more (33554432), e.g.
