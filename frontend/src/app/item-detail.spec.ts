@@ -1311,6 +1311,7 @@ describe('ItemDetail copy command menu and management', () => {
 
     expect(cascadedValue('.detail-heading', 'flex-direction', false)).toBe('');
     expect(cascadedValue('.detail-heading', 'flex-wrap', false)).toBe('wrap');
+    expect(cascadedValue('.detail-heading-main', 'flex-grow', false)).toBe('1');
     expect(cascadedValue('.detail-heading-main', 'flex-basis', false)).toBe('230px');
     expect(cascadedValue('.detail-heading-actions', 'flex-shrink', false)).not.toBe('0');
     expect(cascadedValue('.detail-heading-actions', 'margin-left', false)).toBe('auto');
