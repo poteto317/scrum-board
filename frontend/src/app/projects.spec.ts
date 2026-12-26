@@ -341,6 +341,12 @@ describe('ProjectsPage', () => {
     expect(session.error()).toContain('削除できません');
   });
 
+  it('names the URL field without naming a service (#421)', () => {
+    const { f } = setup();
+    const host = f.nativeElement as HTMLElement;
+    expect(host.querySelector('label[for="project-repo-1"]')?.textContent).toBe('リポジトリ URL');
+  });
+
   it('saves repositoryUrl and clears it when blank (#292)', () => {
     const { f, api, session } = setup({
       patchProject: vi.fn(() =>
