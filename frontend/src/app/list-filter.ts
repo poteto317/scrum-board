@@ -56,14 +56,21 @@ export function appliedListFilter(
   };
 }
 
-/** True when the filter hides at least one item relative to known columns/labels (DnD should pause). */
+/** True when query or known labels hide items inside a visible column. */
+export function columnItemFilterActive(
+  filter: ListFilter,
+  knownLabelIds: number[] | null = null,
+): boolean {
+  return filter.query.trim() !== '' || resolveKnownLabelIds(filter.labelIds, knownLabelIds).length > 0;
+}
+
+/** True when the filter hides at least one item relative to known columns/labels. */
 export function listFilterActive(
   filter: ListFilter,
   knownColumnIds: number[] = [],
   knownLabelIds: number[] | null = null,
 ): boolean {
-  if (filter.query.trim() !== '') return true;
-  if (resolveKnownLabelIds(filter.labelIds, knownLabelIds).length > 0) return true;
+  if (columnItemFilterActive(filter, knownLabelIds)) return true;
   if (filter.statusIds.length === 0) return false;
   if (knownColumnIds.length === 0) return true;
   return !knownColumnIds.every((id) => filter.statusIds.includes(id));
