@@ -5,17 +5,28 @@ import {
   CdkDropList,
   moveItemInArray,
 } from '@angular/cdk/drag-drop';
-import { Component, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import {
+  Component,
+  computed,
+  effect,
+  inject,
+  signal,
+  ChangeDetectionStrategy,
+} from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { errorMessage } from './api-error';
+import { CopyFeedbackBanner } from './copy-feedback-banner';
 import { textLimit } from './form-validation';
+import { COPY_FEEDBACK_CLEAR_MS } from './latest-copy-feedback';
 import { Modal } from './modal';
 import { Project } from './models';
 import { normalizeRepositoryUrlInput } from './project-repository-url';
 import { ProjectMembers } from './project-members';
 import { ProjectSession } from './project-session';
 import { ReceivedInvitations } from './received-invitations';
+import { ignoreRepeatedKey } from './repeated-press';
+import { isSendKey } from './send-key';
 import { Trial } from './trial';
 
 @Component({
@@ -24,6 +35,7 @@ import { Trial } from './trial';
     RouterLink,
     ReactiveFormsModule,
     Modal,
+    CopyFeedbackBanner,
     ProjectMembers,
     ReceivedInvitations,
     CdkDropList,
@@ -51,8 +63,16 @@ export class ProjectsPage {
   /** The project whose members are shown. One at a time keeps the list readable. */
   readonly membersOf = signal<number | null>(null);
 
-  /** What a member panel could not tell itself, because it went away with its project. */
+  /** The result of an action that no other part of the page shows. */
   readonly notice = signal('');
+
+  constructor() {
+    effect((onCleanup) => {
+      if (!this.notice()) return;
+      const timer = setTimeout(() => this.notice.set(''), COPY_FEEDBACK_CLEAR_MS);
+      onCleanup(() => clearTimeout(timer));
+    });
+  }
 
   onLeft(project: Project) {
     this.notice.set(`「${project.name}」から抜けました。`);
@@ -72,6 +92,7 @@ export class ProjectsPage {
     if (this.modalOpen() || this.pageBusy()) {
       return;
     }
+    this.notice.set('');
     this.projectForm.reset({ name: '' });
     this.formError.set('');
     this.projectSession.error.set('');
@@ -140,11 +161,14 @@ export class ProjectsPage {
     if (this.pageBusy()) return;
     const name = window.prompt('新しいプロジェクト名', project.name);
     if (name == null) return;
+    this.notice.set('');
     this.projectSession.rename(project.id, name);
   }
 
   readonly repoDrafts = signal<Record<number, string>>({});
-  readonly repoErrors = signal<Record<number, string>>({});
+  /** Wrong URLs. Each rejected save has a new id: the page then shows a new alert, which is read again. */
+  readonly repoErrors = signal<Record<number, { id: number; message: string }>>({});
+  private lastRepoErrorId = 0;
 
   repoDraft(project: Project): string {
     const drafts = this.repoDrafts();
@@ -155,6 +179,7 @@ export class ProjectsPage {
   }
 
   onRepoDraft(projectId: number, value: string) {
+    this.notice.set('');
     this.repoDrafts.update((m) => ({ ...m, [projectId]: value }));
     this.repoErrors.update((m) => {
       const next = { ...m };
@@ -163,20 +188,39 @@ export class ProjectsPage {
     });
   }
 
+  onRepoEnter(event: KeyboardEvent, project: Project) {
+    if (!isSendKey(event)) return;
+    event.preventDefault();
+    if (!event.repeat) this.saveRepositoryUrl(project);
+  }
+
+  /** The save button keeps the focus while saving, so a held key would save again and again. */
+  protected readonly ignoreRepeatedKey = ignoreRepeatedKey;
+
   saveRepositoryUrl(project: Project) {
     if (this.pageBusy()) return;
+    this.notice.set('');
     const raw = this.repoDraft(project);
     const normalized = normalizeRepositoryUrlInput(raw);
     if (normalized === null) {
       this.repoErrors.update((m) => ({
         ...m,
-        [project.id]:
-          'https で始まる URL（ホスト必須・ユーザー情報なし・最大 2048 文字）を入力してください。',
+        [project.id]: {
+          id: ++this.lastRepoErrorId,
+          message:
+            'https で始まる URL（ホスト必須・ユーザー情報なし・最大 2048 文字）を入力してください。',
+        },
       }));
       return;
     }
     this.projectSession.setRepositoryUrl(project.id, normalized).subscribe({
       next: () => {
+        const result = normalized
+          ? 'を保存しました'
+          : project.repositoryUrl
+            ? 'を消しました'
+            : 'は空のままです';
+        this.notice.set(`「${project.name}」のリポジトリ URL ${result}。`);
         this.repoDrafts.update((m) => {
           const next = { ...m };
           delete next[project.id];
@@ -210,6 +254,7 @@ export class ProjectsPage {
       `「${project.name}」を削除しますか？アイテムが無いプロジェクトだけ削除できます。このプロジェクトのラベルとステータスも消えます。`,
     );
     if (!ok) return;
+    this.notice.set('');
     this.draftOrder.set(null);
     this.projectSession.delete(project.id);
   }
@@ -240,6 +285,7 @@ export class ProjectsPage {
   }
 
   private applyReorder(next: Project[]) {
+    this.notice.set('');
     // Failures surface via ProjectSession.error; drop draft so list() reads session again.
     this.draftOrder.set(next);
     const ids = next.map((p) => p.id);

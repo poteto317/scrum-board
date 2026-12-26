@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { EMPTY, of, throwError } from 'rxjs';
+import { EMPTY, of, Subject, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Api } from './api';
 import { AuthSession } from './auth-session';
@@ -186,11 +186,11 @@ describe('ProjectsPage', () => {
     el.querySelector<HTMLButtonElement>('app-project-members li button')!.click();
     f.detectChanges();
     expect(el.querySelectorAll('.project-row')).toHaveLength(1);
-    expect(el.querySelector('[role="status"]')?.textContent).toBe('「次」から抜けました。');
+    expect(el.querySelector('[role="status"]')?.textContent?.trim()).toBe('「次」から抜けました。');
     expect(document.activeElement).toBe(el.querySelector('h1'));
     el.querySelector<HTMLButtonElement>('[aria-label$="の参加者"]')!.click();
     f.detectChanges();
-    expect(el.querySelector('[role="status"]')?.textContent).toBe('');
+    expect(el.querySelector('[role="status"]')?.textContent?.trim()).toBe('');
   });
 
   it('ignores key repeat on delete before confirm', () => {
@@ -389,6 +389,153 @@ describe('ProjectsPage', () => {
     expect(state(first)).toEqual([null, null]);
   });
 
+  const pressEnter = (input: HTMLInputElement, init: KeyboardEventInit = {}) => {
+    const event = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true, ...init });
+    input.dispatchEvent(event);
+    return event;
+  };
+
+  it('saves the URL with Enter, but not while an IME converts or the key repeats (#424)', () => {
+    const { f, api } = setup();
+    const input = (f.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+      '#project-repo-1',
+    )!;
+    f.componentInstance.onRepoDraft(1, 'https://github.com/acme/app');
+    pressEnter(input, { isComposing: true });
+    pressEnter(input, { keyCode: 229 });
+    pressEnter(input, { repeat: true });
+    expect(api.patchProject).not.toHaveBeenCalled();
+
+    pressEnter(input);
+    expect(api.patchProject).toHaveBeenCalledExactlyOnceWith(1, {
+      repositoryUrl: 'https://github.com/acme/app',
+    });
+  });
+
+  it('says that the URL was saved or removed, and takes it back on the next save or edit (#424)', () => {
+    const saved = { id: 1, name: 'メイン', position: 0, repositoryUrl: null, canManage: true };
+    let reply = new Subject<typeof saved>();
+    const { f } = setup({ patchProject: vi.fn(() => (reply = new Subject())) });
+    const page = f.componentInstance;
+    const status = () => {
+      f.detectChanges();
+      return (f.nativeElement as HTMLElement).querySelector('[role="status"]')?.textContent?.trim();
+    };
+
+    page.onRepoDraft(1, 'https://github.com/acme/app');
+    page.saveRepositoryUrl(projects[0]);
+    expect(status()).toBe('');
+    reply.next(saved);
+    expect(status()).toBe('「メイン」のリポジトリ URL を保存しました。');
+
+    page.onRepoDraft(1, '');
+    expect(status()).toBe('');
+    page.saveRepositoryUrl({ ...projects[0], repositoryUrl: 'https://github.com/acme/app' });
+    reply.next(saved);
+    expect(status()).toBe('「メイン」のリポジトリ URL を消しました。');
+
+    page.saveRepositoryUrl(projects[0]);
+    reply.next(saved);
+    expect(status()).toBe('「メイン」のリポジトリ URL は空のままです。');
+
+    page.saveRepositoryUrl(projects[0]);
+    expect(status()).toBe('');
+    reply.error(new Error('x'));
+    expect(status()).toBe('');
+  });
+
+  it('shows the same URL error as a new alert, so that it is read again (#424)', () => {
+    const { f } = setup();
+    const save = () => {
+      f.componentInstance.saveRepositoryUrl(projects[0]);
+      f.detectChanges();
+      return (f.nativeElement as HTMLElement).querySelectorAll('.project-repo-error');
+    };
+    f.componentInstance.onRepoDraft(1, 'http://github.com/acme/app');
+    const [first] = save();
+    f.detectChanges();
+    const again = save();
+    expect(again).toHaveLength(1);
+    expect(again[0]).not.toBe(first);
+    expect(again[0].textContent).toBe(first.textContent);
+  });
+
+  it('keeps the URL field and its button focusable while saving, and ignores them (#424)', () => {
+    const reply = new Subject<never>();
+    const { f, api } = setup({ patchProject: vi.fn(() => reply) });
+    const row = (f.nativeElement as HTMLElement).querySelector('.project-repo-row')!;
+    const input = row.querySelector('input')!;
+    const button = row.querySelector('button')!;
+    const state = () => {
+      f.detectChanges();
+      return [
+        input.disabled,
+        input.readOnly,
+        button.disabled,
+        button.getAttribute('aria-disabled'),
+      ];
+    };
+    expect(state()).toEqual([false, false, false, null]);
+
+    button.click();
+    expect(state()).toEqual([false, true, false, 'true']);
+    button.click();
+    pressEnter(input);
+    expect(api.patchProject).toHaveBeenCalledTimes(1);
+
+    reply.error(new Error('x'));
+    expect(state()).toEqual([false, false, false, null]);
+  });
+
+  it('does not save again while the key is held on the save button (#424)', () => {
+    const { f } = setup();
+    const button = (f.nativeElement as HTMLElement).querySelector('.project-repo-row button')!;
+    const prevented = (repeat: boolean) => {
+      const event = new KeyboardEvent('keydown', { key: 'Enter', repeat, cancelable: true });
+      button.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(prevented(false)).toBe(false);
+    expect(prevented(true)).toBe(true);
+  });
+
+  it('takes the notice back after a while, counted from the last one (#424)', () => {
+    vi.useFakeTimers();
+    try {
+      const { f } = setup();
+      const notice = f.componentInstance.notice;
+      notice.set('一つ目');
+      f.detectChanges();
+      vi.advanceTimersByTime(2000);
+      notice.set('二つ目');
+      f.detectChanges();
+      vi.advanceTimersByTime(2999);
+      expect(notice()).toBe('二つ目');
+      vi.advanceTimersByTime(1);
+      expect(notice()).toBe('');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('takes the notice back when another action starts (#424)', () => {
+    vi.spyOn(window, 'prompt').mockReturnValue('改名');
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const { f } = setup();
+    const page = f.componentInstance;
+    const actions = [
+      () => page.rename(projects[0]),
+      () => page.move(0, 1),
+      () => page.delete(projects[0]),
+      () => page.openAdd(),
+    ];
+    for (const act of actions) {
+      page.notice.set('前の結果');
+      act();
+      expect(page.notice()).toBe('');
+    }
+  });
+
   it('saves repositoryUrl and clears it when blank (#292)', () => {
     const { f, api, session } = setup({
       patchProject: vi.fn(() =>
@@ -424,7 +571,7 @@ describe('ProjectsPage', () => {
     f.componentInstance.saveRepositoryUrl(projects[0]);
     f.detectChanges();
     expect(api.patchProject).not.toHaveBeenCalled();
-    expect(f.componentInstance.repoErrors()[1]).toContain('https');
+    expect(f.componentInstance.repoErrors()[1].message).toContain('https');
   });
 
   it('renders the URL error as a direct child of the row, outside the name column (#378)', () => {

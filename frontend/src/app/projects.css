@@ -72,6 +72,10 @@
   border-radius: 6px;
   background: var(--paper);
 }
+.project-repo-row button[aria-disabled='true'] {
+  cursor: wait;
+  opacity: 0.55;
+}
 .project-repo-error {
   flex-basis: 100%;
   /* URL の欄の左端にそろえる（ハンドル幅 + 行の gap） */

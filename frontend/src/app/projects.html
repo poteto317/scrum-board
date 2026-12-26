@@ -20,7 +20,7 @@
     </button>
   </div>
 
-  <p role="status">{{ notice() }}</p>
+  <app-copy-feedback-banner [message]="notice()" [kind]="notice() ? 'success' : ''" />
   @if (!trial.active()) {
     <app-received-invitations (emptied)="heading.focus()" />
   }
@@ -39,6 +39,7 @@
       aria-label="プロジェクト一覧"
     >
       @for (project of list(); track project.id; let i = $index) {
+        @let repoError = repoErrors()[project.id];
         <li
           class="project-row"
           cdkDrag
@@ -65,6 +66,7 @@
                 [attr.for]="'project-repo-' + project.id"
                 >リポジトリ URL</label
               >
+              <!-- disabled would drop the focus while saving, so these two only refuse to act -->
               <div class="project-repo-row">
                 <input
                   type="url"
@@ -72,22 +74,22 @@
                   [attr.aria-labelledby]="
                     'project-name-' + project.id + ' project-repo-label-' + project.id
                   "
-                  [attr.aria-invalid]="repoErrors()[project.id] ? true : null"
-                  [attr.aria-describedby]="
-                    repoErrors()[project.id] ? 'project-repo-error-' + project.id : null
-                  "
+                  [attr.aria-invalid]="repoError ? true : null"
+                  [attr.aria-describedby]="repoError ? 'project-repo-error-' + project.id : null"
                   [value]="repoDraft(project)"
                   (input)="onRepoDraft(project.id, $any($event.target).value)"
+                  (keydown.enter)="onRepoEnter($any($event), project)"
                   placeholder="https://github.com/org/repo"
-                  [disabled]="pageBusy()"
+                  [readOnly]="pageBusy()"
                   autocomplete="off"
                 />
                 <button
                   type="button"
                   class="secondary"
-                  [disabled]="pageBusy()"
+                  [attr.aria-disabled]="pageBusy() ? true : null"
                   [attr.aria-label]="project.name + ' のリポジトリ URL を保存'"
                   (click)="saveRepositoryUrl(project)"
+                  (keydown)="ignoreRepeatedKey($event)"
                 >
                   保存
                 </button>
@@ -147,9 +149,9 @@
           @if (membersOf() === project.id) {
             <app-project-members [project]="project" (left)="onLeft(project); heading.focus()" />
           }
-          @if (repoErrors()[project.id]; as err) {
+          @for (err of repoError ? [repoError] : []; track err.id) {
             <p class="project-repo-error" [id]="'project-repo-error-' + project.id" role="alert">
-              {{ err }}
+              {{ err.message }}
             </p>
           }
         </li>
