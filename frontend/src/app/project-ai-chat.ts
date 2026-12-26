@@ -81,10 +81,10 @@ import {
   blockedReasonMessage,
   checkDraft,
   commentApplyError,
-  isSendKey,
   sameChatScope,
   type ChatScope,
 } from './project-ai-chat-rules';
+import { isSendKey } from './send-key';
 import { restoreRefusedSends } from './project-ai-chat-restore';
 import { ProjectAiConversationList } from './project-ai-conversation-list';
 import { ProjectAiProposalCard } from './project-ai-proposal-card';
