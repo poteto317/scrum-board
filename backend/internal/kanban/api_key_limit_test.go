@@ -133,6 +133,37 @@ func TestIssuingPrunesOldRevokedAPIKeys(t *testing.T) {
 	})
 }
 
+// The newest are those revoked last, not those issued last.
+func TestIssuingKeepsTheAPIKeysRevokedLast(t *testing.T) {
+	eachLimitsWorld(t, func(t *testing.T, w limitsWorld) {
+		issue := func() int64 {
+			k, err := w.r.CreateAPIKey(t.Context(), w.alice.ID, "k")
+			if err != nil {
+				t.Fatal(err)
+			}
+			return k.ID
+		}
+		revoke := func(id int64) {
+			if err := w.r.RevokeAPIKey(t.Context(), w.alice.ID, id); err != nil {
+				t.Fatal(err)
+			}
+		}
+		oldest := issue()
+		var ids []int64
+		for range keptRevokedAPIKeys {
+			id := issue()
+			revoke(id)
+			ids = append(ids, id)
+		}
+		time.Sleep(5 * time.Millisecond) // revoked_at has milliseconds
+		revoke(oldest)
+		issue()
+		if got, want := storedAPIKeyIDs(t, w, w.alice.ID, true), append([]int64{oldest}, ids[1:]...); !slices.Equal(got, want) {
+			t.Errorf("revoked keys %v, want %v", got, want)
+		}
+	})
+}
+
 // A key for a project that is gone is still in the list of the person.
 func TestAPIKeyLimitCountsKeysOfADeletedProject(t *testing.T) {
 	eachLimitsWorld(t, func(t *testing.T, w limitsWorld) {
