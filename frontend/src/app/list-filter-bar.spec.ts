@@ -3,7 +3,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LabelsSession } from './labels-session';
-import { ListFilterBar } from './list-filter-bar';
+import { ListFilterBar, statusPillTone } from './list-filter-bar';
 import { ListFilterSession } from './list-filter-session';
 import { ProjectSession } from './project-session';
 import { stubDialog } from './test/dialog-stub';
@@ -37,37 +37,61 @@ describe('ListFilterBar', () => {
     restoreDialog();
   });
 
-  it.each(['board', 'backlog'] as const)('ticks the statuses that are shown on the %s', (view) => {
+  it.each(['board', 'backlog'] as const)('toggles status pill buttons on the %s', (view) => {
     const fx = TestBed.createComponent(ListFilterBar);
     fx.componentRef.setInput('view', view);
     fx.componentRef.setInput('columns', [
       { id: 1, name: 'Todo', position: 0 },
       { id: 2, name: 'Doing', position: 1 },
-      { id: 3, name: 'Done', position: 2 },
+      { id: 3, name: 'Review', position: 2 },
+      { id: 4, name: 'Done', position: 3 },
     ]);
     fx.detectChanges();
-    const boxes = Array.from<HTMLInputElement>(
-      fx.nativeElement.querySelectorAll('.list-filter-status input'),
+    const pills = Array.from<HTMLButtonElement>(
+      fx.nativeElement.querySelectorAll('button.list-filter-status'),
     );
+    expect(pills.map((p) => p.getAttribute('data-status'))).toEqual([
+      'default',
+      'doing',
+      'review',
+      'done',
+    ]);
+    const pressed = () => pills.map((p) => p.getAttribute('aria-pressed') === 'true');
+    const active = () => pills.map((p) => p.classList.contains('active'));
     const click = (el: HTMLElement) => {
       el.click();
       fx.detectChanges();
-      return [boxes.map((b) => b.checked), filterSession.filter(view).statusIds];
+      return [pressed(), filterSession.filter(view).statusIds];
     };
     const clear = Array.from<HTMLButtonElement>(fx.nativeElement.querySelectorAll('button')).find(
       (b) => b.textContent?.trim() === 'クリア',
     )!;
 
-    expect(boxes.map((b) => b.checked)).toEqual([true, true, true]);
-    expect(click(boxes[1])).toEqual([[true, false, true], [1, 3]]);
-    expect(click(boxes[1])).toEqual([[true, true, true], []]);
-    click(boxes[0]);
-    expect(click(boxes[1])).toEqual([[false, false, true], [3]]);
+    expect(pressed()).toEqual([true, true, true, true]);
+    expect(active()).toEqual([true, true, true, true]);
+    expect(click(pills[1])).toEqual([[true, false, true, true], [1, 3, 4]]);
+    expect(active()).toEqual([true, false, true, true]);
+    expect(click(pills[1])).toEqual([[true, true, true, true], []]);
+    click(pills[0]);
+    click(pills[1]);
+    expect(click(pills[2])).toEqual([[false, false, false, true], [4]]);
     // The last one: nothing would be left to show, so everything is shown again.
-    expect(click(boxes[2])).toEqual([[true, true, true], []]);
-    click(boxes[0]);
-    expect(click(clear)).toEqual([[true, true, true], []]);
+    expect(click(pills[3])).toEqual([[true, true, true, true], []]);
+    expect(active()).toEqual([true, true, true, true]);
+    click(pills[0]);
+    expect(click(clear)).toEqual([[true, true, true, true], []]);
+    expect(active()).toEqual([true, true, true, true]);
     fx.destroy();
+  });
+
+  it('maps column names to statusPillTone with default fallback', () => {
+    expect(statusPillTone('Doing')).toBe('doing');
+    expect(statusPillTone('Review')).toBe('review');
+    expect(statusPillTone('Done')).toBe('done');
+    expect(statusPillTone('Todo')).toBe('default');
+    expect(statusPillTone('Close')).toBe('default');
+    expect(statusPillTone('doing')).toBe('default');
+    expect(statusPillTone('custom')).toBe('default');
   });
 
   it('toggles label pills, clears query/status/labels, and emits managingLabelsChange', async () => {
@@ -101,12 +125,12 @@ describe('ListFilterBar', () => {
     expect(filterSession.filter('board').labelIds).toEqual([10]);
     expect(pills[0].getAttribute('aria-pressed')).toBe('true');
 
-    // Type query and check status checkbox, then click clear button.
+    // Type query and toggle status pill, then click clear button.
     const search = fx.nativeElement.querySelector('input[type="search"]') as HTMLInputElement;
     search.value = 'login';
     search.dispatchEvent(new Event('input'));
-    const statusBox = fx.nativeElement.querySelector('.list-filter-status input') as HTMLInputElement;
-    statusBox.click();
+    const statusPill = fx.nativeElement.querySelector('button.list-filter-status') as HTMLButtonElement;
+    statusPill.click();
     fx.detectChanges();
     expect(filterSession.filter('board')).toEqual({
       query: 'login',

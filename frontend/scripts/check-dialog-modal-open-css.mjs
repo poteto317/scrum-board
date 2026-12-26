@@ -67,20 +67,18 @@ for (const [name, re] of appChecks) {
   }
 }
 // The global `label { margin: 23px 0 10px }` must stay cancelled: all four sides end at 0 (#253).
-if (!marginIsResetByRule(listFilterCss, '.list-filter-query, .list-filter-status')) {
-  console.error('list-filter-bar.css missing contract: list-filter-query/status cancel global label margin (#253)');
+if (!marginIsResetByRule(listFilterCss, '.list-filter-query')) {
+  console.error('list-filter-bar.css missing contract: list-filter-query cancels global label margin (#253)');
   failed = true;
 }
-// Keep the checkbox at its natural width so short Japanese status names stay on one line.
+// Keep status pill buttons shrink-safe and let long status names wrap inside the fieldset (#349, #434).
 for (const [selector, prop, value] of [
-  ['.list-filter-status input', 'width', 'auto'],
-  ['.list-filter-status input', 'flex', 'none'],
   ['.list-filter-status', 'flex-shrink', '0'],
   ['.list-filter-status', 'max-width', '100%'],
-  ['.list-filter-status span', 'overflow-wrap', 'anywhere'],
+  ['.list-filter-status-name', 'overflow-wrap', 'anywhere'],
 ]) {
   if (!ruleDeclares(listFilterCss, selector, prop, value)) {
-    console.error(`list-filter-bar.css missing contract: ${selector} { ${prop}: ${value} } (#349)`);
+    console.error(`list-filter-bar.css missing contract: ${selector} { ${prop}: ${value} } (#349, #434)`);
     failed = true;
   }
 }
