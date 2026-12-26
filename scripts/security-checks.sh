@@ -28,7 +28,14 @@ work="$(mktemp -d)"
 label="security-checks=$work"
 cleanup() {
   # A signal does not reach docker run through the subshell of a check, nor a process that is PID 1 in a container.
-  jobs -p | xargs kill 2>/dev/null || true
+  # docker run goes first: it could still be pulling the image, and start the container after the rm.
+  local pid
+  for pid in $(jobs -p); do
+    kill -STOP "$pid" 2>/dev/null || true # it must not start another one
+    pkill -KILL -P "$pid" || true
+    kill -KILL "$pid" 2>/dev/null || true
+  done
+  wait 2>/dev/null || true
   docker ps -aq --filter "label=$label" | xargs docker rm -f >/dev/null 2>&1 || true
   rm -rf "$work"
 }
@@ -114,4 +121,10 @@ for i in "${!names[@]}"; do
     sed 's/^/  /' "$work/${names[$i]}.log"
   fi
 done
+own="$(git -C "$ROOT" diff --name-status --no-renames origin/main "$commit" -- .github/workflows .gitleaksignore '*.npmrc' \
+  scripts/check-'*' scripts/deploy-guards.sh scripts/lib scripts/security-checks.sh mcp/package.json)"
+if [[ -n "$own" ]]; then
+  echo "The commit changes what the checks do. Read the diff of:"
+  sed 's/^/  /' <<<"$own"
+fi
 exit "$failed"
