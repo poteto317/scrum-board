@@ -2,8 +2,8 @@ module scrumboard
 
 go 1.26.0
 
-// toolchain: pin for govulncheck / CI greenization (stdlib vulns); see card178 design.
-toolchain go1.26.11
+// toolchain: minimum Go for CI and govulncheck (stdlib vulns; card178 design). deploy/Dockerfile sets the Go of production.
+toolchain go1.26.12
 
 require (
 	cloud.google.com/go/storage v1.71.1
