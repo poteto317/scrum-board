@@ -518,7 +518,14 @@ describe('Board project switch', () => {
         const { reply, columns, cached, board, session, settle } = await add();
         session.switchTo(2).subscribe();
         await settle();
+        const { columns: p2 } = board.data();
+        board.listFilter.setStatusShown('board', p2.map((c) => c.id), p2[0].id, false);
+        const chosen = board.listFilter.filter('board').statusIds;
+        expect(chosen).toEqual([p2[1].id]);
         reply();
+        expect(board.listFilter.filter('board').statusIds).toEqual(chosen);
+        board.listFilter.clear('board');
+        await settle();
         expect(columns()).toEqual(['Todo', 'Only P2']);
         expect(cached(2)).toEqual(['Todo', 'Only P2']);
         expect(board.modal()).toBeNull();

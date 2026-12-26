@@ -732,12 +732,20 @@ export class Board implements OnInit {
         next: (column) => {
           this.modal.set(null);
           if (this.projectSession.switching() || this.projectSession.activeId() !== projectId) return;
+          this.showNewColumn(column.id);
           if (this.data().columns.some((c) => c.id === column.id)) return; // a reload was faster
           this.data.update((d) => ({ ...d, columns: [...d.columns, column] }));
           this.rememberBoardCache(this.data());
         },
         error: (e) => this.formError.set(errorMessage(e)),
       });
+  }
+
+  /** A new column would stay hidden while the board is filtered by status. */
+  private showNewColumn(columnId: number) {
+    if (this.appliedFilter().statusIds.length === 0) return;
+    const known = new Set([...this.data().columns.map((c) => c.id), columnId]);
+    this.listFilter.setStatusShown('board', [...known], columnId, true);
   }
 
   addItem() {
