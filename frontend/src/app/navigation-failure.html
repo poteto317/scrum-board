@@ -1,0 +1,14 @@
+@for (failure of failures(); track failure.id) {
+  <div class="navigation-failure">
+    <div role="alert">
+      <p class="what">
+        画面を開けませんでした。アプリが新しくなったか、通信に失敗した可能性があります。
+      </p>
+      <p>通信を確かめてから開き直してください。保存していない入力は消えます。</p>
+    </div>
+    <div class="actions">
+      <button type="button" class="primary" (click)="reopen(failure)">開き直す</button>
+      <button type="button" class="secondary" (click)="close(failure)">閉じる</button>
+    </div>
+  </div>
+}

@@ -1,0 +1,33 @@
+/* The bottom of the window has the back-to-top and AI chat buttons and the copy banner. */
+.navigation-failure {
+  position: fixed;
+  top: calc(var(--app-header-height) + 12px);
+  /* From the window, not the page: a page that is wider than a phone would push it out. */
+  --width: min(34rem, calc(100vw - 32px));
+  left: calc(50vw - var(--width) / 2);
+  width: var(--width);
+  /* Above the AI chat dock (13). The header with an open list (14) comes later in the page: it stays above. */
+  z-index: 14;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 12px 16px;
+  border: 1px solid color-mix(in srgb, var(--feedback-error-ink) 40%, transparent);
+  border-radius: 10px;
+  background: var(--feedback-error-bg);
+  color: var(--feedback-error-ink);
+  box-shadow: 0 8px 28px #10241022;
+  font-size: 13px;
+  line-height: 1.5;
+}
+p {
+  margin: 0;
+}
+.what {
+  font-weight: 550;
+}
+.actions {
+  display: flex;
+  gap: 8px;
+}
