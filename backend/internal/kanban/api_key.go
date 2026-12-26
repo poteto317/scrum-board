@@ -110,7 +110,8 @@ func validateAPIKeyName(name string) error {
 	return nil
 }
 
-// CreateAPIKey mints a new key for userID. Plaintext is returned once; only the hash is stored.
+// CreateAPIKey mints a new key for userID. Plaintext is returned once; only the hash is stored. ErrAPIKeyLimit: the
+// person has too many (see api_key_limit.go).
 func (r MySQLRepository) CreateAPIKey(ctx context.Context, userID int64, name string) (APIKeyCreated, error) {
 	return r.createAPIKey(ctx, userID, 0, name)
 }
@@ -135,28 +136,19 @@ func (r MySQLRepository) createAPIKey(ctx context.Context, userID, projectID int
 		return APIKeyCreated{}, err
 	}
 	hash := hashAPIKeyPlaintext(plaintext)
-	res, err := r.DB.ExecContext(ctx, `
-INSERT INTO user_api_keys (user_id, name, key_prefix, key_hash, project_id)
-SELECT ?, ?, ?, ?, NULLIF(?, 0)
- WHERE ? = 0 OR EXISTS (SELECT 1 FROM projects WHERE id = ?)`, userID, name, prefix, hash, projectID, projectID, projectID)
-	if err != nil {
-		return APIKeyCreated{}, err
-	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return APIKeyCreated{}, err
-	}
-	if n == 0 {
-		return APIKeyCreated{}, ErrNotFound
-	}
-	id, err := res.LastInsertId()
-	if err != nil {
-		return APIKeyCreated{}, err
-	}
-	row := r.DB.QueryRowContext(ctx, `
-SELECT created_at FROM user_api_keys WHERE id = ?`, id)
+	var id int64
 	var createdAt time.Time
-	if err := row.Scan(&createdAt); err != nil {
+	err = withTx(ctx, r.DB, func(tx *sql.Tx) (err error) {
+		if err := lockAPIKeyRoom(ctx, tx, userID); err != nil {
+			return err
+		}
+		if err := pruneRevokedAPIKeys(ctx, tx, userID); err != nil {
+			return err
+		}
+		id, createdAt, err = insertAPIKey(ctx, tx, userID, projectID, name, prefix, hash)
+		return err
+	})
+	if err != nil {
 		return APIKeyCreated{}, err
 	}
 	return APIKeyCreated{
@@ -166,6 +158,32 @@ SELECT created_at FROM user_api_keys WHERE id = ?`, id)
 		APIKey:    plaintext,
 		CreatedAt: createdAt,
 	}, nil
+}
+
+// insertAPIKey stores a key. ErrNotFound: there is no such project. The project is read without a lock: creating
+// a project locks projects before users, and the caller holds the users row. A key for a project that is deleted
+// meanwhile cannot be used, as one issued just before.
+func insertAPIKey(ctx context.Context, tx *sql.Tx, userID, projectID int64, name, prefix, hash string) (id int64, createdAt time.Time, err error) {
+	if projectID != 0 {
+		var exists bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM projects WHERE id = ?)`, projectID).Scan(&exists); err != nil {
+			return 0, time.Time{}, err
+		}
+		if !exists {
+			return 0, time.Time{}, ErrNotFound
+		}
+	}
+	res, err := tx.ExecContext(ctx, `
+INSERT INTO user_api_keys (user_id, name, key_prefix, key_hash, project_id)
+VALUES (?, ?, ?, ?, NULLIF(?, 0))`, userID, name, prefix, hash, projectID)
+	if err != nil {
+		return 0, time.Time{}, err
+	}
+	if id, err = res.LastInsertId(); err != nil {
+		return 0, time.Time{}, err
+	}
+	err = tx.QueryRowContext(ctx, `SELECT created_at FROM user_api_keys WHERE id = ?`, id).Scan(&createdAt)
+	return id, createdAt, err
 }
 
 // ListAPIKeys returns non-revoked keys for userID (newest first).
