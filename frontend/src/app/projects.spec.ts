@@ -347,6 +347,48 @@ describe('ProjectsPage', () => {
     expect(host.querySelector('label[for="project-repo-1"]')?.textContent).toBe('リポジトリ URL');
   });
 
+  it('tells the URL fields and their save buttons apart by project (#423)', () => {
+    const { f } = setup();
+    const host = f.nativeElement as HTMLElement;
+    const names = [...host.querySelectorAll('.project-repo-row input')].map((input) =>
+      input
+        .getAttribute('aria-labelledby')
+        ?.split(' ')
+        .map((id) => host.querySelector(`#${id}`)?.textContent)
+        .join(' '),
+    );
+    expect(names).toEqual(['メイン リポジトリ URL', '次 リポジトリ URL']);
+    const buttons = [...host.querySelectorAll('.project-repo-row button')];
+    expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual([
+      'メイン のリポジトリ URL を保存',
+      '次 のリポジトリ URL を保存',
+    ]);
+  });
+
+  it('ties the URL error to the field of its project until the user edits it (#423)', () => {
+    const { f } = setup();
+    const host = f.nativeElement as HTMLElement;
+    const [first, second] = host.querySelectorAll<HTMLInputElement>('.project-repo-row input');
+    const state = (input: HTMLInputElement) => [
+      input.getAttribute('aria-invalid'),
+      input.getAttribute('aria-describedby'),
+    ];
+    expect(state(first)).toEqual([null, null]);
+
+    f.componentInstance.onRepoDraft(1, 'http://github.com/acme/app');
+    f.componentInstance.saveRepositoryUrl(projects[0]);
+    f.detectChanges();
+    expect(state(first)).toEqual(['true', 'project-repo-error-1']);
+    expect(host.querySelector('#project-repo-error-1')?.textContent).toContain(
+      'https で始まる URL',
+    );
+    expect(state(second)).toEqual([null, null]);
+
+    f.componentInstance.onRepoDraft(1, 'https://github.com/acme/app');
+    f.detectChanges();
+    expect(state(first)).toEqual([null, null]);
+  });
+
   it('saves repositoryUrl and clears it when blank (#292)', () => {
     const { f, api, session } = setup({
       patchProject: vi.fn(() =>
