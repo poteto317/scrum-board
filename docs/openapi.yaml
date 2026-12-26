@@ -4270,6 +4270,137 @@ paths:
       security:
       - cookieAuth: []
       - apiKeyAuth: []
+  /api/projects/{id}/tech-doc:
+    get:
+      summary: プロジェクトの技術情報を読む
+      operationId: get_api_projects_id_tech_doc
+      description: 技術スタック、インフラ、環境、その他のメモ。参加者と管理者が読める。まだ書かれていなければ、4 つの欄が空文字、`version` が 0、`updatedAt` が null。
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+      responses:
+        '200':
+          description: 技術情報
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectTechDoc'
+        '400':
+          description: 不正な ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未認証
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: プロジェクト限定の API キーでは使えない
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: プロジェクトが無い、または使えない
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+      - apiKeyAuth: []
+    put:
+      summary: プロジェクトの技術情報を保存する
+      operationId: put_api_projects_id_tech_doc
+      description: 4 つの欄をまとめて置き換える。参加者と管理者が書ける。`version` には、読んだときの値を送る。その後にほかの人が保存していれば、何も変えずに 409 を返す。
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [techStack, infrastructure, environments, notes, version]
+              properties:
+                techStack:
+                  type: string
+                  maxLength: 10000
+                infrastructure:
+                  type: string
+                  maxLength: 10000
+                environments:
+                  type: string
+                  maxLength: 10000
+                notes:
+                  type: string
+                  maxLength: 10000
+                version:
+                  type: integer
+                  format: int64
+                  minimum: 0
+      responses:
+        '200':
+          description: 保存した技術情報
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectTechDoc'
+        '400':
+          description: 不正な入力（欄の不足、10,000 文字の超過など）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未認証
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: プロジェクト限定の API キーでは使えない
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: プロジェクトが無い、または使えない
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: ほかの人が先に保存した。`current` は今の内容
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, message, current]
+                properties:
+                  code:
+                    type: string
+                    enum: [tech_doc_conflict]
+                  message:
+                    type: string
+                  current:
+                    $ref: '#/components/schemas/ProjectTechDoc'
+      security:
+      - cookieAuth: []
+      - apiKeyAuth: []
   /api/projects/{id}/members:
     get:
       summary: プロジェクトの参加者の一覧
@@ -7173,6 +7304,30 @@ components:
         expiresAt:
           type: string
           format: date-time
+    ProjectTechDoc:
+      type: object
+      required: [techStack, infrastructure, environments, notes, version, updatedAt]
+      properties:
+        techStack:
+          type: string
+          description: 技術スタック
+        infrastructure:
+          type: string
+          description: インフラ
+        environments:
+          type: string
+          description: 環境
+        notes:
+          type: string
+          description: その他
+        version:
+          type: integer
+          format: int64
+          description: 保存のたびに 1 増える。未保存は 0
+        updatedAt:
+          type: string
+          format: date-time
+          nullable: true
     ProjectMember:
       type: object
       required: [id, loginName, displayName, isCreator]

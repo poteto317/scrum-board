@@ -24,6 +24,7 @@ func migrationSteps(repo kanban.MySQLRepository, getenv func(string) string) []m
 		{"InitializeItemOffsetY", repo.InitializeItemOffsetY},
 		// Projects exist before active_project_id is seeded inside board settings.
 		{"InitializeProjects", repo.InitializeProjects},
+		{"InitializeProjectTechDocs", repo.InitializeProjectTechDocs},
 		{"InitializeSprints", repo.InitializeSprints},
 		{"InitializeRecurringRules", repo.InitializeRecurringRules},
 		{"InitializeColumnScopes", repo.InitializeColumnScopes},

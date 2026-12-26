@@ -23,6 +23,7 @@ var startupOrder = []string{
 	"InitializeItemPositions",
 	"InitializeItemOffsetY",
 	"InitializeProjects",
+	"InitializeProjectTechDocs",
 	"InitializeSprints",
 	"InitializeRecurringRules",
 	"InitializeColumnScopes",

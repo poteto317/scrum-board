@@ -285,6 +285,11 @@ type Repository interface {
 	ListHiddenProjectIDs(context.Context) ([]int64, error)
 	// SetProjectHidden: ErrNotFound when the user of ctx cannot use the project.
 	SetProjectHidden(ctx context.Context, projectID int64, hidden bool) error
+	// GetProjectTechDoc: ErrNotFound when the caller cannot use the project.
+	GetProjectTechDoc(ctx context.Context, projectID int64) (ProjectTechDoc, error)
+	// PutProjectTechDoc returns the saved document. When d.Version is not the stored version it
+	// changes nothing, and returns the stored document with ErrTechDocConflict.
+	PutProjectTechDoc(ctx context.Context, projectID int64, d ProjectTechDoc) (ProjectTechDoc, error)
 	// ListProjectMembers lists the members by id. The caller must have checked access to the project.
 	ListProjectMembers(ctx context.Context, projectID int64) ([]User, error)
 	// AddProjectMember: ErrNotFound when the project or the user is gone. added is false when the

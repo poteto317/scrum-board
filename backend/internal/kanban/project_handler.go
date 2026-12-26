@@ -147,4 +147,6 @@ func registerProjectRoutes(mux routeRegistrar, h handler) {
 	mux.HandleFunc("DELETE /api/projects/{id}", h.deleteProject)
 	mux.HandleFunc("PUT /api/projects/order", h.reorderProjects)
 	mux.HandleFunc("PUT /api/projects/{id}/hidden", h.putProjectHidden)
+	mux.HandleFunc("GET /api/projects/{id}/tech-doc", h.getProjectTechDoc)
+	mux.HandleFunc("PUT /api/projects/{id}/tech-doc", h.putProjectTechDoc)
 }
