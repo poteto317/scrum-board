@@ -13,6 +13,8 @@ import {
   Project,
   ProjectInvitation,
   ProjectMember,
+  ProjectTechDoc,
+  ProjectTechFields,
   ReceivedInvitation,
   RoadmapEdit,
   RoadmapView,
@@ -99,6 +101,12 @@ export function boardApi(http: HttpClient) {
     },
     reorderProjects(projectIds: number[]) {
       return http.put<{ projects: Project[] }>('/api/projects/order', { projectIds });
+    },
+    projectTechDoc(id: number) {
+      return http.get<ProjectTechDoc>(`/api/projects/${id}/tech-doc`);
+    },
+    saveProjectTechDoc(id: number, body: ProjectTechFields & { version: number }) {
+      return http.put<ProjectTechDoc>(`/api/projects/${id}/tech-doc`, body);
     },
     listProjectMembers(id: number) {
       return http.get<{ members: ProjectMember[] }>(`/api/projects/${id}/members`);

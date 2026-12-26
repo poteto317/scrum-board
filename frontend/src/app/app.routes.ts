@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 import type { ItemDetail } from './item-detail';
 import type { ItemSolution } from './item-solution';
+import type { ProjectTechPage } from './project-tech';
 import type { SprintDetail } from './sprint-detail';
 import { authGuard, guestGuard } from './auth.guard';
 import { NEEDS_PROJECT } from './needs-project';
@@ -69,6 +70,12 @@ export const routes: Routes = [
     path: 'projects',
     loadComponent: () => import('./projects').then((m) => m.ProjectsPage),
     canActivate: [authGuard],
+  },
+  {
+    path: 'projects/:id/tech',
+    loadComponent: () => import('./project-tech').then((m) => m.ProjectTechPage),
+    canActivate: [authGuard],
+    canDeactivate: [(component: ProjectTechPage) => component.canLeave()],
   },
   {
     path: 'recurring',

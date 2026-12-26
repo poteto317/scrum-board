@@ -1,0 +1,76 @@
+.project-tech-page {
+  max-width: 52rem;
+  margin: 0 auto;
+  /* The buttons that float at the bottom must not cover the last ones of the form. */
+  padding: 1rem 1.25rem 9rem;
+}
+.page-heading {
+  gap: 1rem;
+  margin-bottom: 0.5rem;
+}
+h1:focus {
+  outline: none;
+}
+.project-name {
+  overflow-wrap: anywhere;
+}
+.tech-section {
+  padding: 1.25rem 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.tech-section h2 {
+  /* Above the headings people write inside the section. */
+  font-size: 1.4rem;
+  margin: 0 0 0.75rem;
+}
+.note {
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin: 0;
+}
+.warning {
+  margin: 0 0 0.5rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 6px;
+}
+.theirs {
+  margin-top: 0.5rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px dashed var(--line);
+  border-radius: 6px;
+  max-height: 18rem;
+  overflow-y: auto;
+}
+.theirs h2 {
+  font-size: 0.85rem;
+  margin: 0 0 0.4rem;
+}
+.theirs pre {
+  margin: 0;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+.form-actions button[aria-disabled='true'] {
+  cursor: wait;
+  opacity: 0.55;
+}
+.form-error {
+  color: var(--danger, #b42318);
+  margin: 0.5rem 0 0;
+}
+.form-ok {
+  color: var(--success, #067647);
+  margin: 0;
+}

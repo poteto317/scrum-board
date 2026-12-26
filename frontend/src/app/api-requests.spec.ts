@@ -74,6 +74,16 @@ const CALLS: Record<string, ((api: Api) => unknown)[]> = {
   patchProject: one((a) => a.patchProject(12, { repositoryUrl: null })),
   deleteProject: one((a) => a.deleteProject(12)),
   reorderProjects: one((a) => a.reorderProjects([2, 1])),
+  projectTechDoc: one((a) => a.projectTechDoc(3)),
+  saveProjectTechDoc: one((a) =>
+    a.saveProjectTechDoc(3, {
+      techStack: 't',
+      infrastructure: '',
+      environments: '',
+      notes: '',
+      version: 0,
+    }),
+  ),
   listProjectMembers: one((a) => a.listProjectMembers(12)),
   addProjectMember: one((a) => a.addProjectMember(12, 'n')),
   removeProjectMember: one((a) => a.removeProjectMember(12, 8)),
@@ -402,6 +412,10 @@ const EXPECTED: Record<string, string[]> = {
   patchProject: ['PATCH /api/projects/12 {"repositoryUrl":null}'],
   deleteProject: ['DELETE /api/projects/12'],
   reorderProjects: ['PUT /api/projects/order {"projectIds":[2,1]}'],
+  projectTechDoc: ['GET /api/projects/3/tech-doc'],
+  saveProjectTechDoc: [
+    'PUT /api/projects/3/tech-doc {"techStack":"t","infrastructure":"","environments":"","notes":"","version":0}',
+  ],
   listProjectMembers: ['GET /api/projects/12/members'],
   addProjectMember: ['POST /api/projects/12/members {"loginName":"n"}'],
   removeProjectMember: ['DELETE /api/projects/12/members/8'],

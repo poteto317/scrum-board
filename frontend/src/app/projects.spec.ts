@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { EMPTY, of, Subject, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Api } from './api';
@@ -83,6 +83,22 @@ describe('ProjectsPage', () => {
     invitedBy: { loginName: 'taro', displayName: '太郎' },
     expiresAt: '2027-01-07T03:00:00Z',
   };
+
+  it('links each project to its tech page and leaves the active project alone', () => {
+    const { f, api, session } = setup();
+    const links = [
+      ...f.nativeElement.querySelectorAll('.project-actions a'),
+    ] as HTMLAnchorElement[];
+    expect(links.map((a) => [a.getAttribute('href'), a.getAttribute('aria-label')])).toEqual([
+      ['/projects/1/tech', 'メイン の技術情報'],
+      ['/projects/2/tech', '次 の技術情報'],
+    ]);
+    const go = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    links[1].click();
+    expect(go).toHaveBeenCalledOnce();
+    expect(session.activeId()).toBe(1);
+    expect(api.patchBoardSettings).not.toHaveBeenCalled();
+  });
 
   it('says who may invite', () => {
     const { f } = setup();

@@ -50,9 +50,15 @@ describe('RecentPages', () => {
     expect(pages.enabled()).toBe(false);
   });
 
+  it('names the tech page of a project by its id', () => {
+    const { pages } = setup();
+    pages.record('/projects/12/tech', 1);
+    expect(pages.forProject(1)[0].label).toBe('プロジェクト #12 の技術情報');
+  });
+
   it('rejects other projects, invalid identifiers and unsupported pages', () => {
     const { pages } = setup();
-    for (const path of ['/login', '/signup', '//evil.test', '/unknown', '/items/-1', '/sprints/0',
+    for (const path of ['/login', '/signup', '//evil.test', '/projects/0/tech', '/unknown', '/items/-1', '/sprints/0',
       '/items/99999999999999999999', '/?project=2', '/?project=1&project=1']) {
       pages.record(path, 1);
     }

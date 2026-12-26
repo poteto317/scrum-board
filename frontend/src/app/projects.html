@@ -125,6 +125,12 @@
             >
               名称変更
             </button>
+            <a
+              class="secondary"
+              [routerLink]="['/projects', project.id, 'tech']"
+              [attr.aria-label]="project.name + ' の技術情報'"
+              >技術情報</a
+            >
             <button
               type="button"
               class="secondary"

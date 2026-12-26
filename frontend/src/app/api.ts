@@ -70,6 +70,8 @@ export class Api {
   readonly setProjectHidden = this.boardArea.setProjectHidden;
   readonly createProject = this.boardArea.createProject;
   readonly patchProject = this.boardArea.patchProject;
+  readonly projectTechDoc = this.boardArea.projectTechDoc;
+  readonly saveProjectTechDoc = this.boardArea.saveProjectTechDoc;
   readonly deleteProject = this.boardArea.deleteProject;
   readonly reorderProjects = this.boardArea.reorderProjects;
   readonly listProjectMembers = this.boardArea.listProjectMembers;

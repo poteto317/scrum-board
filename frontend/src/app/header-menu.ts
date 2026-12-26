@@ -33,7 +33,11 @@ export const HEADER_MENU_CATALOG: readonly MenuCatalogEntry[] = [
   { id: 'open_users', label: 'ユーザー', pageKinds: ['board', 'backlog', 'itemDetail'] },
   { id: 'open_weekly_report', label: '週報', pageKinds: ['board', 'backlog', 'itemDetail'] },
   { id: 'open_settings', label: '設定', pageKinds: ['board', 'backlog', 'itemDetail'] },
-  { id: 'open_item_templates', label: 'テンプレート管理', pageKinds: ['board', 'backlog', 'itemDetail'] },
+  {
+    id: 'open_item_templates',
+    label: 'テンプレート管理',
+    pageKinds: ['board', 'backlog', 'itemDetail'],
+  },
   { id: 'item_history', label: '更新履歴', pageKinds: ['itemDetail'] },
   { id: 'item_solution', label: 'ソリューション', pageKinds: ['itemDetail'] },
   { id: 'item_favorite', label: 'お気に入り', pageKinds: ['itemDetail'] },
@@ -65,6 +69,7 @@ export function resolvePageKind(url: string): PageKind | null {
     normalized === '/archive' ||
     normalized === '/users' ||
     normalized === '/projects' ||
+    /^\/projects\/\d+\/tech$/.test(normalized) ||
     normalized === '/recurring' ||
     normalized === '/coverage' ||
     normalized === '/perf' ||
