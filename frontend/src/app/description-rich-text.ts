@@ -270,7 +270,8 @@ import { injectItemReferenceLinks } from './item-reference-links';
     h3.rich-heading {
       font-size: 1.15rem;
     }
-    h4.rich-heading {
+    h4.rich-heading,
+    h5.rich-heading {
       font-size: 1rem;
     }
     .rich-list {
@@ -411,9 +412,9 @@ export class DescriptionRichText {
   readonly itemNumber = input.required<number>();
   /** Project of the item that owns the text; `#12` is left as typed without it. */
   readonly projectId = input<number | undefined>(undefined);
-  /** Render headings/lists/tasks/quotes/code/rules (description only). */
   /** The level of the largest heading: one below the heading this text stands under. */
   readonly headingStart = input<2 | 3>(2);
+  /** Render headings/lists/tasks/quotes/code/rules (description only). */
   readonly blockSyntax = input(false);
   readonly editorPreview = input(false);
   /** Promote sole `[url](url)` paragraphs to bookmark cards (description/solution). */
