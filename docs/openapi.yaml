@@ -5573,6 +5573,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '409':
+          description: 失効していないキーが 1 人 20 本の上限（`code` は `api_key_limit`。管理者には無い）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '401':
           description: Cookie 無し／無効（API キー のみ不可）
           content:
@@ -5629,6 +5635,12 @@ paths:
                     format: date-time
         '400':
           description: 名前不正
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: 失効していないキーが 1 人 20 本の上限（`code` は `api_key_limit`。管理者には無い）
           content:
             application/json:
               schema:
