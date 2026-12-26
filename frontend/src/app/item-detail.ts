@@ -913,6 +913,7 @@ export class ItemDetail implements OnInit {
           clearReturnTo();
           clearBoardScroll();
           this.deleted = true;
+          this.confirmDelete.set(false);
           void this.router.navigate(['/']);
         },
         error: (error) => {
