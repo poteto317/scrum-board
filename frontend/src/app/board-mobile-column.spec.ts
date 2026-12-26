@@ -210,6 +210,46 @@ describe('Board mobile columns', () => {
     expect([board.draggingColumnId(), board.dropSlot()]).toEqual([null, null]);
   });
 
+  describe('desktop: a column added', () => {
+    const added = { id: 4, name: 'Added', position: 3 };
+
+    async function add(statusIds: number[], reloadWasFaster = false) {
+      const opened = await open(false, { statusIds });
+      const { board, f } = opened;
+      const setStatusShown = vi.spyOn(board.listFilter, 'setStatusShown');
+      Object.assign(TestBed.inject(Api), { createColumn: () => of(added) });
+      if (reloadWasFaster) board.data.update((d) => ({ ...d, columns: [...d.columns, added] }));
+      board.openColumn();
+      board.columnForm.setValue({ name: 'Added' });
+      board.addColumn();
+      f.detectChanges();
+      return { ...opened, setStatusShown };
+    }
+
+    it.each([
+      ['while some statuses are chosen', false],
+      ['when a reload brought it first', true],
+    ])('is shown %s', async (_, reloadWasFaster) => {
+      const { board, drawn, ticked } = await add([1], reloadWasFaster);
+      expect(drawn()).toEqual([1, 4]);
+      expect(ticked()).toEqual([1, 4]);
+      expect(board.listFilter.filter('board').statusIds).toEqual([1, 4]);
+      expect(board.listFilter.filter('backlog').statusIds).toEqual([]);
+    });
+
+    it('is shown while every status is listed', async () => {
+      const { board, drawn } = await add([1, 2, 3]);
+      expect(drawn()).toEqual([1, 2, 3, 4]);
+      expect(board.listFilter.filter('board').statusIds).toEqual([]);
+    });
+
+    it('does not touch the filter when there is none', async () => {
+      const { drawn, setStatusShown } = await add([]);
+      expect(drawn()).toEqual([1, 2, 3, 4]);
+      expect(setStatusShown).not.toHaveBeenCalled();
+    });
+  });
+
   it('mobile: ignores a chosen status that is not a column of the board', async () => {
     const { drawn } = await open(true, { statusIds: [99] });
     expect(drawn()).toEqual([1, 2, 3]);
