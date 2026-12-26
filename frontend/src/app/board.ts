@@ -5,6 +5,7 @@ import {
   Component,
   computed,
   DestroyRef,
+  effect,
   ElementRef,
   HostListener,
   inject,
@@ -12,6 +13,7 @@ import {
   NgZone,
   OnInit,
   signal,
+  untracked,
   viewChild,
   ChangeDetectionStrategy,
 } from '@angular/core';
@@ -34,7 +36,7 @@ import { assigneeKind } from './assignee';
 import { itemAppPath } from './item-link';
 import { LabelCatalogChange, applyLabelCatalogChangeToItems } from './label';
 import { normalizeBoardData, NormalizedBoardData, normalizeItem } from './board-data';
-import { boardMobileMediaQuery, visibleBoardColumns } from './board-mobile';
+import { boardMobileMediaQuery } from './board-mobile';
 import { cardLayoutToggleGate } from './board-layout-settings';
 import {
   measurePackOffsetsAsItems,
@@ -75,7 +77,12 @@ import {
   saveBoardScroll,
   saveReturnTo,
 } from './list-scroll-session';
-import { appliedListFilter, itemMatchesFilter, listFilterActive } from './list-filter';
+import {
+  appliedListFilter,
+  itemMatchesFilter,
+  listFilterActive,
+  visibleBoardColumns,
+} from './list-filter';
 import { ListFilterBar } from './list-filter-bar';
 import { ListFilterSession } from './list-filter-session';
 import { LabelBadges } from './label-badges';
@@ -225,9 +232,11 @@ export class Board implements OnInit {
   readonly pendingBusy = this.createPending.pendingBusy;
   readonly createAttachError = this.addDraft.attachError;
   readonly isBoardMobile = signal(false);
+  /** A column's place is counted among all the columns, so none may be hidden. */
   readonly canReorder = computed(
     () =>
       !this.isBoardMobile() &&
+      !this.hasHiddenColumns() &&
       !this.projectSwitching() &&
       !this.loading() &&
       !this.saving() &&
@@ -262,8 +271,21 @@ export class Board implements OnInit {
   /** Effective layout: the mobile view is always pack (persisted cardLayout unchanged). */
   readonly isFreeLayout = computed(() => !this.isBoardMobile() && this.cardLayout() === 'free');
   readonly visibleColumns = computed(() =>
-    visibleBoardColumns(this.data().columns, this.isBoardMobile(), this.appliedFilter().statusIds),
+    visibleBoardColumns(this.data().columns, this.appliedFilter().statusIds),
   );
+  readonly hasHiddenColumns = computed(
+    () => this.visibleColumns().length < this.data().columns.length,
+  );
+  /** The dragged column was hidden (the filter arrived late): no dragend can come, so end the drag here. */
+  private readonly endDragWhenColumnGone = effect(() => {
+    const dragging = this.draggingColumnId();
+    if (dragging !== null && !this.visibleColumns().some((c) => c.id === dragging)) {
+      untracked(() => {
+        this.draggingColumnId.set(null);
+        this.dropSlot.set(null);
+      });
+    }
+  });
   readonly boardLoadState = computed(() => {
     if (this.loading()) return 'loading' as const;
     if (this.error()) return 'failed' as const;

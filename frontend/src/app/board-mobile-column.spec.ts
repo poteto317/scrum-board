@@ -120,6 +120,7 @@ describe('Board mobile columns', () => {
     await f.whenStable();
     f.detectChanges();
     const el: HTMLElement = f.nativeElement;
+    const board = f.componentInstance;
     const drawn = () =>
       [...el.querySelectorAll<HTMLElement>('.kanban-column')].map((c) => Number(c.dataset['columnId']));
     const toggle = (name: string) => {
@@ -127,19 +128,19 @@ describe('Board mobile columns', () => {
       label!.querySelector('input')!.click();
       f.detectChanges();
     };
-    const board = f.componentInstance;
     const ticked = () =>
       board.data().columns.filter((_, i) =>
         el.querySelectorAll<HTMLInputElement>('.list-filter-status input')[i].checked,
       ).map((c) => c.id);
+    const footer = () => el.querySelector('.board-footer')!.textContent!;
     const help = () => el.querySelector('#card-drag-help')!.textContent!.trim();
-    return { f, board, el, drawn, toggle, ticked, help };
+    return { f, board, el, drawn, toggle, ticked, footer, help };
   }
 
-  it('desktop: all columns even when a status is chosen, free layout honored', async () => {
+  it('desktop: only the chosen columns, free layout honored', async () => {
     const { board, el, drawn } = await open(false, { statusIds: [2] });
     expect(board.filterActive()).toBe(true);
-    expect(drawn()).toEqual([1, 2, 3]);
+    expect(drawn()).toEqual([2]);
     expect(board.isFreeLayout()).toBe(true);
     expect(el.querySelector('.layout-toggle')).toBeTruthy();
   });
@@ -155,6 +156,7 @@ describe('Board mobile columns', () => {
   });
 
   it.each([
+    ['desktop', false],
     ['mobile', true],
   ])('%s: the ticked statuses are the columns drawn', async (_, isMobile) => {
     const { drawn, ticked, toggle } = await open(isMobile);
@@ -169,6 +171,43 @@ describe('Board mobile columns', () => {
     toggle('Done');
     toggle('Todo');
     expect(both()).toEqual([[1, 2, 3], [1, 2, 3]]);
+  });
+
+  it.each([
+    ['a status is hidden', { statusIds: [2, 3] }, false],
+    ['every status is chosen', { statusIds: [1, 2, 3] }, true],
+    ['only the search word filters', { query: 'none' }, true],
+  ])('desktop: tells whether the columns can move when %s', async (_, filter, movable) => {
+    const { board, el } = await open(false, filter);
+    expect(board.canReorder()).toBe(movable);
+    expect(el.querySelector('.column-drag-handle')!.getAttribute('aria-disabled')).toBe(String(!movable));
+  });
+
+  it.each([
+    ['desktop', false],
+    ['mobile', true],
+  ])('%s: while a column is hidden, the footer offers only what can be done', async (_, isMobile) => {
+    const { footer, toggle } = await open(isMobile);
+    const all = '列の見出しはドラッグまたは左右矢印キー、アイテム左端のハンドルはドラッグで移動できます。上詰め配置ではハンドルの上下矢印キーでも並べ替えられます。';
+    const column = '列は、すべてのステータスを表示しているときに移動できます。';
+    const item = 'アイテム左端のハンドルは、絞り込みをしていないときにドラッグで移動できます。';
+    expect(footer()).toContain(all);
+    expect(footer()).not.toContain(column);
+    expect(footer()).not.toContain(item);
+    toggle('Done');
+    expect(footer()).toContain(item);
+    expect(footer().includes(column)).toBe(!isMobile);
+    expect(footer()).not.toContain(all);
+  });
+
+  it('desktop: hiding the dragged column ends the drag, hiding another does not', async () => {
+    const { board, toggle } = await open(false);
+    board.draggingColumnId.set(2);
+    board.dropSlot.set(1);
+    toggle('Done');
+    expect([board.draggingColumnId(), board.dropSlot()]).toEqual([2, 1]);
+    toggle('Doing');
+    expect([board.draggingColumnId(), board.dropSlot()]).toEqual([null, null]);
   });
 
   it('mobile: ignores a chosen status that is not a column of the board', async () => {
@@ -231,14 +270,17 @@ describe('Board mobile columns', () => {
     ]);
   });
 
-  it('mobile: the board region says how to choose the columns', async () => {
-    const { el } = await open(true);
+  it.each([
+    ['desktop', false, '列が多い場合は横スクロールできます。'],
+    ['mobile', true, ''],
+  ])('%s: the board region says how to choose the columns', async (_, isMobile, more) => {
+    const { el } = await open(isMobile);
     expect(el.querySelector('.board-scroll')!.getAttribute('aria-label')).toBe(
-      'かんばんボード。ステータスのチェックボックスで表示する列を絞り込めます。',
+      'かんばんボード。ステータスのチェックボックスで表示する列を絞り込めます。' + more,
     );
   });
 
-  it('switches between the two views when the width of the screen changes', async () => {
+  it('keeps the chosen columns when the width of the screen changes', async () => {
     const { f, drawn } = await open(false, { statusIds: [2] });
     const resize = (isMobile: boolean) => {
       matchMediaMatches = isMobile;
@@ -248,7 +290,7 @@ describe('Board mobile columns', () => {
     resize(true);
     expect(drawn()).toEqual([2]);
     resize(false);
-    expect(drawn()).toEqual([1, 2, 3]);
+    expect(drawn()).toEqual([2]);
   });
 
   it('keeps persisted free cardLayout while mobile forces pack UI', async () => {
