@@ -26,6 +26,7 @@ describe('DescriptionRichText', () => {
     canDelete?: boolean;
     canChangeImageSize?: boolean;
     blockSyntax?: boolean;
+    headingStart?: 2 | 3;
     promoteBookmarks?: boolean;
     linkTitles?: Record<string, string>;
   }) {
@@ -33,6 +34,7 @@ describe('DescriptionRichText', () => {
     const f = TestBed.createComponent(DescriptionRichText);
     f.componentRef.setInput('text', opts.text);
     f.componentRef.setInput('itemNumber', opts.itemNumber);
+    if (opts.headingStart) f.componentRef.setInput('headingStart', opts.headingStart);
     f.componentRef.setInput('draggableImages', opts.draggableImages ?? false);
     f.componentRef.setInput('canDelete', opts.canDelete ?? false);
     f.componentRef.setInput('canChangeImageSize', opts.canChangeImageSize ?? false);
@@ -166,6 +168,12 @@ describe('DescriptionRichText', () => {
       '<b>z</b>',
       '```',
     ].join('\n');
+
+    it('starts the headings at the level asked for', () => {
+      const f = mount({ text: all, itemNumber: 7, blockSyntax: true, headingStart: 3 });
+      const headings = [...f.nativeElement.querySelectorAll('.rich-heading')] as HTMLElement[];
+      expect(headings.map((h) => h.tagName + h.textContent)).toEqual(['H3A', 'H4B', 'H5C']);
+    });
 
     it('renders headings, lists, tasks, quotes, rules and code as elements', () => {
       const f = mount({ text: all, itemNumber: 7, blockSyntax: true });
