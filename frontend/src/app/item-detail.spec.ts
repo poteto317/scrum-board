@@ -980,6 +980,17 @@ describe('ItemDetail autosave', () => {
     expect(router.navigate).toHaveBeenCalledWith(['/']);
     expect(await f.componentInstance.canLeave()).toBe(true);
   });
+  it('closes the dialog after a delete, so that it does not hide a failed navigation (#426)', () => {
+    const f = create();
+    f.componentInstance.confirmDelete.set(true);
+    router.navigate.mockImplementationOnce(() => {
+      expect(f.componentInstance.confirmDelete()).toBe(false);
+      return Promise.resolve(false);
+    });
+    f.componentInstance.remove();
+    expect(router.navigate).toHaveBeenCalledWith(['/']);
+    expect(f.componentInstance.confirmDelete()).toBe(false);
+  });
   it('shows trash-bin delete dialog copy without irreversible wording', () => {
     const f = create();
     f.componentInstance.confirmDelete.set(true);
