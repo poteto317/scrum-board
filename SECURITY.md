@@ -146,6 +146,11 @@ Decide on these before opening sign-up; none of them matters while it is off.
 - The command templates are visible to admins and to the members of projects created by an admin; a project without a recorded creator counts as one. That includes a sign-up who was invited to such a project. Making someone an admin also shows them to the members of that person's projects.
 - Recurring rules of a disabled user keep running.
 
+### Known limitations of request sizes
+
+- nginx keeps a request body until it has all of it, before the API can check the login. It therefore takes at most 2 MiB, and 27 MiB only on the two upload routes, where 4 requests per IP and 8 per instance may carry a body at once (`deploy/nginx.conf`, `scripts/check-nginx-body-limit.sh`; #417).
+- Someone without a login can keep those 8 places busy from two IPs. Uploads then get a 503; the rest of the app keeps working.
+
 ### Known limitations of project membership
 
 - Column names and board settings belong to one project and are visible to its members only. An item that moves to another project keeps its history, so members there can read the column names it had before.

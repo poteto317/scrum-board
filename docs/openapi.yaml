@@ -2165,7 +2165,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '503':
-          description: ストレージ未設定、または同時実行枠満杯（待たず即 503）、または同じ人の追加を 5 秒待っても順番が来ない
+          description: ストレージ未設定、または同時実行枠満杯（待たず即 503）、または手前の nginx の同時アップロードの上限（AI チャットの画像と合わせて、1 つの IP から 4 件、1 台で 8 件）、または同じ人の追加を 5 秒待っても順番が来ない
           content:
             application/json:
               schema:
@@ -4769,7 +4769,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorMessage'
         '503':
-          description: 同時実行枠満杯（待たず即 503）、または同じ人の追加を 5 秒待っても順番が来ない
+          description: 同時実行枠満杯（待たず即 503）、または手前の nginx の同時アップロードの上限（添付と合わせて、1 つの IP から 4 件、1 台で 8 件）、または同じ人の追加を 5 秒待っても順番が来ない
           content:
             application/json:
               schema:
