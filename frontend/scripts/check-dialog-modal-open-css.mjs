@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Guard: styles.css shared chrome + dialog flex; app.css header project switcher center (#225); list-filter-bar.css label margin reset (#253); styles.css .layout-toggle label margin/nowrap/input width (#254); styles.css .primary background and the shared button nowrap (#256); recurring.css .checkbox-row checkbox flex/width/margin, no-wrap and top margin (#257); recurring.css .recurring-main flex + wrap so the cron label wraps on narrow screens (#260); recurring.css .recurring-date-hint list margin/indent/wrap (#261); settings.css .reopen-mode options layout (#262); settings.css .unlimited-label white-space and .unlimited-label input width/margin (#263); item-templates.css list layout (#264); project-ai-chat.css .ai-chat-cross-project nowrap (#290); project-ai-chat.css .ai-chat-options column layout and checkbox margin/width resets (#371); app.css header lists above the AI chat dock (#372); styles.css breadcrumb, page heading and sr-only rules that the pages rely on (#385). */
+/** Guard: styles.css shared chrome + dialog flex; app.css header project switcher center (#225); list-filter-bar.css label margin reset (#253); styles.css .layout-toggle label margin/nowrap/input width (#254); styles.css .primary background and the shared button nowrap (#256); recurring.css .checkbox-row checkbox flex/width/margin, no-wrap and top margin (#257); recurring.css .recurring-main flex + wrap so the cron label wraps on narrow screens (#260); recurring.css .recurring-date-hint list margin/indent/wrap (#261); settings.css .reopen-mode options layout (#262); settings.css .unlimited-label white-space and .unlimited-label input width/margin (#263); item-templates.css list layout (#264); project-ai-chat.css .ai-chat-cross-project nowrap (#290); project-ai-chat.css .ai-chat-options column layout and checkbox margin/width resets (#371); app.css header lists above the AI chat dock (#372); styles.css breadcrumb, page heading and sr-only rules that the pages rely on (#385), and the page heading that wraps its buttons below the title (#431). */
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -264,6 +264,7 @@ for (const [prop, value] of [
   }
 }
 // The pages dropped their own copies of these rules (#385), so these styles.css declarations are now their only source.
+// The wrap and the title's minimum width keep the buttons from squeezing the title on narrow screens (#431).
 const unconditionalStyles = withoutAtRuleBlocks(styles);
 for (const [selector, declarations] of [
   ['.breadcrumb', { color: 'var(--muted)', 'font-size': '12px', display: 'flex', gap: '12px' }],
@@ -276,10 +277,14 @@ for (const [selector, declarations] of [
     {
       display: 'flex',
       'align-items': 'flex-start',
-      'justify-content': 'space-between',
       gap: '20px',
       margin: '37px 0 28px',
+      'flex-wrap': 'wrap',
     },
+  ],
+  [
+    '.page-heading > :first-child',
+    { flex: '1 1 0', 'min-width': 'min(100%, 240px)', 'overflow-wrap': 'anywhere' },
   ],
   [
     '.eyebrow',
@@ -320,7 +325,7 @@ for (const [selector, declarations] of [
 ]) {
   for (const [prop, value] of Object.entries(declarations)) {
     if (!ruleDeclares(unconditionalStyles, selector, prop, value)) {
-      console.error(`styles.css missing contract: ${selector} { ${prop}: ${value} } (#385)`);
+      console.error(`styles.css missing contract: ${selector} { ${prop}: ${value} } (#385, #431)`);
       failed = true;
     }
   }
