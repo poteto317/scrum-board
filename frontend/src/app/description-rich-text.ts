@@ -92,7 +92,12 @@ import { injectItemReferenceLinks } from './item-reference-links';
           </span>
         } @else if (seg.kind === 'video') {
           <span class="rich-video">
-            <video [src]="seg.src" [attr.aria-label]="seg.label" controls preload="metadata"></video>
+            <video
+              [src]="seg.src"
+              [attr.aria-label]="seg.label"
+              controls
+              preload="metadata"
+            ></video>
             @if (canDelete()) {
               <span class="rich-image-actions">
                 <button
@@ -132,7 +137,7 @@ import { injectItemReferenceLinks } from './item-reference-links';
             </div>
           }
           @case ('heading') {
-            @switch (block.level) {
+            @switch (block.level + headingStart() - 2) {
               @case (1) {
                 <h2 class="rich-heading">
                   <ng-container
@@ -146,6 +151,13 @@ import { injectItemReferenceLinks } from './item-reference-links';
                     *ngTemplateOutlet="inline; context: { $implicit: block.segments }"
                   />
                 </h3>
+              }
+              @case (4) {
+                <h5 class="rich-heading">
+                  <ng-container
+                    *ngTemplateOutlet="inline; context: { $implicit: block.segments }"
+                  />
+                </h5>
               }
               @default {
                 <h4 class="rich-heading">
@@ -400,6 +412,8 @@ export class DescriptionRichText {
   /** Project of the item that owns the text; `#12` is left as typed without it. */
   readonly projectId = input<number | undefined>(undefined);
   /** Render headings/lists/tasks/quotes/code/rules (description only). */
+  /** The level of the largest heading: one below the heading this text stands under. */
+  readonly headingStart = input<2 | 3>(2);
   readonly blockSyntax = input(false);
   readonly editorPreview = input(false);
   /** Promote sole `[url](url)` paragraphs to bookmark cards (description/solution). */
