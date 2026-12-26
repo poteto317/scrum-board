@@ -67,6 +67,8 @@ func fail(w http.ResponseWriter, err error) {
 		reply(w, 409, map[string]string{"message": "アイテムの構成が変更されています。最新のボードを読み込んでからやり直してください。"})
 	case errors.Is(err, ErrBacklogMismatch):
 		reply(w, 409, map[string]string{"message": "バックログの構成が変更されています。最新を読み込んでからやり直してください。"})
+	case errors.Is(err, ErrAgentAssignee):
+		replyCode(w, 400, codeAgentAssigneeRequired, msgAgentAssigneeRequired)
 	case errors.Is(err, ErrProjectLimit):
 		replyCode(w, 409, "project_limit", msgProjectLimit)
 	case errors.Is(err, ErrItemLimit):

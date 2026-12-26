@@ -3096,7 +3096,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Item'
         '400':
-          description: 不正な入力
+          description: 不正な入力。Todo から動かすのに、エージェントの `assignee` が無い場合（`code` は `assignee_required`）
           content:
             application/json:
               schema:
@@ -3140,8 +3140,12 @@ paths:
                 status:
                   type: string
                   description: 移動先の列名（1〜60 Unicode 文字。前後空白除去）
+                assignee:
+                  type: string
+                  maxLength: 60
+                  description: 対応者。Todo から動かすときは必須で、Cursor / Claude / Codex / Antigravity のどれか（大文字と小文字は区別しない）。ほかの移動では任意で、送ると一緒に保存する。画面（ブラウザー）からの要求では、常に任意
               additionalProperties: false
-      description: 公開タスク番号と列名でステータスだけ変更。番号と内部 ID を読み替えない。
+      description: 公開タスク番号と列名でステータスを変更。番号と内部 ID を読み替えない。
   /api/items/order:
     put:
       summary: アイテム並び替え・列間移動
@@ -3378,7 +3382,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Item'
         '400':
-          description: 不正な入力
+          description: 不正な入力。Todo から動かすのに、エージェントの `assignee` が無い場合（`code` は `assignee_required`）
           content:
             application/json:
               schema:
@@ -3438,6 +3442,7 @@ paths:
                     type: string
                 assignee:
                   type: string
+                  description: 対応者。画面（ブラウザー）以外から Todo のアイテムの列を変えるときは必須で、Cursor / Claude / Codex / Antigravity のどれか
                 favorite:
                   type: boolean
                 solution:

@@ -115,7 +115,7 @@ func TestUpdateItemCloseReason(t *testing.T) {
 		t.Fatalf("restore: %d", restore.Code)
 	}
 
-	status := request(h, "PATCH", "/api/items/by-number/"+strconv.FormatInt(card.Number, 10)+"/status", `{"status":"Doing"}`)
+	status := request(h, "PATCH", "/api/items/by-number/"+strconv.FormatInt(card.Number, 10)+"/status", `{"status":"Doing","assignee":"Claude"}`)
 	if status.Code != 200 {
 		t.Fatalf("status: %d %s", status.Code, status.Body.String())
 	}

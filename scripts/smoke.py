@@ -50,7 +50,13 @@ try:
     assert any(e['kind'] == 'created' for e in events)
     assert any(any(c['field'] == 'prUrls' and pr_url in c['after'] for c in e['changes']) for e in events)
     doing = next(c for c in board['columns'] if c['name'] == 'Doing')
-    by_name = call('PATCH', status_path, {'status': 'Doing'})
+    before_move = call('GET', path)
+    refused = call('PATCH', status_path, {'status': 'Doing'}, 400)
+    assert refused['code'] == 'assignee_required'
+    assert call('PATCH', path, {'columnId': doing['id']}, 400)['code'] == 'assignee_required'
+    assert call('GET', path) == before_move
+    by_name = call('PATCH', status_path, {'status': 'Doing', 'assignee': 'claude'})
+    assert by_name['assignee'] == 'Claude'
     assert by_name['id'] == card['id'] and by_name['columnId'] == doing['id']
     assert by_name['number'] == card['number'] and by_name['description'] == card['description']
     by_name = call('PATCH', status_path, {'status': column['name']})

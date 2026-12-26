@@ -41,7 +41,7 @@ func TestPRLinkHTTP(t *testing.T) {
 	if !reflect.DeepEqual(asURLs(c), []string{url}) {
 		t.Fatalf("link not saved: %+v", c)
 	}
-	for _, body := range []string{`{"title":"keep"}`, `{"prUrls":null,"description":"body"}`, `{"prUrls":["  ` + url + `  "]}`, `{"columnId":2}`} {
+	for _, body := range []string{`{"title":"keep"}`, `{"prUrls":null,"description":"body"}`, `{"prUrls":["  ` + url + `  "]}`, `{"columnId":2,"assignee":"Claude"}`} {
 		c = read("PATCH", "/api/items/1", body)
 		if !reflect.DeepEqual(asURLs(c), []string{url}) || c["title"] != "keep" || c["description"] != "body" {
 			t.Fatalf("partial update: %+v", c)

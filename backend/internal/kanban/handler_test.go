@@ -1363,7 +1363,7 @@ func TestCardLifecycleAndPartialUpdate(t *testing.T) {
 	if c.Title != "日本語の学習" {
 		t.Fatal(c)
 	}
-	w = request(h, "PATCH", "/api/items/1", `{"columnId":2}`)
+	w = request(h, "PATCH", "/api/items/1", `{"columnId":2,"assignee":"Claude"}`)
 	if w.Code != 200 {
 		t.Fatal(w.Body)
 	}

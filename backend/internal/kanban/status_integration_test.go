@@ -45,7 +45,7 @@ func TestMySQLStatusChange(t *testing.T) {
 		name string
 		id   int64
 	}{{"doing", 2}, {"レビュー待ち", custom.ID}, {"レビュー待ち", custom.ID}, {"Done", 3}} {
-		body, _ := json.Marshal(map[string]string{"status": tc.name})
+		body, _ := json.Marshal(map[string]string{"status": tc.name, "assignee": "Claude"})
 		w := request(h, "PATCH", path, string(body))
 		if w.Code != 200 {
 			t.Fatalf("status %q: %d %s", tc.name, w.Code, w.Body)

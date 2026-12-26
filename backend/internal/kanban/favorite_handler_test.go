@@ -99,7 +99,7 @@ func TestItemFavoriteAPI(t *testing.T) {
 		t.Fatalf("same value: %d", w.Code)
 	}
 
-	status := request(h, "PATCH", "/api/items/by-number/"+strconv.FormatInt(card.Number, 10)+"/status", `{"status":"Doing"}`)
+	status := request(h, "PATCH", "/api/items/by-number/"+strconv.FormatInt(card.Number, 10)+"/status", `{"status":"Doing","assignee":"Claude"}`)
 	if status.Code != 200 {
 		t.Fatalf("status: %d %s", status.Code, status.Body.String())
 	}

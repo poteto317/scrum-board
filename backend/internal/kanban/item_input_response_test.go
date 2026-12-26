@@ -160,7 +160,7 @@ func TestByNumberChangesRejectTheBodyBeforeTheLookup(t *testing.T) {
 	if w := request(h, "PATCH", "/api/items/by-number/999/status", `{"status":"無い"}`); w.Code != 404 {
 		t.Errorf("unknown number before the column lookup: %d %s", w.Code, w.Body)
 	}
-	if w := request(h, "PATCH", "/api/items/by-number/9/status", `{"status":"Doing"}`); w.Code != 200 {
+	if w := request(h, "PATCH", "/api/items/by-number/9/status", `{"status":"Doing","assignee":"Claude"}`); w.Code != 200 {
 		t.Errorf("status change: %d %s", w.Code, w.Body)
 	}
 	if w := request(h, "PATCH", "/api/items/by-number/9/assignee", `{"assignee":"claude"}`); w.Code != 200 || !strings.Contains(w.Body.String(), `"assignee":"Claude"`) {
