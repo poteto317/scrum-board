@@ -157,6 +157,20 @@ describe('MCP stdio tool registration and calls', () => {
     expect(JSON.parse(hit!.body)).toEqual({ status: 'Doing' });
   });
 
+  it('update_status offers only the four agents and refuses other names', async () => {
+    const tool = (await client.listTools()).tools.find((t) => t.name === 'update_status');
+    expect(tool?.inputSchema?.properties?.assignee).toMatchObject({
+      enum: ['Cursor', 'Claude', 'Codex', 'Antigravity'],
+    });
+    expect(tool?.inputSchema?.required).not.toContain('assignee');
+    const sent = recorded.length;
+    const refused = await client
+      .callTool({ name: 'update_status', arguments: { number: 8, status: 'Doing', assignee: 'Taro' } })
+      .then((r) => r.isError === true, () => true);
+    expect(refused).toBe(true);
+    expect(recorded.length).toBe(sent);
+  });
+
   it('update_status API error returns isError with HTTP 500', async () => {
     patchStatus = 500;
     const result = await client.callTool({

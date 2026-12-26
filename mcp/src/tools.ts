@@ -1,6 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import type { HttpClient } from './http.js';
+import { ASSIGNEE_REQUIRED, type HttpClient } from './http.js';
 import {
   collectUpdatePatch,
   patchedItemMatches,
@@ -25,6 +25,10 @@ export function errText(reason: string): ToolResult {
 function withProjectQuery(path: string, projectId?: number): string {
   return projectId !== undefined ? `${path}?projectId=${projectId}` : path;
 }
+
+/** Keep in sync with backend PresetAssignees (assignee.go). */
+const AGENTS = ['Cursor', 'Claude', 'Codex', 'Antigravity'] as const;
+const assigneeHelp = `Moving an item out of Todo requires assignee: the one of ${AGENTS.join(' / ')} that you are`;
 
 const positiveInt = z.number().int().positive();
 
@@ -62,13 +66,21 @@ export function createToolHandlers(client: HttpClient) {
       number: number;
       status: string;
       projectId?: number;
+      assignee?: (typeof AGENTS)[number];
     }): Promise<ToolResult> {
       const path = withProjectQuery(
         `/api/items/by-number/${args.number}/status`,
         args.projectId,
       );
-      const res = await client.request('PATCH', path, { status: args.status });
-      if (!res.ok) return errText(res.reason);
+      const res = await client.request('PATCH', path, {
+        status: args.status,
+        ...(args.assignee !== undefined && { assignee: args.assignee }),
+      });
+      if (!res.ok) {
+        return errText(
+          res.reason === ASSIGNEE_REQUIRED ? `${ASSIGNEE_REQUIRED}: ${assigneeHelp}` : res.reason,
+        );
+      }
       return okText(res.data);
     },
 
@@ -201,11 +213,12 @@ export function registerTools(server: McpServer, client: HttpClient): void {
   server.registerTool(
     'update_status',
     {
-      description: 'Move an item to a column by status name',
+      description: `Move an item to a column by status name. ${assigneeHelp}`,
       inputSchema: {
         number: positiveInt,
         status: z.string(),
         projectId: positiveInt.optional(),
+        assignee: z.enum(AGENTS).optional(),
       },
     },
     async (args) => safeTool(() => handlers.update_status(args)),

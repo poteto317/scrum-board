@@ -7,6 +7,21 @@ export type HttpClient = {
   request<T>(method: string, path: string, body?: unknown): Promise<ApiOk<T> | ApiErr>;
 };
 
+/** The one server code an agent can act on. Any other body stays out of the result. */
+export const ASSIGNEE_REQUIRED = 'assignee_required';
+
+async function failureReason(response: Response): Promise<string> {
+  if (response.status === 400) {
+    try {
+      const body = (await response.json()) as { code?: unknown } | null;
+      if (body?.code === ASSIGNEE_REQUIRED) return ASSIGNEE_REQUIRED;
+    } catch {
+      // Not JSON: the status is all there is to tell.
+    }
+  }
+  return `HTTP ${response.status}`;
+}
+
 export function createHttpClient(config: Config): HttpClient {
   return {
     async request<T>(method: string, path: string, body?: unknown): Promise<ApiOk<T> | ApiErr> {
@@ -34,7 +49,7 @@ export function createHttpClient(config: Config): HttpClient {
       }
 
       if (response.status < 200 || response.status >= 300) {
-        return { ok: false, status: response.status, reason: `HTTP ${response.status}` };
+        return { ok: false, status: response.status, reason: await failureReason(response) };
       }
 
       try {
