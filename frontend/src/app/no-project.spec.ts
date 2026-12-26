@@ -55,6 +55,7 @@ const replaced = [
 ];
 const kept = [
   '/projects',
+  '/projects/3/tech',
   '/users',
   '/settings',
   '/weekly-report',

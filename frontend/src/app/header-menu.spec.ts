@@ -18,6 +18,8 @@ describe('header-menu pure helpers', () => {
     expect(resolvePageKind('/archive')).toBe('board');
     expect(resolvePageKind('/users')).toBe('board');
     expect(resolvePageKind('/projects')).toBe('board');
+    expect(resolvePageKind('/projects/3/tech')).toBe('board');
+    expect(resolvePageKind('/projects/x/tech')).toBeNull();
     expect(resolvePageKind('/recurring')).toBe('board');
     expect(resolvePageKind('/coverage')).toBe('board');
     expect(resolvePageKind('/perf')).toBe('board');

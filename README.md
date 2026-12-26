@@ -7,6 +7,7 @@
 - Todo / Doing / Review / Done / Closeの5列から始めるボード（プロジェクトごと）
 - ワークスペース内のプロジェクトでボード／バックログの表示を切り替え（ヘッダーで作成・改名・空プロジェクトの削除、詳細から所属移動）。列とその並び順、カードの配置はプロジェクトごと
 - プロジェクトごとの参加者（プロジェクト画面の「参加者」で確認・招待・削除。作成者は招待し、相手が承認すると参加者になる。管理者はすぐに追加できる。参加していないプロジェクトは見えない。管理者は全プロジェクトを扱える）
+- プロジェクトごとの技術情報のページ（プロジェクト画面の「技術情報」から開く。技術スタック・インフラ・環境・その他の 4 欄を、参加者と管理者が読み書きできる。参加者の全員に見えるので、秘密の値は書かない）
 - 会員登録（任意。`SIGNUP_ENABLED=true` のときだけ、誰でもアカウントを作れる。[会員登録](#会員登録)）。管理者以外が作れるプロジェクトは 1 人 3 件まで
 - お試し（任意。`TRIAL_ENABLED=true` のときだけ、誰でもアカウント無しで、見本のデータが入った自分専用の環境を 24 時間使える。[お試し](#お試し)）
 - 任意のステータス列をプロジェクトの末尾へ追加（プロジェクト内で同名不可・1〜60文字）
@@ -421,11 +422,11 @@ docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysqldump
 
 URLは起動時に `backend/internal/kanban/pr_link.go` が準備する補助表 `item_pr_links` に保存します（1アイテム複数行）。既存のアイテム・番号は変更しません。既存DBの更新では、APIを停止してバックアップを取り、新しいAPIとWebへ切り替えてください。起動時に旧スキーマ（1アイテム1行）から自動移行します。MySQLボリュームの削除や再初期化は不要です。古いAPIに戻してもURLデータは補助表に残りますが、古い画面では表示できません。
 
-更新前のバックアップから復元する場合は、ダンプに含まれない補助表が取り残されないよう、復元の前にAPIを止めて補助表を削除してください。取り残された行は、復元で戻ったアイテムやその後に作ったアイテムと内部IDが重なり、別のアイテムにPR URLや番号が付くおそれがあります。`project_members`（プロジェクトの参加者）、`project_invitations`（プロジェクトへの招待）、`user_active_projects`（利用者ごとの使用中のプロジェクト）、`user_hidden_projects`（利用者ごとの、選択の一覧から隠したプロジェクト）、`user_ai_daily_usage`（利用者ごとのAIの今日の件数）、`user_signups`（自分で登録した利用者）、`user_oauth_accounts`（Apple と X のアカウントの連携）に残った行も、内部IDが重なった別のプロジェクトや利用者に適用されるおそれがあります。`trial_users`（お試しの利用者）に行が残ると、内部IDが重なった本物の利用者が、お試しとして消されるおそれがあります。`project_board_settings`（プロジェクトごとの表示の設定）、`user_list_filters`（絞り込み）、`user_header_menus`（ヘッダーメニュー）に行が残ると、復元した設定より優先されます。更新後に保存したPR URLは失われ、番号は次のAPI起動時に作成日時・内部ID順で採番し直されます。
+更新前のバックアップから復元する場合は、ダンプに含まれない補助表が取り残されないよう、復元の前にAPIを止めて補助表を削除してください。取り残された行は、復元で戻ったアイテムやその後に作ったアイテムと内部IDが重なり、別のアイテムにPR URLや番号が付くおそれがあります。`project_tech_docs`（プロジェクトの技術情報）、`project_members`（プロジェクトの参加者）、`project_invitations`（プロジェクトへの招待）、`user_active_projects`（利用者ごとの使用中のプロジェクト）、`user_hidden_projects`（利用者ごとの、選択の一覧から隠したプロジェクト）、`user_ai_daily_usage`（利用者ごとのAIの今日の件数）、`user_signups`（自分で登録した利用者）、`user_oauth_accounts`（Apple と X のアカウントの連携）に残った行も、内部IDが重なった別のプロジェクトや利用者に適用されるおそれがあります。`trial_users`（お試しの利用者）に行が残ると、内部IDが重なった本物の利用者が、お試しとして消されるおそれがあります。`project_board_settings`（プロジェクトごとの表示の設定）、`user_list_filters`（絞り込み）、`user_header_menus`（ヘッダーメニュー）に行が残ると、復元した設定より優先されます。更新後に保存したPR URLは失われ、番号は次のAPI起動時に作成日時・内部ID順で採番し直されます。
 
 ```sh
 docker compose stop api
-docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --default-character-set=utf8mb4 -uroot "$MYSQL_DATABASE" -e "SET FOREIGN_KEY_CHECKS=0; DROP TABLE IF EXISTS item_history, item_pr_links, item_numbers, item_number_sequence, project_invitations, project_members, user_active_projects, user_hidden_projects, user_ai_daily_usage, user_signups, trial_users, user_oauth_accounts, project_board_settings, user_list_filters, user_header_menus;"'
+docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --default-character-set=utf8mb4 -uroot "$MYSQL_DATABASE" -e "SET FOREIGN_KEY_CHECKS=0; DROP TABLE IF EXISTS item_history, item_pr_links, item_numbers, item_number_sequence, project_tech_docs, project_invitations, project_members, user_active_projects, user_hidden_projects, user_ai_daily_usage, user_signups, trial_users, user_oauth_accounts, project_board_settings, user_list_filters, user_header_menus;"'
 docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --default-character-set=utf8mb4 -uroot' < backups/<更新前のダンプ>.sql
 docker compose start api
 ```

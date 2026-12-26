@@ -33,6 +33,20 @@ export interface Project {
   updatedAt?: string;
 }
 
+/** The parts of ProjectTechDoc that people write, in Markdown. */
+export interface ProjectTechFields {
+  techStack: string;
+  infrastructure: string;
+  environments: string;
+  notes: string;
+}
+
+export interface ProjectTechDoc extends ProjectTechFields {
+  /** 0 until the first save. A save must send the version it was based on. */
+  version: number;
+  updatedAt: string | null;
+}
+
 export interface ProjectMember {
   id: number;
   loginName: string;
@@ -135,7 +149,12 @@ export interface BoardMeta {
 }
 /** POST /api/items body — dueAt は create 非対応（PATCH のみ）。 */
 export type ItemInput = Pick<Item, 'title' | 'description' | 'columnId'> &
-  Partial<Pick<Item, 'prUrls' | 'relatedItems' | 'assignee' | 'closeReason' | 'solution' | 'favorite' | 'projectId'>> & {
+  Partial<
+    Pick<
+      Item,
+      'prUrls' | 'relatedItems' | 'assignee' | 'closeReason' | 'solution' | 'favorite' | 'projectId'
+    >
+  > & {
     labelIds?: number[];
   };
 /** PATCH /api/items/{id} body — dueAt の null クリアを含む。 */

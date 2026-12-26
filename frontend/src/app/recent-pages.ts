@@ -35,6 +35,9 @@ function pageLabel(path: string): string | undefined {
   }
   const sprint = /^\/sprints\/([1-9]\d*)$/.exec(path);
   if (sprint && Number.isSafeInteger(Number(sprint[1]))) return 'スプリント #' + sprint[1];
+  const tech = /^\/projects\/([1-9]\d*)\/tech$/.exec(path);
+  if (tech && Number.isSafeInteger(Number(tech[1])))
+    return 'プロジェクト #' + tech[1] + ' の技術情報';
   return labels.get(path);
 }
 
@@ -98,6 +101,6 @@ export class RecentPages {
   }
 
   forProject(projectId: number | null): readonly RecentPage[] {
-    return projectId == null ? [] : this.history().get(projectId) ?? [];
+    return projectId == null ? [] : (this.history().get(projectId) ?? []);
   }
 }

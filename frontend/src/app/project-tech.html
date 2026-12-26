@@ -1,0 +1,104 @@
+<main class="project-tech-page">
+  <nav class="breadcrumb" aria-label="パンくず">
+    <a routerLink="/">ボード</a><span>/</span><a routerLink="/projects">プロジェクト</a
+    ><span>/</span><strong>技術情報</strong>
+  </nav>
+  <div class="page-heading">
+    <div>
+      <p class="eyebrow">TECH</p>
+      <h1 #heading tabindex="-1">技術情報<span class="heading-dot">.</span></h1>
+      @if (projectId()) {
+        <p class="project-name">{{ projectName() }}</p>
+      }
+    </div>
+    @if (base() && !draft()) {
+      <button #editButton type="button" class="primary" (click)="edit()">編集</button>
+    }
+  </div>
+  <p class="form-ok" role="status">{{ notice() }}</p>
+
+  @if (loadError()) {
+    <div class="state-panel" role="alert">
+      <p>{{ loadError() }}</p>
+      @if (projectId()) {
+        <button type="button" class="secondary" (click)="load()">再試行</button>
+      }
+    </div>
+  } @else if (base(); as doc) {
+    @if (draft(); as fields) {
+      <form #form class="tech-form" (submit)="$event.preventDefault(); save()">
+        <p class="warning">
+          参加者の全員が見られます。パスワードや API キーなどの秘密の値は書かないでください。
+        </p>
+        <p class="note">見出し（#）、箇条書き（-）、リンクなどの書式が使えます。</p>
+        @for (section of sections; track section.key) {
+          @let id = 'tech-' + section.key;
+          <label [attr.for]="id">{{ section.label }}</label>
+          <textarea
+            [id]="id"
+            rows="8"
+            [value]="fields[section.key]"
+            (input)="change(section.key, $any($event.target).value)"
+            [placeholder]="section.placeholder"
+            [readOnly]="saving()"
+            [attr.aria-invalid]="tooLong().has(section.key) ? true : null"
+            [attr.aria-describedby]="describedBy(section.key)"
+          ></textarea>
+          @if (tooLong().has(section.key)) {
+            <p class="form-error" role="alert" [id]="id + '-error'">
+              10,000文字以内で入力してください。
+            </p>
+          }
+          @if (theirs()[section.key] !== undefined) {
+            <!-- focusable, so that a long text can be scrolled with the keyboard -->
+            <section
+              class="theirs"
+              tabindex="0"
+              [attr.aria-label]="section.label + '：ほかの人が保存した内容'"
+            >
+              <h2 [id]="id + '-theirs'">ほかの人が保存した内容</h2>
+              <pre>{{ theirs()[section.key] || '（空）' }}</pre>
+            </section>
+          }
+        }
+        @if (saveError()) {
+          <p class="form-error" role="alert">{{ saveError() }}</p>
+        }
+        <div class="form-actions">
+          <!-- disabled would drop the focus while saving, so these two only refuse to act -->
+          <button type="submit" class="primary" [attr.aria-disabled]="saving() ? true : null">
+            {{ saving() ? '保存中…' : '保存' }}
+          </button>
+          <button
+            type="button"
+            class="secondary"
+            [attr.aria-disabled]="saving() ? true : null"
+            (click)="cancel()"
+          >
+            キャンセル
+          </button>
+          <span class="note" role="status">{{ dirty() ? '未保存の変更があります。' : '' }}</span>
+        </div>
+      </form>
+    } @else {
+      @for (section of sections; track section.key) {
+        <section class="tech-section" [attr.aria-labelledby]="'tech-heading-' + section.key">
+          <h2 [id]="'tech-heading-' + section.key">{{ section.label }}</h2>
+          @if (doc[section.key].trim()) {
+            <app-description-rich-text
+              [text]="doc[section.key]"
+              [itemNumber]="0"
+              [projectId]="projectId()"
+              [blockSyntax]="true"
+              [headingStart]="3"
+            />
+          } @else {
+            <p class="note">未記入</p>
+          }
+        </section>
+      }
+    }
+  } @else {
+    <div class="state-panel" role="status">読み込み中…</div>
+  }
+</main>
