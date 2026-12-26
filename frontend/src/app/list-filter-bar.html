@@ -16,14 +16,17 @@
     <fieldset class="list-filter-statuses">
       <legend class="sr-only">ステータスで絞り込み</legend>
       @for (column of columns(); track column.id) {
-        <label class="list-filter-status">
-          <input
-            type="checkbox"
-            [checked]="shownStatusIds().includes(column.id)"
-            (change)="onStatusChange($any($event.target), column.id)"
-          />
-          <span>{{ column.name }}</span>
-        </label>
+        <button
+          type="button"
+          class="list-filter-status"
+          [class.active]="isStatusShown(column.id)"
+          [attr.data-status]="statusPillTone(column.name)"
+          [attr.aria-pressed]="isStatusShown(column.id)"
+          (click)="toggleStatus(column.id)"
+        >
+          <span class="list-filter-status-dot" aria-hidden="true"></span>
+          <span class="list-filter-status-name">{{ column.name }}</span>
+        </button>
       }
     </fieldset>
   }

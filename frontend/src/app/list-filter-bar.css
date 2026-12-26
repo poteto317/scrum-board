@@ -13,12 +13,9 @@
   min-height: 34px;
 }
 /* グローバルの label { margin: 23px 0 10px } を打ち消し、ボタンと縦中央を揃える（#253）。
-   frontend/scripts/check-dialog-modal-open-css.mjs がこのセレクタ並び（.list-filter-query, .list-filter-status）ちょうどを検査するので、並びを変えるときは検査も直す */
-.list-filter-query,
-.list-filter-status {
-  margin: 0;
-}
+   frontend/scripts/check-dialog-modal-open-css.mjs がこのセレクタ（.list-filter-query）を検査するので、変更するときは検査も直す */
 .list-filter-query {
+  margin: 0;
   display: inline-flex;
   align-items: center;
 }
@@ -46,7 +43,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
+  gap: 6px;
   margin: 0;
   padding: 0;
   border: 0;
@@ -57,18 +54,57 @@
   flex-shrink: 0;
   max-width: 100%;
   align-items: center;
-  gap: 6px;
-  font-size: 13px;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  font-size: 12px;
   color: var(--muted);
+  text-align: left;
   cursor: pointer;
 }
-/* Override the global input width without forcing long status names outside the fieldset. */
-.list-filter-status input {
-  flex: none;
-  width: auto;
-  margin: 0;
+.list-filter-status:focus-visible {
+  outline-offset: 2px;
 }
-.list-filter-status span {
+.list-filter-status.active {
+  border-color: var(--accent);
+  background: #edf4ed;
+  color: var(--ink);
+  font-weight: 600;
+}
+.list-filter-status.active[data-status='doing'] {
+  border-color: #4a7ab0;
+  background: #dce8f5;
+  color: #2f4f6a;
+}
+.list-filter-status.active[data-status='review'] {
+  border-color: #b99342;
+  background: #f6efdc;
+  color: #7a5c1f;
+}
+.list-filter-status.active[data-status='done'] {
+  border-color: var(--accent);
+  background: #e9f0e9;
+  color: #3e775c;
+}
+.list-filter-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: #9ba698;
+}
+.list-filter-status[data-status='doing'] .list-filter-status-dot {
+  background: #6b9ac9;
+}
+.list-filter-status[data-status='review'] .list-filter-status-dot {
+  background: #cfb56b;
+}
+.list-filter-status[data-status='done'] .list-filter-status-dot {
+  background: var(--accent);
+}
+.list-filter-status-name {
   overflow-wrap: anywhere;
 }
 .list-filter-count {
