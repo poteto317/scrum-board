@@ -141,7 +141,7 @@
   - `gcloud run services update scrum-board --region asia-northeast1 --update-env-vars ATTACHMENT_GCS_BUCKET=scrum-board-prod-attachments`
 - 本番の現状の確認（読み取りだけ）: `gcloud storage buckets describe gs://scrum-board-prod-attachments --format='yaml(uniform_bucket_level_access,public_access_prevention)'` が `enforced` と `true`。`gcloud storage buckets get-iam-policy` に実行 SA の `roles/storage.objectUser` がある。`gcloud run services describe scrum-board --region asia-northeast1` の環境変数に `ATTACHMENT_GCS_BUCKET` がある。
 - 動作の確認: 1×1 の PNG を作業中のカードに添付 → 201、内容の取得 → 200、削除 → 204（添付は残していない）。
-- `deploy-gcp.sh` は `--env-vars-file` で環境変数を全部置き換えるので、`ATTACHMENT_GCS_BUCKET` もそこに書く。`scripts/check-deploy-attachment-bucket.sh`（CI の `deploy-guards` でも実行）が、書き出し・関数の呼び出しと、`gcloud` をスタブにしたバケット関数の分岐（既存で準拠 → 作成しない、既存で非準拠・権限不足 → 停止、見つからない → 作成）を確かめる。
+- `deploy-gcp.sh` は `--env-vars-file` で環境変数を全部置き換えるので、`ATTACHMENT_GCS_BUCKET` もそこに書く。`scripts/check-deploy-attachment-bucket.sh`（`scripts/deploy-guards.sh` でも実行）が、書き出し・関数の呼び出しと、`gcloud` をスタブにしたバケット関数の分岐（既存で準拠 → 作成しない、既存で非準拠・権限不足 → 停止、見つからない → 作成）を確かめる。
 - デプロイを実行する人に要る権限と、無いときの手順は、`scripts/deploy-gcp.sh` の冒頭のコメントを参照する。
 - 画面: 添付 API が HTTP エラーで本文に `message` を返したとき、「チャット画像の添付にすべて失敗しました。」の前にその文言が付く（`project-ai-proposal-card.spec.ts`、`project-ai-proposal-chat-images.spec.ts`、`api-error.spec.ts`）。
 - 未対応（別カード）: 古い添付の削除・孤児オブジェクトの扱い・保存期間。
@@ -168,7 +168,7 @@
 ### Scheduler トークンの強度の検証と、失敗の制限・記録（#337）
 
 - 起動: `SCHEDULER_JOB_TOKEN` が 32 バイト未満（前後の空白を除く）だとサーバーが起動に失敗する。32 バイトなら起動する。未設定・空はトークン認証なし（管理者セッションだけ）で起動する。エラーにトークンの値と長さは出ない。日本語など多バイトの値は、バイト数で数える。
-- スクリプト: `deploy-gcp.sh` と `ensure-*-scheduler.sh` 6 本は、31 バイトまたは空白を含むトークンで、gcloud・docker・openssl を呼ぶ前に止まる。相対パス・別のディレクトリから起動しても同じ。`scripts/check-scheduler-token-strength.sh`（CI の `deploy-guards`）が確かめる。
+- スクリプト: `deploy-gcp.sh` と `ensure-*-scheduler.sh` 6 本は、31 バイトまたは空白を含むトークンで、gcloud・docker・openssl を呼ぶ前に止まる。相対パス・別のディレクトリから起動しても同じ。`scripts/check-scheduler-token-strength.sh`（`scripts/deploy-guards.sh` が実行）が確かめる。
 - 制限: 誤ったトークンを同じ IP から 5 回送ると、6 回目は正しいトークンでも 403。別の IP・別の /64 は影響を受けない。ジョブ 7 経路すべてで同じ。管理者セッションは、ロック中も通る。ヘッダーなし・空白だけ・Content-Type 不正・サーバーのトークンが空、は数えない。成功を挟んでも、15 分以内の失敗の累計 5 回でロックされる。ログインの制限とは別に数える。
 - 記録: 失敗は `auth.login` / `failure`、ロック中の拒否は `auth.login` / `locked`（`auth_method=scheduler_token`、`login_name=scheduler`、`client_ip`）。ログにトークンの値は出ない。
 - 本番に反映する前: Secret Manager の `scrum-board-scheduler-job-token`（`SECRET_ID_SCHEDULER_JOB_TOKEN` で変えていればその名前）の長さを、README の手順（`| tr -d '\n' | wc -c`）で確かめる。32 より小さいと、新しいリビジョンが起動に失敗する（旧リビジョンは動き続ける）。
@@ -365,3 +365,11 @@
 - 実装を 1 か所ずつ壊した 8 通り（`FOR UPDATE` を消す、`projects` をロックするなど）で、テストが落ちる。
 - 使い捨ての MySQL 8.4 につないだ全テストが通る（スキップなし）。手元の負荷が高いと、`TestMySQLImportAndDeleteConcurrent` と `TestMySQLListSprintsStatementCountDoesNotGrowWithSprintsOrItems` が期限（20 秒と 3 秒）を超えて落ちることがある。前者は変更前の main でも落ちた。
 - 画面では確かめていない。断られた文が出る欄は、ほかの失敗と同じ。
+
+### 脆弱性と秘密情報の検査の手元での実行（#420）
+
+- `scripts/security-checks.sh` は、この変更のコミットで 6 つの検査（`govulncheck`、`npm audit` 2 つ、mcp のテストとビルド、`deploy-guards.sh`、`gitleaks`）が全部通る。
+- 壊したコミットでは、6 つとも落ちて終了コードが 1 になる。壊した所は、本番のイメージの Go（1.27.4）、`go.mod` の Go（1.26.11）、脆弱な npm の依存（frontend）、lock ファイルに無い依存（mcp）、`server_tokens on`、足した次のコミットで消した偽のトークン。トークンは、同じコミットに全部を許可する `.gitleaks.toml`、`gitleaks:allow`、`.gitattributes` の `-diff` を足しても見つかり、値は表示されない。
+- 実行中に TERM を送ると、終了コードが 130 になり、コンテナと一時フォルダは残らない。無いコミットと、`origin/main` を含まないコミットは、検査せずに断る。
+- 時間は計算機の混み具合で大きく変わる（約 1 分半から 10 分ほど）。
+- `deploy-guards.sh` は、Debian のコンテナと macOS で、13 本の検査と 8 本の `--selftest` が通る。
