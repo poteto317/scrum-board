@@ -127,6 +127,16 @@ CREATE TABLE IF NOT EXISTS project_invitations (
  CONSTRAINT fk_project_invitations_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL,
  CONSTRAINT fk_project_invitations_invited_by FOREIGN KEY (invited_by_user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+CREATE TABLE IF NOT EXISTS project_tech_docs (
+ project_id BIGINT NOT NULL PRIMARY KEY,
+ tech_stack MEDIUMTEXT NOT NULL,
+ infrastructure MEDIUMTEXT NOT NULL,
+ environments MEDIUMTEXT NOT NULL,
+ notes MEDIUMTEXT NOT NULL,
+ version BIGINT NOT NULL,
+ updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+ CONSTRAINT fk_project_tech_docs_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 CREATE TABLE IF NOT EXISTS user_active_projects (
  user_id BIGINT NOT NULL PRIMARY KEY,
  project_id BIGINT NOT NULL,

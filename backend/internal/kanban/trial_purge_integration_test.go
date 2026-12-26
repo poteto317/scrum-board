@@ -67,6 +67,7 @@ func addEverything(t *testing.T, r MySQLRepository, userID, projectID int64) {
 	key := fmt.Sprint("p", projectID)
 	insert(`INSERT IGNORE INTO user_active_projects(user_id, project_id) VALUES(?, ?)`, userID, projectID)
 	insert(`INSERT INTO user_hidden_projects(user_id, project_id) VALUES(?, ?)`, userID, projectID)
+	insert(`INSERT INTO project_tech_docs(project_id, tech_stack, infrastructure, environments, notes, version) VALUES(?, 'x', '', '', '', 1)`, projectID)
 	insert(`INSERT INTO user_ai_daily_usage(user_id, kind, usage_date, used) VALUES(?, 'trial', '2026-12-24', 1)`, userID)
 	insert(`INSERT INTO user_signups(user_id, created_at) VALUES(?, NOW(6))`, userID)
 	insert(`INSERT INTO user_list_filters(user_id, project_id, board_status_ids, board_label_ids, backlog_status_ids, backlog_label_ids) VALUES(?, ?, '[]', '[]', '[]', '[]')`, userID, projectID)

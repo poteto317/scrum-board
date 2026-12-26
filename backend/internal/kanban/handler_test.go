@@ -42,6 +42,7 @@ type memoryRepo struct {
 	settings             BoardSettings
 	userActive           map[int64]int64        // user_active_projects
 	hiddenProjects       map[viewKey]bool       // user_hidden_projects
+	techDocs             map[int64]ProjectTechDoc
 	signups              []memorySignUp         // user_signups
 	trials               map[int64]*memoryTrial // trial_users, by user
 	createSessionFail    error
@@ -1024,6 +1025,31 @@ func (m *memoryRepo) SetProjectHidden(ctx context.Context, projectID int64, hidd
 	}
 	m.hiddenProjects[viewKey{user.ID, projectID}] = true
 	return nil
+}
+
+func (m *memoryRepo) GetProjectTechDoc(ctx context.Context, projectID int64) (ProjectTechDoc, error) {
+	if !m.usableProject(ctx, projectID) {
+		return ProjectTechDoc{}, ErrNotFound
+	}
+	return m.techDocs[projectID], nil
+}
+
+func (m *memoryRepo) PutProjectTechDoc(ctx context.Context, projectID int64, d ProjectTechDoc) (ProjectTechDoc, error) {
+	current, err := m.GetProjectTechDoc(ctx, projectID)
+	if err != nil {
+		return ProjectTechDoc{}, err
+	}
+	if current.Version != d.Version {
+		return current, ErrTechDocConflict
+	}
+	now := time.Now().UTC()
+	d.Version++
+	d.UpdatedAt = &now
+	if m.techDocs == nil {
+		m.techDocs = map[int64]ProjectTechDoc{}
+	}
+	m.techDocs[projectID] = d
+	return d, nil
 }
 
 func (m *memoryRepo) RemoveProjectMember(_ context.Context, projectID, userID int64) error {

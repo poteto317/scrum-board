@@ -60,6 +60,7 @@ GET /api/projects/{id}/ai-conversations	handler.listProjectAIConversations
 GET /api/projects/{id}/ai-conversations/{cid}	handler.getProjectAIConversation
 GET /api/projects/{id}/invitations	handler.listProjectInvitations
 GET /api/projects/{id}/members	handler.listProjectMembers
+GET /api/projects/{id}/tech-doc	handler.getProjectTechDoc
 GET /api/public-config	handler.publicConfig
 GET /api/recurring-rules	handler.listRecurringRules
 GET /api/roadmap-embed	handler.getRoadmapEmbed
@@ -158,5 +159,6 @@ PUT /api/items/order	handler.reorderItems
 PUT /api/list-filter	handler.putListFilter
 PUT /api/projects/order	handler.reorderProjects
 PUT /api/projects/{id}/hidden	handler.putProjectHidden
+PUT /api/projects/{id}/tech-doc	handler.putProjectTechDoc
 PUT /api/sprints/{id}/items	handler.replaceSprintItems
 PUT /api/weekly-reports	handler.putWeeklyReport

@@ -24,6 +24,7 @@
 
 - `GET /api/projects` は使えるプロジェクトだけを返します。`canManage` が `true` なら、参加者の管理とプロジェクトの削除ができます（作成者と管理者）。`hiddenProjectIds` は、呼んだ人が画面の選択の一覧から隠したプロジェクトの id です。`projects` からは除きません。
 - `PUT /api/projects/{id}/hidden` に `{"hidden": true}` を送ると、画面のヘッダーの選択の一覧から、そのプロジェクトを隠します（`false` で戻します）。自分だけの設定で、ほかの参加者には影響しません。プロジェクト限定の API キーでは使えません。新しく参加すると、表示に戻ります。
+- `GET /api/projects/{id}/tech-doc` で、プロジェクトの技術情報（`techStack`、`infrastructure`、`environments`、`notes`）を読みます。`PUT` は、4 つの欄と、読んだときの `version` をすべて送り、まとめて置き換えます。各欄は 10,000 文字までです。その間にほかの人が保存していれば、何も変えずに 409（`code` は `tech_doc_conflict`）で、`current` に今の内容を返します。プロジェクト限定の API キーでは使えません。
 - `GET /api/projects/{id}/members` で参加者の一覧、`POST` に `{"loginName": "..."}` で追加（管理者だけ）、`DELETE /api/projects/{id}/members/{userId}` で削除します。自分の id を指定すると、そのプロジェクトから抜けます。作成者は外せません。
 - 作成者は、`POST /api/projects/{id}/invitations` に `{"loginName": "..."}` で招待します。そのログイン名の人がいてもいなくても、応答は同じです。既に参加者なら 409（`already_member`）、招待中が 20 件なら 409（`invitation_limit`）です。招待は 14 日で切れます。`GET` で招待中の一覧、`DELETE /api/projects/{id}/invitations/{invitationId}` で取り消しです。断られた招待も、期限までは一覧に残ります。
 - 招待された人は、`GET /api/invitations` で一覧を見て、`POST /api/invitations/{id}/accept` で参加し、`/decline` で断ります。招待した時にいなかった人には、後から同じ名前で登録しても届きません。もう一度招待すると届きます。
