@@ -37,7 +37,7 @@
 
 - [x] `dev/move-card.test.mjs` を先に書く（仮のサーバーで、送る本文と終了コードを確かめる）。Todo から: 指定なし・4 つ以外は更新を送らず 2、`--assignee`、`SCRUM_ASSIGNEE` は 1 回の PATCH。Todo 以外から: 指定なしは列だけ、`SCRUM_ASSIGNEE` は無視、`--assignee` は送る。同じ列なら送らない。4 つ以外の `--assignee` は、Todo 以外からでも更新を送らず 2。再取得で対応者が違えば 4。
 - [x] `scripts/scrum-board/move-card.py`、`scripts/README.md`、`commands/task-{start,review,finish}.md`、`npm run sync`。手順書は、共通の手順（task-start の 3・5・6、ほかの 3）、MCP の節、Cloud Run 版の説明を直す。古い版の `/api/cards/` の例には `assignee` を足さない。
-- [ ] （dev-flow-kit のマージの直後）`~/.gemini/config/skills/scrum-board/` の `scrum-board.sh` と `SKILL.md`（git の管理外なので、直す前に控えを取る）。同じ仮のサーバーで、`scrum-board.sh` も同じ場合を確かめる。必須にするのは `/items/` の URL だけで、`/cards/` の動きは変えない。
+- [x] （dev-flow-kit のマージの直後）`~/.gemini/config/skills/scrum-board/` の `scrum-board.sh` と `SKILL.md`（git の管理外なので、直す前に控えを取る）。同じ仮のサーバーで、`scrum-board.sh` も同じ場合を確かめる。必須にするのは `/items/` の URL だけで、`/cards/` の動きは変えない。
 - [x] `plugin.json` の版数を 0.15.0 に上げる。入っているプラグインの更新は、マージの後、本番へのデプロイの前に行う（この PR のマージだけでは本番は変わらない）。
 
 ## 検証
