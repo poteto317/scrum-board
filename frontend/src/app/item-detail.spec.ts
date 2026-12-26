@@ -10,6 +10,7 @@ import { AuthSession } from './auth-session';
 import { formatDueAtUtc, fromLocalParts } from './due-at';
 import { Item } from './models';
 import { itemDetailUrl } from './item-link';
+import { componentCss } from './test/component-css';
 import { COPY_LINK_SUCCESS } from './copy-link-feedback';
 import {
   COMMAND_ITEM_MENU_EMPTY,
@@ -1286,48 +1287,30 @@ describe('ItemDetail copy command menu and management', () => {
     el.dispatchEvent(new Event('input'));
   };
 
-  // jsdom has no layout, so this only guards the rules; the later rule wins, as in the browser.
   it('stacks the heading above its buttons on narrow screens and wraps them on wide ones', () => {
     const { f } = create();
-    const main = f.nativeElement.querySelector('main.detail-page') as HTMLElement;
-    const scope = main.getAttributeNames().find((n) => n.startsWith('_ngcontent-'))!;
-    const rules = Array.from(document.querySelectorAll('style'))
-      .filter((el) => (el.textContent ?? '').includes(`[${scope}]`))
-      .flatMap((el) => Array.from(el.sheet!.cssRules));
-    const cascadedValue = (selector: string, property: string, narrow: boolean) => {
-      const active = rules.flatMap((rule) => {
-        if (!(rule instanceof CSSMediaRule)) return [rule];
-        const applies = narrow && rule.media.mediaText === '(max-width: 750px)';
-        return applies ? Array.from(rule.cssRules) : [];
-      });
-      let value = '';
-      for (const rule of active) {
-        if (!(rule instanceof CSSStyleRule)) continue;
-        const selectors = rule.selectorText.replaceAll(`[${scope}]`, '').split(/\s*,\s*/);
-        if (selectors.includes(selector)) value = rule.style.getPropertyValue(property) || value;
-      }
-      return value;
-    };
+    const cascadedValue = componentCss(f.nativeElement.querySelector('main.detail-page')!);
+    const narrow = '(max-width: 750px)';
 
-    expect(cascadedValue('.detail-heading', 'flex-direction', false)).toBe('');
-    expect(cascadedValue('.detail-heading', 'flex-wrap', false)).toBe('wrap');
-    expect(cascadedValue('.detail-heading-main', 'flex-grow', false)).toBe('1');
-    expect(cascadedValue('.detail-heading-main', 'flex-basis', false)).toBe('230px');
-    expect(cascadedValue('.detail-heading-actions', 'flex-shrink', false)).not.toBe('0');
-    expect(cascadedValue('.detail-heading-actions', 'margin-left', false)).toBe('auto');
-    expect(cascadedValue('.detail-heading-toolbar', 'flex-wrap', false)).toBe('wrap');
-    expect(cascadedValue('.detail-copy-actions', 'flex-wrap', false)).toBe('wrap');
-    expect(cascadedValue('.copy-command', 'position', false)).toBe('relative');
+    expect(cascadedValue('.detail-heading', 'flex-direction')).toBe('');
+    expect(cascadedValue('.detail-heading', 'flex-wrap')).toBe('wrap');
+    expect(cascadedValue('.detail-heading-main', 'flex-grow')).toBe('1');
+    expect(cascadedValue('.detail-heading-main', 'flex-basis')).toBe('230px');
+    expect(cascadedValue('.detail-heading-actions', 'flex-shrink')).not.toBe('0');
+    expect(cascadedValue('.detail-heading-actions', 'margin-left')).toBe('auto');
+    expect(cascadedValue('.detail-heading-toolbar', 'flex-wrap')).toBe('wrap');
+    expect(cascadedValue('.detail-copy-actions', 'flex-wrap')).toBe('wrap');
+    expect(cascadedValue('.copy-command', 'position')).toBe('relative');
 
-    expect(cascadedValue('.detail-heading', 'flex-direction', true)).toBe('column');
-    expect(cascadedValue('.detail-heading', 'flex-wrap', true)).toBe('nowrap');
-    expect(cascadedValue('.detail-heading', 'align-items', true)).toBe('stretch');
-    expect(cascadedValue('.detail-heading-main', 'flex-basis', true)).toBe('auto');
-    expect(cascadedValue('.detail-heading-actions', 'align-items', true)).toBe('flex-start');
-    expect(cascadedValue('.detail-heading-actions', 'margin-left', true)).toMatch(/^0(px)?$/);
+    expect(cascadedValue('.detail-heading', 'flex-direction', narrow)).toBe('column');
+    expect(cascadedValue('.detail-heading', 'flex-wrap', narrow)).toBe('nowrap');
+    expect(cascadedValue('.detail-heading', 'align-items', narrow)).toBe('stretch');
+    expect(cascadedValue('.detail-heading-main', 'flex-basis', narrow)).toBe('auto');
+    expect(cascadedValue('.detail-heading-actions', 'align-items', narrow)).toBe('flex-start');
+    expect(cascadedValue('.detail-heading-actions', 'margin-left', narrow)).toMatch(/^0(px)?$/);
     // The menu opens from the right end of the whole row, or it would run off the left edge.
-    expect(cascadedValue('.detail-heading-actions', 'position', true)).toBe('relative');
-    expect(cascadedValue('.copy-command', 'position', true)).toBe('static');
+    expect(cascadedValue('.detail-heading-actions', 'position', narrow)).toBe('relative');
+    expect(cascadedValue('.copy-command', 'position', narrow)).toBe('static');
     f.destroy();
   });
 
