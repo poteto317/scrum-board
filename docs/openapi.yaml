@@ -4138,7 +4138,7 @@ paths:
       operationId: get_api_projects
       description: |
         参加しているプロジェクトだけを返す（管理者は全件）。各項目の `canManage` は、対象環境の変更、参加者の管理、プロジェクトの削除ができるか（作成者と管理者が true）。
-        `platforms` は対象環境の配列。Web、Android、iOS、Windows、Mac の順で選択された名前だけを返す。未設定なら空配列。
+        `platforms` は対象環境の配列。Web、Android、iOS、iPadOS、Windows、Mac、Linux の順で選択された名前だけを返す。未設定なら空配列。
         `hiddenProjectIds` は、呼んだ人が画面の選択の一覧から隠したプロジェクトの ID（昇順。無ければ空の配列）。`projects` には隠したものも入る。
         ほかの API でも、参加していないプロジェクトは存在しないプロジェクトと同じ応答（経路によって 404 か 400）になる。
       responses:
@@ -7334,10 +7334,10 @@ components:
     ProjectPlatforms:
       type: array
       uniqueItems: true
-      maxItems: 5
+      maxItems: 7
       items:
         type: string
-        enum: [Web, Android, iOS, Windows, Mac]
+        enum: [Web, Android, iOS, iPadOS, Windows, Mac, Linux]
     Project:
       type: object
       required: [id, name, position, roadmapView, roadmapEdit, repositoryUrl, platforms, createdAt, updatedAt, canManage]

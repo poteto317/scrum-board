@@ -24,14 +24,14 @@ func TestProjectPlatformsAPI(t *testing.T) {
 		return p
 	}
 
-	want := []string{"Web", "iOS", "Mac"}
-	p := patch(2, `{"platforms":["Mac","Web","iOS"]}`, 200)
+	want := []string{"Web", "Android", "iOS", "iPadOS", "Windows", "Mac", "Linux"}
+	p := patch(2, `{"platforms":["Linux","Mac","Windows","iPadOS","iOS","Android","Web"]}`, 200)
 	if !slices.Equal(p.Platforms, want) || !p.CanManage {
 		t.Fatalf("creator update: %+v", p)
 	}
 	patch(3, `{"name":"changed","platforms":[]}`, 403)
 	patch(4, `{"platforms":["Web"]}`, 404)
-	for _, bad := range []string{`["Linux"]`, `["Web","Web"]`, `"iOS"`, `[null]`, `[1]`} {
+	for _, bad := range []string{`["FreeBSD"]`, `["Linux","Linux"]`, `["Web","Web"]`, `"iOS"`, `[null]`, `[1]`} {
 		patch(1, `{"name":"changed","platforms":`+bad+`}`, 400)
 	}
 	patch(1, `{"platforms":null}`, 400)

@@ -5,7 +5,7 @@ import "slices"
 // normalizeProjectPlatforms returns the display order. Each supported name can
 // match only once, so an unknown or duplicate entry shortens the result.
 func normalizeProjectPlatforms(values []string) ([]string, bool) {
-	choices := [...]string{"Web", "Android", "iOS", "Windows", "Mac"}
+	choices := [...]string{"Web", "Android", "iOS", "iPadOS", "Windows", "Mac", "Linux"}
 	if len(values) > len(choices) {
 		return nil, false
 	}
