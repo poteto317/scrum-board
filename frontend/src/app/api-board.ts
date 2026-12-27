@@ -13,6 +13,7 @@ import {
   Project,
   ProjectInvitation,
   ProjectMember,
+  ProjectPlatform,
   ProjectTechDoc,
   ProjectTechFields,
   ReceivedInvitation,
@@ -92,6 +93,7 @@ export function boardApi(http: HttpClient) {
         roadmapEdit?: RoadmapEdit;
         drawMyMapEmbedUrl?: string | null;
         repositoryUrl?: string | null;
+        platforms?: ProjectPlatform[];
       },
     ) {
       return http.patch<Project>(`/api/projects/${id}`, body);

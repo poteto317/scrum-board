@@ -1,11 +1,11 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { BehaviorSubject, defer, EMPTY, Observable, Subject, forkJoin, throwError } from 'rxjs';
-import { catchError, filter, map, take, tap } from 'rxjs';
+import { catchError, filter, map, take, takeUntil, tap } from 'rxjs';
 import { Api } from './api';
 import { errorMessage } from './api-error';
 import { normalizeBoardMeta } from './board-data';
 import { fetchBoardMeta } from './conditional-get';
-import { Project } from './models';
+import { Project, ProjectPlatform } from './models';
 import { ProjectBoardCache } from './project-board-cache';
 import { ProjectVisibility } from './project-visibility';
 
@@ -46,6 +46,10 @@ export class ProjectSession {
   private readonly visibility = inject(ProjectVisibility);
   readonly projects = signal<Project[]>([]);
   readonly activeId = signal<number | null>(null);
+  readonly activeProject = computed(() => {
+    const id = this.activeId();
+    return this.projects().find((project) => project.id === id);
+  });
   /** True after the first successful load (projects + activeId hydrate). */
   readonly bootstrapped = signal(false);
   /** True once the load has shown that the user has no project. A failed load is not "none" (L-001). */
@@ -346,11 +350,24 @@ export class ProjectSession {
 
   /** Persist repository URL (empty string clears). Caller validates before calling. */
   setRepositoryUrl(id: number, repositoryUrl: string): Observable<Project> {
+    return this.patchDetails(id, { repositoryUrl });
+  }
+
+  setPlatforms(id: number, platforms: ProjectPlatform[]): Observable<Project> {
+    return this.patchDetails(id, { platforms });
+  }
+
+  private patchDetails(
+    id: number,
+    patch: { repositoryUrl: string } | { platforms: ProjectPlatform[] },
+  ): Observable<Project> {
     return defer(() => {
       if (this.switching() || this.mutating()) return EMPTY;
       this.mutating.set(true);
       this.error.set('');
-      return this.api.patchProject(id, { repositoryUrl }).pipe(
+      return this.api.patchProject(id, patch).pipe(
+        // The response includes canManage for the user who submitted this patch.
+        takeUntil(this.subjectCleared$),
         tap((project) => {
           this.projects.update((list) =>
             sortProjects(list.map((p) => (p.id === project.id ? project : p))),
