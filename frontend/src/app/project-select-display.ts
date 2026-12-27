@@ -20,3 +20,10 @@ export function projectsForSelectDisplay(
   if (!current) return sorted;
   return [current, ...sorted.filter((p) => p.id !== activeId)];
 }
+
+/** Case-insensitive substring filter over project names; empty/whitespace keeps the original order. */
+export function filterProjectsByQuery(projects: readonly Project[], query: string): Project[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [...projects];
+  return projects.filter((p) => p.name.toLowerCase().includes(q));
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { projectsForSelectDisplay } from './project-select-display';
+import { filterProjectsByQuery, projectsForSelectDisplay } from './project-select-display';
 
 const main = { id: 1, name: 'メイン', position: 0 };
 const next = { id: 2, name: '次', position: 1 };
@@ -29,5 +29,26 @@ describe('projectsForSelectDisplay', () => {
     expect(projectsForSelectDisplay([main, next, third], 3, hidden).map((p) => p.id)).toEqual([
       3, 1,
     ]);
+  });
+});
+
+describe('filterProjectsByQuery', () => {
+  const alpha = { id: 1, name: 'Scrum Board', position: 0 };
+  const beta = { id: 2, name: 'Cloud Manager', position: 1 };
+  const gamma = { id: 3, name: '日本語テスト', position: 2 };
+  const list = [alpha, beta, gamma];
+
+  it('returns a copy in original order for empty or whitespace query', () => {
+    const out = filterProjectsByQuery(list, '   ');
+    expect(out).toEqual(list);
+    expect(out).not.toBe(list);
+  });
+
+  it('filters incrementally by case-insensitive substring and Japanese text', () => {
+    expect(filterProjectsByQuery(list, 'c').map((p) => p.id)).toEqual([1, 2]);
+    expect(filterProjectsByQuery(list, 'cl').map((p) => p.id)).toEqual([2]);
+    expect(filterProjectsByQuery(list, 'BOARD').map((p) => p.id)).toEqual([1]);
+    expect(filterProjectsByQuery(list, ' テスト ').map((p) => p.id)).toEqual([3]);
+    expect(filterProjectsByQuery(list, 'zzz')).toEqual([]);
   });
 });
