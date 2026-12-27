@@ -1,5 +1,6 @@
 :root {
-  --app-bar-height: 67px;
+  --app-bar-min-height: 67px;
+  --app-bar-height: var(--app-bar-min-height);
   /* The top bar and what is below it: the trial banner adds its own height here. */
   --app-header-height: var(--app-bar-height);
   --ai-chat-dock-width: min(28rem, 40vw);

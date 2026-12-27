@@ -177,6 +177,56 @@ describe('App header and sidebar', () => {
     vi.unstubAllGlobals();
   });
 
+  it('only shows saved platforms for the active project, and drops the row when cleared', () => {
+    const { f, session } = setup();
+    const header = f.nativeElement.querySelector('.app-header') as HTMLElement;
+    const row = () => header.querySelector('[aria-label="対象環境"]');
+    const names = () => Array.from(row()!.querySelectorAll('li'), (li) => li.textContent.trim());
+    expect(row()).toBeNull();
+    session.projects.set([
+      { ...projects[0], platforms: ['Web', 'Android', 'iOS', 'Windows', 'Mac'] },
+      { ...projects[1], platforms: ['iOS'] },
+    ]);
+    f.detectChanges();
+    expect(names()).toEqual(['Web', 'Android', 'iOS', 'Windows', 'Mac']);
+    session.activeId.set(2);
+    f.detectChanges();
+    expect(names()).toEqual(['iOS']);
+    session.projects.set([projects[0], { ...projects[1], platforms: [] }]);
+    f.detectChanges();
+    expect(row()).toBeNull();
+    session.activeId.set(null);
+    f.detectChanges();
+    expect(row()).toBeNull();
+  });
+
+  it('tracks the sticky header height when rows wrap or disappear and cleans up', () => {
+    let resize!: () => void;
+    const disconnected = vi.fn();
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(private readonly notify: () => void) {}
+      observe(el: HTMLElement) {
+        if (el.matches('.app-header')) resize = this.notify;
+      }
+      disconnect = disconnected;
+    });
+    try {
+      const { f } = setup();
+      const header = f.nativeElement.querySelector('.app-header') as HTMLElement;
+      const height = () => document.documentElement.style.getPropertyValue('--app-bar-height');
+      for (const px of [98, 67]) {
+        Object.defineProperty(header, 'offsetHeight', { value: px, configurable: true });
+        resize();
+        expect(height()).toBe(`${px}px`);
+      }
+      f.destroy();
+      expect(disconnected).toHaveBeenCalled();
+      expect(height()).toBe('');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('renders the project switcher centered in the header', () => {
     const { f } = setup();
     const header = f.nativeElement.querySelector('.app-header') as HTMLElement;

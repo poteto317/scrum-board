@@ -1,6 +1,6 @@
 <app-navigation-failure />
 @if (showChrome()) {
-  <header class="app-header">
+  <header class="app-header" appBarHeight>
     <a class="brand" routerLink="/" aria-label="Scrumboard ホーム"
       ><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>scrumboard<span
         class="brand-dot"
@@ -23,6 +23,14 @@
       }
       <app-header-menu [projectSwitching]="projectSession.switching()" />
     </div>
+    @let platforms = projectSession.activeProject()?.platforms;
+    @if (projectSession.bootstrapped() && platforms?.length) {
+      <ul class="project-platforms" aria-label="対象環境">
+        @for (name of platforms; track name) {
+          <li>{{ name }}</li>
+        }
+      </ul>
+    }
   </header>
   @if (trial.active()) {
     <app-trial-banner />

@@ -23,6 +23,7 @@ import { AuthSession } from './auth-session';
 import { FavoritesSession, displayFavoriteTitle } from './favorites-session';
 import { HeaderMenuSession } from './header-menu-session';
 import { HeaderMenu } from './header-menu.component';
+import { AppBarHeight } from './header-band';
 import { ProjectSession } from './project-session';
 import { routeNeedsProject } from './needs-project';
 import { NoProject } from './no-project';
@@ -48,7 +49,7 @@ import {
 
 @Component({
   selector: 'app-root',
-  imports: [SidebarHistoryMenu, RouterLink, RouterLinkActive, RouterOutlet, HeaderMenu, ProjectSwitcher, ItemSearch, TodoCount, AiChatFab, BackToTop, NoProject, TrialBanner, InvitationNotice, NavigationFailure],
+  imports: [SidebarHistoryMenu, RouterLink, RouterLinkActive, RouterOutlet, HeaderMenu, AppBarHeight, ProjectSwitcher, ItemSearch, TodoCount, AiChatFab, BackToTop, NoProject, TrialBanner, InvitationNotice, NavigationFailure],
   templateUrl: './app.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './app.css',

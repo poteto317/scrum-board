@@ -1,5 +1,23 @@
 import { DOCUMENT } from '@angular/common';
-import { DestroyRef, ElementRef, inject } from '@angular/core';
+import { DestroyRef, Directive, ElementRef, inject } from '@angular/core';
+
+/** Keep the band and dock below the header when its contents wrap. */
+@Directive({ selector: '[appBarHeight]' })
+export class AppBarHeight {
+  constructor() {
+    if (typeof ResizeObserver === 'undefined') return;
+    const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    const root = inject(DOCUMENT).documentElement.style;
+    const observer = new ResizeObserver(() =>
+      root.setProperty('--app-bar-height', `${host.offsetHeight}px`),
+    );
+    observer.observe(host, { box: 'border-box' });
+    inject(DestroyRef).onDestroy(() => {
+      observer.disconnect();
+      root.removeProperty('--app-bar-height');
+    });
+  }
+}
 
 /** ヘッダーのすぐ下に貼り付く帯の見た目 */
 export const HEADER_BAND_STYLES = `
