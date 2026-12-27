@@ -7,6 +7,7 @@ CREATE TABLE projects (
  roadmap_edit VARCHAR(16) NOT NULL DEFAULT 'members',
  draw_my_map_embed_url TEXT NULL,
  repository_url TEXT NULL,
+ platforms VARCHAR(64) NOT NULL DEFAULT '',
  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
  created_by_user_id BIGINT NULL
