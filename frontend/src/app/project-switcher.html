@@ -27,6 +27,19 @@
       </button>
       @if (projectMenuOpen()) {
         <div #dropdown class="project-dropdown">
+          <div class="project-search-box">
+            <input
+              #projectSearchInput
+              type="search"
+              class="project-search-input"
+              aria-label="プロジェクトを検索"
+              placeholder="プロジェクトを検索…"
+              autocomplete="off"
+              [value]="searchQuery()"
+              (input)="onSearchInput($any($event.target).value)"
+              (keydown)="onSearchKeydown($event)"
+            />
+          </div>
           <ul
             #projectSelectList
             id="project-select-list"
@@ -34,7 +47,7 @@
             role="listbox"
             aria-labelledby="project-select-trigger"
           >
-            @for (project of displayProjects(); track project.id) {
+            @for (project of filteredProjects(); track project.id) {
               <li
                 role="option"
                 [id]="'project-option-' + project.id"
@@ -59,6 +72,8 @@
                   <span class="project-status-count" aria-hidden="true">{{ entry.label }} {{ entry.count }}</span>
                 }
               </li>
+            } @empty {
+              <li class="project-option-empty" role="status">該当するプロジェクトがありません</li>
             }
           </ul>
           @if (canChooseVisible()) {

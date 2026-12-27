@@ -21,11 +21,11 @@ import { Project } from './models';
 import { BoardConditionalFetcher } from './board-conditional-fetcher';
 import { ProjectBoardCache } from './project-board-cache';
 import { shouldSyncProjectQuery, urlPathOf, withProjectQueryParam } from './project-query';
-import { projectsForSelectDisplay } from './project-select-display';
+import { filterProjectsByQuery, projectsForSelectDisplay } from './project-select-display';
 import {
   canOpenProjectMenu,
   moveProjectHighlight,
-  resolveHighlightedProjectId,
+  resolveFilteredHighlightId,
 } from './project-select-menu';
 import { isAllowedRepositoryUrl } from './project-repository-url';
 import { ProjectSession } from './project-session';
@@ -58,10 +58,13 @@ export class ProjectSwitcher {
   private readonly projectSelectTriggerRef =
     viewChild<ElementRef<HTMLElement>>('projectSelectTrigger');
   private readonly projectSelectListRef = viewChild<ElementRef<HTMLElement>>('projectSelectList');
+  private readonly projectSearchInputRef =
+    viewChild<ElementRef<HTMLInputElement>>('projectSearchInput');
   private readonly dropdownRef = viewChild<ElementRef<HTMLElement>>('dropdown');
 
   readonly projectMenuOpen = signal(false);
   readonly visibilityPanelOpen = signal(false);
+  readonly searchQuery = signal('');
   /** With one project there is nothing to choose. */
   readonly canChooseVisible = computed(() => this.projectSession.projects().length > 1);
   readonly highlightedProjectId = signal<number | null>(null);
@@ -72,6 +75,10 @@ export class ProjectSwitcher {
       this.projectSession.activeId(),
       this.visibility.hiddenIds(),
     ),
+  );
+
+  readonly filteredProjects = computed(() =>
+    filterProjectsByQuery(this.displayProjects(), this.searchQuery()),
   );
 
   /** Depends on cache.revision so open listbox refreshes when put/refresh lands. */
@@ -104,18 +111,14 @@ export class ProjectSwitcher {
     effect(() => {
       const open = this.projectMenuOpen();
       const activeId = this.projectSession.activeId();
-      const list = this.displayProjects();
+      const all = this.displayProjects();
+      this.filteredProjects();
       if (!open) return;
-      const current = untracked(() => this.highlightedProjectId());
-      const next = resolveHighlightedProjectId(list, activeId, current);
-      if (next == null) {
-        this.projectMenuOpen.set(false);
-        this.highlightedProjectId.set(null);
+      if (activeId == null || all.length === 0) {
+        this.resetMenuState();
         return;
       }
-      if (next !== current) {
-        this.highlightedProjectId.set(next);
-      }
+      untracked(() => this.syncHighlightToFiltered());
     });
 
     effect(() => {
@@ -173,9 +176,19 @@ export class ProjectSwitcher {
     }
   }
 
+  onSearchInput(value: string) {
+    this.searchQuery.set(value);
+    this.syncHighlightToFiltered();
+  }
+
+  onSearchKeydown(event: KeyboardEvent) {
+    if (!this.projectMenuOpen()) return;
+    if (event.isComposing || event.keyCode === 229 || event.key === ' ') return;
+    this.handleMenuNavigationKey(event);
+  }
+
   onProjectListKeydown(event: KeyboardEvent) {
     if (!this.projectMenuOpen()) return;
-    const list = this.displayProjects();
     if (event.key === ' ') {
       if (event.repeat) {
         event.preventDefault();
@@ -185,27 +198,55 @@ export class ProjectSwitcher {
       this.closeProjectMenu(true);
       return;
     }
+    this.handleMenuNavigationKey(event);
+  }
+
+  private handleMenuNavigationKey(event: KeyboardEvent) {
     if (event.key === 'Enter') {
       if (event.repeat) {
         event.preventDefault();
         return;
       }
       event.preventDefault();
-      const id = this.highlightedProjectId();
-      if (id != null) this.onProjectOptionSelect(id);
+      this.selectHighlightedIfVisible();
       return;
     }
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
-      const next = moveProjectHighlight(
-        list,
-        this.highlightedProjectId(),
-        event.key === 'ArrowDown' ? 'down' : 'up',
-      );
-      if (next != null) {
-        this.highlightedProjectId.set(next);
-        queueMicrotask(() => this.scrollHighlightedOptionIntoView(next));
-      }
+      this.moveHighlight(event.key === 'ArrowDown' ? 'down' : 'up');
+    }
+  }
+
+  private syncHighlightToFiltered() {
+    const current = this.highlightedProjectId();
+    const next = resolveFilteredHighlightId(this.filteredProjects(), current);
+    if (next !== current) {
+      this.highlightedProjectId.set(next);
+    }
+  }
+
+  private resetMenuState() {
+    this.projectMenuOpen.set(false);
+    this.searchQuery.set('');
+    this.highlightedProjectId.set(null);
+  }
+
+  private selectHighlightedIfVisible() {
+    const id = this.highlightedProjectId();
+    if (id != null && this.filteredProjects().some((p) => p.id === id)) {
+      this.onProjectOptionSelect(id);
+    }
+  }
+
+  private moveHighlight(direction: 'down' | 'up') {
+    const next = moveProjectHighlight(
+      this.filteredProjects(),
+      this.highlightedProjectId(),
+      direction,
+    );
+    if (next != null) {
+      this.highlightedProjectId.set(next);
+      queueMicrotask(() => this.scrollHighlightedOptionIntoView(next));
     }
   }
 
@@ -248,15 +289,16 @@ export class ProjectSwitcher {
       return;
     }
     const list = this.displayProjects();
+    this.searchQuery.set('');
     this.highlightedProjectId.set(this.projectSession.activeId() ?? list[0]?.id ?? null);
     this.projectMenuOpen.set(true);
     this.onProjectSelectWarmup();
     this.fitDropdown();
+    this.focusSearchInput();
   }
 
   openVisibilityPanel() {
-    this.projectMenuOpen.set(false);
-    this.highlightedProjectId.set(null);
+    this.resetMenuState();
     this.visibilityPanelOpen.set(true);
     this.fitDropdown();
   }
@@ -270,6 +312,18 @@ export class ProjectSwitcher {
         if (!trigger || !dropdown) return;
         const room = Math.max(80, window.innerHeight - trigger.getBoundingClientRect().bottom - 8);
         dropdown.style.maxHeight = `${Math.min(400, room)}px`;
+      },
+      { injector: this.injector },
+    );
+  }
+
+  /** Focuses the search input after rendering, only if the menu is still open. */
+  private focusSearchInput() {
+    afterNextRender(
+      () => {
+        if (this.projectMenuOpen()) {
+          this.projectSearchInputRef()?.nativeElement.focus();
+        }
       },
       { injector: this.injector },
     );
@@ -289,9 +343,8 @@ export class ProjectSwitcher {
   /** Closes the list, or the panel that is open in its place. */
   closeProjectMenu(restoreFocus: boolean) {
     if (!this.projectMenuOpen() && !this.visibilityPanelOpen()) return;
-    this.projectMenuOpen.set(false);
+    this.resetMenuState();
     this.visibilityPanelOpen.set(false);
-    this.highlightedProjectId.set(null);
     if (restoreFocus) {
       queueMicrotask(() => {
         this.projectSelectTriggerRef()?.nativeElement.focus();
@@ -299,8 +352,9 @@ export class ProjectSwitcher {
     }
   }
 
-  @HostListener('document:keydown.escape')
-  onProjectMenuEscape() {
+  @HostListener('document:keydown.escape', ['$event'])
+  onProjectMenuEscape(event?: Event) {
+    if (event instanceof KeyboardEvent && (event.isComposing || event.keyCode === 229)) return;
     this.closeProjectMenu(true);
   }
 

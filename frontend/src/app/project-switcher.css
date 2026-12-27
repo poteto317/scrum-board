@@ -65,6 +65,28 @@
   border-radius: 6px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
 }
+.project-search-box {
+  flex: none;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.project-search-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink);
+  background: var(--paper);
+}
+.project-option-empty {
+  padding: 12px 16px;
+  font-size: 14px;
+  color: var(--muted);
+  text-align: center;
+}
 .project-select-list {
   /* Only the list scrolls: the button below it stays in sight. */
   min-height: 0;
