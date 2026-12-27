@@ -34,7 +34,8 @@ func TestMySQLArchiveDoneItemsIsIdempotentAndRestoreResetsDoneTime(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	oldDoneAt := time.Now().UTC().Add(-archiveAfterDone - time.Minute)
+	// Match done_at DATETIME(6) before checking the exact round trip.
+	oldDoneAt := time.Now().UTC().Add(-archiveAfterDone - time.Minute).Truncate(time.Microsecond)
 	youngDoneAt := time.Now().UTC().Add(-archiveAfterDone + time.Minute)
 	recentTransitionAt := time.Now().UTC().Add(-time.Hour)
 	if _, err = db.ExecContext(ctx, "UPDATE items SET done_at=? WHERE id=?", oldDoneAt, old.ID); err != nil {
