@@ -98,21 +98,25 @@ type settingsQuery interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }
 
-const projectSelectCols = `id, name, position, roadmap_view, roadmap_edit, repository_url, created_at, updated_at, created_by_user_id`
+const projectSelectCols = `id, name, position, roadmap_view, roadmap_edit, repository_url, platforms, created_at, updated_at, created_by_user_id`
 const projectPatchSelectCols = `id, name, position, roadmap_view, roadmap_edit, draw_my_map_embed_url, repository_url, created_at, updated_at`
 
 func scanProjectRow(scan func(dest ...any) error) (Project, error) {
 	var p Project
-	var view, edit string
+	var view, edit, platforms string
 	var repo sql.NullString
 	var creator sql.NullInt64
-	if err := scan(&p.ID, &p.Name, &p.Position, &view, &edit, &repo, &p.CreatedAt, &p.UpdatedAt, &creator); err != nil {
+	if err := scan(&p.ID, &p.Name, &p.Position, &view, &edit, &repo, &platforms, &p.CreatedAt, &p.UpdatedAt, &creator); err != nil {
 		return Project{}, err
 	}
 	p.CreatedByUserID = nullInt64Ptr(creator)
 	p.RoadmapView = roadmapViewDefault(view)
 	p.RoadmapEdit = roadmapEditDefault(edit)
 	p.RepositoryURL = nullStringPtr(repo)
+	p.Platforms = []string{}
+	if platforms != "" {
+		p.Platforms = strings.Split(platforms, ",")
+	}
 	return p, nil
 }
 
@@ -210,6 +214,14 @@ func (r MySQLRepository) PatchProject(ctx context.Context, id int64, patch Proje
 	if patch.Empty() {
 		return Project{}, ErrProject
 	}
+	var platforms sql.NullString
+	if patch.Platforms != nil {
+		names, ok := normalizeProjectPlatforms(patch.Platforms)
+		if !ok {
+			return Project{}, ErrProjectPlatforms
+		}
+		platforms = sql.NullString{String: strings.Join(names, ","), Valid: true}
+	}
 	tx, err := r.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return Project{}, err
@@ -260,8 +272,8 @@ func (r MySQLRepository) PatchProject(ctx context.Context, id int64, patch Proje
 		}
 	}
 	if _, err = tx.ExecContext(ctx,
-		`UPDATE projects SET name=?, roadmap_view=?, roadmap_edit=?, draw_my_map_embed_url=?, repository_url=? WHERE id=?`,
-		name, view, edit, embed, repo, id); err != nil {
+		`UPDATE projects SET name=?, roadmap_view=?, roadmap_edit=?, draw_my_map_embed_url=?, repository_url=?, platforms=COALESCE(?, platforms) WHERE id=?`,
+		name, view, edit, embed, repo, platforms, id); err != nil {
 		return Project{}, err
 	}
 	p, err := loadProject(ctx, tx, id)

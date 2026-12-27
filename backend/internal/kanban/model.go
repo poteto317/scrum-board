@@ -20,6 +20,7 @@ var (
 	ErrBacklogMismatch      = errors.New("backlog set mismatch")
 	ErrBoardSettings        = errors.New("invalid board settings")
 	ErrProject              = errors.New("invalid project")
+	ErrProjectPlatforms     = errors.New("invalid project platforms")
 	ErrProjectConflict      = errors.New("project conflict")
 	ErrProjectLimit         = errors.New("project limit")
 	ErrProjectOrder         = errors.New("invalid project order")
@@ -62,9 +63,10 @@ type Project struct {
 	RoadmapView   string    `json:"roadmapView"`
 	RoadmapEdit   string    `json:"roadmapEdit"`
 	RepositoryURL *string   `json:"repositoryUrl"` // nil → JSON null（omitempty 禁止）
+	Platforms     []string  `json:"platforms"`
 	CreatedAt     time.Time `json:"createdAt"`
 	UpdatedAt     time.Time `json:"updatedAt"`
-	// CanManage is filled for the caller by projectFor: who may change the members and delete it.
+	// CanManage is filled by projectFor for the creator and admins.
 	CanManage bool `json:"canManage"`
 	// CreatedByUserID is nil for a project from before creators were recorded.
 	CreatedByUserID *int64 `json:"-"`

@@ -35,6 +35,9 @@ func projectsFor(r *http.Request, projects []Project) []Project {
 	user, ok := CurrentUser(r.Context())
 	for i := range projects {
 		projects[i].CanManage = ok && user.canManageProject(projects[i])
+		if projects[i].Platforms == nil {
+			projects[i].Platforms = []string{}
+		}
 	}
 	return projects
 }
@@ -72,6 +75,11 @@ func (h handler) updateProject(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.RoadmapView != nil || in.RoadmapEdit != nil {
 		if _, ok := requireAdmin(w, r); !ok {
+			return
+		}
+	}
+	if in.Platforms != nil {
+		if _, _, ok := h.requireProjectManager(w, r, n, "対象環境を変更できるのは、作成者と管理者だけです。"); !ok {
 			return
 		}
 	}
