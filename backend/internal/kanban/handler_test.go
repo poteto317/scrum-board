@@ -1185,6 +1185,13 @@ func (m *memoryRepo) PatchProject(ctx context.Context, id int64, patch ProjectPa
 			}
 			p.Name = name
 		}
+		if patch.Platforms != nil {
+			names, ok := normalizeProjectPlatforms(patch.Platforms)
+			if !ok {
+				return Project{}, ErrProjectPlatforms
+			}
+			p.Platforms = names
+		}
 		if patch.RoadmapView != nil {
 			v, ok := NormalizeRoadmapView(*patch.RoadmapView)
 			if !ok {

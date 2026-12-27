@@ -39,6 +39,8 @@ func fail(w http.ResponseWriter, err error) {
 		reply(w, 400, map[string]string{"message": "ボード設定を確認してください。"})
 	case errors.Is(err, ErrProject):
 		reply(w, 400, map[string]string{"message": "プロジェクト名は1〜80文字、または存在するプロジェクトを指定してください。"})
+	case errors.Is(err, ErrProjectPlatforms):
+		reply(w, 400, map[string]string{"message": "対象環境は候補から重複なく選択してください。"})
 	case errors.Is(err, ErrProjectOrder):
 		reply(w, 400, map[string]string{"message": "プロジェクトの並び順を確認してください。"})
 	case errors.Is(err, ErrItemTemplateOrder):
