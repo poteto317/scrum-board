@@ -1,5 +1,5 @@
 .projects-page {
-  padding: 1rem 1.25rem 2rem;
+  padding: 1rem min(1.25rem, 6%) 2rem;
   max-width: 52rem;
 }
 .page-heading {
@@ -11,6 +11,7 @@
   margin: 0;
   padding: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.25rem;
 }
 .project-row {
@@ -39,6 +40,8 @@
 }
 .project-main {
   flex: 1 1 8rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;

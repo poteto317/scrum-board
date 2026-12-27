@@ -21,6 +21,7 @@ import { textLimit } from './form-validation';
 import { COPY_FEEDBACK_CLEAR_MS } from './latest-copy-feedback';
 import { Modal } from './modal';
 import { Project } from './models';
+import { ProjectPlatforms } from './project-platforms';
 import { normalizeRepositoryUrlInput } from './project-repository-url';
 import { ProjectMembers } from './project-members';
 import { ProjectSession } from './project-session';
@@ -37,6 +38,7 @@ import { Trial } from './trial';
     Modal,
     CopyFeedbackBanner,
     ProjectMembers,
+    ProjectPlatforms,
     ReceivedInvitations,
     CdkDropList,
     CdkDrag,
