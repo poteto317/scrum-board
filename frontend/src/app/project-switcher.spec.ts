@@ -884,7 +884,7 @@ describe('ProjectSwitcher', () => {
       typeSearch(f, 'meal');
       expect(f.componentInstance.highlightedProjectId()).toBe(3);
 
-      // IME composing ArrowDown / Enter / Escape must not move, select, or close.
+      // IME composing ArrowDown / Enter / Escape (isComposing or keyCode 229) must not move, select, or close.
       api.patchBoardSettings.mockClear();
       input.dispatchEvent(
         new KeyboardEvent('keydown', { key: 'ArrowDown', isComposing: true, bubbles: true }),
@@ -892,17 +892,43 @@ describe('ProjectSwitcher', () => {
       f.detectChanges();
       expect(f.componentInstance.highlightedProjectId()).toBe(3);
       input.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowDown', keyCode: 229, bubbles: true }),
+      );
+      f.detectChanges();
+      expect(f.componentInstance.highlightedProjectId()).toBe(3);
+      input.dispatchEvent(
         new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true }),
+      );
+      input.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, bubbles: true }),
       );
       f.detectChanges();
       expect(api.patchBoardSettings).not.toHaveBeenCalled();
       f.componentInstance.onProjectMenuEscape(
         new KeyboardEvent('keydown', { key: 'Escape', isComposing: true }),
       );
+      f.componentInstance.onProjectMenuEscape(
+        new KeyboardEvent('keydown', { key: 'Escape', keyCode: 229 }),
+      );
       f.detectChanges();
       expect(searchInput(f)).toBeTruthy();
 
+      // ArrowUp wraps inside filtered list, and trigger keydown respects filtered list.
+      typeSearch(f, 'm');
+      expect(projectOptionLabels(f)).toEqual(['scrum-board', 'cloud-manager', 'meal-log']);
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+      f.detectChanges();
+      expect(f.componentInstance.highlightedProjectId()).toBe(2);
+      typeSearch(f, 'cl');
+      expect(projectOptionLabels(f)).toEqual(['cloud-manager']);
+      projectTrigger(f).dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }),
+      );
+      f.detectChanges();
+      expect(f.componentInstance.highlightedProjectId()).toBe(2);
+
       // Confirmed Enter selects highlighted project.
+      typeSearch(f, 'meal');
       input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
       f.detectChanges();
       expect(api.patchBoardSettings).toHaveBeenCalledWith({ activeProjectId: 3 });
