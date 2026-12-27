@@ -1,16 +1,15 @@
 import { Project } from './models';
 
-/** Resolve highlighted id after the display list changes (L-035). `list` must already be display-ordered. */
-export function resolveHighlightedProjectId(
-  list: Project[],
-  activeId: number | null,
+/** Resolve highlighted id while filtering: keep if still visible, else first match, or null if empty (L-035). */
+export function resolveFilteredHighlightId(
+  filtered: readonly Project[],
   currentHighlight: number | null,
 ): number | null {
-  if (activeId == null || list.length === 0) return null;
-  if (currentHighlight != null && list.some((p) => p.id === currentHighlight)) {
+  if (filtered.length === 0) return null;
+  if (currentHighlight != null && filtered.some((p) => p.id === currentHighlight)) {
     return currentHighlight;
   }
-  return list[list.length - 1].id;
+  return filtered[0].id;
 }
 
 /** Next highlight after ArrowDown / ArrowUp. `list` must already be display-ordered. */

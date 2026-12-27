@@ -2,27 +2,22 @@ import { describe, expect, it } from 'vitest';
 import {
   canOpenProjectMenu,
   moveProjectHighlight,
-  resolveHighlightedProjectId,
+  resolveFilteredHighlightId,
 } from './project-select-menu';
-import { projectsForSelectDisplay } from './project-select-display';
 
 const main = { id: 1, name: 'メイン', position: 0 };
 const next = { id: 2, name: '次', position: 1 };
 const third = { id: 3, name: '三', position: 2 };
 
-describe('resolveHighlightedProjectId', () => {
-  it('keeps the current highlight when still in the list', () => {
-    const list = projectsForSelectDisplay([main, next, third], 3, new Set());
-    expect(resolveHighlightedProjectId(list, 3, 1)).toBe(1);
+describe('resolveFilteredHighlightId', () => {
+  it('returns null when filtered list is empty', () => {
+    expect(resolveFilteredHighlightId([], 1)).toBeNull();
   });
 
-  it('clamps to the last display item when the highlight id disappeared', () => {
-    const list = projectsForSelectDisplay([main, next], 1, new Set());
-    expect(resolveHighlightedProjectId(list, 1, 99)).toBe(next.id);
-  });
-
-  it('returns null when activeId is missing', () => {
-    expect(resolveHighlightedProjectId([main], null, 1)).toBeNull();
+  it('keeps current highlight when present and falls back to first match otherwise', () => {
+    expect(resolveFilteredHighlightId([main, next, third], 2)).toBe(2);
+    expect(resolveFilteredHighlightId([next, third], 1)).toBe(2);
+    expect(resolveFilteredHighlightId([next, third], null)).toBe(2);
   });
 });
 
