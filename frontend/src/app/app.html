@@ -21,7 +21,10 @@
       @if (auth.status() === 'authenticated') {
         <app-item-search />
       }
-      <app-header-menu [projectSwitching]="projectSession.switching()" />
+      <app-header-menu
+        [projectSwitching]="projectSession.switching()"
+        [repositoryUrl]="projectSession.bootstrapped() ? projectSession.activeProject()?.repositoryUrl : null"
+      />
     </div>
     @let platforms = projectSession.activeProject()?.platforms;
     @if (projectSession.bootstrapped() && platforms?.length) {

@@ -42,6 +42,20 @@
               </button>
             </li>
           }
+          @if (repositoryHref(); as url) {
+            <li role="none">
+              <a
+                role="menuitem"
+                [href]="url"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="リポジトリを開く"
+                (click)="close()"
+              >
+                リポジトリ <span aria-hidden="true">↗</span>
+              </a>
+            </li>
+          }
           <li role="none" class="header-menu-divider"></li>
           <li role="none">
             <button type="button" role="menuitem" (click)="openSettings()">メニュー設定</button>
