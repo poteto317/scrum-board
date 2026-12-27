@@ -812,4 +812,140 @@ describe('ProjectSwitcher', () => {
     f.detectChanges();
     expect(f.nativeElement.querySelector('a.project-repo-link')).toBeNull();
   });
+
+  describe('search input (#438)', () => {
+    const many = [
+      { id: 1, name: 'scrum-board', position: 0 },
+      { id: 2, name: 'cloud-manager', position: 1 },
+      { id: 3, name: 'meal-log', position: 2 },
+    ];
+
+    function searchInput(f: { nativeElement: HTMLElement }): HTMLInputElement | null {
+      return f.nativeElement.querySelector('input.project-search-input');
+    }
+
+    function typeSearch(
+      f: { detectChanges: () => void; nativeElement: HTMLElement },
+      value: string,
+    ) {
+      const input = searchInput(f)!;
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      f.detectChanges();
+    }
+
+    it('filters options on every character typed and keeps empty state open without switching', () => {
+      const { f, api } = setupSwitcher({
+        listProjects: vi.fn(() => of({ projects: many })),
+      });
+      openProjectMenu(f);
+      expect(projectOptionLabels(f)).toEqual(['scrum-board', 'cloud-manager', 'meal-log']);
+
+      typeSearch(f, 'm');
+      expect(projectOptionLabels(f)).toEqual(['scrum-board', 'cloud-manager', 'meal-log']);
+      typeSearch(f, 'ma');
+      expect(projectOptionLabels(f)).toEqual(['cloud-manager']);
+      expect(f.componentInstance.highlightedProjectId()).toBe(2);
+
+      typeSearch(f, 'zzz');
+      expect(projectOptionLabels(f)).toEqual([]);
+      expect(f.nativeElement.querySelector('.project-option-empty')?.textContent?.trim()).toBe(
+        '該当するプロジェクトがありません',
+      );
+      expect(f.componentInstance.highlightedProjectId()).toBeNull();
+
+      api.patchBoardSettings.mockClear();
+      searchInput(f)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      f.detectChanges();
+      expect(api.patchBoardSettings).not.toHaveBeenCalled();
+
+      // Clearing search restores all options and highlights the first option.
+      typeSearch(f, '');
+      expect(projectOptionLabels(f)).toEqual(['scrum-board', 'cloud-manager', 'meal-log']);
+      expect(f.componentInstance.highlightedProjectId()).toBe(1);
+    });
+
+    it('moves highlight to first match when current highlight is filtered out, handles IME and Space', () => {
+      const { f, api } = setupSwitcher({
+        listProjects: vi.fn(() => of({ projects: many })),
+      });
+      openProjectMenu(f);
+      const input = searchInput(f)!;
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+      f.detectChanges();
+      expect(f.componentInstance.highlightedProjectId()).toBe(2);
+
+      // Space inside search input must not close the menu.
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+      f.detectChanges();
+      expect(searchInput(f)).toBeTruthy();
+
+      // Narrowing to meal-log removes id=2 highlight -> jumps to id=3.
+      typeSearch(f, 'meal');
+      expect(f.componentInstance.highlightedProjectId()).toBe(3);
+
+      // IME composing ArrowDown / Enter / Escape must not move, select, or close.
+      api.patchBoardSettings.mockClear();
+      input.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowDown', isComposing: true, bubbles: true }),
+      );
+      f.detectChanges();
+      expect(f.componentInstance.highlightedProjectId()).toBe(3);
+      input.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true }),
+      );
+      f.detectChanges();
+      expect(api.patchBoardSettings).not.toHaveBeenCalled();
+      f.componentInstance.onProjectMenuEscape(
+        new KeyboardEvent('keydown', { key: 'Escape', isComposing: true }),
+      );
+      f.detectChanges();
+      expect(searchInput(f)).toBeTruthy();
+
+      // Confirmed Enter selects highlighted project.
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      f.detectChanges();
+      expect(api.patchBoardSettings).toHaveBeenCalledWith({ activeProjectId: 3 });
+    });
+
+    it('resets query on close/reopen and when opening visibility panel', () => {
+      const { f } = setupSwitcher({
+        listProjects: vi.fn(() => of({ projects: many })),
+      });
+      openProjectMenu(f);
+      typeSearch(f, 'cloud');
+      expect(projectOptionLabels(f)).toEqual(['cloud-manager']);
+
+      f.componentInstance.closeProjectMenu(false);
+      f.detectChanges();
+      openProjectMenu(f);
+      expect(f.componentInstance.searchQuery()).toBe('');
+      expect(projectOptionLabels(f)).toEqual(['scrum-board', 'cloud-manager', 'meal-log']);
+
+      typeSearch(f, 'meal');
+      f.componentInstance.openVisibilityPanel();
+      f.detectChanges();
+      expect(f.componentInstance.searchQuery()).toBe('');
+    });
+
+    it('focuses the search input when opening the menu, and skips focus if closed before render', async () => {
+      const { f } = setupSwitcher({
+        listProjects: vi.fn(() => of({ projects: many })),
+      });
+      openProjectMenu(f);
+      await f.whenStable();
+      expect(document.activeElement).toBe(searchInput(f));
+
+      f.componentInstance.closeProjectMenu(false);
+      f.detectChanges();
+
+      const focusSpy = vi.spyOn(HTMLInputElement.prototype, 'focus');
+      projectTrigger(f).click();
+      f.componentInstance.closeProjectMenu(false);
+      f.detectChanges();
+      await f.whenStable();
+      expect(searchInput(f)).toBeNull();
+      expect(focusSpy).not.toHaveBeenCalled();
+    });
+  });
 });
