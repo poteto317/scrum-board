@@ -7,7 +7,7 @@
       <p class="eyebrow">PROJECTS</p>
       <h1 #heading tabindex="-1">プロジェクト<span class="heading-dot">.</span></h1>
       <p>
-        追加・名称変更・並び替え・参加者の確認ができます。削除と、参加者の招待・削除は、作成者と管理者だけができます。切替はヘッダーのセレクトのままです。
+        追加・名称変更・並び替え・参加者の確認ができます。対象環境の設定、プロジェクトの削除、参加者の招待・削除は作成者と管理者だけができます。プロジェクトはヘッダーで切り替えられます。
       </p>
     </div>
     <button
@@ -152,6 +152,13 @@
               </button>
             }
           </div>
+          @if (project.canManage) {
+            <app-project-platforms
+              [project]="project"
+              [busy]="pageBusy()"
+              (notice)="notice.set($event)"
+            />
+          }
           @if (membersOf() === project.id) {
             <app-project-members [project]="project" (left)="onLeft(project); heading.focus()" />
           }

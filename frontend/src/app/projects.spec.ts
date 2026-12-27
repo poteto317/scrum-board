@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter, Router } from '@angular/router';
 import { EMPTY, of, Subject, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -6,6 +7,8 @@ import { Api } from './api';
 import { AuthSession } from './auth-session';
 import { UserPublic } from './auth';
 import { ProjectInvitations } from './project-invitations';
+import { ProjectPlatforms } from './project-platforms';
+import { Project } from './models';
 import { ProjectSession } from './project-session';
 import { ProjectsPage } from './projects';
 import { stubDialog } from './test/dialog-stub';
@@ -100,10 +103,10 @@ describe('ProjectsPage', () => {
     expect(api.patchBoardSettings).not.toHaveBeenCalled();
   });
 
-  it('says who may invite', () => {
+  it('explains who may edit platforms, delete a project and manage invitations', () => {
     const { f } = setup();
     expect(f.nativeElement.querySelector('.page-heading').textContent).toContain(
-      '削除と、参加者の招待・削除は、作成者と管理者だけができます。',
+      '対象環境の設定、プロジェクトの削除、参加者の招待・削除は作成者と管理者だけができます。',
     );
   });
 
@@ -134,6 +137,81 @@ describe('ProjectsPage', () => {
     const user = { id: 1, trialEndsAt: '2026-12-26T05:05:00Z' } as UserPublic;
     setup({ listReceivedInvitations }, user);
     expect(listReceivedInvitations).not.toHaveBeenCalled();
+  });
+
+  it('offers a labelled platform group only to project managers', () => {
+    const { f, session } = setup();
+    session.projects.set([
+      { ...projects[0], platforms: ['Windows'] },
+      { ...projects[1], canManage: false },
+    ]);
+    f.detectChanges();
+    const groups = (f.nativeElement as HTMLElement).querySelectorAll('app-project-platforms fieldset');
+    expect(groups).toHaveLength(1);
+    expect(groups[0].querySelector('legend')?.textContent).toContain('メイン の対象環境');
+    const boxes = Array.from(groups[0].querySelectorAll('input'));
+    expect(boxes.map((box) => box.labels?.[0].textContent?.trim())).toEqual([
+      'Web', 'Android', 'iOS', 'Windows', 'Mac',
+    ]);
+    expect(boxes.filter((box) => box.checked).map((box) => box.value)).toEqual(['Windows']);
+  });
+
+  it('keeps drafts separate, retries failures, prevents duplicate saves and supports clearing', () => {
+    const pending = new Subject<never>();
+    const patch = vi.fn().mockReturnValueOnce(pending)
+      .mockReturnValueOnce(of({ ...projects[0], platforms: ['Web', 'Mac'] }))
+      .mockReturnValueOnce(of({ ...projects[0], platforms: [] }));
+    const { f, session } = setup({ patchProject: patch });
+    const host = f.nativeElement as HTMLElement;
+    const box = (row: number, name: string) =>
+      host.querySelectorAll<HTMLInputElement>(`app-project-platforms input[value="${name}"]`)[row];
+    const save = host.querySelector<HTMLButtonElement>('button[aria-label="メイン の対象環境を保存"]')!;
+    box(0, 'Mac').click();
+    box(0, 'Web').click();
+    box(1, 'Android').click();
+    f.detectChanges();
+    expect(session.projects()[0].platforms).toBeUndefined();
+    save.click();
+    save.click();
+    f.detectChanges();
+    expect(patch).toHaveBeenCalledTimes(1);
+    expect(patch).toHaveBeenCalledWith(1, { platforms: ['Web', 'Mac'] });
+    expect(box(1, 'Android').matches(':disabled')).toBe(true);
+    pending.error({ error: { message: '更新できません' } });
+    f.detectChanges();
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('更新できません');
+    expect(box(0, 'Mac').checked).toBe(true);
+    expect(session.projects()[0].platforms).toBeUndefined();
+    save.click();
+    f.detectChanges();
+    expect(session.projects()[0].platforms).toEqual(['Web', 'Mac']);
+    expect(box(1, 'Android').checked).toBe(true);
+    box(0, 'Web').click();
+    box(0, 'Mac').click();
+    f.detectChanges();
+    save.click();
+    f.detectChanges();
+    expect(patch).toHaveBeenLastCalledWith(1, { platforms: [] });
+    expect(session.projects()[0].platforms).toEqual([]);
+    expect(box(1, 'Android').checked).toBe(true);
+  });
+
+  it('finishes a platform save after leaving the page without notifying the destroyed editor', () => {
+    const pending = new Subject<Project>();
+    const { f, session } = setup({ patchProject: () => pending });
+    const editor = f.debugElement.query(By.directive(ProjectPlatforms));
+    const host = editor.nativeElement as HTMLElement;
+    host.querySelector<HTMLInputElement>('input[value="Web"]')!.click();
+    f.detectChanges();
+    host.querySelector('button')!.click();
+    expect(session.mutating()).toBe(true);
+    const notice = vi.spyOn((editor.componentInstance as ProjectPlatforms).notice, 'emit');
+    f.destroy();
+    pending.next({ ...projects[0], platforms: ['Web'] });
+    pending.complete();
+    expect(notice).not.toHaveBeenCalled();
+    expect(session.projects()[0].platforms).toEqual(['Web']);
+    expect(session.mutating()).toBe(false);
   });
 
   it('disables delete when only one project remains', () => {
