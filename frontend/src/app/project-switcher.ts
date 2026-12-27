@@ -60,7 +60,6 @@ export class ProjectSwitcher {
   private readonly projectSelectListRef = viewChild<ElementRef<HTMLElement>>('projectSelectList');
   private readonly projectSearchInputRef =
     viewChild<ElementRef<HTMLInputElement>>('projectSearchInput');
-  private readonly dropdownRef = viewChild<ElementRef<HTMLElement>>('dropdown');
 
   readonly projectMenuOpen = signal(false);
   readonly visibilityPanelOpen = signal(false);
@@ -93,15 +92,11 @@ export class ProjectSwitcher {
   });
 
   /** Trigger text: active project name, or '…' until it resolves. */
-  readonly triggerLabel = computed(() => {
-    const id = this.projectSession.activeId();
-    return this.projectSession.projects().find((p) => p.id === id)?.name ?? '…';
-  });
+  readonly triggerLabel = computed(() => this.projectSession.activeProject()?.name ?? '…');
 
   /** Active project's repository URL when valid https; otherwise null (hide link). */
   readonly repositoryUrl = computed(() => {
-    const id = this.projectSession.activeId();
-    const url = this.projectSession.projects().find((p) => p.id === id)?.repositoryUrl;
+    const url = this.projectSession.activeProject()?.repositoryUrl;
     if (typeof url !== 'string') return null;
     const trimmed = url.trim();
     return isAllowedRepositoryUrl(trimmed) ? trimmed : null;
@@ -293,28 +288,12 @@ export class ProjectSwitcher {
     this.highlightedProjectId.set(this.projectSession.activeId() ?? list[0]?.id ?? null);
     this.projectMenuOpen.set(true);
     this.onProjectSelectWarmup();
-    this.fitDropdown();
     this.focusSearchInput();
   }
 
   openVisibilityPanel() {
     this.resetMenuState();
     this.visibilityPanelOpen.set(true);
-    this.fitDropdown();
-  }
-
-  /** Keeps the open list or panel inside the window. */
-  private fitDropdown() {
-    afterNextRender(
-      () => {
-        const trigger = this.projectSelectTriggerRef()?.nativeElement;
-        const dropdown = this.dropdownRef()?.nativeElement;
-        if (!trigger || !dropdown) return;
-        const room = Math.max(80, window.innerHeight - trigger.getBoundingClientRect().bottom - 8);
-        dropdown.style.maxHeight = `${Math.min(400, room)}px`;
-      },
-      { injector: this.injector },
-    );
   }
 
   /** Focuses the search input after rendering, only if the menu is still open. */

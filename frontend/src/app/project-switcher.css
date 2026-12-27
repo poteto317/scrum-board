@@ -46,6 +46,11 @@
   cursor: default;
   opacity: 0.7;
 }
+@media (max-width: 680px) {
+  .project-select-trigger {
+    padding-inline: 8px;
+  }
+}
 .project-dropdown {
   position: absolute;
   top: 100%;
@@ -59,7 +64,8 @@
   width: max-content;
   min-width: 100%;
   max-width: min(560px, 90vw);
-  max-height: min(400px, 60vh);
+  /* In narrow layouts the entire header, including the platform row, sits above the list. */
+  max-height: clamp(80px, 100dvh - var(--app-bar-height) - 8px, 400px);
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 6px;
