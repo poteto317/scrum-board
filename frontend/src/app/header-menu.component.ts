@@ -1,5 +1,6 @@
 import {
   Component,
+  computed,
   DestroyRef,
   ElementRef,
   HostListener,
@@ -26,6 +27,7 @@ import {
 import { AuthSession } from './auth-session';
 import { HeaderMenuSession } from './header-menu-session';
 import { ItemMenuActions } from './item-menu-actions';
+import { isAllowedRepositoryUrl } from './project-repository-url';
 
 type MenuView = 'actions' | 'settings';
 
@@ -38,6 +40,12 @@ type MenuView = 'actions' | 'settings';
 })
 export class HeaderMenu implements OnInit {
   readonly projectSwitching = input(false);
+  readonly repositoryUrl = input<string | null | undefined>(null);
+  readonly repositoryHref = computed(() => {
+    const url = this.repositoryUrl();
+    if (this.projectSwitching() || typeof url !== 'string') return null;
+    return isAllowedRepositoryUrl(url) ? url.trim() : null;
+  });
 
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
