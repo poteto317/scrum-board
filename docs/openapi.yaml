@@ -4026,7 +4026,13 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/JsonValue'
+                type: object
+                required: [projects]
+                properties:
+                  projects:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Project'
         '400':
           description: 不正な入力
           content:
@@ -4049,11 +4055,22 @@ paths:
       - cookieAuth: []
       - apiKeyAuth: []
       requestBody:
+        required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/JsonValue'
-      description: '参加している全プロジェクト ID の順列（管理者は全件）。それらが占めている位置の中だけで並べ替え、参加していないプロジェクトの位置は変えない。集合不一致は 409。requestBody は暫定 JsonValue。'
+              type: object
+              additionalProperties: false
+              required: [projectIds]
+              properties:
+                projectIds:
+                  type: array
+                  minItems: 1
+                  uniqueItems: true
+                  items:
+                    type: integer
+                    minimum: 1
+      description: 参加している全プロジェクト ID の順列（管理者は全件）。それらが占めている位置の中だけで並べ替え、参加していないプロジェクトの位置は変えない。集合不一致は 409。
   /api/projects/{id}/hidden:
     put:
       summary: 選択の一覧からプロジェクトを隠す・戻す
@@ -4120,7 +4137,8 @@ paths:
       summary: プロジェクト一覧
       operationId: get_api_projects
       description: |
-        参加しているプロジェクトだけを返す（管理者は全件）。各項目の `canManage` は、参加者の管理とプロジェクトの削除ができるか（作成者と管理者が true）。
+        参加しているプロジェクトだけを返す（管理者は全件）。各項目の `canManage` は、対象環境の変更、参加者の管理、プロジェクトの削除ができるか（作成者と管理者が true）。
+        `platforms` は対象環境の配列。Web、Android、iOS、Windows、Mac の順で選択された名前だけを返す。未設定なら空配列。
         `hiddenProjectIds` は、呼んだ人が画面の選択の一覧から隠したプロジェクトの ID（昇順。無ければ空の配列）。`projects` には隠したものも入る。
         ほかの API でも、参加していないプロジェクトは存在しないプロジェクトと同じ応答（経路によって 404 か 400）になる。
       responses:
@@ -4129,21 +4147,35 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/JsonValue'
+                type: object
+                required: [projects, hiddenProjectIds]
+                properties:
+                  projects:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Project'
+                  hiddenProjectIds:
+                    type: array
+                    uniqueItems: true
+                    items:
+                      type: integer
+                      minimum: 1
       security:
       - cookieAuth: []
       - apiKeyAuth: []
     post:
       summary: プロジェクト作成
       operationId: post_api_projects
-      description: 標準の 5 列（Todo、Doing、Review、Done、Close）を持つプロジェクトを作る。管理者以外が作れるのは 3 件まで。
+      description: |
+        標準の 5 列（Todo、Doing、Review、Done、Close）を持つプロジェクトを作る。対象環境（platforms）の初期値は空配列。
+        作成した人は作成者として記録され、同時に参加者になる。管理者以外が作れるのは 3 件まで。
       responses:
         '201':
           description: 作成成功
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/JsonValue'
+                $ref: '#/components/schemas/Project'
         '400':
           description: 不正な入力
           content:
@@ -4161,16 +4193,28 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Error'
+                type: object
+                required: [message, code]
+                properties:
+                  message:
+                    type: string
+                  code:
+                    const: project_limit
       security:
       - cookieAuth: []
       - apiKeyAuth: []
       requestBody:
+        required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/JsonValue'
-      description: '作成した人は作成者として記録され、同時に参加者になる。requestBody は暫定 JsonValue。変更時に具体化する。'
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  description: 前後の空白を除いて1〜80文字。
   /api/projects/{id}:
     patch:
       summary: プロジェクト更新
@@ -4181,7 +4225,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/JsonValue'
+                $ref: '#/components/schemas/Project'
         '400':
           description: 不正な入力
           content:
@@ -4198,6 +4242,13 @@ paths:
           description: |
             権限不足。roadmapView/roadmapEdit は管理者以外、drawMyMapEmbedUrl は
             roadmapEdit=admins のとき管理者以外が 403。
+            platforms は作成者でも管理者でもない参加者が 403。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 存在しないプロジェクト、または参加していないプロジェクト。
           content:
             application/json:
               schema:
@@ -4218,30 +4269,37 @@ paths:
         repositoryUrl は name と同様に参加者なら誰でも更新可（https・ホスト非空・userinfo 無し。空文字 "" でクリア。最大 2048 文字。ホスト allowlist 無し）。
         リクエストで repositoryUrl を省略した場合は未変更。JSON null は未指定と同じ（クリアしない）。クリアは空文字のみ。
         GET /api/projects および PATCH 応答の各 Project は常に repositoryUrl キーを含み、未設定は null。
+        platforms は作成者と管理者だけが変更できる。候補外の値や重複は 400。応答には一覧と同じ順で対象環境の配列を含める。
+        省略または null の項目は変更しない。更新する項目が一つもなければ 400。
       requestBody:
+        required: true
         content:
           application/json:
             schema:
               type: object
+              minProperties: 1
               additionalProperties: false
               properties:
                 name:
-                  type: string
+                  type: [string, 'null']
+                  description: 前後の空白を除いて1〜80文字。
                 roadmapView:
-                  type: string
-                  enum: [members, public]
+                  enum: [members, public, '', null]
                 roadmapEdit:
-                  type: string
-                  enum: [members, admins]
+                  enum: [members, admins, '', null]
                 drawMyMapEmbedUrl:
-                  type: string
-                  nullable: true
+                  type: [string, 'null']
                   maxLength: 2048
                 repositoryUrl:
-                  type: string
+                  type: [string, 'null']
                   maxLength: 2048
                   description: |
                     省略または JSON null は未変更。空文字でクリア。https のみ。
+                platforms:
+                  description: 省略または null は未変更。空配列で全解除。
+                  anyOf:
+                  - $ref: '#/components/schemas/ProjectPlatforms'
+                  - type: 'null'
     delete:
       summary: プロジェクト削除
       operationId: delete_api_projects_id
@@ -7273,6 +7331,41 @@ components:
       name: X-Scheduler-Token
       description: Cloud Scheduler 向け共有トークン（サーバ環境変数 SCHEDULER_JOB_TOKEN と一致。32 バイト以上が必須で、未満だとサーバーは起動しない）。誤ったトークンは IP 単位で数え、15 分以内に 5 回で 15 分間、トークンでの認証を通さない（正しいトークンも 403。管理者セッションは通る）
   schemas:
+    ProjectPlatforms:
+      type: array
+      uniqueItems: true
+      maxItems: 5
+      items:
+        type: string
+        enum: [Web, Android, iOS, Windows, Mac]
+    Project:
+      type: object
+      required: [id, name, position, roadmapView, roadmapEdit, repositoryUrl, platforms, createdAt, updatedAt, canManage]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        name:
+          type: string
+        position:
+          type: integer
+        roadmapView:
+          enum: [members, public]
+        roadmapEdit:
+          enum: [members, admins]
+        repositoryUrl:
+          type: [string, 'null']
+        platforms:
+          $ref: '#/components/schemas/ProjectPlatforms'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        canManage:
+          type: boolean
+          description: 作成者または管理者なら true。
     ProjectInvitation:
       type: object
       required: [id, loginName, expiresAt]
