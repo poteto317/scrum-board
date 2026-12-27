@@ -45,6 +45,55 @@ describe('ProjectSession', () => {
     expect(session.error()).toBe('');
   });
 
+  it('saves only the target project platforms, using the order returned by the server', () => {
+    session.load();
+    flushLoad();
+    session.setPlatforms(2, ['Mac', 'Web']).subscribe();
+    const patch = http.expectOne({ method: 'PATCH', url: '/api/projects/2' });
+    expect(patch.request.body).toEqual({ platforms: ['Mac', 'Web'] });
+    expect(session.mutating()).toBe(true);
+    session.setPlatforms(1, []).subscribe();
+    http.expectNone('/api/projects/1');
+    const updated = { ...next, platforms: ['Web', 'Mac'] };
+    patch.flush(updated);
+    expect(session.projects()).toEqual([main, updated]);
+    expect(session.activeId()).toBe(1);
+    expect(session.mutating()).toBe(false);
+  });
+
+  it('cancels pending detail writes when the signed-in user changes', () => {
+    session.projects.set([{ ...main, canManage: true }]);
+    session.setPlatforms(1, ['Web']).subscribe();
+    const old = http.expectOne('/api/projects/1');
+    session.clearSubjectState();
+    const member = { ...main, canManage: false };
+    session.projects.set([member]);
+    session.setRepositoryUrl(1, '').subscribe();
+    const current = http.expectOne('/api/projects/1');
+    if (!old.cancelled) old.flush({ ...main, canManage: true, platforms: ['Web'] });
+    expect(session.projects()).toEqual([member]);
+    expect(session.mutating()).toBe(true);
+    expect(old.cancelled).toBe(true);
+    current.flush(member);
+    expect(session.mutating()).toBe(false);
+  });
+
+  it('skips a switch and keeps saved platforms on a rejected clear', () => {
+    const saved: Project = { ...main, platforms: ['iOS'] };
+    session.projects.set([saved]);
+    session.switching.set(true);
+    session.setPlatforms(1, []).subscribe();
+    http.expectNone('/api/projects/1');
+    session.switching.set(false);
+    session.setPlatforms(1, []).subscribe({ error: () => {} });
+    const patch = http.expectOne('/api/projects/1');
+    expect(patch.request.body).toEqual({ platforms: [] });
+    patch.flush({ message: '更新できません' }, { status: 403, statusText: 'Forbidden' });
+    expect(session.projects()).toEqual([saved]);
+    expect(session.error()).toContain('更新できません');
+    expect(session.mutating()).toBe(false);
+  });
+
   describe('hidden projects', () => {
     const visibility = () => TestBed.inject(ProjectVisibility);
     const hidden = () => [...visibility().hiddenIds()];
