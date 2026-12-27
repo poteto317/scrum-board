@@ -151,9 +151,34 @@ describe('ProjectsPage', () => {
     expect(groups[0].querySelector('legend')?.textContent).toContain('メイン の対象環境');
     const boxes = Array.from(groups[0].querySelectorAll('input'));
     expect(boxes.map((box) => box.labels?.[0].textContent?.trim())).toEqual([
-      'Web', 'Android', 'iOS', 'Windows', 'Mac',
+      'Web', 'Android', 'iOS', 'iPadOS', 'Windows', 'Mac', 'Linux',
     ]);
     expect(boxes.filter((box) => box.checked).map((box) => box.value)).toEqual(['Windows']);
+  });
+
+  it('saves iPadOS and Linux independently of an existing iOS selection', () => {
+    const patch = vi.fn((_id: number, changes: Partial<Project>) => of({ ...projects[0], ...changes }));
+    const { f, session } = setup({ patchProject: patch });
+    session.projects.set([{ ...projects[0], platforms: ['iOS', 'Mac'] }]);
+    f.detectChanges();
+    const editor = (f.nativeElement as HTMLElement).querySelector('app-project-platforms')!;
+    const box = (name: string) => editor.querySelector<HTMLInputElement>(`input[value="${name}"]`)!;
+    const save = editor.querySelector('button')!;
+
+    box('Linux').click();
+    box('iPadOS').click();
+    f.detectChanges();
+    save.click();
+    f.detectChanges();
+    expect(patch).toHaveBeenCalledWith(1, { platforms: ['iOS', 'iPadOS', 'Mac', 'Linux'] });
+
+    box('iOS').click();
+    f.detectChanges();
+    save.click();
+    f.detectChanges();
+    expect(patch).toHaveBeenLastCalledWith(1, { platforms: ['iPadOS', 'Mac', 'Linux'] });
+    expect(box('iOS').checked).toBe(false);
+    expect(box('iPadOS').checked).toBe(true);
   });
 
   it('keeps drafts separate, retries failures, prevents duplicate saves and supports clearing', () => {

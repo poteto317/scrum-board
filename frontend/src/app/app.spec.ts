@@ -184,11 +184,11 @@ describe('App header and sidebar', () => {
     const names = () => Array.from(row()!.querySelectorAll('li'), (li) => li.textContent.trim());
     expect(row()).toBeNull();
     session.projects.set([
-      { ...projects[0], platforms: ['Web', 'Android', 'iOS', 'Windows', 'Mac'] },
+      { ...projects[0], platforms: ['Web', 'Android', 'iOS', 'iPadOS', 'Windows', 'Mac', 'Linux'] },
       { ...projects[1], platforms: ['iOS'] },
     ]);
     f.detectChanges();
-    expect(names()).toEqual(['Web', 'Android', 'iOS', 'Windows', 'Mac']);
+    expect(names()).toEqual(['Web', 'Android', 'iOS', 'iPadOS', 'Windows', 'Mac', 'Linux']);
     session.activeId.set(2);
     f.detectChanges();
     expect(names()).toEqual(['iOS']);

@@ -18,7 +18,7 @@ export type CardLayout = 'pack' | 'free';
 
 export type RoadmapView = 'members' | 'public';
 export type RoadmapEdit = 'members' | 'admins';
-export const PROJECT_PLATFORMS = ['Web', 'Android', 'iOS', 'Windows', 'Mac'] as const;
+export const PROJECT_PLATFORMS = ['Web', 'Android', 'iOS', 'iPadOS', 'Windows', 'Mac', 'Linux'] as const;
 export type ProjectPlatform = (typeof PROJECT_PLATFORMS)[number];
 
 export interface Project {
