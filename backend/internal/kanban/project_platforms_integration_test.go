@@ -23,8 +23,10 @@ func TestMySQLProjectPlatforms(t *testing.T) {
 	if err != nil || other.Platforms == nil || len(other.Platforms) != 0 {
 		t.Fatalf("create: %+v, %v", other, err)
 	}
-	want := []string{"Android", "Windows"}
-	p, err := r.PatchProject(ctx, other.ID, ProjectPatch{Platforms: []string{"Windows", "Android"}})
+	want := []string{"Web", "Android", "iOS", "iPadOS", "Windows", "Mac", "Linux"}
+	p, err := r.PatchProject(ctx, other.ID, ProjectPatch{
+		Platforms: []string{"Linux", "Mac", "Windows", "iPadOS", "iOS", "Android", "Web"},
+	})
 	if err != nil || !slices.Equal(p.Platforms, want) {
 		t.Fatalf("set: %+v, %v", p, err)
 	}
