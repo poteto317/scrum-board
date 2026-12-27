@@ -72,9 +72,10 @@ func TestMigrationsReAddDroppedColumnsAndIndexes(t *testing.T) {
 				"ALTER TABLE projects DROP COLUMN roadmap_edit",
 				"ALTER TABLE projects DROP COLUMN draw_my_map_embed_url",
 				"ALTER TABLE projects DROP COLUMN repository_url",
+				"ALTER TABLE projects DROP COLUMN platforms",
 			},
 			init:  r.InitializeProjects,
-			table: "projects", columns: []string{"roadmap_view", "roadmap_edit", "draw_my_map_embed_url", "repository_url"},
+			table: "projects", columns: []string{"roadmap_view", "roadmap_edit", "draw_my_map_embed_url", "repository_url", "platforms"},
 		},
 		{
 			name: "roadmap_nodes columns",

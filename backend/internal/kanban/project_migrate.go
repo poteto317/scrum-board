@@ -31,6 +31,7 @@ func (r MySQLRepository) migrateProjectColumns(ctx context.Context) error {
 		{"roadmap_edit", "ALTER TABLE projects ADD COLUMN roadmap_edit VARCHAR(16) NOT NULL DEFAULT 'members'"},
 		{"draw_my_map_embed_url", "ALTER TABLE projects ADD COLUMN draw_my_map_embed_url TEXT NULL"},
 		{"repository_url", "ALTER TABLE projects ADD COLUMN repository_url TEXT NULL"},
+		{"platforms", "ALTER TABLE projects ADD COLUMN platforms VARCHAR(64) NOT NULL DEFAULT ''"},
 	} {
 		if _, err := r.addColumnIfMissing(ctx, "projects", c.name, c.ddl); err != nil {
 			return err
