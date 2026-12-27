@@ -26,7 +26,7 @@
         {{ triggerLabel() }}
       </button>
       @if (projectMenuOpen()) {
-        <div #dropdown class="project-dropdown">
+        <div class="project-dropdown">
           <div class="project-search-box">
             <input
               #projectSearchInput
@@ -83,7 +83,7 @@
           }
         </div>
       } @else if (visibilityPanelOpen()) {
-        <div #dropdown class="project-dropdown">
+        <div class="project-dropdown">
           <app-project-visibility-panel
             id="project-visibility-panel"
             (closed)="closeProjectMenu(true)"

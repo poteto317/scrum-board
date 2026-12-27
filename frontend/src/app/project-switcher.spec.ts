@@ -8,6 +8,7 @@ import { Column, Item } from './models';
 import { ProjectBoardCache } from './project-board-cache';
 import { ProjectSession } from './project-session';
 import { ProjectSwitcher } from './project-switcher';
+import { componentCss } from './test/component-css';
 import { itemFixture } from './test/item-fixture';
 
 @Component({ standalone: true, template: '' })
@@ -280,7 +281,7 @@ describe('ProjectSwitcher', () => {
     expect(projectOptionLabels(f)).toEqual(['三', 'メイン', '次']);
   });
 
-  it('opens the list below the trigger', async () => {
+  it('opens the list below the trigger', () => {
     const { f } = setup();
     openProjectMenu(f);
     const panel = f.nativeElement.querySelector('.project-dropdown') as HTMLElement;
@@ -290,12 +291,23 @@ describe('ProjectSwitcher', () => {
     expect(getComputedStyle(panel).left).toBe('50%');
     expect(getComputedStyle(panel).right).toBe('auto');
     expect(getComputedStyle(panel).transform).toContain('translateX(-50%)');
-    await Promise.resolve();
-    f.detectChanges();
-    expect(panel.style.maxHeight).toMatch(/^\d+px$/);
-    const maxHeightPx = Number.parseInt(panel.style.maxHeight, 10);
-    expect(maxHeightPx).toBeGreaterThan(0);
-    expect(maxHeightPx).toBeLessThanOrEqual(400);
+  });
+
+  it('keeps the last button in view as the header wraps or the viewport changes', () => {
+    const { f } = setup({
+      listProjects: () => of({
+        projects: Array.from({ length: 12 }, (_, i) => ({ id: i + 1, name: String(i), position: i })),
+      }),
+    });
+    openProjectMenu(f);
+    const panel = f.nativeElement.querySelector('.project-dropdown') as HTMLElement;
+    expect(panel.querySelectorAll('[role="option"]')).toHaveLength(12);
+    expect(panel.querySelector('.project-visibility-open')).toBeTruthy();
+    const css = componentCss(panel);
+    expect(css('.project-dropdown', 'max-height')).toContain('100dvh - var(--app-bar-height)');
+    expect(css('.project-dropdown', 'max-height')).toContain('400px');
+    expect(panel.style.maxHeight).toBe('');
+    expect(css('.project-select-list', 'overflow-y')).toBe('auto');
   });
 
   describe('choosing the projects to list', () => {
