@@ -17,7 +17,10 @@ type handler struct {
 	formatter           ItemFormatter
 	chatter             ItemChatter
 	projectModels       projectChatModels
-	openAIStore         OpenAIKeyStore
+	openAIStore         AIKeyStore
+	claudeClients       func(string) (ItemFormatter, ItemChatter, []ProjectChatModel)
+	claudeStore         AIKeyStore
+	probeKey            keyProbe
 	openAIModels        func(string) []ProjectChatModel
 	projectChats        *inFlight[int64]
 	slots               chan struct{}
@@ -273,6 +276,7 @@ func (h handler) now() time.Time {
 func NewHandler(repo Repository, opts ...Option) http.Handler {
 	h := handler{
 		repo:          repo,
+		probeKey:      newKeyProbe(nil),
 		slots:         make(chan struct{}, maxConcurrentFormats),
 		projectChats:  newInFlight[int64](),
 		blobs:         UnavailableBlobStorage{},

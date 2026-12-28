@@ -47,6 +47,9 @@ SCHEDULER_EXEMPT = {
 }
 # Cookie session required; API key alone is rejected by the handler.
 COOKIE_ONLY = {
+    ("GET", "/api/ai/claude-key"),
+    ("GET", "/api/ai/openai-key"),
+    ("PUT", "/api/ai/claude-key"),
     ("PUT", "/api/ai/openai-key"),
     ("GET", "/api/users/me/google"),
     ("POST", "/api/users/me/google"),
