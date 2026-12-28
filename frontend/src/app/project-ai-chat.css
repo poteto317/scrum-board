@@ -148,6 +148,8 @@
 }
 .ai-chat-compose {
   display: grid;
+  /* Keep long model names from pushing the submit button outside a narrow dock. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.5rem;
   flex-shrink: 0;
 }
@@ -215,6 +217,7 @@
 }
 .ai-chat-options {
   display: flex;
+  min-width: 0;
   flex-direction: column;
   align-items: flex-start;
   gap: 0.35rem;
@@ -257,6 +260,8 @@
   padding: 0.25rem 0.5rem;
 }
 .ai-chat-send {
+  /* Reserve space for the icon and the longest label, 「Todoを作成」. */
+  width: 10em;
   flex-shrink: 0;
   transition:
     background 0.15s,

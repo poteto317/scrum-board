@@ -6,6 +6,7 @@ import { isObservable, of, Subject, throwError } from 'rxjs';
 import type { ProjectAIChatStreamHandlers } from './project-ai-chat-stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AiChatFocusItem } from './ai-chat-target';
+import { componentCss } from './test/component-css';
 import { ProjectAiProposalCard } from './project-ai-proposal-card';
 import {
   Api,
@@ -3415,6 +3416,20 @@ const todoToggle = (f: Fixture) =>
 
 describe('チャットからTodoを作成', () => {
   afterEach(() => TestBed.resetTestingModule());
+
+  it.each(['dock', 'page'] as const)('%s で送信とTodo作成を同じ幅で表示する', (layout) => {
+    const { f } = setup({}, { layout });
+    const send = button(f, '.ai-chat-send');
+    const css = componentCss(send);
+    expect(css('.ai-chat-send', 'width')).toBe('10em');
+    expect(css('.ai-chat-compose', 'grid-template-columns')).toBe('minmax(0px, 1fr)');
+    expect(css('.ai-chat-options', 'min-width')).toBe('0px');
+    expect(send.textContent?.trim()).toBe('送信');
+    todoToggle(f).click();
+    f.detectChanges();
+    expect(button(f, '.ai-chat-send')).toBe(send);
+    expect(send.textContent?.trim()).toBe('Todoを作成');
+  });
 
   it('校正を案内し、校正後のタイトルと説明で一度だけ作成する', () => {
     const { f, c, api } = setup();
