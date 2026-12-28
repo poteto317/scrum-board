@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter, Router } from '@angular/router';
 import { EMPTY, of, Subject, throwError } from 'rxjs';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Api } from './api';
 import { AuthSession } from './auth-session';
 import { UserPublic } from './auth';
@@ -139,104 +139,286 @@ describe('ProjectsPage', () => {
     expect(listReceivedInvitations).not.toHaveBeenCalled();
   });
 
-  it('offers a labelled platform group only to project managers', () => {
-    const { f, session } = setup();
-    session.projects.set([
-      { ...projects[0], platforms: ['Windows'] },
-      { ...projects[1], canManage: false },
-    ]);
-    f.detectChanges();
-    const groups = (f.nativeElement as HTMLElement).querySelectorAll('app-project-platforms fieldset');
-    expect(groups).toHaveLength(1);
-    expect(groups[0].querySelector('legend')?.textContent).toContain('メイン の対象環境');
-    const boxes = Array.from(groups[0].querySelectorAll('input'));
-    expect(boxes.map((box) => box.labels?.[0].textContent?.trim())).toEqual([
-      'Web', 'Android', 'iOS', 'iPadOS', 'Windows', 'Mac', 'Linux',
-    ]);
-    expect(boxes.filter((box) => box.checked).map((box) => box.value)).toEqual(['Windows']);
-  });
+  describe('対象環境（#443）', () => {
+    let restoreDialog: () => void;
+    beforeEach(() => {
+      restoreDialog = stubDialog();
+    });
+    afterEach(() => {
+      TestBed.resetTestingModule(); // ダイアログの close() は、スタブを戻す前に呼ばれる
+      restoreDialog();
+    });
 
-  it('saves iPadOS and Linux independently of an existing iOS selection', () => {
-    const patch = vi.fn((_id: number, changes: Partial<Project>) => of({ ...projects[0], ...changes }));
-    const { f, session } = setup({ patchProject: patch });
-    session.projects.set([{ ...projects[0], platforms: ['iOS', 'Mac'] }]);
-    f.detectChanges();
-    const editor = (f.nativeElement as HTMLElement).querySelector('app-project-platforms')!;
-    const box = (name: string) => editor.querySelector<HTMLInputElement>(`input[value="${name}"]`)!;
-    const save = editor.querySelector('button')!;
+    type Page = ReturnType<typeof setup>['f'];
+    const host = (f: Page) => f.nativeElement as HTMLElement;
+    const opener = (f: Page, name = 'メイン') =>
+      host(f).querySelector<HTMLButtonElement>(`button[aria-label="${name} の対象環境を設定"]`);
+    const editor = (f: Page) => host(f).querySelector<HTMLElement>('app-project-platforms');
+    const box = (f: Page, value: string) =>
+      editor(f)!.querySelector<HTMLInputElement>(`input[value="${value}"]`)!;
+    const saveButton = (f: Page) =>
+      editor(f)!.querySelector<HTMLButtonElement>('.form-actions button')!;
+    const closeButton = (f: Page) =>
+      editor(f)!.querySelector<HTMLButtonElement>('button[aria-label="閉じる"]')!;
+    const press = (f: Page, el: HTMLElement) => {
+      el.click();
+      f.detectChanges();
+    };
+    const dialogEvent = (f: Page, type: 'cancel' | 'close') => {
+      editor(f)!.querySelector('dialog')!.dispatchEvent(new Event(type, { cancelable: true }));
+      f.detectChanges();
+    };
+    const labels = (f: Page) =>
+      [...host(f).querySelectorAll('ul.project-platform-labels')].map((ul) => [
+        ul.getAttribute('aria-label'),
+        [...ul.querySelectorAll('li')].map((li) => li.textContent!.trim()),
+      ]);
+    const checked = (f: Page) =>
+      [...editor(f)!.querySelectorAll<HTMLInputElement>('input:checked')].map((i) => i.value);
+    const alerts = (f: Page) =>
+      [...host(f).querySelectorAll('[role="alert"]')].map((e) => e.textContent!.trim());
 
-    box('Linux').click();
-    box('iPadOS').click();
-    f.detectChanges();
-    save.click();
-    f.detectChanges();
-    expect(patch).toHaveBeenCalledWith(1, { platforms: ['iOS', 'iPadOS', 'Mac', 'Linux'] });
+    function platforms(extra: Record<string, unknown> = {}, saved: Project['platforms'] = ['iOS']) {
+      const context = setup(extra);
+      context.session.projects.set([{ ...projects[0], platforms: saved }, { ...projects[1] }]);
+      context.f.detectChanges();
+      return context;
+    }
+    const echo = () =>
+      vi.fn((_id: number, changes: Partial<Project>) => of({ ...projects[0], ...changes }));
 
-    box('iOS').click();
-    f.detectChanges();
-    save.click();
-    f.detectChanges();
-    expect(patch).toHaveBeenLastCalledWith(1, { platforms: ['iPadOS', 'Mac', 'Linux'] });
-    expect(box('iOS').checked).toBe(false);
-    expect(box('iPadOS').checked).toBe(true);
-  });
+    it('一覧は対象環境をラベルで出し、設定のボタンは管理できる行だけに出す', () => {
+      const { f, session } = setup();
+      session.projects.set([
+        { ...projects[0], platforms: [] },
+        { ...projects[1], canManage: false, platforms: ['Windows', 'Web'] },
+      ]);
+      f.detectChanges();
+      expect(labels(f)).toEqual([['次 の対象環境', ['Windows', 'Web']]]);
+      expect(host(f).querySelectorAll('input[type="checkbox"]')).toHaveLength(0);
+      expect(opener(f)).not.toBeNull();
+      expect(opener(f, '次')).toBeNull();
+    });
 
-  it('keeps drafts separate, retries failures, prevents duplicate saves and supports clearing', () => {
-    const pending = new Subject<never>();
-    const patch = vi.fn().mockReturnValueOnce(pending)
-      .mockReturnValueOnce(of({ ...projects[0], platforms: ['Web', 'Mac'] }))
-      .mockReturnValueOnce(of({ ...projects[0], platforms: [] }));
-    const { f, session } = setup({ patchProject: patch });
-    const host = f.nativeElement as HTMLElement;
-    const box = (row: number, name: string) =>
-      host.querySelectorAll<HTMLInputElement>(`app-project-platforms input[value="${name}"]`)[row];
-    const save = host.querySelector<HTMLButtonElement>('button[aria-label="メイン の対象環境を保存"]')!;
-    box(0, 'Mac').click();
-    box(0, 'Web').click();
-    box(1, 'Android').click();
-    f.detectChanges();
-    expect(session.projects()[0].platforms).toBeUndefined();
-    save.click();
-    save.click();
-    f.detectChanges();
-    expect(patch).toHaveBeenCalledTimes(1);
-    expect(patch).toHaveBeenCalledWith(1, { platforms: ['Web', 'Mac'] });
-    expect(box(1, 'Android').matches(':disabled')).toBe(true);
-    pending.error({ error: { message: '更新できません' } });
-    f.detectChanges();
-    expect(host.querySelector('[role="alert"]')?.textContent).toContain('更新できません');
-    expect(box(0, 'Mac').checked).toBe(true);
-    expect(session.projects()[0].platforms).toBeUndefined();
-    save.click();
-    f.detectChanges();
-    expect(session.projects()[0].platforms).toEqual(['Web', 'Mac']);
-    expect(box(1, 'Android').checked).toBe(true);
-    box(0, 'Web').click();
-    box(0, 'Mac').click();
-    f.detectChanges();
-    save.click();
-    f.detectChanges();
-    expect(patch).toHaveBeenLastCalledWith(1, { platforms: [] });
-    expect(session.projects()[0].platforms).toEqual([]);
-    expect(box(1, 'Android').checked).toBe(true);
-  });
+    it('ダイアログで選んで保存すると閉じて、ラベルと通知が変わる', () => {
+      const patch = echo();
+      const { f } = platforms({ patchProject: patch }, ['iOS', 'Mac']);
+      press(f, opener(f)!);
+      expect(editor(f)!.querySelector('h2')?.textContent).toContain('対象環境');
+      expect(editor(f)!.textContent).toContain('メイン');
+      expect([...editor(f)!.querySelectorAll('input')].map((i) => i.value)).toEqual([
+        'Web', 'Android', 'iOS', 'iPadOS', 'Windows', 'Mac', 'Linux',
+      ]);
+      expect(checked(f)).toEqual(['iOS', 'Mac']);
+      press(f, box(f, 'Linux'));
+      press(f, box(f, 'iPadOS'));
+      press(f, saveButton(f));
+      expect(patch).toHaveBeenCalledWith(1, { platforms: ['iOS', 'iPadOS', 'Mac', 'Linux'] });
+      expect(editor(f)).toBeNull();
+      expect(labels(f)).toEqual([['メイン の対象環境', ['iOS', 'iPadOS', 'Mac', 'Linux']]]);
+      expect(host(f).textContent).toContain('「メイン」の対象環境を保存しました。');
+    });
 
-  it('finishes a platform save after leaving the page without notifying the destroyed editor', () => {
-    const pending = new Subject<Project>();
-    const { f, session } = setup({ patchProject: () => pending });
-    const editor = f.debugElement.query(By.directive(ProjectPlatforms));
-    const host = editor.nativeElement as HTMLElement;
-    host.querySelector<HTMLInputElement>('input[value="Web"]')!.click();
-    f.detectChanges();
-    host.querySelector('button')!.click();
-    expect(session.mutating()).toBe(true);
-    const notice = vi.spyOn((editor.componentInstance as ProjectPlatforms).notice, 'emit');
-    f.destroy();
-    pending.next({ ...projects[0], platforms: ['Web'] });
-    pending.complete();
-    expect(notice).not.toHaveBeenCalled();
-    expect(session.projects()[0].platforms).toEqual(['Web']);
-    expect(session.mutating()).toBe(false);
+    it('保存値と同じ選択では、何も送らずに閉じる', () => {
+      const patch = echo();
+      const { f } = platforms({ patchProject: patch }, ['Mac', 'iOS']);
+      press(f, opener(f)!);
+      press(f, saveButton(f));
+      expect(editor(f)).toBeNull();
+      press(f, opener(f)!);
+      press(f, box(f, 'Web'));
+      press(f, box(f, 'Web'));
+      press(f, saveButton(f));
+      expect(editor(f)).toBeNull();
+      expect(patch).not.toHaveBeenCalled();
+    });
+
+    it('× と cancel で閉じると、選択を捨てる', () => {
+      const { f } = platforms();
+      press(f, opener(f)!);
+      press(f, box(f, 'Web'));
+      press(f, closeButton(f));
+      expect(editor(f)).toBeNull();
+      press(f, opener(f)!);
+      expect(checked(f)).toEqual(['iOS']);
+      press(f, box(f, 'Web'));
+      dialogEvent(f, 'cancel');
+      expect(editor(f)).toBeNull();
+    });
+
+    it('保存の途中は閉じず、二重に送らない。失敗は中に出し、もう一度保存できる', () => {
+      const pending = new Subject<never>();
+      const patch = vi.fn().mockReturnValueOnce(pending)
+        .mockReturnValueOnce(of({ ...projects[0], platforms: [] }));
+      const { f, session } = platforms({ patchProject: patch });
+      press(f, opener(f)!);
+      press(f, box(f, 'iOS'));
+      press(f, saveButton(f));
+      press(f, saveButton(f));
+      expect(patch).toHaveBeenCalledTimes(1);
+      expect(patch).toHaveBeenCalledWith(1, { platforms: [] });
+      expect(saveButton(f).getAttribute('aria-disabled')).toBe('true');
+      expect(saveButton(f).disabled).toBe(false);
+      expect(closeButton(f).disabled).toBe(true);
+      expect(box(f, 'Web').matches(':disabled')).toBe(true);
+      dialogEvent(f, 'cancel');
+      expect(editor(f)).not.toBeNull();
+      pending.error({ error: { message: '更新できません' } });
+      f.detectChanges();
+      expect(alerts(f)).toEqual(['更新できません']);
+      expect(editor(f)!.querySelector('[role="alert"]')).not.toBeNull();
+      expect(checked(f)).toEqual([]);
+      press(f, saveButton(f));
+      expect(editor(f)).toBeNull();
+      expect(session.projects()[0].platforms).toEqual([]);
+    });
+
+    it('失敗の表示は、閉じるときと開くときに消える', () => {
+      const { f, session } = platforms({
+        patchProject: () => throwError(() => ({ error: { message: '更新できません' } })),
+      });
+      session.error.set('前の失敗');
+      f.detectChanges();
+      press(f, opener(f)!);
+      expect(alerts(f)).toEqual([]);
+      press(f, box(f, 'Web'));
+      press(f, saveButton(f));
+      expect(alerts(f)).toEqual(['更新できません']);
+      press(f, closeButton(f));
+      expect(alerts(f)).toEqual([]);
+    });
+
+    it('ほかの処理中は保存せず、× では閉じられる', () => {
+      const patch = echo();
+      const { f, session } = platforms({ patchProject: patch });
+      press(f, opener(f)!);
+      press(f, box(f, 'Web'));
+      session.mutating.set(true);
+      f.detectChanges();
+      expect(box(f, 'Web').matches(':disabled')).toBe(true);
+      press(f, saveButton(f));
+      expect(patch).not.toHaveBeenCalled();
+      expect(editor(f)).not.toBeNull();
+      press(f, closeButton(f));
+      expect(editor(f)).toBeNull();
+    });
+
+    it('close イベントや、管理できなくなったときに、ダイアログを消す', () => {
+      const { f, session } = platforms();
+      press(f, opener(f)!);
+      dialogEvent(f, 'close');
+      expect(editor(f)).toBeNull();
+      press(f, opener(f)!);
+      session.projects.set([{ ...projects[0], canManage: false }, projects[1]]);
+      f.detectChanges();
+      expect(editor(f)).toBeNull();
+    });
+
+    it('閉じられた後に保存が終わると、成功は通知せず反映し、失敗は画面に出す', () => {
+      const first = new Subject<Project>();
+      const second = new Subject<Project>();
+      const patch = vi.fn().mockReturnValueOnce(first).mockReturnValueOnce(second);
+      const { f } = platforms({ patchProject: patch });
+      const saveThenClose = () => {
+        press(f, opener(f)!);
+        press(f, box(f, 'Web'));
+        press(f, saveButton(f));
+        dialogEvent(f, 'close');
+        expect(editor(f)).toBeNull();
+      };
+      saveThenClose();
+      // disabled にすると、閉じた後のフォーカスを戻せない
+      expect(opener(f)!.disabled).toBe(false);
+      expect(opener(f)!.getAttribute('aria-disabled')).toBe('true');
+      press(f, opener(f)!);
+      expect(editor(f)).toBeNull();
+      first.next({ ...projects[0], platforms: ['Web', 'iOS'] });
+      first.complete();
+      f.detectChanges();
+      expect(labels(f)).toEqual([['メイン の対象環境', ['Web', 'iOS']]]);
+      expect(host(f).textContent).not.toContain('の対象環境を保存しました');
+      saveThenClose();
+      second.error({ error: { message: '更新できません' } });
+      f.detectChanges();
+      expect(alerts(f)).toEqual(['更新できません']);
+    });
+
+    it('閉じた後は、開いたボタンにフォーカスを戻す', async () => {
+      const { f } = platforms({ patchProject: echo() });
+      document.body.append(host(f));
+      try {
+        for (const leave of [closeButton, saveButton]) {
+          opener(f)!.focus();
+          press(f, opener(f)!);
+          press(f, box(f, 'Web'));
+          leave(f).focus(); // 実ブラウザでは、フォーカスはダイアログの中にある
+          press(f, leave(f));
+          await f.whenStable();
+          expect(document.activeElement).toBe(opener(f));
+          opener(f)!.blur();
+        }
+      } finally {
+        host(f).remove();
+      }
+    });
+
+    it('一覧から消えたら、ダイアログを消す', () => {
+      const { f, session } = platforms();
+      press(f, opener(f)!);
+      session.projects.set([projects[1]]);
+      f.detectChanges();
+      expect(editor(f)).toBeNull();
+      // 一覧に戻っても、操作していないのに開き直さない
+      session.projects.set([...projects]);
+      f.detectChanges();
+      expect(editor(f)).toBeNull();
+    });
+
+    it('画面を離れた後に保存が終わっても、通知せずに値を反映する', () => {
+      const pending = new Subject<Project>();
+      const { f, session } = platforms({ patchProject: () => pending });
+      press(f, opener(f)!);
+      press(f, box(f, 'Web'));
+      press(f, saveButton(f));
+      const child = f.debugElement.query(By.directive(ProjectPlatforms))
+        .componentInstance as ProjectPlatforms;
+      const notice = vi.spyOn(child.notice, 'emit');
+      f.destroy();
+      pending.next({ ...projects[0], platforms: ['Web', 'iOS'] });
+      pending.complete();
+      expect(notice).not.toHaveBeenCalled();
+      expect(session.projects()[0].platforms).toEqual(['Web', 'iOS']);
+      expect(session.mutating()).toBe(false);
+    });
+
+    it('ダブルクリックの 2 回目は、ダイアログの中で何も動かさない', () => {
+      const patch = echo();
+      const { f } = platforms({ patchProject: patch });
+      press(f, opener(f)!);
+      const twice = (el: HTMLElement) => {
+        el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 2 }));
+        f.detectChanges();
+      };
+      twice(box(f, 'Web'));
+      expect(checked(f)).toEqual(['iOS']);
+      twice(closeButton(f));
+      twice(saveButton(f));
+      expect(editor(f)).not.toBeNull();
+      expect(patch).not.toHaveBeenCalled();
+    });
+
+    it('押し続けたキーの繰り返しは、ボタンに届かない', () => {
+      const { f } = platforms();
+      const repeated = (el: HTMLElement) => {
+        const event = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, cancelable: true });
+        el.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      expect(repeated(opener(f)!)).toBe(true);
+      press(f, opener(f)!);
+      expect(repeated(closeButton(f))).toBe(true);
+      expect(repeated(saveButton(f))).toBe(true);
+    });
   });
 
   it('disables delete when only one project remains', () => {
