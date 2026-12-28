@@ -13,7 +13,7 @@ func TestClaudeKeyRefresh(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store := &testKeyStore{}
+	store := &testKeyStore{value: "sk-ant-sample-only"}
 	var used string
 	h := NewHandler(repo, WithClaudeKeyStore(store, func(key string) (ItemFormatter, ItemChatter, []ProjectChatModel) {
 		used = key
@@ -38,6 +38,19 @@ func TestClaudeKeyRefresh(t *testing.T) {
 	if w := request(h, "GET", "/api/ai/credits", ""); strings.Contains(w.Body.String(), "claude-test") {
 		t.Fatal("stale client")
 	}
+}
+
+func TestAIKeyRejectsSwappedCredentials(t *testing.T) {
+	h := handler{
+		claudeStore: &testKeyStore{value: " sk-sample-only "},
+		openAIStore: &testKeyStore{value: " sk-ant-sample-only "},
+		claudeClients: func(string) (ItemFormatter, ItemChatter, []ProjectChatModel) {
+			t.Fatal("wrong key sent to Claude client")
+			return nil, nil, nil
+		},
+		openAIModels: func(string) []ProjectChatModel { t.Fatal("wrong key sent to OpenAI client"); return nil },
+	}
+	h.withStoredClaude(t.Context()).withStoredOpenAI(t.Context())
 }
 
 func TestMySQLAIKeyLock(t *testing.T) {

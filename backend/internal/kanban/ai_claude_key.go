@@ -18,10 +18,11 @@ func (h handler) withStoredClaude(ctx context.Context) handler {
 	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
 	key, err := h.claudeStore.Read(ctx)
-	if err != nil || strings.TrimSpace(key) == "" {
+	key = strings.TrimSpace(key)
+	if err != nil || !validKeyFormat(AIProviderClaude, key) {
 		return h
 	}
-	formatter, chatter, models := h.claudeClients(strings.TrimSpace(key))
+	formatter, chatter, models := h.claudeClients(key)
 	h.formatter, h.chatter = formatter, chatter
 	for _, m := range models {
 		h.projectModels = h.projectModels.with(m)
