@@ -62,9 +62,12 @@ func (h handler) replyAICredits(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// configured matches GET /api/ai/usage (a chat is wired when a provider's API key is set).
+	h = h.withStoredOpenAI(r.Context())
 	view := BuildAICreditsView(u, h.aiChatConfigured())
 	if u, ok := CurrentUser(r.Context()); !ok || u.Role != RoleAdmin {
 		view = hideWorkspaceUsage(view)
+	} else {
+		view.CanSaveOpenAIKey = h.openAIStore != nil
 	}
 	view.ChatModels, view.FormatConfigured = h.projectModels.views(), h.formatter != nil
 	if view.Daily, err = h.aiDailyView(r.Context()); err != nil {
@@ -119,5 +122,6 @@ func (h handler) aiUsageUnlessCreditLimitReached(w http.ResponseWriter, r *http.
 func registerAICreditRoutes(mux routeRegistrar, h handler) {
 	mux.HandleFunc("GET /api/ai/usage", h.getAIUsage)
 	mux.HandleFunc("GET /api/ai/credits", h.getAICredits)
+	mux.HandleFunc("PUT /api/ai/openai-key", h.putOpenAIKey)
 	mux.HandleFunc("PUT /api/ai/credits", h.putAICredits)
 }
