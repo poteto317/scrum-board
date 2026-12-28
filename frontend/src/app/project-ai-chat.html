@@ -286,16 +286,18 @@
                   <select
                     name="provider"
                     [disabled]="todoMode()"
-                    (change)="aiChoice.choose(aiChoice.models()[model.selectedIndex].provider)"
+                    (change)="aiChoice.choose(aiChoice.models()[model.selectedIndex])"
                     #model
                   >
-                    @for (m of aiChoice.models(); track m.provider) {
-                      <option [value]="m.provider" [selected]="m.provider === aiChoice.provider()">
+                    @for (m of aiChoice.models(); track m.provider + ':' + m.model) {
+                      <option [value]="m.provider + ':' + m.model" [selected]="m === aiChoice.selected()">
                         {{ chatModelLabel(m) }}
                       </option>
                     }
                   </select>
                 </label>
+              } @else if (aiChoice.selected(); as only) {
+                <span class="ai-chat-model">{{ chatModelLabel(only) }}</span>
               }
               <label class="ai-chat-cross-project">
                 <input

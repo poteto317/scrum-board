@@ -8,6 +8,7 @@ import { Api, type AICredits } from './api';
 import { aiApi, type AIChatModel } from './api-ai';
 import { AuthSession } from './auth-session';
 import { ProjectAiChat } from './project-ai-chat';
+import { ProjectAiProviderChoice } from './project-ai-chat-provider-choice';
 import { resolveProvider } from './project-ai-chat-provider';
 import { OPENAI_DESTINATION_NOTICE, chatModelLabel } from './project-ai-chat-provider-copy';
 import { aiProviderKey, readSavedProvider, saveProvider } from './project-ai-chat-provider-prefs';
@@ -61,6 +62,18 @@ describe('resolveProvider', () => {
   ] as const)('%s', (_name, models, saved, provider, unavailable) => {
     expect(resolveProvider(models, saved)).toEqual({ provider, unavailable });
   });
+});
+
+it('does not match a saved model across providers and restores it on recovery', () => {
+  const sameName = { ...claude, model: openai.model };
+  const available = signal([claude, sameName, openai]);
+  const choice = new ProjectAiProviderChoice(available);
+  choice.load(ME);
+  choice.choose(openai);
+  available.set([claude, sameName]);
+  expect(choice.selected()).toEqual(claude);
+  available.set([claude, sameName, openai]);
+  expect(choice.selected()).toEqual(openai);
 });
 
 it('labels a model', () => {
@@ -134,7 +147,7 @@ describe('ProjectAiChat: choosing the AI', () => {
   const text = (f: F) => f.nativeElement.textContent as string;
   function choose(f: F, provider: string) {
     const el = select(f)!;
-    el.value = provider;
+    el.value = Array.from(el.options).find((o) => o.value.startsWith(provider + ':'))!.value;
     el.dispatchEvent(new Event('change'));
     f.detectChanges();
   }
@@ -154,13 +167,29 @@ describe('ProjectAiChat: choosing the AI', () => {
     f.detectChanges();
   }
 
+  it('offers each model independently and remembers the selected pair', async () => {
+    const models = [claude, { ...claude, model: 'other' }, openai, { ...openai, model: 'other' }];
+    const { f } = setup(() => of(credits(models)));
+    expect(select(f)!.options.length).toBe(4);
+    for (const [i, entry] of models.entries()) {
+      const el = select(f)!;
+      el.selectedIndex = i;
+      el.dispatchEvent(new Event('change'));
+      f.detectChanges();
+      await send(f, '質問' + i);
+      expect(sent[i]).toMatchObject(entry);
+    }
+    f.componentInstance.aiChoice.load(ME);
+    expect(f.componentInstance.aiChoice.selected()).toEqual(models[3]);
+  });
+
   it('sends the default until another one is chosen, and remembers the choice', async () => {
     const { f } = setup(() => of(credits([claude, openai])));
     expect(Array.from(select(f)!.options).map((o) => o.textContent?.trim())).toEqual([
       'Claude（claude-haiku-5-5）',
       'OpenAI（gpt-6-luna）',
     ]);
-    expect(select(f)!.value).toBe('claude');
+    expect(select(f)!.value).toBe('claude:' + claude.model);
     expect(notice(f)).toBe('');
     expect(describedBy(f)).toBeNull();
     await send(f);
@@ -179,10 +208,40 @@ describe('ProjectAiChat: choosing the AI', () => {
     expect(select(f)).toBeNull();
     late.next(credits([claude, openai], { daily: { resetAt: '', chat: quota, format: quota } }));
     f.detectChanges();
-    expect(select(f)!.value).toBe('openai');
+    expect(select(f)!.value).toBe('openai:' + openai.model);
     expect(describedBy(f)).toBe('ai-chat-provider ai-chat-daily');
     await send(f);
     expect(sent[0]['provider']).toBe('openai');
+  });
+
+  it('restores the chosen model after a temporary outage without changing saved preferences', () => {
+    const second = { ...openai, model: 'second' };
+    const list = new Subject<AICredits>();
+    const { f } = setup(() => list);
+    list.next(credits([claude, openai, second]));
+    f.detectChanges();
+    const picker = select(f)!;
+    picker.selectedIndex = 2;
+    picker.dispatchEvent(new Event('change'));
+    f.detectChanges();
+    expect(f.componentInstance.aiChoice.selected()).toEqual(second);
+    f.componentInstance.credits.set(credits([claude]));
+    f.detectChanges();
+    expect(text(f)).toContain('Claude（claude-haiku-5-5）');
+    f.componentInstance.credits.set(credits([claude, openai]));
+    f.detectChanges();
+    expect(f.componentInstance.aiChoice.selected()).toEqual(openai);
+    f.componentInstance.credits.set(credits([claude, openai, second]));
+    f.detectChanges();
+    expect(select(f)!.selectedIndex).toBe(2);
+  });
+
+  it('asks for a new selection when the server no longer offers the model', async () => {
+    const { f } = setup(() => of(credits([claude, openai])));
+    const message = '選んだモデルは使えません。使うAIを選び直してください。';
+    vi.stubGlobal('fetch', () => Promise.resolve(Response.json({ message }, { status: 400 })));
+    await send(f);
+    expect(text(f)).toContain(message);
   });
 
   it('keeps the choice made when the send was pressed', async () => {
@@ -197,10 +256,10 @@ describe('ProjectAiChat: choosing the AI', () => {
       held[i](done());
       await settle(f);
     }
-    expect(sent.map((b) => [b['message'], b['provider']])).toEqual([
-      ['1', 'claude'],
-      ['2', 'openai'],
-      ['3', 'claude'],
+    expect(sent.map((b) => [b['message'], b['provider'], b['model']])).toEqual([
+      ['1', 'claude', claude.model],
+      ['2', 'openai', openai.model],
+      ['3', 'claude', claude.model],
     ]);
   });
 
@@ -235,6 +294,13 @@ describe('ProjectAiChat: choosing the AI', () => {
     expect(sent[0]['provider']).toBe(saved ?? 'claude');
   });
 
+  it('keeps the exact saved model when the list cannot be read', async () => {
+    saveProvider(ME, 'openai', 'second');
+    const { f } = setup(() => throwError(() => new Error('offline')));
+    await send(f);
+    expect(sent[0]).toMatchObject({ provider: 'openai', model: 'second' });
+  });
+
   it.each(['openai', null] as const)(
     'sends no provider to a server that lists none (saved: %s)',
     async (saved) => {
@@ -249,16 +315,16 @@ describe('ProjectAiChat: choosing the AI', () => {
   it('follows the user', async () => {
     saveProvider(ME, 'openai');
     const { f, user } = setup(() => of(credits([claude, openai])));
-    expect(select(f)!.value).toBe('openai');
+    expect(select(f)!.value).toBe('openai:' + openai.model);
     user.set({ id: OTHER });
     f.detectChanges();
-    expect(select(f)!.value).toBe('claude');
+    expect(select(f)!.value).toBe('claude:' + claude.model);
     expect(notice(f)).toBe('');
     await send(f);
     expect(sent[0]['provider']).toBe('claude');
     user.set({ id: ME });
     f.detectChanges();
-    expect(select(f)!.value).toBe('openai');
+    expect(select(f)!.value).toBe('openai:' + openai.model);
   });
 
   it('is off while a Todo is created: that does not ask the chosen AI', () => {

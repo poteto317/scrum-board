@@ -128,6 +128,7 @@ type QueuedSend = {
   replaceFrom: number | null;
   /** 押したときに選んでいた AI。待っている間に選び直しても変えない */
   provider: AIProvider | null;
+  model?: string;
   scope: ChatScope;
 };
 
@@ -879,6 +880,7 @@ export class ProjectAiChat implements OnChanges {
       sentTo: target.sentTo,
       replaceFrom: target.replaceFrom,
       provider: this.aiChoice.provider(),
+      model: this.aiChoice.selected()?.model,
       scope: this.scope(),
     };
     // Accept immediately: clear compose so the next message can be typed (#245).
@@ -1051,6 +1053,7 @@ export class ProjectAiChat implements OnChanges {
         abort.signal,
         job.imageIds,
         job.provider ?? undefined,
+        job.model,
       )
       .finally(() => {
         if (this.sendAbort === abort) this.sendAbort = undefined;
