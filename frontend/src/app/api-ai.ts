@@ -141,6 +141,8 @@ export type AICredits = {
   configured: boolean;
   /** 「AIに聞く」で選べるもの。先頭が既定。前の版のサーバーの応答には無い */
   chatModels?: AIChatModel[];
+  /** 本人の設定用。非表示のモデルも含む。 */
+  availableChatModels?: AIChatModel[];
   /** 管理者が共有の OpenAI キーを保存できる場合だけ true */
   canSaveOpenAIKey?: boolean;
   /** 校正と AI での起票が使えるか。前の版のサーバーの応答には無い */
@@ -255,6 +257,9 @@ export function aiApi(http: HttpClient) {
     },
     getAIUsage() {
       return http.get<AIUsage>('/api/ai/usage');
+    },
+    saveChatModels(expectedUserId: number, models: (AIChatModel & { visible: boolean })[]) {
+      return http.put<void>('/api/ai/chat-models', { expectedUserId, models });
     },
     saveOpenAIKey(key: string) {
       return http.put<void>('/api/ai/openai-key', { key });
