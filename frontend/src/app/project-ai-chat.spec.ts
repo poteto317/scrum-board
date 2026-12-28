@@ -1193,6 +1193,33 @@ describe('ProjectAiChat', () => {
       ]);
     });
 
+    it('unticks the cross-project box when the todo box is ticked (#442)', async () => {
+      localStorage.setItem(CROSS_PROJECT_SEARCH_KEY, '1');
+      const { f, c, api } = setup();
+      const cross = f.nativeElement.querySelector(
+        'input[name="crossProjectSearch"]',
+      ) as HTMLInputElement;
+      const settle = async () => {
+        f.detectChanges();
+        await f.whenStable();
+      };
+      await settle();
+      expect(cross.checked).toBe(true);
+
+      todoToggle(f).click();
+      await settle();
+      expect([cross.checked, cross.disabled]).toEqual([false, true]);
+      expect(c.crossProjectSearch()).toBe(false);
+      expect(localStorage.getItem(CROSS_PROJECT_SEARCH_KEY)).toBe('0');
+
+      todoToggle(f).click();
+      await settle();
+      expect([cross.checked, cross.disabled]).toEqual([false, false]);
+      c.draft.set('戻して送る');
+      c.send();
+      expect(api.postProjectAIChat).toHaveBeenCalledWith(1, '戻して送る', 5, 3, undefined, false);
+    });
+
     it('restores the checkbox from localStorage and posts the flag', () => {
       localStorage.setItem(CROSS_PROJECT_SEARCH_KEY, '1');
       const { f, c, api } = setup();
