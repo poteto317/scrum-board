@@ -294,6 +294,13 @@ describe('ProjectAiChat: choosing the AI', () => {
     expect(sent[0]['provider']).toBe(saved ?? 'claude');
   });
 
+  it('keeps the draft when no visible model is available', async () => {
+    const { f } = setup(() => of(credits([])));
+    await send(f);
+    expect(sent).toHaveLength(0);
+    expect(f.componentInstance.draft()).toBe('質問');
+  });
+
   it('keeps the exact saved model when the list cannot be read', async () => {
     saveProvider(ME, 'openai', 'second');
     const { f } = setup(() => throwError(() => new Error('offline')));
