@@ -1,7 +1,11 @@
 <main class="settings-page">
   <ng-template #aiUnconfigured>
     <p>
-      AI は未設定です。サーバーに <code>ANTHROPIC_API_KEY</code> か <code>OPENAI_API_KEY</code> を設定するとチャットが使えます。整形には <code>ANTHROPIC_API_KEY</code> が必要です。
+      @if (credits()?.canSaveOpenAIKey) {
+        AI は未設定です。「OpenAI API キー」欄からキーを保存してください。保存済みの場合は保存先の読み取り権限を確認してください。整形には <code>ANTHROPIC_API_KEY</code> が必要です。
+      } @else {
+        AI は未設定です。サーバーに <code>ANTHROPIC_API_KEY</code> か <code>OPENAI_API_KEY</code> を設定するとチャットが使えます。整形には <code>ANTHROPIC_API_KEY</code> が必要です。
+      }
     </p>
   </ng-template>
   <nav class="breadcrumb" aria-label="パンくず">
@@ -349,6 +353,19 @@
 
   @if (!trial.active()) {
     @if (isAdmin) {
+      @if (credits(); as ai) {
+        <section class="settings-section" aria-labelledby="openai-key-heading">
+          <h2 id="openai-key-heading">OpenAI API キー</h2>
+          <p>{{ hasOpenAI() ? '設定済み' : '未設定または読み取り不可' }}</p>
+          @if (ai.canSaveOpenAIKey) {
+            @for (user of [auth.user()]; track user?.id) {
+              <app-openai-key-settings (saved)="openAIKeySaved()" />
+            }
+          } @else {
+            <p>画面から保存するには、サーバーで専用の保存先（OPENAI_CHAT_SECRET）を設定してください。</p>
+          }
+        </section>
+      }
       <section class="settings-section" aria-labelledby="ai-usage-heading">
         <h2 id="ai-usage-heading">AI 利用状況</h2>
         @if (loading()) {

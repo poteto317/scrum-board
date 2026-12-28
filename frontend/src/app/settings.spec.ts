@@ -43,6 +43,7 @@ function credits(partial: Partial<AICredits> = {}): AICredits {
 function setup(opts: {
   isAdmin?: boolean;
   getAIUsage?: ReturnType<typeof vi.fn>;
+  saveOpenAIKey?: ReturnType<typeof vi.fn>;
   getAICredits?: ReturnType<typeof vi.fn>;
   putAICredits?: ReturnType<typeof vi.fn>;
   changePassword?: ReturnType<typeof vi.fn>;
@@ -110,6 +111,7 @@ function setup(opts: {
           getAIUsage,
           getAICredits,
           putAICredits,
+          saveOpenAIKey: opts.saveOpenAIKey,
           changePassword,
           boardMeta,
           patchBoardSettings,
@@ -137,6 +139,35 @@ function setup(opts: {
 }
 
 describe('SettingsPage', () => {
+  it('keeps OpenAI key input admin-only', () => {
+    const { f } = setup();
+    expect(f.nativeElement.querySelector('#openai-key')).toBeNull();
+  });
+
+  it.each([true, false])('clears a shared key and guards concurrent saves, success=%s', (ok) => {
+    const pending = new Subject<void>();
+    const save = vi.fn(() => pending);
+    const status = vi.fn(() => of({ ...credits(), canSaveOpenAIKey: true }));
+    const { f } = setup({ isAdmin: true, saveOpenAIKey: save, getAICredits: status });
+    const field = f.nativeElement.querySelector('#openai-key') as HTMLInputElement;
+    expect(field.type).toBe('password');
+    expect(field.value).toBe('');
+    f.componentInstance.draftLimit.set('5500');
+    field.value = 'sk-example-not-real';
+    const button = f.nativeElement.querySelector('#save-openai-key');
+    button.click();
+    expect(field.value).toBe('');
+    button.click();
+    expect(save).toHaveBeenCalledExactlyOnceWith('sk-example-not-real');
+    if (ok) pending.next();
+    else pending.error(new Error('sk-example-not-real'));
+    f.detectChanges();
+    expect(status).toHaveBeenCalledTimes(ok ? 2 : 1);
+    expect(f.componentInstance.draftLimit()).toBe('5500');
+    expect(f.nativeElement.textContent).not.toContain('sk-example-not-real');
+    expect(f.nativeElement.textContent).toContain(ok ? '保存しました' : '保存を確認できません');
+  });
+
   afterEach(() => {
     setAiChatReopenModeReadOverrideForTests(null);
     localStorage.removeItem(AI_CHAT_REOPEN_MODE_KEY);
@@ -214,6 +245,16 @@ describe('SettingsPage', () => {
     expect(AI_EXHAUSTED_MESSAGE).toBe(
       'AI の利用上限に達しています。設定で上限を確認・変更できます。',
     );
+  });
+
+  it('points admins to the shared key form when the secret is empty', () => {
+    const { f } = setup({
+      isAdmin: true,
+      getAIUsage: vi.fn(() => of({ requestCount: 0, inputTokens: 0, outputTokens: 0, configured: false })),
+      getAICredits: vi.fn(() => of({ ...credits({ configured: false }), canSaveOpenAIKey: true })),
+    });
+    expect(f.nativeElement.textContent).toContain('「OpenAI API キー」欄');
+    expect(f.nativeElement.textContent).not.toContain('OPENAI_API_KEY');
   });
 
   it('keeps settings unconfigured copy aligned with AI_UNCONFIGURED_MESSAGE', () => {

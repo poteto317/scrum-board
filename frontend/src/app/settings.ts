@@ -1,3 +1,4 @@
+import { OpenAIKeySettings } from './openai-key-settings';
 import { GoogleButton } from './google-button';
 import { OAuthLink } from './oauth-link';
 import { enabledOAuthProviders, type OAuthProvider } from './oauth-provider';
@@ -40,7 +41,7 @@ import { Trial } from './trial';
 
 @Component({
   selector: 'app-settings',
-  imports: [GoogleButton, OAuthLink, RouterLink, NgTemplateOutlet],
+  imports: [OpenAIKeySettings, GoogleButton, OAuthLink, RouterLink, NgTemplateOutlet],
   templateUrl: './settings.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './settings.css',
@@ -182,7 +183,14 @@ export class SettingsPage implements OnInit {
       });
   }
 
-  reloadCredits() {
+  openAIKeySaved() {
+    this.reloadCredits({ keepDraft: true });
+    this.reloadUsage();
+  }
+
+  readonly hasOpenAI = computed(() => this.credits()?.chatModels?.some((m) => m.provider === 'openai'));
+
+  reloadCredits({ keepDraft = false } = {}) {
     const generation = ++this.creditsGeneration;
     this.creditsLoading.set(true);
     this.creditsError.set('');
@@ -193,7 +201,7 @@ export class SettingsPage implements OnInit {
         next: (credits) => {
           if (generation !== this.creditsGeneration) return;
           this.credits.set(credits);
-          this.syncDraft(credits);
+          if (!keepDraft) this.syncDraft(credits);
           this.creditsLoading.set(false);
         },
         error: (err) => {
