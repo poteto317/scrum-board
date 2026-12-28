@@ -472,6 +472,8 @@ type Repository interface {
 	CountItemSearch(ctx context.Context, projectID int64, search ItemSearch) (int, error)
 	AddAIUsage(ctx context.Context, requests, inTok, outTok int64) error
 	GetAIUsage(context.Context) (AIUsage, error)
+	HiddenChatModels(context.Context, int64) ([]ChatModelID, error)
+	SetHiddenChatModels(context.Context, int64, []ChatModelID) error
 	SetAICreditLimit(ctx context.Context, limit *int64) error
 	// ReserveAIDailyUse counts one AI use of the user on day (a date in Asia/Tokyo, 2006-01-02) and
 	// reports whether it is within limit. ReleaseAIDailyUse gives a reserved use back.

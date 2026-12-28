@@ -40,8 +40,8 @@ type memoryRepo struct {
 	cardTemplateIDs      map[int64][]int64
 	defaultTemplateIDs   []int64
 	settings             BoardSettings
-	userActive           map[int64]int64        // user_active_projects
-	hiddenProjects       map[viewKey]bool       // user_hidden_projects
+	userActive           map[int64]int64  // user_active_projects
+	hiddenProjects       map[viewKey]bool // user_hidden_projects
 	techDocs             map[int64]ProjectTechDoc
 	signups              []memorySignUp         // user_signups
 	trials               map[int64]*memoryTrial // trial_users, by user
@@ -108,6 +108,7 @@ type memoryRepo struct {
 	nextAttachmentID         int64
 	aiMessages               map[int64]AIMessage
 	nextAIMessageID          int64
+	hiddenChatModels         map[int64][]ChatModelID
 	aiUsageMu                sync.Mutex
 	aiDaily                  map[aiDailyKey]aiDailyRow
 	aiDailyErr               error // returned by the three daily use methods
@@ -2263,6 +2264,22 @@ func (m *memoryRepo) SharedAIUses(_ context.Context, day string) (int, error) {
 		return 0, m.aiSharedErr
 	}
 	return m.aiShared.used, nil
+}
+
+func (m *memoryRepo) HiddenChatModels(_ context.Context, id int64) ([]ChatModelID, error) {
+	m.aiUsageMu.Lock()
+	defer m.aiUsageMu.Unlock()
+	return m.hiddenChatModels[id], nil
+}
+
+func (m *memoryRepo) SetHiddenChatModels(_ context.Context, id int64, hidden []ChatModelID) error {
+	m.aiUsageMu.Lock()
+	defer m.aiUsageMu.Unlock()
+	if m.hiddenChatModels == nil {
+		m.hiddenChatModels = make(map[int64][]ChatModelID)
+	}
+	m.hiddenChatModels[id] = append([]ChatModelID(nil), hidden...)
+	return nil
 }
 
 func (m *memoryRepo) SetAICreditLimit(_ context.Context, limit *int64) error {
