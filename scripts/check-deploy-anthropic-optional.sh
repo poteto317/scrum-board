@@ -229,6 +229,7 @@ $env_block
 }
 check_openai ''
 check_openai '' OPENAI_API_KEY='  ' OPENAI_MODEL=m
+check_openai $'OPENAI_CHAT_SECRET: "projects/example/secrets/chat"\nOPENAI_CHAT_MODELS: "one,two"\nOPENAI_MODEL: "first"' OPENAI_CHAT_SECRET=projects/example/secrets/chat OPENAI_CHAT_MODELS=one,two OPENAI_MODEL=first
 check_openai 'OPENAI secret OPENAI_API_KEY=id=k' OPENAI_API_KEY=$' k\n' OPENAI_MODEL=' '
 check_openai $'OPENAI secret OPENAI_API_KEY=id=k\nOPENAI_MODEL: "m"' OPENAI_API_KEY=k OPENAI_MODEL=$' m\n'
 grep -Fq 'SECRET_ID_OPENAI_API_KEY="${SECRET_ID_OPENAI_API_KEY:-scrum-board-openai-api-key}"' "$DEPLOY" || {
