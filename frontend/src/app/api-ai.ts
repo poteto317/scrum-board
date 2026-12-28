@@ -141,6 +141,8 @@ export type AICredits = {
   configured: boolean;
   /** 「AIに聞く」で選べるもの。先頭が既定。前の版のサーバーの応答には無い */
   chatModels?: AIChatModel[];
+  /** 管理者が共有の OpenAI キーを保存できる場合だけ true */
+  canSaveOpenAIKey?: boolean;
   /** 校正と AI での起票が使えるか。前の版のサーバーの応答には無い */
   formatConfigured?: boolean;
   /** 1 日の上限が掛からない人は null。前の版のサーバーの応答には無い */
@@ -200,6 +202,7 @@ export function aiApi(http: HttpClient) {
       crossProjectSearch = false,
       imageIds?: number[],
       provider?: AIProvider,
+      model?: string,
     ) {
       const body = buildProjectAIChatPostBody(
         message,
@@ -209,6 +212,7 @@ export function aiApi(http: HttpClient) {
         crossProjectSearch,
         imageIds,
         provider,
+        model,
       );
       return http.post<ProjectAIChatPostResponse>(`/api/projects/${projectId}/ai-chat`, body);
     },
@@ -224,6 +228,7 @@ export function aiApi(http: HttpClient) {
       signal?: AbortSignal,
       imageIds?: number[],
       provider?: AIProvider,
+      model?: string,
     ) {
       const body = buildProjectAIChatPostBody(
         message,
@@ -233,6 +238,7 @@ export function aiApi(http: HttpClient) {
         crossProjectSearch,
         imageIds,
         provider,
+        model,
       );
       return postProjectAIChatStream(projectId, body, handlers, signal);
     },
@@ -249,6 +255,9 @@ export function aiApi(http: HttpClient) {
     },
     getAIUsage() {
       return http.get<AIUsage>('/api/ai/usage');
+    },
+    saveOpenAIKey(key: string) {
+      return http.put<void>('/api/ai/openai-key', { key });
     },
     getAICredits() {
       return http.get<AICredits>('/api/ai/credits');

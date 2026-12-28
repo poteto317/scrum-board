@@ -128,6 +128,7 @@ export class Api {
   readonly uploadProjectAIChatImage = this.aiArea.uploadProjectAIChatImage;
   readonly getProjectAIChatImageContent = this.aiArea.getProjectAIChatImageContent;
   readonly getAIUsage = this.aiArea.getAIUsage;
+  readonly saveOpenAIKey = this.aiArea.saveOpenAIKey;
   readonly getAICredits = this.aiArea.getAICredits;
   readonly putAICredits = this.aiArea.putAICredits;
 
