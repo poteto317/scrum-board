@@ -144,6 +144,7 @@ export type AICredits = {
   /** 本人の設定用。非表示のモデルも含む。 */
   availableChatModels?: AIChatModel[];
   /** 管理者が共有の OpenAI キーを保存できる場合だけ true */
+  canSaveClaudeKey?: boolean;
   canSaveOpenAIKey?: boolean;
   /** 校正と AI での起票が使えるか。前の版のサーバーの応答には無い */
   formatConfigured?: boolean;
@@ -261,8 +262,11 @@ export function aiApi(http: HttpClient) {
     saveChatModels(expectedUserId: number, models: (AIChatModel & { visible: boolean })[]) {
       return http.put<void>('/api/ai/chat-models', { expectedUserId, models });
     },
-    saveOpenAIKey(key: string) {
-      return http.put<void>('/api/ai/openai-key', { key });
+    getAIKeyStatus(provider: 'claude' | 'openai') {
+      return http.get<{ status: 'active' | 'invalid' | 'missing' | 'unknown' | 'disabled' }>(`/api/ai/${provider}-key`);
+    },
+    saveAIKey(provider: 'claude' | 'openai', key: string) {
+      return http.put<void>(`/api/ai/${provider}-key`, { key });
     },
     getAICredits() {
       return http.get<AICredits>('/api/ai/credits');
