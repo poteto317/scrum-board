@@ -44,7 +44,8 @@ function setup(opts: {
   isAdmin?: boolean;
   getAIUsage?: ReturnType<typeof vi.fn>;
   saveChatModels?: ReturnType<typeof vi.fn>;
-  saveOpenAIKey?: ReturnType<typeof vi.fn>;
+  getAIKeyStatus?: ReturnType<typeof vi.fn>;
+  saveAIKey?: ReturnType<typeof vi.fn>;
   getAICredits?: ReturnType<typeof vi.fn>;
   putAICredits?: ReturnType<typeof vi.fn>;
   changePassword?: ReturnType<typeof vi.fn>;
@@ -113,7 +114,8 @@ function setup(opts: {
           getAICredits,
           putAICredits,
           saveChatModels: opts.saveChatModels,
-          saveOpenAIKey: opts.saveOpenAIKey,
+          getAIKeyStatus: opts.getAIKeyStatus ?? (() => of({ status: 'missing' })),
+          saveAIKey: opts.saveAIKey,
           changePassword,
           boardMeta,
           patchBoardSettings,
@@ -170,7 +172,7 @@ describe('SettingsPage', () => {
     expect(submit.disabled).toBe(true);
     boxes()[1].click();
     f.componentInstance.draftLimit.set('5900');
-    f.componentInstance.openAIKeySaved();
+    f.componentInstance.aiKeySaved();
     f.detectChanges();
     expect(boxes().map((b) => b.checked)).toEqual([false, true]);
     submit.click();
@@ -227,6 +229,32 @@ describe('SettingsPage', () => {
     expect(panel.querySelector('[role=alert]')).not.toBeNull();
   });
 
+  it.each(['active', 'unknown', 'disabled'])('blocks both shared keys when %s', (status) => {
+    const { f } = setup({ isAdmin: true, getAIKeyStatus: vi.fn(() => of({ status })) });
+    expect(f.nativeElement.querySelector('#claude-key, #openai-key')).toBeNull();
+  });
+
+  it('rechecks Claude without saving again after an uncertain response', () => {
+    const pending = new Subject<void>();
+    const saveAIKey = vi.fn(() => pending);
+    const getAIKeyStatus = vi.fn(() => of({ status: 'invalid' }));
+    const { f } = setup({ isAdmin: true, getAIKeyStatus, saveAIKey });
+    const field = f.nativeElement.querySelector('#claude-key');
+    field.value = 'sk-ant-not-real';
+    f.nativeElement.querySelector('#save-claude-key').click();
+    expect(saveAIKey).toHaveBeenCalledExactlyOnceWith('claude', 'sk-ant-not-real');
+    expect(field.value).toBe('');
+    pending.error({ status: 503 });
+    f.detectChanges();
+    expect(f.nativeElement.querySelector('#claude-key')).toBeNull();
+    getAIKeyStatus.mockReturnValue(of({ status: 'active' }));
+    f.nativeElement.querySelector('#claude-key-heading').parentElement.querySelector('button').click();
+    f.detectChanges();
+    expect(saveAIKey).toHaveBeenCalledTimes(1);
+    expect(f.nativeElement.querySelector('#claude-key')).toBeNull();
+    expect(f.nativeElement.textContent).toContain('有効な間は変更できません');
+  });
+
   it('keeps OpenAI key input admin-only', () => {
     const { f } = setup();
     expect(f.nativeElement.querySelector('#openai-key')).toBeNull();
@@ -236,7 +264,7 @@ describe('SettingsPage', () => {
     const pending = new Subject<void>();
     const save = vi.fn(() => pending);
     const status = vi.fn(() => of({ ...credits(), canSaveOpenAIKey: true }));
-    const { f } = setup({ isAdmin: true, saveOpenAIKey: save, getAICredits: status });
+    const { f } = setup({ isAdmin: true, saveAIKey: save, getAICredits: status });
     const field = f.nativeElement.querySelector('#openai-key') as HTMLInputElement;
     expect(field.type).toBe('password');
     expect(field.value).toBe('');
@@ -246,11 +274,13 @@ describe('SettingsPage', () => {
     button.click();
     expect(field.value).toBe('');
     button.click();
-    expect(save).toHaveBeenCalledExactlyOnceWith('sk-example-not-real');
+    expect(save).toHaveBeenCalledExactlyOnceWith('openai', 'sk-example-not-real');
     if (ok) pending.next();
     else pending.error(new Error('sk-example-not-real'));
     f.detectChanges();
     expect(status).toHaveBeenCalledTimes(ok ? 2 : 1);
+    expect(f.nativeElement.querySelector('#openai-key')).toBeNull();
+    expect(f.nativeElement.textContent).toContain('状態を確認できない');
     expect(f.componentInstance.draftLimit()).toBe('5500');
     expect(f.nativeElement.textContent).not.toContain('sk-example-not-real');
     expect(f.nativeElement.textContent).toContain(ok ? '保存しました' : '保存を確認できません');
@@ -333,6 +363,16 @@ describe('SettingsPage', () => {
     expect(AI_EXHAUSTED_MESSAGE).toBe(
       'AI の利用上限に達しています。設定で上限を確認・変更できます。',
     );
+  });
+
+  it('guides admins with only Claude managed in settings', () => {
+    const { f } = setup({
+      isAdmin: true,
+      getAICredits: vi.fn(() => of({ ...credits({ configured: false }), canSaveClaudeKey: true })),
+      getAIUsage: vi.fn(() => of({ requestCount: 0, inputTokens: 0, outputTokens: 0, configured: false })),
+    });
+    expect(f.nativeElement.textContent).toContain('「Claude API キー」欄');
+    expect(f.nativeElement.textContent).not.toContain('ANTHROPIC_API_KEY');
   });
 
   it('points admins to the shared key form when the secret is empty', () => {
@@ -476,7 +516,7 @@ describe('SettingsPage', () => {
       expect(lines(exhausted)).toEqual([]);
       TestBed.resetTestingModule();
       const unconfigured = section({ ...hidden, configured: false, daily });
-      expect(unconfigured.textContent).toContain('ANTHROPIC_API_KEY');
+      expect(unconfigured.textContent).toContain('キー設定と保存先');
       expect(unconfigured.querySelector('.own-daily')).toBeNull();
     });
   });
@@ -565,7 +605,7 @@ describe('SettingsPage', () => {
         of(credits({ configured: false, remainingTokens: 0 })),
       ),
     });
-    expect(f.nativeElement.textContent).toContain('ANTHROPIC_API_KEY');
+    expect(f.nativeElement.textContent).toContain('キー設定と保存先');
     expect(f.nativeElement.textContent).not.toContain(AI_EXHAUSTED_MEMBER_MESSAGE);
     expect(f.nativeElement.textContent).not.toContain(AI_CREDITS_EXHAUSTED_ADMIN);
   });
