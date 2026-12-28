@@ -17,7 +17,9 @@ DELETE /api/recurring-rules/{id}	handler.deleteRecurringRule
 DELETE /api/sprints/{id}	handler.deleteSprint
 DELETE /api/trash/{id}	handler.hardDeleteTrash
 DELETE /api/users/me/api-keys/{id}	handler.revokeMyAPIKey
+GET /api/ai/claude-key	handler.getClaudeKey
 GET /api/ai/credits	handler.getAICredits
+GET /api/ai/openai-key	handler.getOpenAIKey
 GET /api/ai/usage	handler.getAIUsage
 GET /api/archive	handler.listArchivedItems
 GET /api/auth/apple/callback	oauthLogin.callback
@@ -149,6 +151,7 @@ POST /api/users/me/github/start	oauthLogin.linkStart
 POST /api/users/me/google	handler.googleLink
 POST /api/users/me/x/start	oauthLogin.linkStart
 PUT /api/ai/chat-models	handler.putChatModels
+PUT /api/ai/claude-key	handler.putClaudeKey
 PUT /api/ai/credits	handler.putAICredits
 PUT /api/ai/openai-key	handler.putOpenAIKey
 PUT /api/backlog/order	handler.reorderBacklog

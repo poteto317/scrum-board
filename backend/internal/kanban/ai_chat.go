@@ -64,6 +64,7 @@ type AICreditsView struct {
 	// ChatModels are the models the project chat offers, the default first.
 	AvailableChatModels []AIChatModelView `json:"availableChatModels,omitempty"`
 	ChatModels          []AIChatModelView `json:"chatModels"`
+	CanSaveClaudeKey    bool              `json:"canSaveClaudeKey,omitempty"`
 	CanSaveOpenAIKey    bool              `json:"canSaveOpenAIKey,omitempty"`
 	// FormatConfigured reports whether proofreading and AI card creation can be used.
 	FormatConfigured bool `json:"formatConfigured"`

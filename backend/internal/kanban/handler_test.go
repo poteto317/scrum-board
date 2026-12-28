@@ -18,6 +18,7 @@ import (
 )
 
 type memoryRepo struct {
+	keyMu                sync.Mutex
 	accountLinkMu        sync.Mutex
 	googleSubjects       map[int64]string
 	githubIDs            map[int64]int64

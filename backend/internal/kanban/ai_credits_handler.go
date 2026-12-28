@@ -62,7 +62,7 @@ func (h handler) replyAICredits(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// configured matches GET /api/ai/usage (a chat is wired when a provider's API key is set).
-	h = h.withStoredOpenAI(r.Context())
+	h = h.withStoredClaude(r.Context()).withStoredOpenAI(r.Context())
 	view := BuildAICreditsView(u, h.aiChatConfigured())
 	actor, ok := requireUser(w, r)
 	if !ok {
@@ -71,6 +71,7 @@ func (h handler) replyAICredits(w http.ResponseWriter, r *http.Request) {
 	if actor.Role != RoleAdmin {
 		view = hideWorkspaceUsage(view)
 	} else {
+		view.CanSaveClaudeKey = h.claudeStore != nil
 		view.CanSaveOpenAIKey = h.openAIStore != nil
 	}
 	hidden, err := h.repo.HiddenChatModels(r.Context(), actor.ID)
@@ -133,6 +134,9 @@ func registerAICreditRoutes(mux routeRegistrar, h handler) {
 	mux.HandleFunc("GET /api/ai/usage", h.getAIUsage)
 	mux.HandleFunc("GET /api/ai/credits", h.getAICredits)
 	mux.HandleFunc("PUT /api/ai/chat-models", h.putChatModels)
+	mux.HandleFunc("GET /api/ai/openai-key", h.getOpenAIKey)
+	mux.HandleFunc("GET /api/ai/claude-key", h.getClaudeKey)
+	mux.HandleFunc("PUT /api/ai/claude-key", h.putClaudeKey)
 	mux.HandleFunc("PUT /api/ai/openai-key", h.putOpenAIKey)
 	mux.HandleFunc("PUT /api/ai/credits", h.putAICredits)
 }

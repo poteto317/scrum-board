@@ -2848,11 +2848,32 @@ paths:
       security:
       - cookieAuth: []
       - apiKeyAuth: []
-  /api/ai/openai-key:
+  /api/ai/claude-key:
+    get:
+      summary: 共有 Claude API キーの状態確認
+      operationId: get_api_ai_claude_key
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: 認証状態のみ返す。missing と invalid のときのみ登録可能。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    enum: [active, invalid, missing, unknown, disabled]
+        '401':
+          description: セッションが必要
+        '403':
+          description: 管理者以外
     put:
-      summary: 共有 OpenAI API キーの保存・差し替え
-      operationId: put_api_ai_openai_key
-      description: 同一オリジンから管理者セッションでのみ保存可能。秘密の値は返さず、接続確認や質問は行わない。
+      summary: 共有 Claude API キーの保存・差し替え
+      operationId: put_api_ai_claude_key
+      description: 同一オリジンから管理者セッションでのみ保存可能。秘密の値は返さず、推論せずモデル一覧で認証し、未登録または無効な場合だけ有効なキーを保存する。
       security:
       - cookieAuth: []
       requestBody:
@@ -2877,10 +2898,68 @@ paths:
           description: セッションが必要
         '403':
           description: 管理者以外または送信元不正
+        '409':
+          description: 有効なキーが登録済み
         '415':
           description: JSON 以外
         '503':
-          description: 保存先が未設定または保存に失敗
+          description: 状態を確認できない、保存先が未設定、または保存に失敗
+  /api/ai/openai-key:
+    get:
+      summary: 共有 OpenAI API キーの状態確認
+      operationId: get_api_ai_openai_key
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: 認証状態のみ返す。missing と invalid のときのみ登録可能。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    enum: [active, invalid, missing, unknown, disabled]
+        '401':
+          description: セッションが必要
+        '403':
+          description: 管理者以外
+    put:
+      summary: 共有 OpenAI API キーの保存・差し替え
+      operationId: put_api_ai_openai_key
+      description: 同一オリジンから管理者セッションでのみ保存可能。秘密の値は返さず、推論せずモデル一覧で認証し、未登録または無効な場合だけ有効なキーを保存する。
+      security:
+      - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [key]
+              additionalProperties: false
+              properties:
+                key:
+                  type: string
+                  writeOnly: true
+                  pattern: '^sk-[!-~]{7,1021}$'
+      responses:
+        '204':
+          description: 保存済み
+        '400':
+          description: 入力が不正
+        '401':
+          description: セッションが必要
+        '403':
+          description: 管理者以外または送信元不正
+        '409':
+          description: 有効なキーが登録済み
+        '415':
+          description: JSON 以外
+        '503':
+          description: 状態を確認できない、保存先が未設定、または保存に失敗
   /api/ai/chat-models:
     put:
       summary: 自分の「AIに聞く」に表示するモデルを指定する
@@ -7865,6 +7944,9 @@ components:
         configured:
           type: boolean
           description: チャットに使える AI の鍵（ANTHROPIC_API_KEY か OPENAI_API_KEY）が 1 つでもあるか
+        canSaveClaudeKey:
+          type: boolean
+          description: 管理者かつ Claude の保存先が設定済み。実際の保存可否はキーの状態で決まる。
         canSaveOpenAIKey:
           type: boolean
           description: 管理者かつサーバーが共有鍵の保存先を指定している場合のみ true

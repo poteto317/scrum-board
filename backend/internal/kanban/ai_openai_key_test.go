@@ -42,6 +42,7 @@ func TestStoredKeyReadOnlyWhenNeeded(t *testing.T) {
 	}
 }
 
+func (s *testKeyStore) ReadForUpdate(ctx context.Context) (string, error) { return s.Read(ctx) }
 func (s *testKeyStore) Save(_ context.Context, key string) error {
 	s.writes++
 	s.value = key
@@ -55,7 +56,7 @@ func TestOpenAIKeySettings(t *testing.T) {
 	store := &testKeyStore{}
 	repo := newToolFixture(t).repo
 	c := &fakeProjectChatter{fn: answers("ok", 1, 1)}
-	h := NewHandler(repo, WithProjectChatModels(claudeModel(c)), WithOpenAIKeyStore(store, func(k string) []ProjectChatModel {
+	h := NewHandler(repo, testKeyProbe, WithProjectChatModels(claudeModel(c)), WithOpenAIKeyStore(store, func(k string) []ProjectChatModel {
 		if k != key {
 			t.Fatal("unexpected key")
 		}
@@ -97,6 +98,10 @@ func TestOpenAIKeySettings(t *testing.T) {
 		t.Fatal("missing save")
 	}
 	check(true)
+	put(HandlerTestSessionID, origin, body, 409)
+	if store.writes != 1 {
+		t.Fatal("overwritten")
+	}
 	store.err = errors.New(key)
 	put(HandlerTestSessionID, origin, body, 503)
 	check(false)
