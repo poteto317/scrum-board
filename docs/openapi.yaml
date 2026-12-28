@@ -2848,6 +2848,39 @@ paths:
       security:
       - cookieAuth: []
       - apiKeyAuth: []
+  /api/ai/openai-key:
+    put:
+      summary: 共有 OpenAI API キーの保存・差し替え
+      operationId: put_api_ai_openai_key
+      description: 同一オリジンから管理者セッションでのみ保存可能。秘密の値は返さず、接続確認や質問は行わない。
+      security:
+      - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [key]
+              additionalProperties: false
+              properties:
+                key:
+                  type: string
+                  writeOnly: true
+                  pattern: '^sk-[!-~]{7,1021}$'
+      responses:
+        '204':
+          description: 保存済み
+        '400':
+          description: 入力が不正
+        '401':
+          description: セッションが必要
+        '403':
+          description: 管理者以外または送信元不正
+        '415':
+          description: JSON 以外
+        '503':
+          description: 保存先が未設定または保存に失敗
   /api/ai/credits:
     get:
       summary: AI 利用上限と残量（アプリ内トークン予算）
@@ -5362,6 +5395,9 @@ paths:
                   description: |
                     true なら読取ツール（search_items / get_item）を閲覧可能な全プロジェクトへ広げる。省略・false は URL プロジェクトのみ。
                     真偽値以外は 400。提案ツールの対象は常に URL プロジェクト。
+                model:
+                  description: provider と組で chatModels の候補を指定する。省略・null は提供元の先頭。モデルだけの指定、空文字、未登録の組は送信前に 400。
+                  type: [string, 'null']
                 provider:
                   description: |
                     答える AI。`GET /api/ai/credits` の `chatModels` にあるものを指定する。省略・null は、その先頭（Claude の鍵があれば Claude）。
@@ -7782,10 +7818,13 @@ components:
         configured:
           type: boolean
           description: チャットに使える AI の鍵（ANTHROPIC_API_KEY か OPENAI_API_KEY）が 1 つでもあるか
+        canSaveOpenAIKey:
+          type: boolean
+          description: 管理者かつサーバーが共有鍵の保存先を指定している場合のみ true
         chatModels:
           type: array
           description: |
-            `POST /api/projects/{id}/ai-chat` の `provider` に指定できるもの。先頭が、指定しないときに使うもの。
+            `POST /api/projects/{id}/ai-chat` の `provider` と `model` に指定できる組。先頭が、指定しないときに使うもの。
             鍵の無いものは入らない。1 つも無ければ空の配列。
           items:
             $ref: '#/components/schemas/AIChatModel'
