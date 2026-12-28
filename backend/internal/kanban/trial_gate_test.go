@@ -21,6 +21,7 @@ var trialAllowedRoutes = []string{
 	"POST /api/auth/logout-all",
 	"PUT /api/weekly-reports",
 	"GET /api/ai/credits",
+	"PUT /api/ai/chat-models",
 	"GET /api/command-template-defaults",
 	"GET /api/command-templates",
 	"GET /api/users",

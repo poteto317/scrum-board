@@ -2881,6 +2881,53 @@ paths:
           description: JSON 以外
         '503':
           description: 保存先が未設定または保存に失敗
+  /api/ai/chat-models:
+    put:
+      summary: 自分の「AIに聞く」に表示するモデルを指定する
+      operationId: put_api_ai_chat_models
+      description: ログインした本人の availableChatModels の各組を1回ずつ指定し、少なくとも1つを表示する。現在利用できない候補の非表示設定は保持する。
+      security:
+      - cookieAuth: []
+      - apiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expectedUserId, models]
+              additionalProperties: false
+              properties:
+                expectedUserId:
+                  type: integer
+                  format: int64
+                  description: 表示中の本人 ID。認証された利用者と異なる場合は保存しない。
+                models:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [provider, model, visible]
+                    additionalProperties: false
+                    properties:
+                      provider:
+                        type: string
+                        enum: [claude, openai]
+                      model:
+                        type: string
+                      visible:
+                        type: boolean
+      responses:
+        '204':
+          description: 保存済み
+        '400':
+          description: 重複・全解除・不正な指定
+        '401':
+          description: 未認証
+        '409':
+          description: 利用者または候補が異なるため再取得が必要
+        '415':
+          description: JSON 以外
   /api/ai/credits:
     get:
       summary: AI 利用上限と残量（アプリ内トークン予算）
@@ -5400,7 +5447,7 @@ paths:
                   type: [string, 'null']
                 provider:
                   description: |
-                    答える AI。`GET /api/ai/credits` の `chatModels` にあるものを指定する。省略・null は、その先頭（Claude の鍵があれば Claude）。
+                    答える AI。`GET /api/ai/credits` の `chatModels` にあるものを指定する。省略・null は、その先頭（Claude の表示候補があれば Claude）。
                     `openai` のときは、質問、会話のやりとり、画像、答えるために読んだアイテムの内容が OpenAI へ送られる。
                     ほかの値は 400（「provider は claude か openai を指定してください。」）。
                     1 日の件数とワークスペース・トークン上限は、どちらを選んでも同じものから減る。
@@ -7821,11 +7868,16 @@ components:
         canSaveOpenAIKey:
           type: boolean
           description: 管理者かつサーバーが共有鍵の保存先を指定している場合のみ true
+        availableChatModels:
+          type: array
+          description: 本人の設定用。非表示を含めた現在の全候補。候補がなければ省略する。
+          items:
+            $ref: '#/components/schemas/AIChatModel'
         chatModels:
           type: array
           description: |
             `POST /api/projects/{id}/ai-chat` の `provider` と `model` に指定できる組。先頭が、指定しないときに使うもの。
-            鍵の無いものは入らない。1 つも無ければ空の配列。
+            鍵がないものと本人が非表示にしたものは含まない。1 つも無ければ空の配列。
           items:
             $ref: '#/components/schemas/AIChatModel'
         formatConfigured:

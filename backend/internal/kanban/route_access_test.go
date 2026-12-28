@@ -88,6 +88,7 @@ var routeAccessTable = map[routeAccess][]string{
 		"POST /api/users/me/github/start",
 		"POST /api/users/me/google",
 		"POST /api/users/me/x/start",
+		"PUT /api/ai/chat-models",
 		"PUT /api/weekly-reports",
 	},
 	routeShared: {
