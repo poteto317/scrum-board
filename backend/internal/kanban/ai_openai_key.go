@@ -26,8 +26,9 @@ func (h handler) withStoredOpenAI(ctx context.Context) handler {
 	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
 	key, err := h.openAIStore.Read(ctx)
-	if err == nil && strings.TrimSpace(key) != "" {
-		for _, m := range h.openAIModels(strings.TrimSpace(key)) {
+	key = strings.TrimSpace(key)
+	if err == nil && validKeyFormat(AIProviderOpenAI, key) {
+		for _, m := range h.openAIModels(key) {
 			h.projectModels = h.projectModels.with(m)
 		}
 	}

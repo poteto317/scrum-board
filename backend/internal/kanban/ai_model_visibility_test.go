@@ -12,7 +12,7 @@ func TestChatModelVisibility(t *testing.T) {
 	repo := fixture.repo
 	c := &fakeProjectChatter{fn: answers("claude answer", 1, 1)}
 	o := &fakeProjectChatter{fn: answers("openai answer", 1, 1)}
-	store := &testKeyStore{value: "test"}
+	store := &testKeyStore{value: "sk-sample-only"}
 	h := NewHandler(repo, WithProjectChatModels(claudeModel(c)), WithOpenAIKeyStore(store, func(string) []ProjectChatModel { return []ProjectChatModel{openAIModel(o)} }))
 	const path = "/api/ai/chat-models"
 	const claude = `{"provider":"claude","model":"claude-test","visible":false}`
@@ -72,7 +72,7 @@ func TestChatModelVisibility(t *testing.T) {
 	if c.callCount() != 0 || o.callCount() != 1 {
 		t.Fatal("called hidden model")
 	}
-	store.value = "test"
+	store.value = "sk-sample-only"
 	put(strings.Replace(data, "false", "true", 1), 204)
 	check("member-session", 1, 2)
 	check(HandlerTestSessionID, 2, 2)
@@ -83,6 +83,6 @@ func TestChatModelVisibility(t *testing.T) {
 	put(strings.Replace(strings.Replace(data, "true", "false", 1), "false", "true", 1), 204)
 	store.value = ""
 	put(`{"expectedUserId":1,"models":[`+strings.Replace(claude, "false", "true", 1)+"]}", 204)
-	store.value = "test"
+	store.value = "sk-sample-only"
 	check(HandlerTestSessionID, 1, 2)
 }
