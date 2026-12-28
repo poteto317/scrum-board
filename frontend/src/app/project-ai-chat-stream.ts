@@ -21,6 +21,7 @@ export function buildProjectAIChatPostBody(
   crossProjectSearch = false,
   imageIds?: number[],
   provider?: AIProvider,
+  model?: string,
 ): Record<string, unknown> {
   return {
     message,
@@ -32,6 +33,7 @@ export function buildProjectAIChatPostBody(
       : {}),
     ...(imageIds != null && imageIds.length > 0 ? { imageIds } : {}),
     ...(provider ? { provider } : {}),
+    ...(provider && model ? { model } : {}),
   };
 }
 
