@@ -66,6 +66,9 @@ import { ignoreRepeatedKey, isRepeatedClick } from './repeated-press';
     </dialog>
   `,
   styles: `
+    #modal-platforms-project {
+      overflow-wrap: anywhere;
+    }
     fieldset {
       display: flex;
       flex-wrap: wrap;
