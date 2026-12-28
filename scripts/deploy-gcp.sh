@@ -111,6 +111,10 @@ fi
 ANTHROPIC_API_KEY_TRIMMED="$(printf '%s' "${ANTHROPIC_API_KEY:-}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
 MOUNT_ANTHROPIC=0
 if [[ -n "$ANTHROPIC_API_KEY_TRIMMED" ]]; then
+  if [[ -n "${ANTHROPIC_CHAT_SECRET:-}" ]]; then
+    echo "Choose either ANTHROPIC_CHAT_SECRET or ANTHROPIC_API_KEY" >&2
+    exit 1
+  fi
   MOUNT_ANTHROPIC=1
 fi
 
@@ -547,7 +551,7 @@ trap 'rm -f "$ENV_VARS_FILE" "$ENV_YAML_FILE" ${KEYS_STATE_FILE:+"$KEYS_STATE_FI
   if [[ "$MOUNT_X_LOGIN" -eq 1 ]]; then
     echo "X_LOGIN_CLIENT_ID: $(yaml_env_value "$X_LOGIN_CLIENT_ID_TRIMMED")"
   fi
-  for chat_var in OPENAI_CHAT_SECRET ANTHROPIC_CHAT_MODELS OPENAI_CHAT_MODELS ANTHROPIC_MODEL; do
+  for chat_var in ANTHROPIC_CHAT_SECRET OPENAI_CHAT_SECRET ANTHROPIC_CHAT_MODELS OPENAI_CHAT_MODELS ANTHROPIC_MODEL; do
     if [[ -n "${!chat_var:-}" ]]; then
       echo "$chat_var: $(yaml_env_value "${!chat_var}")"
     fi
@@ -682,7 +686,11 @@ echo "Secrets: ${SECRET_ID_DB_PASSWORD}, ${SECRET_ID_ADMIN_INITIAL_PASSWORD} (va
 if [[ "$MOUNT_ANTHROPIC" -eq 1 ]]; then
   echo "Anthropic secret: ${SECRET_ID_ANTHROPIC_API_KEY} (value not shown)"
 else
-  echo "Anthropic: not mounted (ANTHROPIC_API_KEY empty)"
+  if [[ -n "${ANTHROPIC_CHAT_SECRET:-}" ]]; then
+    echo "Anthropic: managed in settings"
+  else
+    echo "Anthropic: not mounted (ANTHROPIC_API_KEY empty)"
+  fi
 fi
 if [[ "$MOUNT_OPENAI" -eq 1 ]]; then
   echo "OpenAI: people can choose it in the project chat (model: ${OPENAI_MODEL_TRIMMED:-the default}); secret: ${SECRET_ID_OPENAI_API_KEY} (value not shown)"

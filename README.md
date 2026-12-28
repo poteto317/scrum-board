@@ -554,7 +554,7 @@ gcloud sql users create scrum \
 
 **添付の上限とメモリ:** 添付は画像・PDF が 1 ファイル 5MiB、動画（MP4・WebM・MOV）が 25MiB までです。動画は縮小せずサーバーのメモリに読み込むため、Cloud Run のメモリは `deploy-gcp.sh` で 1Gi にしています（同時 4 枠 × 25MiB の約 3 倍に nginx の一時ファイルを含めた見積もり）。nginx がためる本文は、最大で約 376MiB（2MiB × 80 件 + 27MiB × 8 件）です。アップロードの本体上限は nginx `client_max_body_size` 27m、Cloud Run の 1 リクエスト上限 32MiB 以内です。27m で受けるのは、添付と「AIに聞く」の画像・動画のアップロードの 2 つの経路だけで、ほかは 2m です。nginx はログインの確認より前に本文をためるので、この 2 つの経路は同時に 1 つの IP から 4 件、サーバー 1 台で 8 件までにしています。超えると 503 を返します。
 
-**秘密の正本は Secret Manager です。** `export` した `DB_PASSWORD` / `ADMIN_INITIAL_PASSWORD` / `SCHEDULER_JOB_TOKEN`（および任意の `ANTHROPIC_API_KEY`・`OPENAI_API_KEY`・`GITHUB_OAUTH_CLIENT_SECRET`・`APPLE_LOGIN_PRIVATE_KEY`・`X_LOGIN_CLIENT_SECRET`）はスクリプトが SM に載せる一時入力であり、Cloud Run の平文環境変数には残りません（`--set-secrets` + 平文の `--remove-env-vars`）。必須 3 秘密は **再デプロイでも毎回 require**（シード後もキーを残し、値はローテ可）。`ANTHROPIC_API_KEY` は **任意**: 非空なら SM（既定 `scrum-board-anthropic-api-key`）へ載せてマウントし、空なら `--set-secrets` から除外して既存マウントも外れ、Claude は使えません。`OPENAI_API_KEY` も同じで、非空なら SM（既定 `scrum-board-openai-api-key`）へ載せてマウントし、空なら外れます。`GITHUB_OAUTH_CLIENT_SECRET` も任意で、`GITHUB_OAUTH_CLIENT_ID` と両方あるときだけ SM（既定 `scrum-board-github-oauth-client-secret`）へ載せてマウントします。`APPLE_LOGIN_PRIVATE_KEY` も任意で、ほかの 3 つの `APPLE_LOGIN_*` とすべてあるときだけ SM（既定 `scrum-board-apple-login-private-key`）へ載せてマウントします。`X_LOGIN_CLIENT_SECRET` も任意で、`X_LOGIN_CLIENT_ID` と両方あるときだけ SM（既定 `scrum-board-x-login-client-secret`）へ載せてマウントします。
+**秘密の正本は Secret Manager です。** `export` した `DB_PASSWORD` / `ADMIN_INITIAL_PASSWORD` / `SCHEDULER_JOB_TOKEN`（および任意の `ANTHROPIC_API_KEY`・`OPENAI_API_KEY`・`GITHUB_OAUTH_CLIENT_SECRET`・`APPLE_LOGIN_PRIVATE_KEY`・`X_LOGIN_CLIENT_SECRET`）はスクリプトが SM に載せる一時入力であり、Cloud Run の平文環境変数には残りません（`--set-secrets` + 平文の `--remove-env-vars`）。必須 3 秘密は **再デプロイでも毎回 require**（シード後もキーを残し、値はローテ可）。`ANTHROPIC_API_KEY` は **任意**: 非空なら SM（既定 `scrum-board-anthropic-api-key`）へ載せてマウントし、空なら `--set-secrets` から除外して既存マウントも外れます。画面管理の参照を設定した場合はそちらを使います。`OPENAI_API_KEY` も同じで、非空なら SM（既定 `scrum-board-openai-api-key`）へ載せてマウントし、空なら外れます。画面管理の参照は別途指定してください。`GITHUB_OAUTH_CLIENT_SECRET` も任意で、`GITHUB_OAUTH_CLIENT_ID` と両方あるときだけ SM（既定 `scrum-board-github-oauth-client-secret`）へ載せてマウントします。`APPLE_LOGIN_PRIVATE_KEY` も任意で、ほかの 3 つの `APPLE_LOGIN_*` とすべてあるときだけ SM（既定 `scrum-board-apple-login-private-key`）へ載せてマウントします。`X_LOGIN_CLIENT_SECRET` も任意で、`X_LOGIN_CLIENT_ID` と両方あるときだけ SM（既定 `scrum-board-x-login-client-secret`）へ載せてマウントします。
 
 ```sh
 export GCP_PROJECT=YOUR_GCP_PROJECT_ID   # 必須。自分のプロジェクト ID に置き換える
@@ -800,12 +800,14 @@ WHERE a.provider = 'x' AND u.login_name = '<ログイン名>';
 
 **手順**
 
-**設定画面から鍵を保存する場合**
+**設定画面から Claude・OpenAI の鍵を保存する場合**
+
+管理者が「設定」で提供元ごとに共有キーを管理できます。通常のチャット、項目のチャット、校正、AI 起票が同じ Claude キーを使います。
 
 1. Google Cloud Secret Manager にこの用途だけの空のシークレットを作ります。実行サービスアカウントには、そのシークレットに限って Secret Manager Secret Accessor と Secret Manager Secret Version Adder を付与します。アプリは実行環境の認証情報を使います。
-2. `OPENAI_CHAT_SECRET=projects/PROJECT_ID/secrets/SECRET_ID` を指定し、`OPENAI_API_KEY` は外してデプロイします。バージョン番号や鍵の値は保存先に含めません。再デプロイのたびに保存先・既定モデル・追加モデルの設定を渡してください。
-3. 管理者として「設定」→「OpenAI API キー」に入力し「キーを保存」を押します。新しいバージョンとして保存し、鍵の値は再表示しません。保存処理はキーの有効性や契約を検証しません。「AIに聞く」を開き直すと新しい候補を確認できます。読み取り失敗時に環境変数の鍵へは切り替えません。
-4. 差し替えも同じ手順で行います。利用を確認したら旧バージョンを無効化し、旧キーを OpenAI 側で失効させてください。停止時はキーを失効させ、保存先と環境変数の鍵の両方を外します。
+2. Claude は `ANTHROPIC_CHAT_SECRET=projects/PROJECT_ID/secrets/SECRET_ID`、OpenAI は `OPENAI_CHAT_SECRET` に同形式の参照を指定します。両方を使う場合は同じプロジェクト表記で別々のシークレットを指定します。該当する `ANTHROPIC_API_KEY`、`OPENAI_API_KEY` のマウントを外してデプロイします。バージョン番号や鍵の値は保存先に含めません。再デプロイのたびに保存先・既定モデル・追加モデルの設定を渡してください。
+3. 管理者として「設定」の提供元別の欄で、未登録またはキー自体の失効・期限切れなどが確認された場合だけ「キーを保存」を押せます。公式のモデル一覧取得で現キーと新キーの認証を調べ、新キーが認証された場合だけバージョンを追加します。推論は行わず、モデル個別の利用可否や契約は判定しません。鍵の値は再表示しません。「AIに聞く」を開き直すと新しい候補を確認できます。読み取り失敗時に環境変数の鍵へは切り替えません。
+4. 有効なキーは上書きできません。状態が不明な場合（権限不足、利用制限、反映待ちなど）も保存できません。「状態を再確認」で読み直してください。停止時はキーを失効させ、保存先と環境変数の鍵の両方を外します。
 
 **環境変数で鍵を渡す場合**
 
