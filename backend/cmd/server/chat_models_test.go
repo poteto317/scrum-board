@@ -34,6 +34,19 @@ func TestExtraClaudeUsesConfiguredEndpoint(t *testing.T) {
 	}
 }
 
+func TestStoredKeyDisablesStaticOpenAIFallback(t *testing.T) {
+	env := getenvFrom(map[string]string{
+		"ANTHROPIC_API_KEY":  "fake-claude",
+		"OPENAI_API_KEY":     "fake-static",
+		"OPENAI_CHAT_SECRET": "projects/test/secrets/chat",
+		"OPENAI_CHAT_MODELS": "second",
+	})
+	models := projectChatModels(env, newChatter(env, 200), 200, nil)
+	if len(models) != 1 || models[0].Provider != kanban.AIProviderClaude {
+		t.Fatal("only Claude should be available without reading the shared key")
+	}
+}
+
 func TestAdditionalChatModels(t *testing.T) {
 	env := getenvFrom(map[string]string{"ANTHROPIC_API_KEY": "a", "OPENAI_API_KEY": "b", "ANTHROPIC_MODEL": "c1", "OPENAI_MODEL": "o1", "ANTHROPIC_CHAT_MODELS": "c2,c1,, c2", "OPENAI_CHAT_MODELS": " o2, o3, o1"})
 	var names []string
