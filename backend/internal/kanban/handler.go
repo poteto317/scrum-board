@@ -17,6 +17,8 @@ type handler struct {
 	formatter           ItemFormatter
 	chatter             ItemChatter
 	projectModels       projectChatModels
+	openAIStore         OpenAIKeyStore
+	openAIModels        func(string) []ProjectChatModel
 	projectChats        *inFlight[int64]
 	slots               chan struct{}
 	publicOrigin        string

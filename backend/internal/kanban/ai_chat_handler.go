@@ -232,7 +232,7 @@ func (h handler) getAIUsage(w http.ResponseWriter, r *http.Request) {
 		"requestCount": u.RequestCount,
 		"inputTokens":  u.InputTokens,
 		"outputTokens": u.OutputTokens,
-		"configured":   h.aiChatConfigured(),
+		"configured":   h.aiChatConfigured() || h.withStoredOpenAI(r.Context()).aiChatConfigured(),
 	})
 }
 
