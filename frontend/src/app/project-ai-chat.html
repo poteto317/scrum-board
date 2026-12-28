@@ -316,7 +316,7 @@
                   name="createTodo"
                   [checked]="todoMode()"
                   [disabled]="todoLocked()"
-                  (change)="todoMode.set(todo.checked)"
+                  (change)="setTodoMode(todo.checked)"
                   (paste)="todoMode() ? onComposePaste($event, true) : undefined"
                 />
                 Todoアイテムの作成

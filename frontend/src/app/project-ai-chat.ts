@@ -1369,4 +1369,10 @@ export class ProjectAiChat implements OnChanges {
     this.crossProjectSearch.set(on);
     writeCrossProjectSearch(on);
   }
+
+  /** Todo の作成は AI に聞かないので、横断検索は使えない。チェックを残さず外す（#442） */
+  setTodoMode(on: boolean) {
+    this.todoMode.set(on);
+    if (on) this.setCrossProjectSearch(false);
+  }
 }
