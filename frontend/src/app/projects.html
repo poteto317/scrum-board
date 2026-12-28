@@ -24,7 +24,8 @@
   @if (!trial.active()) {
     <app-received-invitations (emptied)="heading.focus()" />
   }
-  @if (projectSession.error()) {
+  <!-- the platform dialog shows the error itself; two alerts would be read twice -->
+  @if (projectSession.error() && !platformsProject()) {
     <div class="state-panel" role="alert">{{ projectSession.error() }}</div>
   }
 
@@ -96,6 +97,13 @@
               </div>
             </div>
           </div>
+          @if (project.platforms?.length) {
+            <ul class="project-platform-labels" [attr.aria-label]="project.name + ' の対象環境'">
+              @for (name of project.platforms; track name) {
+                <li>{{ name }}</li>
+              }
+            </ul>
+          }
           <div class="project-actions">
             <button
               type="button"
@@ -131,6 +139,18 @@
               [attr.aria-label]="project.name + ' の技術情報'"
               >技術情報</a
             >
+            @if (project.canManage) {
+              <button
+                type="button"
+                class="secondary"
+                [attr.aria-label]="project.name + ' の対象環境を設定'"
+                [attr.aria-disabled]="pageBusy() ? true : null"
+                (click)="openPlatforms(project, $event)"
+                (keydown)="ignoreRepeatedKey($event)"
+              >
+                対象環境
+              </button>
+            }
             <button
               type="button"
               class="secondary"
@@ -152,13 +172,6 @@
               </button>
             }
           </div>
-          @if (project.canManage) {
-            <app-project-platforms
-              [project]="project"
-              [busy]="pageBusy()"
-              (notice)="notice.set($event)"
-            />
-          }
           @if (membersOf() === project.id) {
             <app-project-members [project]="project" (left)="onLeft(project); heading.focus()" />
           }
@@ -221,4 +234,13 @@
       </form>
     </section>
   </dialog>
+}
+
+@if (platformsProject(); as target) {
+  <app-project-platforms
+    [project]="target"
+    [busy]="pageBusy()"
+    (notice)="notice.set($event)"
+    (closed)="closePlatforms()"
+  />
 }

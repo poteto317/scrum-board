@@ -6,10 +6,12 @@ import {
   moveItemInArray,
 } from '@angular/cdk/drag-drop';
 import {
+  afterNextRender,
   Component,
   computed,
   effect,
   inject,
+  Injector,
   signal,
   ChangeDetectionStrategy,
 } from '@angular/core';
@@ -65,10 +67,20 @@ export class ProjectsPage {
   /** The project whose members are shown. One at a time keeps the list readable. */
   readonly membersOf = signal<number | null>(null);
 
+  /** The project whose platform dialog is open. */
+  readonly platformsOf = signal<number | null>(null);
+  readonly platformsProject = computed(
+    () => this.list().find((p) => p.id === this.platformsOf() && p.canManage) ?? null,
+  );
+
   /** The result of an action that no other part of the page shows. */
   readonly notice = signal('');
 
   constructor() {
+    // The dialog is gone with its project. Forget it, so that it does not reopen by itself.
+    effect(() => {
+      if (this.platformsOf() !== null && !this.platformsProject()) this.platformsOf.set(null);
+    });
     effect((onCleanup) => {
       if (!this.notice()) return;
       const timer = setTimeout(() => this.notice.set(''), COPY_FEEDBACK_CLEAR_MS);
@@ -89,6 +101,23 @@ export class ProjectsPage {
   readonly pageBusy = computed(
     () => this.projectSession.switching() || this.projectSession.mutating() || this.saving(),
   );
+
+  private platformsOpener: HTMLElement | null = null;
+  private readonly injector = inject(Injector);
+
+  openPlatforms(project: Project, event: Event) {
+    if (this.pageBusy()) return;
+    this.platformsOpener = event.currentTarget as HTMLElement;
+    this.notice.set('');
+    this.projectSession.error.set('');
+    this.platformsOf.set(project.id);
+  }
+
+  /** The dialog is removed from the page before it closes, so the browser cannot restore focus. */
+  closePlatforms() {
+    this.platformsOf.set(null);
+    afterNextRender(() => this.platformsOpener?.focus(), { injector: this.injector });
+  }
 
   openAdd() {
     if (this.modalOpen() || this.pageBusy()) {
@@ -196,7 +225,7 @@ export class ProjectsPage {
     if (!event.repeat) this.saveRepositoryUrl(project);
   }
 
-  /** The save button keeps the focus while saving, so a held key would save again and again. */
+  /** A held key would press the next button: a save that keeps the focus, or one in a new dialog. */
   protected readonly ignoreRepeatedKey = ignoreRepeatedKey;
 
   saveRepositoryUrl(project: Project) {

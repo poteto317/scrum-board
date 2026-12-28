@@ -51,6 +51,25 @@
   color: var(--muted);
   font-size: 0.85rem;
 }
+/* 名前の下の段。ハンドル幅 + 行の gap の分を空けて、左端をそろえる */
+.project-platform-labels {
+  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 5px;
+  margin: 0;
+  padding: 0 0 0 calc(1.5rem + 0.75rem);
+  list-style: none;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+}
+.project-platform-labels li {
+  padding: 0 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 12%, var(--paper));
+}
 .project-repo-field {
   flex: 1 1 100%;
   display: flex;
@@ -75,7 +94,8 @@
   border-radius: 6px;
   background: var(--paper);
 }
-.project-repo-row button[aria-disabled='true'] {
+.project-repo-row button[aria-disabled='true'],
+.project-actions button[aria-disabled='true'] {
   cursor: wait;
   opacity: 0.55;
 }
