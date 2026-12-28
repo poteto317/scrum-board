@@ -294,6 +294,9 @@ func (h handler) admitProjectChat(w http.ResponseWriter, r *http.Request, userID
 		fail(w, err)
 		return nil, false
 	}
+	if provider != AIProviderOpenAI {
+		h = h.withStoredClaude(r.Context())
+	}
 	visible := h.projectModels.visible(hidden)
 	if provider == AIProviderOpenAI || (provider == "" && len(visible) == 0) {
 		visible = h.withStoredOpenAI(r.Context()).projectModels.visible(hidden)

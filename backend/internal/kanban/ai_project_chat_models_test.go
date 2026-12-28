@@ -11,8 +11,8 @@ import (
 )
 
 const (
-	msgNoProjectChatKey = "AIチャットが設定されていません。サーバーにANTHROPIC_API_KEYかOPENAI_API_KEYを設定してください。"
-	msgNoItemChatKey    = "AIチャットが設定されていません。サーバーにANTHROPIC_API_KEYを設定してください。"
+	msgNoProjectChatKey = "AIチャットが設定されていません。管理者にClaudeまたはOpenAIのキー設定と保存先の確認を依頼してください。"
+	msgNoItemChatKey    = "AIチャットが設定されていません。管理者にClaudeのキー設定と保存先の確認を依頼してください。"
 	msgNoSuchProvider   = "選んだAIは設定されていません。"
 )
 

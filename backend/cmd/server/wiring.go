@@ -123,10 +123,29 @@ func buildHandler(repo kanban.Repository, getenv func(string) string, opts ...op
 	handlerOpts = append(handlerOpts, kanban.WithGitHubLogin(getenv("GITHUB_OAUTH_CLIENT_ID"), getenv("GITHUB_OAUTH_CLIENT_SECRET")))
 	handlerOpts = append(handlerOpts, kanban.WithAppleLogin(kanban.ParseAppleLoginConfig(getenv)))
 	handlerOpts = append(handlerOpts, kanban.WithXLogin(getenv("X_LOGIN_CLIENT_ID"), getenv("X_LOGIN_CLIENT_SECRET")))
-	if formatter := newFormatter(getenv, opts...); formatter != nil {
+	if path := strings.TrimSpace(getenv("ANTHROPIC_CHAT_SECRET")); path != "" {
+		handlerOpts = append(handlerOpts, kanban.WithClaudeKeyStore(chatSecret{path: path}, func(key string) (kanban.ItemFormatter, kanban.ItemChatter, []kanban.ProjectChatModel) {
+			read := func(name string) string {
+				switch name {
+				case "ANTHROPIC_API_KEY":
+					return key
+				case "OPENAI_API_KEY":
+					return ""
+				}
+				return getenv(name)
+			}
+			max := int64(limits.ChatMaxOutputTokens)
+			chatter := newChatter(read, max, opts...)
+			return newFormatter(read, opts...), chatter, projectChatModels(read, chatter, max, opts)
+		}))
+	}
+	if formatter := newFormatter(getenv, opts...); formatter != nil && strings.TrimSpace(getenv("ANTHROPIC_CHAT_SECRET")) == "" {
 		handlerOpts = append(handlerOpts, kanban.WithItemFormatter(formatter))
 	}
 	chatter := newChatter(getenv, int64(limits.ChatMaxOutputTokens), opts...)
+	if strings.TrimSpace(getenv("ANTHROPIC_CHAT_SECRET")) != "" {
+		chatter = nil
+	}
 	if chatter != nil {
 		handlerOpts = append(handlerOpts, kanban.WithAIChat(chatter))
 	}
