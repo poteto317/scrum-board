@@ -864,6 +864,10 @@ export class ProjectAiChat implements OnChanges {
       if (!this.todoLocked()) this.createTodo(draft.text);
       return;
     }
+    if (this.credits()?.chatModels?.length === 0) {
+      this.error.set('現在選べるモデルがありません。管理者に設定を確認してください。');
+      return;
+    }
     const target = this.resolveSendTarget();
     if (!target.ok) {
       this.error.set(target.error);
