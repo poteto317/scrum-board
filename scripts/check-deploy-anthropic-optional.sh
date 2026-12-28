@@ -224,11 +224,12 @@ DB_USER=; DB_NAME=; DB_SOCKET=; PUBLIC_ORIGIN=; AUTH_USER=; ATTACHMENT_GCS_BUCKE
 $yaml_fn
 $env_block
 ")" || { echo "error: the OpenAI block of deploy-gcp.sh fails ($*)" >&2; exit 1; }
-  got="$(grep '^OPENAI' <<<"$got" || true)"
+  got="$(grep -E '^(OPENAI|ANTHROPIC_CHAT_SECRET:)' <<<"$got" || true)"
   [[ "$got" == "$want" ]] || { echo "error: OpenAI ($*) passes '$got', want '$want'" >&2; exit 1; }
 }
 check_openai ''
 check_openai '' OPENAI_API_KEY='  ' OPENAI_MODEL=m
+check_openai 'ANTHROPIC_CHAT_SECRET: "projects/example/secrets/claude"' ANTHROPIC_CHAT_SECRET=projects/example/secrets/claude
 check_openai $'OPENAI_CHAT_SECRET: "projects/example/secrets/chat"\nOPENAI_CHAT_MODELS: "one,two"\nOPENAI_MODEL: "first"' OPENAI_CHAT_SECRET=projects/example/secrets/chat OPENAI_CHAT_MODELS=one,two OPENAI_MODEL=first
 check_openai 'OPENAI secret OPENAI_API_KEY=id=k' OPENAI_API_KEY=$' k\n' OPENAI_MODEL=' '
 check_openai $'OPENAI secret OPENAI_API_KEY=id=k\nOPENAI_MODEL: "m"' OPENAI_API_KEY=k OPENAI_MODEL=$' m\n'
