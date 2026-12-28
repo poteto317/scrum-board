@@ -16,6 +16,7 @@ const usersDDL = `CREATE TABLE IF NOT EXISTS users (
   disabled TINYINT(1) NOT NULL DEFAULT 0,
   password_changed_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   firebase_uid VARCHAR(128) NULL,
+  hidden_chat_models JSON NULL,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
   UNIQUE KEY uq_users_login_name (login_name),
@@ -62,6 +63,9 @@ const sessionsDDL = `CREATE TABLE IF NOT EXISTS sessions (
 func (r MySQLRepository) InitializeUsers(ctx context.Context) error {
 	if _, err := r.DB.ExecContext(ctx, usersDDL); err != nil {
 		return fmt.Errorf("create users: %w", err)
+	}
+	if _, err := r.addColumnIfMissing(ctx, "users", "hidden_chat_models", "ALTER TABLE users ADD COLUMN hidden_chat_models JSON NULL"); err != nil {
+		return err
 	}
 	if _, err := r.DB.ExecContext(ctx, googleAccountsDDL); err != nil {
 		return fmt.Errorf("create user_google_accounts: %w", err)

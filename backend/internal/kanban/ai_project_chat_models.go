@@ -64,6 +64,20 @@ func (list projectChatModels) choose(provider string, name *string) (ProjectChat
 	return list[i], true
 }
 
+// ChatModelID identifies the same model in preferences and in the provider catalog.
+type ChatModelID struct {
+	Provider string `json:"provider"`
+	Model    string `json:"model"`
+}
+
+func (list projectChatModels) ids() []ChatModelID {
+	out := make([]ChatModelID, 0, len(list))
+	for _, m := range list {
+		out = append(out, ChatModelID{Provider: m.Provider, Model: m.Model})
+	}
+	return out
+}
+
 // AIChatModelView is one entry of chatModels in GET /api/ai/credits.
 type AIChatModelView struct {
 	Provider string `json:"provider"`

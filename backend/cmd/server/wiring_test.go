@@ -146,6 +146,10 @@ func (r *smallRepo) LatestProjectAIConversation(context.Context, int64, int64) (
 	return nil, nil
 }
 
+func (r *smallRepo) HiddenChatModels(context.Context, int64) ([]kanban.ChatModelID, error) {
+	return nil, nil
+}
+
 func (r *smallRepo) GetAIUsage(context.Context) (kanban.AIUsage, error) {
 	return kanban.AIUsage{}, nil
 }
