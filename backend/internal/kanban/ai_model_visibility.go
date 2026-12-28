@@ -44,7 +44,7 @@ func (h handler) putChatModels(w http.ResponseWriter, r *http.Request) {
 		invalid(w, "表示するモデルを選んでください。")
 		return
 	}
-	available := h.withStoredOpenAI(r.Context()).projectModels.ids()
+	available := h.withStoredClaude(r.Context()).withStoredOpenAI(r.Context()).projectModels.ids()
 	hidden, err := validateChatModels(available, body.Models)
 	if errors.Is(err, errChatModelsChanged) {
 		reply(w, http.StatusConflict, map[string]string{"message": err.Error()})

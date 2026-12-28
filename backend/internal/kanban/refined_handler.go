@@ -107,8 +107,9 @@ func (h handler) formatItemDraft(w http.ResponseWriter, r *http.Request, create 
 		invalid(w, problem)
 		return
 	}
+	h = h.withStoredClaude(r.Context())
 	if h.formatter == nil {
-		refinedError(w, http.StatusServiceUnavailable, "ai_not_configured", "AI整形が設定されていません。サーバーにANTHROPIC_API_KEYを設定してください。")
+		refinedError(w, http.StatusServiceUnavailable, "ai_not_configured", "AI整形が設定されていません。管理者にClaudeのキー設定と保存先の確認を依頼してください。")
 		return
 	}
 	if h.rejectIfAICreditLimitReached(w, r, refinedError) {

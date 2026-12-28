@@ -35,7 +35,7 @@ func aiChatInvalidMessage(w http.ResponseWriter, messageMax int) {
 
 // aiChatNotConfigured answers an item chat without an API key (503): it is Claude only.
 func aiChatNotConfigured(w http.ResponseWriter) {
-	aiChatError(w, http.StatusServiceUnavailable, "ai_not_configured", "AIチャットが設定されていません。サーバーにANTHROPIC_API_KEYを設定してください。")
+	aiChatError(w, http.StatusServiceUnavailable, "ai_not_configured", "AIチャットが設定されていません。管理者にClaudeのキー設定と保存先の確認を依頼してください。")
 }
 
 // aiChatBusy answers 429 ai_busy.
@@ -137,6 +137,7 @@ func (h handler) postAIChat(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	h = h.withStoredClaude(r.Context())
 	if h.chatter == nil {
 		aiChatNotConfigured(w)
 		return
@@ -232,7 +233,7 @@ func (h handler) getAIUsage(w http.ResponseWriter, r *http.Request) {
 		"requestCount": u.RequestCount,
 		"inputTokens":  u.InputTokens,
 		"outputTokens": u.OutputTokens,
-		"configured":   h.aiChatConfigured() || h.withStoredOpenAI(r.Context()).aiChatConfigured(),
+		"configured":   h.aiChatConfigured() || h.withStoredClaude(r.Context()).withStoredOpenAI(r.Context()).aiChatConfigured(),
 	})
 }
 

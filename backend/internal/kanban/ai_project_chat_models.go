@@ -107,7 +107,7 @@ func (h handler) aiChatConfigured() bool { return h.chatter != nil || len(h.proj
 
 // projectChatNotConfigured answers a project chat without any API key (503).
 func projectChatNotConfigured(w http.ResponseWriter) {
-	aiChatError(w, http.StatusServiceUnavailable, "ai_not_configured", "AIチャットが設定されていません。サーバーにANTHROPIC_API_KEYかOPENAI_API_KEYを設定してください。")
+	aiChatError(w, http.StatusServiceUnavailable, "ai_not_configured", "AIチャットが設定されていません。管理者にClaudeまたはOpenAIのキー設定と保存先の確認を依頼してください。")
 }
 
 // projectChatProviderNotConfigured answers a project chat that names a provider without a key
