@@ -118,6 +118,10 @@ OPENAI_API_KEY_TRIMMED="$(printf '%s' "${OPENAI_API_KEY:-}" | sed 's/^[[:space:]
 OPENAI_MODEL_TRIMMED="$(printf '%s' "${OPENAI_MODEL:-}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
 MOUNT_OPENAI=0
 if [[ -n "$OPENAI_API_KEY_TRIMMED" ]]; then
+  if [[ -n "${OPENAI_CHAT_SECRET:-}" ]]; then
+    echo "Choose either OPENAI_CHAT_SECRET or OPENAI_API_KEY" >&2
+    exit 1
+  fi
   MOUNT_OPENAI=1
 fi
 
@@ -543,7 +547,12 @@ trap 'rm -f "$ENV_VARS_FILE" "$ENV_YAML_FILE" ${KEYS_STATE_FILE:+"$KEYS_STATE_FI
   if [[ "$MOUNT_X_LOGIN" -eq 1 ]]; then
     echo "X_LOGIN_CLIENT_ID: $(yaml_env_value "$X_LOGIN_CLIENT_ID_TRIMMED")"
   fi
-  if [[ "$MOUNT_OPENAI" -eq 1 && -n "$OPENAI_MODEL_TRIMMED" ]]; then
+  for chat_var in OPENAI_CHAT_SECRET ANTHROPIC_CHAT_MODELS OPENAI_CHAT_MODELS ANTHROPIC_MODEL; do
+    if [[ -n "${!chat_var:-}" ]]; then
+      echo "$chat_var: $(yaml_env_value "${!chat_var}")"
+    fi
+  done
+  if [[ ( "$MOUNT_OPENAI" -eq 1 || -n "${OPENAI_CHAT_SECRET:-}" ) && -n "$OPENAI_MODEL_TRIMMED" ]]; then
     echo "OPENAI_MODEL: $(yaml_env_value "$OPENAI_MODEL_TRIMMED")"
   fi
   if [[ -n "${AI_CHAT_DAILY_LIMIT:-}" ]]; then
@@ -678,7 +687,11 @@ fi
 if [[ "$MOUNT_OPENAI" -eq 1 ]]; then
   echo "OpenAI: people can choose it in the project chat (model: ${OPENAI_MODEL_TRIMMED:-the default}); secret: ${SECRET_ID_OPENAI_API_KEY} (value not shown)"
 else
-  echo "OpenAI: not mounted (OPENAI_API_KEY empty)"
+  if [[ -n "${OPENAI_CHAT_SECRET:-}" ]]; then
+    echo "OpenAI: key managed from settings"
+  else
+    echo "OpenAI: not mounted (OPENAI_API_KEY empty)"
+  fi
 fi
 echo ""
 echo "Smoke:"
