@@ -11,6 +11,7 @@ import { ProjectPlatforms } from './project-platforms';
 import { Project } from './models';
 import { ProjectSession } from './project-session';
 import { ProjectsPage } from './projects';
+import { componentCss } from './test/component-css';
 import { stubDialog } from './test/dialog-stub';
 
 const projects = [
@@ -165,8 +166,10 @@ describe('ProjectsPage', () => {
       f.detectChanges();
     };
     const dialogEvent = (f: Page, type: 'cancel' | 'close') => {
-      editor(f)!.querySelector('dialog')!.dispatchEvent(new Event(type, { cancelable: true }));
+      const event = new Event(type, { cancelable: true });
+      editor(f)!.querySelector('dialog')!.dispatchEvent(event);
       f.detectChanges();
+      return event;
     };
     const labels = (f: Page) =>
       [...host(f).querySelectorAll('ul.project-platform-labels')].map((ul) => [
@@ -219,6 +222,13 @@ describe('ProjectsPage', () => {
       expect(host(f).textContent).toContain('「メイン」の対象環境を保存しました。');
     });
 
+    it('長いプロジェクト名は、ダイアログの中で折り返す', () => {
+      const { f } = platforms();
+      press(f, opener(f)!);
+      const name = editor(f)!.querySelector('#modal-platforms-project')!;
+      expect(componentCss(name)('#modal-platforms-project', 'overflow-wrap')).toBe('anywhere');
+    });
+
     it('保存値と同じ選択では、何も送らずに閉じる', () => {
       const patch = echo();
       const { f } = platforms({ patchProject: patch }, ['Mac', 'iOS']);
@@ -261,7 +271,8 @@ describe('ProjectsPage', () => {
       expect(saveButton(f).disabled).toBe(false);
       expect(closeButton(f).disabled).toBe(true);
       expect(box(f, 'Web').matches(':disabled')).toBe(true);
-      dialogEvent(f, 'cancel');
+      // ブラウザー既定の「閉じる」も止める
+      expect(dialogEvent(f, 'cancel').defaultPrevented).toBe(true);
       expect(editor(f)).not.toBeNull();
       pending.error({ error: { message: '更新できません' } });
       f.detectChanges();
