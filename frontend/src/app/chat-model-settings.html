@@ -1,0 +1,29 @@
+@if (models().length) {
+  <details>
+    <summary>「AIに聞く」に表示するモデル <span>{{ count() }} / {{ models().length }} 件</span></summary>
+    <p>チェックしたモデルだけを表示します。変更は自分のアカウントだけに反映されます。</p>
+    @for (group of groups(); track group.name) {
+      <fieldset [disabled]="saving()">
+        <legend>{{ group.name }}</legend>
+        <div class="actions">
+          <button type="button" class="secondary" (click)="setVisible(group.items, true)">全選択</button>
+          <button type="button" class="secondary" (click)="setVisible(group.items, false)">全解除</button>
+        </div>
+        <div class="models">
+          @for (m of group.items; track m.model) {
+            <label>
+              <input type="checkbox" [checked]="m.visible" (change)="setVisible([m], box.checked)" #box />
+              {{ m.model || group.name }}
+            </label>
+          }
+        </div>
+      </fieldset>
+    }
+    @if (!count()) { <p role="alert">モデルを1つ以上選んでください。</p> }
+    @if (error()) { <p role="alert">{{ error() }}</p> }
+    <button type="button" class="primary" [disabled]="saving() || !count() || !changed()" (click)="save()">
+      {{ saving() ? '保存中…' : '表示モデルを保存' }}
+    </button>
+    @if (success()) { <span role="status">保存しました</span> }
+  </details>
+}

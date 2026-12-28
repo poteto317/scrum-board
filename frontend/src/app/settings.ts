@@ -39,9 +39,12 @@ import {
 import { createApiKeysSettings } from './api-keys-settings';
 import { Trial } from './trial';
 
+import type { AIChatModel } from './api-ai';
+import { ChatModelSettings } from './chat-model-settings';
+
 @Component({
   selector: 'app-settings',
-  imports: [OpenAIKeySettings, GoogleButton, OAuthLink, RouterLink, NgTemplateOutlet],
+  imports: [ChatModelSettings, OpenAIKeySettings, GoogleButton, OAuthLink, RouterLink, NgTemplateOutlet],
   templateUrl: './settings.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './settings.css',
@@ -183,12 +186,20 @@ export class SettingsPage implements OnInit {
       });
   }
 
+  chatModelsSaved(chatModels: AIChatModel[]) {
+    this.credits.update((c) => c && { ...c, chatModels });
+    this.reloadCredits({ keepDraft: true });
+  }
+
   openAIKeySaved() {
     this.reloadCredits({ keepDraft: true });
     this.reloadUsage();
   }
 
-  readonly hasOpenAI = computed(() => this.credits()?.chatModels?.some((m) => m.provider === 'openai'));
+  readonly hasOpenAI = computed(() => {
+    const credits = this.credits();
+    return (credits?.availableChatModels ?? credits?.chatModels)?.some((m) => m.provider === 'openai');
+  });
 
   reloadCredits({ keepDraft = false } = {}) {
     const generation = ++this.creditsGeneration;
@@ -246,6 +257,7 @@ export class SettingsPage implements OnInit {
     }
 
     const generation = ++this.saveGeneration;
+    const creditsGeneration = this.creditsGeneration;
     this.saving.set(true);
     this.api
       .putAICredits(body)
@@ -253,7 +265,12 @@ export class SettingsPage implements OnInit {
       .subscribe({
         next: (res) => {
           if (generation !== this.saveGeneration) return;
-          this.credits.set(res);
+          // A key or model save may have refreshed the catalog while the limit was saving.
+          if (creditsGeneration === this.creditsGeneration) {
+            this.credits.set(res);
+          } else {
+            this.reloadCredits({ keepDraft: true });
+          }
           this.syncDraft(res);
           this.saveError.set('');
           this.saving.set(false);

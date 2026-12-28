@@ -43,6 +43,7 @@ function credits(partial: Partial<AICredits> = {}): AICredits {
 function setup(opts: {
   isAdmin?: boolean;
   getAIUsage?: ReturnType<typeof vi.fn>;
+  saveChatModels?: ReturnType<typeof vi.fn>;
   saveOpenAIKey?: ReturnType<typeof vi.fn>;
   getAICredits?: ReturnType<typeof vi.fn>;
   putAICredits?: ReturnType<typeof vi.fn>;
@@ -111,6 +112,7 @@ function setup(opts: {
           getAIUsage,
           getAICredits,
           putAICredits,
+          saveChatModels: opts.saveChatModels,
           saveOpenAIKey: opts.saveOpenAIKey,
           changePassword,
           boardMeta,
@@ -139,6 +141,92 @@ function setup(opts: {
 }
 
 describe('SettingsPage', () => {
+  const models = [{ provider: 'claude' as const, model: 'c1' }, { provider: 'openai' as const, model: 'o1' }];
+  const catalog = () => ({ ...credits(), availableChatModels: models, chatModels: models.slice(0, 1) });
+
+  it('lets a member save a personal selection without exposing the shared key form', () => {
+    const save = vi.fn(() => of(undefined));
+    const { f } = setup({ saveChatModels: save, getAICredits: vi.fn(() => of(catalog())) });
+    expect(f.nativeElement.querySelector('#openai-key')).toBeNull();
+    const panel = f.nativeElement.querySelector('app-chat-model-settings');
+    panel.querySelectorAll('input')[1].click();
+    f.detectChanges();
+    panel.querySelector('.primary').click();
+    expect(save).toHaveBeenCalledExactlyOnceWith(1, models.map((m) => ({ ...m, visible: true })));
+  });
+
+  it('restores hidden models, keeps drafts across credits reloads and prevents duplicate saves', () => {
+    const pending = new Subject<void>();
+    const save = vi.fn(() => pending);
+    const get = vi.fn(() => of(catalog()));
+    const { f } = setup({ isAdmin: true, saveChatModels: save, getAICredits: get });
+    const panel = f.nativeElement.querySelector('app-chat-model-settings');
+    expect(f.nativeElement.textContent).toContain('設定済み');
+    const boxes = () => Array.from(panel.querySelectorAll('input')) as HTMLInputElement[];
+    expect(boxes().map((b) => b.checked)).toEqual([true, false]);
+    boxes()[0].click();
+    f.detectChanges();
+    const submit = panel.querySelector('.primary');
+    expect(submit.disabled).toBe(true);
+    boxes()[1].click();
+    f.componentInstance.draftLimit.set('5900');
+    f.componentInstance.openAIKeySaved();
+    f.detectChanges();
+    expect(boxes().map((b) => b.checked)).toEqual([false, true]);
+    submit.click();
+    submit.click();
+    expect(save).toHaveBeenCalledExactlyOnceWith(1, models.map((m,i) => ({ ...m, visible: i === 1 })));
+    get.mockReturnValue(of({ ...catalog(), chatModels: models.slice(1) }));
+    pending.next();
+    f.detectChanges();
+    expect(f.componentInstance.draftLimit()).toBe('5900');
+    expect(panel.textContent).toContain('保存しました');
+    expect(boxes().map((b) => b.checked)).toEqual([false, true]);
+  });
+
+  it('keeps the saved selection if reload fails and accepts later changes from another tab', () => {
+    const get = vi.fn().mockReturnValueOnce(of(catalog())).mockReturnValueOnce(throwError(() => new Error('offline')))
+      .mockReturnValue(of(catalog()));
+    const { f } = setup({ saveChatModels: vi.fn(() => of(undefined)), getAICredits: get });
+    const panel = f.nativeElement.querySelector('app-chat-model-settings');
+    panel.querySelectorAll('input')[1].click();
+    f.detectChanges();
+    panel.querySelector('.primary').click();
+    f.detectChanges();
+    expect(panel.querySelectorAll('input')[1].checked).toBe(true);
+    expect(panel.querySelector('.primary').disabled).toBe(true);
+    f.componentInstance.reloadCredits();
+    f.detectChanges();
+    expect(panel.querySelectorAll('input')[1].checked).toBe(false);
+  });
+
+  it('ignores outdated model choices in a late credit limit response', () => {
+    const limit = new Subject<AICredits>();
+    const get = vi.fn().mockReturnValueOnce(of(catalog())).mockReturnValue(of({ ...catalog(), chatModels: models }));
+    const { f } = setup({ isAdmin: true, saveChatModels: vi.fn(() => of(undefined)), getAICredits: get,
+      putAICredits: vi.fn(() => limit) });
+    f.componentInstance.saveCredits();
+    const panel = f.nativeElement.querySelector('app-chat-model-settings');
+    panel.querySelectorAll('input')[1].click();
+    f.detectChanges();
+    panel.querySelector('.primary').click();
+    limit.next(catalog());
+    f.detectChanges();
+    expect(panel.querySelectorAll('input')[1].checked).toBe(true);
+  });
+
+  it('keeps changes on save failure', () => {
+    const { f } = setup({ isAdmin: true, getAICredits: vi.fn(() => of(catalog())),
+      saveChatModels: vi.fn(() => throwError(() => new Error('offline'))) });
+    const panel = f.nativeElement.querySelector('app-chat-model-settings');
+    panel.querySelectorAll('input')[1].click();
+    f.detectChanges();
+    panel.querySelector('.primary').click();
+    f.detectChanges();
+    expect(panel.querySelectorAll('input')[1].checked).toBe(true);
+    expect(panel.querySelector('[role=alert]')).not.toBeNull();
+  });
+
   it('keeps OpenAI key input admin-only', () => {
     const { f } = setup();
     expect(f.nativeElement.querySelector('#openai-key')).toBeNull();
