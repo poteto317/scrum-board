@@ -66,7 +66,7 @@ func (h handler) postProjectAIChat(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	admission, ok := h.admitProjectChat(w, r, user.ID, req.provider())
+	admission, ok := h.admitProjectChat(w, r, user.ID, req.provider(), req.Model)
 	if !ok {
 		return
 	}
@@ -148,6 +148,7 @@ type projectAIChatRequest struct {
 	// Provider chooses the model: AIProviderClaude or AIProviderOpenAI. Nil takes the first one
 	// that is configured.
 	Provider *string `json:"provider"`
+	Model    *string `json:"model"`
 }
 
 // provider is the chosen provider, or "" for the default.
@@ -167,6 +168,7 @@ const (
 	msgProjectChatReplaceNeedsConversation = "replaceFromMessageId を指定するときは conversationId が必要です。"
 	msgProjectChatReplaceInvalidID         = "replaceFromMessageId は正の整数を指定してください。"
 	msgProjectChatReplaceInvalid           = "編集対象のメッセージが不正です。"
+	msgChooseChatModel                     = "選んだモデルは使えません。使うAIを選び直してください。"
 	msgProjectChatProviderInvalid          = "provider は claude か openai を指定してください。"
 )
 
@@ -183,6 +185,10 @@ func (h handler) decodeProjectChatRequest(w http.ResponseWriter, r *http.Request
 	}
 	if req.Provider != nil && !slices.Contains(projectChatProviders, *req.Provider) {
 		invalid(w, msgProjectChatProviderInvalid)
+		return projectAIChatRequest{}, false
+	}
+	if req.Model != nil && (req.Provider == nil || *req.Model == "") {
+		invalid(w, msgChooseChatModel)
 		return projectAIChatRequest{}, false
 	}
 	ids, err := normalizeProjectChatImageIDs(req.ImageIds)
@@ -282,14 +288,21 @@ type projectChatAdmission struct {
 // admitProjectChat checks, in this order: chat and the chosen provider configured (503), credit
 // limit, one running chat per user (429), rate limit, daily limit, a free slot (429). It answers a
 // rejection itself and then holds nothing. The caller must release an admission it got.
-func (h handler) admitProjectChat(w http.ResponseWriter, r *http.Request, userID int64, provider string) (*projectChatAdmission, bool) {
-	if len(h.projectModels) == 0 {
+func (h handler) admitProjectChat(w http.ResponseWriter, r *http.Request, userID int64, provider string, name *string) (*projectChatAdmission, bool) {
+	if provider == AIProviderOpenAI || (provider == "" && len(h.projectModels) == 0) {
+		h = h.withStoredOpenAI(r.Context())
+	}
+	if len(h.projectModels) == 0 && name == nil {
 		projectChatNotConfigured(w)
 		return nil, false
 	}
-	model, ok := h.projectModels.choose(provider)
+	model, ok := h.projectModels.choose(provider, name)
 	if !ok {
-		projectChatProviderNotConfigured(w)
+		if name != nil {
+			invalid(w, msgChooseChatModel)
+		} else {
+			projectChatProviderNotConfigured(w)
+		}
 		return nil, false
 	}
 	usage, ok := h.aiUsageUnlessCreditLimitReached(w, r, aiChatError)

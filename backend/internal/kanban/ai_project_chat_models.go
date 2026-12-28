@@ -23,16 +23,23 @@ type ProjectChatModel struct {
 	Chatter  ProjectChatter
 }
 
-// projectChatModels holds at most one model per provider, in the order of projectChatProviders.
+// projectChatModels holds the configured models, grouped by provider, in the order of projectChatProviders.
 type projectChatModels []ProjectChatModel
 
-// with returns the list with m in it, in place of the one of the same provider. A model without a
+// with replaces an identical pair, keeping the first position. A model without a
 // name never replaces one with a name, so the order of the options does not matter.
 func (list projectChatModels) with(m ProjectChatModel) projectChatModels {
 	if i := list.index(m.Provider); i >= 0 && m.Model == "" && list[i].Model != "" {
 		return list
 	}
-	out := append(slices.DeleteFunc(slices.Clone(list), func(o ProjectChatModel) bool { return o.Provider == m.Provider }), m)
+	out := slices.Clone(list)
+	for i, old := range out {
+		if old.Provider == m.Provider && (old.Model == m.Model || old.Model == "") {
+			out[i] = m
+			return out
+		}
+	}
+	out = append(out, m)
 	slices.SortStableFunc(out, func(a, b ProjectChatModel) int {
 		return cmp.Compare(slices.Index(projectChatProviders, a.Provider), slices.Index(projectChatProviders, b.Provider))
 	})
@@ -44,9 +51,11 @@ func (list projectChatModels) index(provider string) int {
 }
 
 // choose returns the model of the provider, or the first one when provider is empty.
-func (list projectChatModels) choose(provider string) (ProjectChatModel, bool) {
+func (list projectChatModels) choose(provider string, name *string) (ProjectChatModel, bool) {
 	i := 0
-	if provider != "" {
+	if name != nil {
+		i = slices.IndexFunc(list, func(m ProjectChatModel) bool { return m.Provider == provider && m.Model == *name })
+	} else if provider != "" {
 		i = list.index(provider)
 	}
 	if i < 0 || i >= len(list) {
