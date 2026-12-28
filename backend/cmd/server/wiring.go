@@ -75,16 +75,43 @@ func newChatter(getenv func(string) string, maxTokens int64, opts ...option.Requ
 	return aichat.New(key, model, maxTokens, opts...)
 }
 
+func chatModelNames(first, extra string) []string {
+	names := []string{first}
+	seen := map[string]bool{first: true}
+	for _, raw := range strings.Split(extra, ",") {
+		name := strings.TrimSpace(raw)
+		if name != "" && !seen[name] {
+			names = append(names, name)
+			seen[name] = true
+		}
+	}
+	return names
+}
+
+func openAIChatModels(getenv func(string) string, key string, maxTokens int64, opts ...openaichat.Option) []kanban.ProjectChatModel {
+	_, first := openAIKeyAndModel(getenv)
+	var models []kanban.ProjectChatModel
+	for _, model := range chatModelNames(first, getenv("OPENAI_CHAT_MODELS")) {
+		models = append(models, kanban.ProjectChatModel{Provider: kanban.AIProviderOpenAI, Model: model, Chatter: openaichat.New(key, model, maxTokens, opts...)})
+	}
+	return models
+}
+
 // projectChatModels are the models the project chat offers: Claude when there is a Claude chatter
 // (newChatter), and OpenAI when OPENAI_API_KEY is set.
-func projectChatModels(getenv func(string) string, claude kanban.ItemChatter, maxTokens int64, opts ...openaichat.Option) []kanban.ProjectChatModel {
+func projectChatModels(getenv func(string) string, claude kanban.ItemChatter, maxTokens int64, claudeOpts []option.RequestOption, opts ...openaichat.Option) []kanban.ProjectChatModel {
 	var models []kanban.ProjectChatModel
 	if chatter, ok := claude.(kanban.ProjectChatter); ok {
-		_, model := anthropicKeyAndModel(getenv)
-		models = append(models, kanban.ProjectChatModel{Provider: kanban.AIProviderClaude, Model: model, Chatter: chatter})
+		key, first := anthropicKeyAndModel(getenv)
+		for i, model := range chatModelNames(first, getenv("ANTHROPIC_CHAT_MODELS")) {
+			if i > 0 {
+				chatter = aichat.New(key, model, maxTokens, claudeOpts...)
+			}
+			models = append(models, kanban.ProjectChatModel{Provider: kanban.AIProviderClaude, Model: model, Chatter: chatter})
+		}
 	}
-	if key, model := openAIKeyAndModel(getenv); key != "" {
-		models = append(models, kanban.ProjectChatModel{Provider: kanban.AIProviderOpenAI, Model: model, Chatter: openaichat.New(key, model, maxTokens, opts...)})
+	if key, _ := openAIKeyAndModel(getenv); key != "" && strings.TrimSpace(getenv("OPENAI_CHAT_SECRET")) == "" {
+		models = append(models, openAIChatModels(getenv, key, maxTokens, opts...)...)
 	}
 	return models
 }
@@ -103,7 +130,12 @@ func buildHandler(repo kanban.Repository, getenv func(string) string, opts ...op
 	if chatter != nil {
 		handlerOpts = append(handlerOpts, kanban.WithAIChat(chatter))
 	}
-	handlerOpts = append(handlerOpts, kanban.WithProjectChatModels(projectChatModels(getenv, chatter, int64(limits.ChatMaxOutputTokens))...))
+	handlerOpts = append(handlerOpts, kanban.WithProjectChatModels(projectChatModels(getenv, chatter, int64(limits.ChatMaxOutputTokens), opts)...))
+	if path := strings.TrimSpace(getenv("OPENAI_CHAT_SECRET")); path != "" {
+		handlerOpts = append(handlerOpts, kanban.WithOpenAIKeyStore(chatSecret{path: path}, func(key string) []kanban.ProjectChatModel {
+			return openAIChatModels(getenv, key, int64(limits.ChatMaxOutputTokens))
+		}))
+	}
 	handlerOpts = append(handlerOpts, kanban.WithAILimits(limits))
 	handlerOpts = append(handlerOpts, kanban.WithPublicOrigin(getenv("PUBLIC_ORIGIN")))
 	handlerOpts = append(handlerOpts, kanban.WithSchedulerJobToken(strings.TrimSpace(getenv("SCHEDULER_JOB_TOKEN"))))

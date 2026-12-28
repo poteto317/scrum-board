@@ -29,7 +29,7 @@ func TestProjectChatModelsFollowTheKeys(t *testing.T) {
 	} {
 		getenv := getenvFrom(tc.env)
 		var got []string
-		for _, m := range projectChatModels(getenv, newChatter(getenv, 0), 0) {
+		for _, m := range projectChatModels(getenv, newChatter(getenv, 0), 0, nil) {
 			if m.Chatter == nil {
 				t.Errorf("%s: %s has no chatter", name, m.Provider)
 			}
@@ -72,7 +72,7 @@ data: {"type":"response.completed","response":{"usage":{"input_tokens":1,"output
 `)
 	}))
 	defer srv.Close()
-	models := projectChatModels(getenvFrom(map[string]string{"OPENAI_API_KEY": " " + secretKey + "\n", "OPENAI_MODEL": "gpt-x"}), nil, 1234, openaichat.WithURL(srv.URL))
+	models := projectChatModels(getenvFrom(map[string]string{"OPENAI_API_KEY": " " + secretKey + "\n", "OPENAI_MODEL": "gpt-x"}), nil, 1234, nil, openaichat.WithURL(srv.URL))
 	if len(models) != 1 {
 		t.Fatalf("%+v", models)
 	}
