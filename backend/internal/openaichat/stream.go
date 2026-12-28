@@ -49,6 +49,38 @@ type event struct {
 	Error *apiError `json:"error"`
 }
 
+// readJSONResponse handles a complete response from a model without streaming.
+func readJSONResponse(ctx context.Context, body io.Reader) (response, error) {
+	data, err := io.ReadAll(io.LimitReader(body, maxStreamBytes+1))
+	if err != nil || len(data) > maxStreamBytes {
+		return response{}, brokenStream(ctx, err, len(data) > maxStreamBytes)
+	}
+	var payload struct {
+		Status     string            `json:"status"`
+		Output     []json.RawMessage `json:"output"`
+		Error      *apiError         `json:"error"`
+		Usage      *usage            `json:"usage"`
+		Incomplete struct {
+			Reason string `json:"reason"`
+		} `json:"incomplete_details"`
+	}
+	if json.Unmarshal(data, &payload) != nil {
+		return response{}, &aicall.Failure{Kind: aicall.KindInvalidOutput}
+	}
+	res := response{usage: payload.Usage}
+	switch payload.Status {
+	case "completed":
+		res.items = payload.Output
+		return res, nil
+	case "incomplete":
+		return res, incompleteFailure(payload.Incomplete.Reason)
+	case "failed":
+		return res, eventFailure(payload.Error)
+	default:
+		return res, &aicall.Failure{Kind: aicall.KindInvalidOutput}
+	}
+}
+
 // readStream reads the events of one call up to its final event and forwards the answer's text
 // fragments to delta (when set). An error of delta is returned as it is.
 func readStream(ctx context.Context, body io.Reader, delta kanban.ProjectChatDeltaFn) (response, error) {

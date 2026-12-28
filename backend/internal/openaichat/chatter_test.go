@@ -60,6 +60,34 @@ func newFake(t *testing.T, steps ...step) *fakeOpenAI {
 	return f
 }
 
+func TestProResponseModes(t *testing.T) {
+	for _, name := range []string{"gpt-5.2-pro", "gpt-5.4-pro", "gpt-5.5-pro"} {
+		r := New(testKey, name, 0).request("", nil, nil, false)
+		if r.Reasoning.Effort != "medium" || r.Stream != (name != "gpt-5.5-pro") {
+			t.Errorf("unsupported request for %s", name)
+		}
+	}
+	for _, tc := range []struct {
+		body string
+		ok   bool
+	}{
+		{`{"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"answer"}]}],"usage":{"input_tokens":3,"output_tokens":5}}`, true},
+		{`{"status":"failed","error":{"message":"SENTINEL-UPSTREAM-body"}}`, false},
+		{`{"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"}}`, false},
+		{`null`, false},
+	} {
+		f := newFake(t, status(200, tc.body))
+		c := New(testKey, "gpt-5.5-pro", 0, WithURL(f.srv.URL))
+		result, err := c.call(context.Background(), c.request("", nil, nil, false), nil)
+		if (err == nil) != tc.ok || strings.Contains(fmt.Sprint(err), testSecret) {
+			t.Fatalf("unexpected response error: %v", err)
+		}
+		if tc.ok && (len(result.items) != 1 || result.usage == nil || result.usage.OutputTokens != 5 || f.headers[0].Get("Accept") != "application/json") {
+			t.Fatal("unexpected JSON response or usage")
+		}
+	}
+}
+
 func (f *fakeOpenAI) chatter() *Chatter { return New(testKey, testModel, 0, WithURL(f.srv.URL)) }
 
 func (f *fakeOpenAI) body(t *testing.T, i int) map[string]any {

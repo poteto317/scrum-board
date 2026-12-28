@@ -126,7 +126,11 @@ func (c *Chatter) call(ctx context.Context, body request, delta kanban.ProjectCh
 	}
 	req.Header.Set("Authorization", "Bearer "+c.apiKey)
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "text/event-stream")
+	if body.Stream {
+		req.Header.Set("Accept", "text/event-stream")
+	} else {
+		req.Header.Set("Accept", "application/json")
+	}
 	res, err := c.client.Do(req)
 	if err != nil {
 		return response{}, aicall.FromTransport(err)
@@ -134,6 +138,9 @@ func (c *Chatter) call(ctx context.Context, body request, delta kanban.ProjectCh
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
 		return response{}, statusFailure(res)
+	}
+	if !body.Stream {
+		return readJSONResponse(ctx, res.Body)
 	}
 	return readStream(ctx, res.Body, delta)
 }
