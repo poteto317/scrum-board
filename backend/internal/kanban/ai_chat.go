@@ -62,8 +62,9 @@ type AICreditsView struct {
 	Period          string `json:"period"`
 	Configured      bool   `json:"configured"`
 	// ChatModels are the models the project chat offers, the default first.
-	ChatModels       []AIChatModelView `json:"chatModels"`
-	CanSaveOpenAIKey bool              `json:"canSaveOpenAIKey,omitempty"`
+	AvailableChatModels []AIChatModelView `json:"availableChatModels,omitempty"`
+	ChatModels          []AIChatModelView `json:"chatModels"`
+	CanSaveOpenAIKey    bool              `json:"canSaveOpenAIKey,omitempty"`
 	// FormatConfigured reports whether proofreading and AI card creation can be used.
 	FormatConfigured bool `json:"formatConfigured"`
 	// Daily is what the caller has left today; nil when the caller has no daily limit.

@@ -148,6 +148,7 @@ POST /api/users/me/apple/start	oauthLogin.linkStart
 POST /api/users/me/github/start	oauthLogin.linkStart
 POST /api/users/me/google	handler.googleLink
 POST /api/users/me/x/start	oauthLogin.linkStart
+PUT /api/ai/chat-models	handler.putChatModels
 PUT /api/ai/credits	handler.putAICredits
 PUT /api/ai/openai-key	handler.putOpenAIKey
 PUT /api/backlog/order	handler.reorderBacklog

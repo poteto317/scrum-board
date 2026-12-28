@@ -289,14 +289,20 @@ type projectChatAdmission struct {
 // limit, one running chat per user (429), rate limit, daily limit, a free slot (429). It answers a
 // rejection itself and then holds nothing. The caller must release an admission it got.
 func (h handler) admitProjectChat(w http.ResponseWriter, r *http.Request, userID int64, provider string, name *string) (*projectChatAdmission, bool) {
-	if provider == AIProviderOpenAI || (provider == "" && len(h.projectModels) == 0) {
-		h = h.withStoredOpenAI(r.Context())
+	hidden, err := h.repo.HiddenChatModels(r.Context(), userID)
+	if err != nil {
+		fail(w, err)
+		return nil, false
 	}
-	if len(h.projectModels) == 0 && name == nil {
+	visible := h.projectModels.visible(hidden)
+	if provider == AIProviderOpenAI || (provider == "" && len(visible) == 0) {
+		visible = h.withStoredOpenAI(r.Context()).projectModels.visible(hidden)
+	}
+	if len(visible) == 0 && name == nil {
 		projectChatNotConfigured(w)
 		return nil, false
 	}
-	model, ok := h.projectModels.choose(provider, name)
+	model, ok := visible.choose(provider, name)
 	if !ok {
 		if name != nil {
 			invalid(w, msgChooseChatModel)
