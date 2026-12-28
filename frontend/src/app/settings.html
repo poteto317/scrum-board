@@ -352,6 +352,11 @@
   </section>
 
   @if (!trial.active()) {
+    @if (credits(); as ai) {
+      @for (user of [auth.user()]; track user?.id) {
+        <app-chat-model-settings [credits]="ai" (saved)="chatModelsSaved($event)" />
+      }
+    }
     @if (isAdmin) {
       @if (credits(); as ai) {
         <section class="settings-section" aria-labelledby="openai-key-heading">
