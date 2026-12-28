@@ -67,6 +67,12 @@ func (c *Chatter) request(system string, input []any, tools []kanban.ChatTool, l
 		Store:   false,
 		Stream:  true,
 	}
+	// Pro models require at least medium effort. GPT-5.5 Pro returns a single JSON response.
+	switch c.model {
+	case "gpt-5.2-pro", "gpt-5.4-pro", "gpt-5.5-pro":
+		r.Reasoning.Effort = "medium"
+		r.Stream = c.model != "gpt-5.5-pro"
+	}
 	for _, t := range tools {
 		schema := maps.Clone(t.InputSchema)
 		if schema == nil {
