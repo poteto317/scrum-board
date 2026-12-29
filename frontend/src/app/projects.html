@@ -10,14 +10,17 @@
         追加・名称変更・並び替え・参加者の確認ができます。対象環境の設定、プロジェクトの削除、参加者の招待・削除は作成者と管理者だけができます。プロジェクトはヘッダーで切り替えられます。
       </p>
     </div>
-    <button
-      type="button"
-      class="primary"
-      (click)="openAdd()"
-      [disabled]="modalOpen() || pageBusy()"
-    >
-      追加
-    </button>
+    <div class="page-actions">
+      <button type="button" class="primary" (click)="openAdd()" [disabled]="modalOpen() || pageBusy()">
+        追加
+      </button>
+      @if (deletable().length) {
+        <button #deleteButton type="button" class="secondary" aria-haspopup="dialog"
+          [disabled]="!canDelete()" (click)="openDelete($event)" (keydown)="ignoreRepeatedKey($event)">
+          削除
+        </button>
+      }
+    </div>
   </div>
 
   <app-copy-feedback-banner [message]="notice()" [kind]="notice() ? 'success' : ''" />
@@ -139,17 +142,6 @@
             >
               参加者
             </button>
-            @if (project.canManage) {
-              <button
-                type="button"
-                class="secondary"
-                [disabled]="!canDelete() || saving()"
-                (click)="delete(project)"
-                (keydown)="onDestructiveKeydown($event)"
-              >
-                削除
-              </button>
-            }
           </div>
           @if (membersOf() === project.id) {
             <app-project-members [project]="project" (left)="onLeft(project); heading.focus()" />
@@ -159,6 +151,32 @@
     </ul>
   }
 </main>
+
+@if (deleteOpen()) {
+  <dialog appModal class="modal-backdrop" aria-labelledby="delete-title"
+    (cancel)="$event.preventDefault(); closeDelete()" (close)="closeDelete()">
+    <section class="modal" tabindex="-1">
+      <header class="modal-header">
+        <h2 id="delete-title">プロジェクトの削除</h2>
+      </header>
+      <label for="delete-project">削除するプロジェクト</label>
+      <select #choice id="delete-project" autofocus [value]="deleteId() ?? ''"
+        (change)="deleteId.set(choice.value ? +choice.value : null)">
+        <option value="">選択してください</option>
+        @for (project of deletable(); track project.id) {
+          <option [value]="project.id">{{ project.label }}</option>
+        }
+      </select>
+      <p class="field-note">アイテムがないプロジェクトだけ削除できます。</p>
+      <div class="form-actions">
+        <button type="button" class="secondary" (click)="closeDelete()"
+          (keydown)="ignoreRepeatedKey($event)">キャンセル</button>
+        <button type="button" class="danger-button" [disabled]="!deleteTarget() || !canDelete()"
+          (click)="confirmDelete($event)" (keydown)="ignoreRepeatedKey($event)">削除</button>
+      </div>
+    </section>
+  </dialog>
+}
 
 @if (modalOpen()) {
   <dialog

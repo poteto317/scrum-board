@@ -442,12 +442,133 @@ describe('ProjectsPage', () => {
     expect(del.disabled).toBe(true);
   });
 
-  it('offers delete only for a project the user manages', () => {
-    const { f, session } = setup();
-    session.projects.set([projects[0], { ...projects[1], canManage: false }]);
-    f.detectChanges();
-    const rows = [...f.nativeElement.querySelectorAll('.project-row')] as HTMLElement[];
-    expect(rows.map((row) => row.textContent?.includes('削除'))).toEqual([true, false]);
+  describe('プロジェクトの削除', () => {
+    let restore: () => void;
+    beforeEach(() => { restore = stubDialog(); });
+    afterEach(() => restore());
+
+    function deletion(extra = {}) {
+      const { f, session, api } = setup(extra);
+      const root: HTMLElement = f.nativeElement;
+      const opener = () => root.querySelector<HTMLButtonElement>('.page-heading button + button');
+      const select = () => root.querySelector<HTMLSelectElement>('dialog select')!;
+      const remove = () => root.querySelector<HTMLButtonElement>('dialog .danger-button')!;
+      function click(button: HTMLButtonElement) {
+        button.click();
+        f.detectChanges();
+      }
+      function choose(id: number) {
+        select().value = String(id);
+        select().dispatchEvent(new Event('change'));
+        f.detectChanges();
+      }
+      return { f, session, api, root, opener, select, remove, click, choose };
+    }
+
+    it('追加の隣だけに表示し、管理できるものだけを候補にする', () => {
+      const { f, session, root, opener, click, select, remove } = deletion();
+      session.projects.set([projects[0], { ...projects[1], canManage: false }]);
+      f.detectChanges();
+      expect(root.querySelector('.projects-list')!.textContent).not.toContain('削除');
+      expect(opener()!.previousElementSibling!.textContent!.trim()).toBe('追加');
+      expect(opener()!.textContent!.trim()).toBe('削除');
+      click(opener()!);
+      expect([...select().options].map(o => o.value)).toEqual(['', '1']);
+      expect(remove().disabled).toBe(true);
+      session.projects.set(projects.map(p => ({ ...p, canManage: false })));
+      f.detectChanges();
+      expect(opener()).toBeNull();
+      expect(select()).toBeNull();
+      expect(document.activeElement).toBe(root.querySelector('h1'));
+    });
+
+    it('確認を断ると戻り、確定した対象だけを削除する', () => {
+      const { session, api, opener, click, choose, select, remove, root } = deletion();
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true);
+      click(opener()!);
+      choose(2);
+      expect(confirm).not.toHaveBeenCalled();
+      const repeat = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, cancelable: true });
+      expect(remove().dispatchEvent(repeat)).toBe(false);
+      click(remove());
+      expect(confirm.mock.calls[0][0]).toContain('「ID 2：次」');
+      expect(api.deleteProject).not.toHaveBeenCalled();
+      expect(select().value).toBe('2');
+      click(remove());
+      expect(api.deleteProject).toHaveBeenCalledExactlyOnceWith(2);
+      expect(session.activeId()).toBe(1);
+      expect(select()).toBeNull();
+      expect(document.activeElement).toBe(root.querySelector('h1'));
+    });
+
+    it('キャンセルとEscで選択を破棄し、元のボタンに戻る', () => {
+      const { f, api, opener, click, choose, select, root } = deletion();
+      click(opener()!);
+      choose(1);
+      click(root.querySelector<HTMLButtonElement>('dialog .secondary')!);
+      expect(document.activeElement).toBe(opener());
+      click(opener()!);
+      expect(select().value).toBe('');
+      choose(2);
+      root.querySelector('dialog')!.dispatchEvent(new Event('cancel', { cancelable: true }));
+      f.detectChanges();
+      expect(document.activeElement).toBe(opener());
+      expect(api.deleteProject).not.toHaveBeenCalled();
+    });
+
+    it('更新中は実行できず、権限や対象が失われたら選択を復活させない', () => {
+      const { f, api, session, opener, click, choose, select, remove } = deletion();
+      click(opener()!);
+      choose(2);
+      session.switching.set(true);
+      f.detectChanges();
+      expect(remove().disabled).toBe(true);
+      session.switching.set(false);
+      for (const list of [[projects[0], { ...projects[1], canManage: false }], [projects[0]]]) {
+        session.projects.set(list);
+        f.detectChanges();
+        session.projects.set(projects);
+        f.detectChanges();
+        expect(select().value).toBe('');
+        expect(remove().disabled).toBe(true);
+        choose(2);
+      }
+      expect(api.deleteProject).not.toHaveBeenCalled();
+      click(select().closest('dialog')!.querySelector<HTMLButtonElement>('.secondary')!);
+    });
+
+    it('同名の候補は選択と確認の両方でIDを示す', () => {
+      const { f, session, opener, click, choose, select, remove } = deletion();
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+      session.projects.set([
+        ...projects.map(p => ({ ...p, name: '同名' })),
+        { ...projects[1], id: 3, name: 'ID 1：同名' },
+      ]);
+      f.detectChanges();
+      click(opener()!);
+      expect([...select().options].slice(1).map(o => o.text)).toEqual([
+        'ID 1：同名', 'ID 2：同名', 'ID 3：ID 1：同名',
+      ]);
+      choose(2);
+      click(remove());
+      expect(confirm.mock.calls[0][0]).toContain('ID 2：同名');
+    });
+
+    it('409ではダイアログを閉じてエラーを表示し、一覧を保持する', () => {
+      const { session, root, opener, click, choose, remove } = deletion({
+        deleteProject: () => throwError(() => ({
+          status: 409, error: { message: 'アイテムがあるため削除できません' },
+        })),
+      });
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+      click(opener()!);
+      choose(1);
+      click(remove());
+      expect(confirm.mock.calls[0][0]).toContain('このプロジェクトのラベルとステータスも消えます。');
+      expect(session.projects()).toHaveLength(2);
+      expect(root.querySelector('dialog')).toBeNull();
+      expect(root.querySelector('[role=alert]')!.textContent).toContain('削除できません');
+    });
   });
 
   it('shows the members of one project at a time', () => {
@@ -503,16 +624,6 @@ describe('ProjectsPage', () => {
     el.querySelector<HTMLButtonElement>('[aria-label$="の参加者"]')!.click();
     f.detectChanges();
     expect(el.querySelector('[role="status"]')?.textContent?.trim()).toBe('');
-  });
-
-  it('ignores key repeat on delete before confirm', () => {
-    const { f } = setup();
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
-    const del = [...f.nativeElement.querySelectorAll('button')].find(
-      (b) => b.textContent?.trim() === '削除',
-    ) as HTMLButtonElement;
-    del.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true }));
-    expect(confirm).not.toHaveBeenCalled();
   });
 
   it('creates then switches to the new project and closes the dialog', () => {
@@ -635,22 +746,6 @@ describe('ProjectsPage', () => {
     const ups = [...f.nativeElement.querySelectorAll('[aria-label="上へ"]')] as HTMLButtonElement[];
     ups[1].click();
     expect(api.reorderProjects).toHaveBeenCalledWith([2, 1]);
-  });
-
-  it('keeps the project and shows the server message when delete returns 409', () => {
-    const { f, session } = setup({
-      deleteProject: () =>
-        throwError(() => ({
-          status: 409,
-          error: { message: 'アイテムがあるため削除できません' },
-        })),
-    });
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
-    f.componentInstance.delete(projects[0]);
-    f.detectChanges();
-    expect(confirm.mock.calls[0][0]).toContain('このプロジェクトのラベルとステータスも消えます。');
-    expect(session.projects()).toHaveLength(2);
-    expect(session.error()).toContain('削除できません');
   });
 
   describe('リポジトリ URL の設定', () => {
@@ -851,7 +946,7 @@ describe('ProjectsPage', () => {
     const actions = [
       () => page.rename(projects[0]),
       () => page.move(0, 1),
-      () => page.delete(projects[0]),
+      () => f.nativeElement.querySelector('.page-heading button + button').click(),
       () => page.openAdd(),
     ];
     for (const act of actions) {
