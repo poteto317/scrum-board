@@ -78,38 +78,15 @@
   font-size: 0.85rem;
   color: var(--muted);
 }
-.project-repo-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-  align-items: center;
-}
-.project-repo-row input {
-  flex: 1 1 12rem;
-  min-width: 0;
-  font: inherit;
+.project-repo-value {
   color: var(--ink);
-  padding: 0.35rem 0.5rem;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--paper);
+  overflow-wrap: anywhere;
 }
-.project-repo-row button[aria-disabled='true'],
 .project-actions button[aria-disabled='true'] {
   cursor: wait;
   opacity: 0.55;
 }
-.project-repo-error {
-  flex-basis: 100%;
-  /* URL の欄の左端にそろえる（ハンドル幅 + 行の gap） */
-  padding-left: calc(1.5rem + 0.75rem);
-  margin: 0;
-  color: var(--danger, #b33);
-  font-size: 0.85rem;
-}
 .project-actions {
-  /* リポジトリ URL の「保存」と同じ段にそろえる */
-  align-self: flex-end;
   display: flex;
   flex-wrap: wrap;
   gap: 0.35rem;

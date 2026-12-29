@@ -653,162 +653,175 @@ describe('ProjectsPage', () => {
     expect(session.error()).toContain('削除できません');
   });
 
-  it('names the URL field without naming a service (#421)', () => {
-    const { f } = setup();
-    const host = f.nativeElement as HTMLElement;
-    expect(host.querySelector('label[for="project-repo-1"]')?.textContent).toBe('リポジトリ URL');
-  });
-
-  it('tells the URL fields and their save buttons apart by project (#423)', () => {
-    const { f } = setup();
-    const host = f.nativeElement as HTMLElement;
-    const names = [...host.querySelectorAll('.project-repo-row input')].map((input) =>
-      input
-        .getAttribute('aria-labelledby')
-        ?.split(' ')
-        .map((id) => host.querySelector(`#${id}`)?.textContent)
-        .join(' '),
-    );
-    expect(names).toEqual(['メイン リポジトリ URL', '次 リポジトリ URL']);
-    const buttons = [...host.querySelectorAll('.project-repo-row button')];
-    expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual([
-      'メイン のリポジトリ URL を保存',
-      '次 のリポジトリ URL を保存',
-    ]);
-  });
-
-  it('ties the URL error to the field of its project until the user edits it (#423)', () => {
-    const { f } = setup();
-    const host = f.nativeElement as HTMLElement;
-    const [first, second] = host.querySelectorAll<HTMLInputElement>('.project-repo-row input');
-    const state = (input: HTMLInputElement) => [
-      input.getAttribute('aria-invalid'),
-      input.getAttribute('aria-describedby'),
-    ];
-    expect(state(first)).toEqual([null, null]);
-
-    f.componentInstance.onRepoDraft(1, 'http://github.com/acme/app');
-    f.componentInstance.saveRepositoryUrl(projects[0]);
-    f.detectChanges();
-    expect(state(first)).toEqual(['true', 'project-repo-error-1']);
-    expect(host.querySelector('#project-repo-error-1')?.textContent).toContain(
-      'https で始まる URL',
-    );
-    expect(state(second)).toEqual([null, null]);
-
-    f.componentInstance.onRepoDraft(1, 'https://github.com/acme/app');
-    f.detectChanges();
-    expect(state(first)).toEqual([null, null]);
-  });
-
-  const pressEnter = (input: HTMLInputElement, init: KeyboardEventInit = {}) => {
-    const event = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true, ...init });
-    input.dispatchEvent(event);
-    return event;
-  };
-
-  it('saves the URL with Enter, but not while an IME converts or the key repeats (#424)', () => {
-    const { f, api } = setup();
-    const input = (f.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
-      '#project-repo-1',
-    )!;
-    f.componentInstance.onRepoDraft(1, 'https://github.com/acme/app');
-    pressEnter(input, { isComposing: true });
-    pressEnter(input, { keyCode: 229 });
-    pressEnter(input, { repeat: true });
-    expect(api.patchProject).not.toHaveBeenCalled();
-
-    pressEnter(input);
-    expect(api.patchProject).toHaveBeenCalledExactlyOnceWith(1, {
-      repositoryUrl: 'https://github.com/acme/app',
+  describe('リポジトリ URL の設定', () => {
+    let restore: () => void;
+    beforeEach(() => { restore = stubDialog(); });
+    afterEach(() => {
+      TestBed.resetTestingModule();
+      restore();
     });
-  });
 
-  it('says that the URL was saved or removed, and takes it back on the next save or edit (#424)', () => {
-    const saved = { id: 1, name: 'メイン', position: 0, repositoryUrl: null, canManage: true };
-    let reply = new Subject<typeof saved>();
-    const { f } = setup({ patchProject: vi.fn(() => (reply = new Subject())) });
-    const page = f.componentInstance;
-    const status = () => {
+    const url = 'https://github.com/acme/app';
+    type Page = ReturnType<typeof setup>['f'];
+    const host = (f: Page) => f.nativeElement as HTMLElement;
+    const openers = (f: Page) => host(f).querySelectorAll<HTMLButtonElement>('.project-actions .repo-button');
+    const dialog = (f: Page) => host(f).querySelector('dialog')!;
+    const field = (f: Page) => dialog(f).querySelector('input')!;
+    const save = (f: Page) => dialog(f).querySelector<HTMLButtonElement>('.primary')!;
+    const press = (f: Page, button: HTMLButtonElement) => {
+      button.click();
       f.detectChanges();
-      return (f.nativeElement as HTMLElement).querySelector('[role="status"]')?.textContent?.trim();
     };
-
-    page.onRepoDraft(1, 'https://github.com/acme/app');
-    page.saveRepositoryUrl(projects[0]);
-    expect(status()).toBe('');
-    reply.next(saved);
-    expect(status()).toBe('「メイン」のリポジトリ URL を保存しました。');
-
-    page.onRepoDraft(1, '');
-    expect(status()).toBe('');
-    page.saveRepositoryUrl({ ...projects[0], repositoryUrl: 'https://github.com/acme/app' });
-    reply.next(saved);
-    expect(status()).toBe('「メイン」のリポジトリ URL を消しました。');
-
-    page.saveRepositoryUrl(projects[0]);
-    reply.next(saved);
-    expect(status()).toBe('「メイン」のリポジトリ URL は空のままです。');
-
-    page.saveRepositoryUrl(projects[0]);
-    expect(status()).toBe('');
-    reply.error(new Error('x'));
-    expect(status()).toBe('');
-  });
-
-  it('shows the same URL error as a new alert, so that it is read again (#424)', () => {
-    const { f } = setup();
-    const save = () => {
-      f.componentInstance.saveRepositoryUrl(projects[0]);
+    const edit = (f: Page, value: string) => {
+      field(f).value = value;
+      field(f).dispatchEvent(new Event('input'));
       f.detectChanges();
-      return (f.nativeElement as HTMLElement).querySelectorAll('.project-repo-error');
     };
-    f.componentInstance.onRepoDraft(1, 'http://github.com/acme/app');
-    const [first] = save();
-    f.detectChanges();
-    const again = save();
-    expect(again).toHaveLength(1);
-    expect(again[0]).not.toBe(first);
-    expect(again[0].textContent).toBe(first.textContent);
-  });
+    const enter = (el: HTMLElement, init: KeyboardEventInit = {}) => {
+      const event = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true, ...init });
+      el.dispatchEvent(event);
+      return event;
+    };
 
-  it('keeps the URL field and its button focusable while saving, and ignores them (#424)', () => {
-    const reply = new Subject<never>();
-    const { f, api } = setup({ patchProject: vi.fn(() => reply) });
-    const row = (f.nativeElement as HTMLElement).querySelector('.project-repo-row')!;
-    const input = row.querySelector('input')!;
-    const button = row.querySelector('button')!;
-    const state = () => {
+    it('一覧は読み取り専用。管理権限のない行でも専用ボタンからその行の URL を編集できる', () => {
+      const { f, session, api } = setup({
+        patchProject: vi.fn((_id, patch) => of({ ...projects[1], canManage: false, ...patch })),
+      });
+      session.projects.set([projects[0], { ...projects[1], canManage: false, repositoryUrl: url }]);
       f.detectChanges();
-      return [
-        input.disabled,
-        input.readOnly,
-        button.disabled,
-        button.getAttribute('aria-disabled'),
-      ];
-    };
-    expect(state()).toEqual([false, false, false, null]);
+      expect(host(f).querySelector('.project-row input[type=url]')).toBeNull();
+      expect([...host(f).querySelectorAll('.project-repo-value')].map(e => e.textContent?.trim()))
+        .toEqual(['未設定', url]);
+      expect([...openers(f)].map(e => e.getAttribute('aria-label'))).toEqual([
+        'メイン のリポジトリ URL を変更', '次 のリポジトリ URL を変更',
+      ]);
+      press(f, openers(f)[1]);
+      expect(dialog(f).textContent).toContain('次');
+      expect(field(f).labels?.[0].textContent?.trim()).toBe('リポジトリ URL');
+      expect(field(f).value).toBe(url);
+      edit(f, 'https://example.org/new');
+      press(f, save(f));
+      expect(api.patchProject).toHaveBeenCalledExactlyOnceWith(2, { repositoryUrl: 'https://example.org/new' });
+      expect(session.projects().map(p => p.repositoryUrl)).toEqual([null, 'https://example.org/new']);
+      expect(session.activeId()).toBe(1);
+    });
 
-    button.click();
-    expect(state()).toEqual([false, true, false, 'true']);
-    button.click();
-    pressEnter(input);
-    expect(api.patchProject).toHaveBeenCalledTimes(1);
+    it('閉じると入力を破棄し、元のボタンに戻る。対象が消えても再表示しない', () => {
+      const { f, session, api } = setup();
+      const first = openers(f)[0];
+      press(f, first);
+      edit(f, url);
+      dialog(f).dispatchEvent(new Event('cancel', { cancelable: true }));
+      f.detectChanges();
+      expect(document.activeElement).toBe(first);
+      press(f, openers(f)[1]);
+      expect(field(f).value).toBe('');
+      press(f, dialog(f).querySelector('button')!);
+      press(f, first);
+      expect(field(f).value).toBe('');
+      session.projects.set([projects[1]]);
+      f.detectChanges();
+      session.projects.set(projects);
+      f.detectChanges();
+      expect(dialog(f)).toBeNull();
+      expect(api.patchProject).not.toHaveBeenCalled();
+    });
 
-    reply.error(new Error('x'));
-    expect(state()).toEqual([false, false, false, null]);
-  });
+    it('同じ入力エラーを試行ごとに一度通知し、入力し直すと消す', () => {
+      const { f, api } = setup();
+      press(f, openers(f)[0]);
+      edit(f, 'http://example.org');
+      press(f, save(f));
+      const alert = dialog(f).querySelector('[role=alert]')!;
+      expect(alert.textContent).toContain('https で始まる URL');
+      expect(field(f).getAttribute('aria-invalid')).toBe('true');
+      expect(field(f).getAttribute('aria-describedby')?.split(' ')).toContain(alert.id);
+      press(f, save(f));
+      expect(host(f).querySelectorAll('[role=alert]')).toHaveLength(1);
+      expect(dialog(f).querySelector('[role=alert]')).not.toBe(alert);
+      edit(f, url);
+      expect(field(f).hasAttribute('aria-invalid')).toBe(false);
+      expect(host(f).querySelector('[role=alert]')).toBeNull();
+      expect(api.patchProject).not.toHaveBeenCalled();
+    });
 
-  it('does not save again while the key is held on the save button (#424)', () => {
-    const { f } = setup();
-    const button = (f.nativeElement as HTMLElement).querySelector('.project-repo-row button')!;
-    const prevented = (repeat: boolean) => {
-      const event = new KeyboardEvent('keydown', { key: 'Enter', repeat, cancelable: true });
-      button.dispatchEvent(event);
-      return event.defaultPrevented;
-    };
-    expect(prevented(false)).toBe(false);
-    expect(prevented(true)).toBe(true);
+    it('IME変換やキーリピートを除くEnterで保存し、空欄で消す', () => {
+      const { f, api, session } = setup({
+        patchProject: vi.fn((_id, patch) => of({ ...projects[0], repositoryUrl: patch.repositoryUrl || null })),
+      });
+      press(f, openers(f)[0]);
+      edit(f, url);
+      enter(field(f), { isComposing: true });
+      enter(field(f), { keyCode: 229 });
+      enter(field(f), { repeat: true });
+      expect(enter(save(f), { repeat: true }).defaultPrevented).toBe(true);
+      expect(api.patchProject).not.toHaveBeenCalled();
+      enter(field(f));
+      f.detectChanges();
+      expect(api.patchProject).toHaveBeenCalledExactlyOnceWith(1, { repositoryUrl: url });
+      expect(dialog(f)).toBeNull();
+      expect(host(f).querySelector('.project-repo-value')?.textContent).toContain(url);
+      expect(f.componentInstance.notice()).toContain('を保存しました');
+      press(f, openers(f)[0]);
+      expect(f.componentInstance.notice()).toBe('');
+      edit(f, '   ');
+      press(f, save(f));
+      expect(api.patchProject).toHaveBeenLastCalledWith(1, { repositoryUrl: '' });
+      expect(session.projects()[0].repositoryUrl).toBeNull();
+      expect(f.componentInstance.notice()).toContain('を消しました');
+      press(f, openers(f)[0]);
+      press(f, save(f));
+      expect(f.componentInstance.notice()).toContain('は空のままです');
+    });
+
+    it('更新が競合して値なしで完了しても、入力を残して再試行できる', () => {
+      const patch = vi.fn(() => of({ ...projects[0], repositoryUrl: url }));
+      const { f, session } = setup({ patchProject: patch });
+      vi.spyOn(session, 'setRepositoryUrl').mockReturnValueOnce(EMPTY);
+      press(f, openers(f)[0]);
+      edit(f, url);
+      press(f, save(f));
+      expect(field(f).value).toBe(url);
+      expect(field(f).readOnly).toBe(false);
+      expect(dialog(f).querySelector('button')!.disabled).toBe(false);
+      expect(patch).not.toHaveBeenCalled();
+      press(f, save(f));
+      expect(patch).toHaveBeenCalledTimes(1);
+      expect(dialog(f)).toBeNull();
+    });
+
+    it('保存中の再送とEscを止め、失敗時は入力を残して再試行できる', () => {
+      const pending = new Subject<Project>();
+      const failure = { error: { message: '更新できません' } };
+      const patch = vi.fn().mockReturnValueOnce(pending)
+        .mockReturnValueOnce(throwError(() => failure))
+        .mockReturnValueOnce(of({ ...projects[0], repositoryUrl: url }));
+      const { f } = setup({ patchProject: patch });
+      press(f, openers(f)[0]);
+      edit(f, url);
+      save(f).dispatchEvent(new MouseEvent('click', { detail: 2 }));
+      expect(patch).not.toHaveBeenCalled();
+      press(f, save(f));
+      expect(field(f).readOnly).toBe(true);
+      expect(save(f).disabled).toBe(false);
+      expect(save(f).getAttribute('aria-disabled')).toBe('true');
+      expect(dialog(f).querySelector('button')!.disabled).toBe(true);
+      expect(dialog(f).dispatchEvent(new Event('cancel', { cancelable: true }))).toBe(false);
+      press(f, save(f));
+      enter(field(f));
+      expect(patch).toHaveBeenCalledTimes(1);
+      pending.error(failure);
+      f.detectChanges();
+      const first = dialog(f).querySelector('[role=alert]')!;
+      expect(first.textContent).toContain('更新できません');
+      press(f, save(f));
+      expect(host(f).querySelectorAll('[role=alert]')).toHaveLength(1);
+      expect(dialog(f).querySelector('[role=alert]')).not.toBe(first);
+      expect(field(f).value).toBe(url);
+      press(f, save(f));
+      expect(dialog(f)).toBeNull();
+      expect(host(f).querySelector('[role=alert]')).toBeNull();
+    });
   });
 
   it('takes the notice back after a while, counted from the last one (#424)', () => {
@@ -846,52 +859,5 @@ describe('ProjectsPage', () => {
       act();
       expect(page.notice()).toBe('');
     }
-  });
-
-  it('saves repositoryUrl and clears it when blank (#292)', () => {
-    const { f, api, session } = setup({
-      patchProject: vi.fn(() =>
-        of({ id: 1, name: 'メイン', position: 0, repositoryUrl: 'https://github.com/acme/app' }),
-      ),
-    });
-    f.componentInstance.onRepoDraft(1, 'https://github.com/acme/app');
-    f.componentInstance.saveRepositoryUrl(projects[0]);
-    f.detectChanges();
-    expect(api.patchProject).toHaveBeenCalledWith(1, {
-      repositoryUrl: 'https://github.com/acme/app',
-    });
-    expect(session.projects()[0].repositoryUrl).toBe('https://github.com/acme/app');
-
-    (api.patchProject as ReturnType<typeof vi.fn>).mockReturnValueOnce(
-      of({ id: 1, name: 'メイン', position: 0, repositoryUrl: null }),
-    );
-    f.componentInstance.onRepoDraft(1, '   ');
-    f.componentInstance.saveRepositoryUrl({
-      id: 1,
-      name: 'メイン',
-      position: 0,
-      repositoryUrl: 'https://github.com/acme/app',
-    });
-    f.detectChanges();
-    expect(api.patchProject).toHaveBeenCalledWith(1, { repositoryUrl: '' });
-    expect(session.projects()[0].repositoryUrl).toBeNull();
-  });
-
-  it('shows a local validation error for invalid repositoryUrl without calling the API (#292)', () => {
-    const { f, api } = setup();
-    f.componentInstance.onRepoDraft(1, 'http://github.com/acme/app');
-    f.componentInstance.saveRepositoryUrl(projects[0]);
-    f.detectChanges();
-    expect(api.patchProject).not.toHaveBeenCalled();
-    expect(f.componentInstance.repoErrors()[1].message).toContain('https');
-  });
-
-  it('renders the URL error as a direct child of the row, outside the name column (#378)', () => {
-    const { f } = setup();
-    f.componentInstance.onRepoDraft(1, 'http://github.com/acme/app');
-    f.componentInstance.saveRepositoryUrl(projects[0]);
-    f.detectChanges();
-    const host = f.nativeElement as HTMLElement;
-    expect(host.querySelectorAll('.project-row > .project-repo-error')).toHaveLength(1);
   });
 });
