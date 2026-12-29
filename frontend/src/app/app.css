@@ -66,10 +66,6 @@
   font-weight: 750;
   letter-spacing: -1px;
 }
-.brand-dot {
-  color: var(--accent);
-  margin-left: -9px;
-}
 .brand-mark {
   display: flex;
   gap: 3px;
@@ -286,9 +282,6 @@
   .brand {
     font-size: 0;
     gap: 0;
-  }
-  .brand-dot {
-    display: none;
   }
   .app-nav {
     margin-left: auto;

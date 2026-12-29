@@ -304,7 +304,6 @@ for (const [selector, declarations] of [
       margin: '0',
     },
   ],
-  ['.heading-dot', { color: 'var(--accent)' }],
   ['.page-heading p', { 'font-size': '14px', color: 'var(--muted)', margin: '12px 0 0' }],
   [
     '.sr-only',

@@ -254,9 +254,6 @@ h1 {
   font-weight: 650;
   margin: 0;
 }
-.heading-dot {
-  color: var(--accent);
-}
 .page-heading p {
   font-size: 14px;
   color: var(--muted);
