@@ -10,6 +10,8 @@ import {
   Component,
   computed,
   effect,
+  ElementRef,
+  viewChild,
   inject,
   Injector,
   signal,
@@ -28,7 +30,7 @@ import { ProjectRepositoryDialog } from './project-repository-dialog';
 import { ProjectMembers } from './project-members';
 import { ProjectSession } from './project-session';
 import { ReceivedInvitations } from './received-invitations';
-import { ignoreRepeatedKey } from './repeated-press';
+import { ignoreRepeatedKey, isRepeatedClick } from './repeated-press';
 import { Trial } from './trial';
 
 @Component({
@@ -81,7 +83,24 @@ export class ProjectsPage {
   /** The result of an action that no other part of the page shows. */
   readonly notice = signal('');
 
+  // Prefix every option so a project name cannot imitate another option's ID.
+  protected readonly deletable = computed(() =>
+    this.projectSession.projects()
+      .filter(p => p.canManage)
+      .map(({ id, name }) => ({ id, label: `ID ${id}：${name}` })),
+  );
+  protected readonly deleteOpen = signal(false);
+  protected readonly deleteId = signal<number | null>(null);
+  protected readonly deleteTarget = computed(() => this.deletable().find(p => p.id === this.deleteId()));
+  private readonly deleteButton = viewChild<ElementRef<HTMLButtonElement>>('deleteButton');
+  private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
+
   constructor() {
+    effect(() => {
+      if (!this.deleteOpen()) return;
+      if (!this.deletable().length) this.closeDelete();
+      else if (!this.deleteTarget()) this.deleteId.set(null);
+    });
     // The dialog is gone with its project. Forget it, so that it does not reopen by itself.
     effect(() => {
       if (this.platformsOf() !== null && !this.platformsProject()) this.platformsOf.set(null);
@@ -218,22 +237,36 @@ export class ProjectsPage {
     afterNextRender(() => this.repositoryOpener?.focus(), { injector: this.injector });
   }
 
-  canDelete(): boolean {
-    return this.projectSession.canDelete();
+  protected canDelete(): boolean {
+    return this.projectSession.canDelete() && !this.saving() && this.deletable().length > 0;
   }
 
-  onDestructiveKeydown(event: KeyboardEvent) {
-    if ((event.key === 'Enter' || event.key === ' ') && event.repeat) {
-      event.preventDefault();
-    }
+  protected openDelete(event: MouseEvent) {
+    if (!this.canDelete() || this.deleteOpen() || isRepeatedClick(event)) return;
+    this.projectSession.error.set('');
+    this.notice.set('');
+    this.deleteOpen.set(true);
   }
 
-  delete(project: Project) {
-    if (!this.canDelete()) return;
+  protected closeDelete() {
+    if (!this.deleteOpen()) return;
+    this.deleteOpen.set(false);
+    this.deleteId.set(null);
+    afterNextRender(() => {
+      const button = this.deleteButton()?.nativeElement;
+      if (button && !button.disabled) button.focus();
+      else this.heading().nativeElement.focus();
+    }, { injector: this.injector });
+  }
+
+  protected confirmDelete(event: MouseEvent) {
+    const project = this.deleteTarget();
+    if (!project || !this.deleteOpen() || !this.canDelete() || isRepeatedClick(event)) return;
     const ok = window.confirm(
-      `「${project.name}」を削除しますか？アイテムが無いプロジェクトだけ削除できます。このプロジェクトのラベルとステータスも消えます。`,
+      `「${project.label}」を削除しますか？アイテムが無いプロジェクトだけ削除できます。このプロジェクトのラベルとステータスも消えます。`,
     );
     if (!ok) return;
+    this.closeDelete();
     this.notice.set('');
     this.draftOrder.set(null);
     this.projectSession.delete(project.id);
