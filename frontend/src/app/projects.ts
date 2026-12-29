@@ -24,12 +24,11 @@ import { COPY_FEEDBACK_CLEAR_MS } from './latest-copy-feedback';
 import { Modal } from './modal';
 import { Project } from './models';
 import { ProjectPlatforms } from './project-platforms';
-import { normalizeRepositoryUrlInput } from './project-repository-url';
+import { ProjectRepositoryDialog } from './project-repository-dialog';
 import { ProjectMembers } from './project-members';
 import { ProjectSession } from './project-session';
 import { ReceivedInvitations } from './received-invitations';
 import { ignoreRepeatedKey } from './repeated-press';
-import { isSendKey } from './send-key';
 import { Trial } from './trial';
 
 @Component({
@@ -41,6 +40,7 @@ import { Trial } from './trial';
     CopyFeedbackBanner,
     ProjectMembers,
     ProjectPlatforms,
+    ProjectRepositoryDialog,
     ReceivedInvitations,
     CdkDropList,
     CdkDrag,
@@ -73,6 +73,11 @@ export class ProjectsPage {
     () => this.list().find((p) => p.id === this.platformsOf() && p.canManage) ?? null,
   );
 
+  readonly repositoryOf = signal<number | null>(null);
+  readonly repositoryProject = computed(
+    () => this.list().find((p) => p.id === this.repositoryOf()) ?? null,
+  );
+
   /** The result of an action that no other part of the page shows. */
   readonly notice = signal('');
 
@@ -80,6 +85,7 @@ export class ProjectsPage {
     // The dialog is gone with its project. Forget it, so that it does not reopen by itself.
     effect(() => {
       if (this.platformsOf() !== null && !this.platformsProject()) this.platformsOf.set(null);
+      if (this.repositoryOf() !== null && !this.repositoryProject()) this.repositoryOf.set(null);
     });
     effect((onCleanup) => {
       if (!this.notice()) return;
@@ -196,77 +202,20 @@ export class ProjectsPage {
     this.projectSession.rename(project.id, name);
   }
 
-  readonly repoDrafts = signal<Record<number, string>>({});
-  /** Wrong URLs. Each rejected save has a new id: the page then shows a new alert, which is read again. */
-  readonly repoErrors = signal<Record<number, { id: number; message: string }>>({});
-  private lastRepoErrorId = 0;
-
-  repoDraft(project: Project): string {
-    const drafts = this.repoDrafts();
-    if (Object.prototype.hasOwnProperty.call(drafts, project.id)) {
-      return drafts[project.id]!;
-    }
-    return project.repositoryUrl ?? '';
-  }
-
-  onRepoDraft(projectId: number, value: string) {
-    this.notice.set('');
-    this.repoDrafts.update((m) => ({ ...m, [projectId]: value }));
-    this.repoErrors.update((m) => {
-      const next = { ...m };
-      delete next[projectId];
-      return next;
-    });
-  }
-
-  onRepoEnter(event: KeyboardEvent, project: Project) {
-    if (!isSendKey(event)) return;
-    event.preventDefault();
-    if (!event.repeat) this.saveRepositoryUrl(project);
-  }
-
-  /** A held key would press the next button: a save that keeps the focus, or one in a new dialog. */
   protected readonly ignoreRepeatedKey = ignoreRepeatedKey;
+  private repositoryOpener: HTMLElement | null = null;
 
-  saveRepositoryUrl(project: Project) {
+  openRepository(project: Project, event: Event) {
     if (this.pageBusy()) return;
+    this.repositoryOpener = event.currentTarget as HTMLElement;
     this.notice.set('');
-    const raw = this.repoDraft(project);
-    const normalized = normalizeRepositoryUrlInput(raw);
-    if (normalized === null) {
-      this.repoErrors.update((m) => ({
-        ...m,
-        [project.id]: {
-          id: ++this.lastRepoErrorId,
-          message:
-            'https で始まる URL（ホスト必須・ユーザー情報なし・最大 2048 文字）を入力してください。',
-        },
-      }));
-      return;
-    }
-    this.projectSession.setRepositoryUrl(project.id, normalized).subscribe({
-      next: () => {
-        const result = normalized
-          ? 'を保存しました'
-          : project.repositoryUrl
-            ? 'を消しました'
-            : 'は空のままです';
-        this.notice.set(`「${project.name}」のリポジトリ URL ${result}。`);
-        this.repoDrafts.update((m) => {
-          const next = { ...m };
-          delete next[project.id];
-          return next;
-        });
-        this.repoErrors.update((m) => {
-          const next = { ...m };
-          delete next[project.id];
-          return next;
-        });
-      },
-      error: () => {
-        // session.error already set; keep draft for retry
-      },
-    });
+    this.projectSession.error.set('');
+    this.repositoryOf.set(project.id);
+  }
+
+  closeRepository() {
+    this.repositoryOf.set(null);
+    afterNextRender(() => this.repositoryOpener?.focus(), { injector: this.injector });
   }
 
   canDelete(): boolean {
