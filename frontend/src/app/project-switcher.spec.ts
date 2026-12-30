@@ -1,7 +1,7 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, Routes } from '@angular/router';
-import { of, Subject, throwError } from 'rxjs';
+import { firstValueFrom, of, Subject, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Api } from './api';
 import { Column, Item } from './models';
@@ -174,6 +174,85 @@ describe('ProjectSwitcher', () => {
     expect(projectTrigger(f).textContent?.trim()).toBe('次');
     await f.whenStable();
     expect(router.url).toContain('project=2');
+  });
+
+  it.each(['items/:number', 'items/:number/solution'])(
+    'opens the new board only after switching from %s (#448)',
+    async (path) => {
+      const pending = new Subject<{ settings: { activeProjectId: number } }>();
+      const { f } = setup({ patchBoardSettings: () => pending }, [
+        { path, component: SpecStubPage },
+        ...chromeToggleRoutes,
+      ]);
+      const router = TestBed.inject(Router);
+      const url = '/' + path.replace(':number', '448') + '?project=1&from=trash#note';
+      await router.navigateByUrl(url);
+      selectProjectOption(f, 2);
+      expect(router.url).toBe(url);
+      pending.next({ settings: { activeProjectId: 2 } });
+      pending.complete();
+      await f.whenStable();
+      expect(router.url).toBe('/?project=2');
+    },
+  );
+
+  it('restores the previous project if the item refuses to close', async () => {
+    const { f, session, api } = setup({}, [
+      { path: 'items/:number', component: SpecStubPage, canDeactivate: [() => false] },
+      ...chromeToggleRoutes,
+    ]);
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/items/448?project=1');
+    selectProjectOption(f, 2);
+    await f.whenStable();
+    expect(router.url).toBe('/items/448?project=1');
+    expect(session.activeId()).toBe(1);
+    expect(api.patchBoardSettings).toHaveBeenLastCalledWith({ activeProjectId: 1 });
+  });
+
+  it('does not undo the switch when another navigation supersedes the board', async () => {
+    const leaving = new Subject<void>();
+    const { f, session, api } = setup({}, [
+      {
+        path: 'items/:number',
+        component: SpecStubPage,
+        canDeactivate: [(_component, _route, _state, next) => {
+          if (next.url === '/archive') return true;
+          leaving.next();
+          return new Subject<boolean>();
+        }],
+      },
+      { path: 'archive', component: SpecStubPage },
+      ...chromeToggleRoutes,
+    ]);
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/items/448?project=1');
+    selectProjectOption(f, 2);
+    await firstValueFrom(leaving);
+    await router.navigateByUrl('/archive');
+    expect(session.activeId()).toBe(2);
+    expect(api.patchBoardSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the item when only persisting the current project', async () => {
+    const { f, session, api } = setup({}, [{ path: 'items/:number', component: SpecStubPage }]);
+    const router = TestBed.inject(Router);
+    const url = '/items/448?project=1#note';
+    await router.navigateByUrl(url);
+    session.viewFromDeepLink(1);
+    selectProjectOption(f, 1);
+    await f.whenStable();
+    expect(api.patchBoardSettings).toHaveBeenCalledWith({ activeProjectId: 1 });
+    expect(router.url).toBe(url);
+  });
+
+  it('preserves the path, filters and fragment outside item pages', async () => {
+    const { f } = setup({}, [{ path: 'archive', component: SpecStubPage }]);
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/archive?project=1&q=test#note');
+    selectProjectOption(f, 2);
+    await f.whenStable();
+    expect(router.url).toBe('/archive?project=2&q=test#note');
   });
 
   it('does not update the URL when header switch fails', async () => {
