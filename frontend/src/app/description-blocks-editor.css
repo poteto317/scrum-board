@@ -10,6 +10,10 @@
 .blocks-link-btn {
   font-size: 13px;
 }
+.blocks-preview {
+  padding: 6px 0;
+  cursor: text;
+}
 .block-gap {
   flex: 0 0 10px;
   height: 10px;

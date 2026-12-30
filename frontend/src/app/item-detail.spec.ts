@@ -2354,9 +2354,13 @@ describe('ItemDetail description text links', () => {
     return f;
   };
 
-  it('always shows borderless block inputs with raw markdown (no description-view)', () => {
+  it('shows the rendered description first, and only the raw markdown while editing', () => {
     const f = create();
-    expect(f.nativeElement.querySelector('.description-view')).toBeNull();
+    expect(f.nativeElement.querySelector('.blocks-preview a').textContent).toContain('Docs');
+    expect(f.nativeElement.querySelector('textarea.block-input')).toBeNull();
+    buttonByText(f.nativeElement, '編集')!.click();
+    f.detectChanges();
+    expect(f.nativeElement.querySelector('.blocks-preview')).toBeNull();
     const area = f.nativeElement.querySelector('textarea.block-input') as HTMLTextAreaElement;
     expect(area).not.toBeNull();
     expect(area.value).toContain('[Docs](https://example.com)');
@@ -2488,6 +2492,8 @@ describe('ItemDetail description text links', () => {
       }),
     );
     const f = create();
+    f.detectChanges();
+    buttonByText(f.nativeElement, '編集')!.click();
     f.detectChanges();
     expect(
       (f.nativeElement.querySelector('textarea.block-input') as HTMLTextAreaElement).value,
