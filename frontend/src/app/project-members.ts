@@ -88,9 +88,6 @@ import { Trial } from './trial';
   `,
   styles: `
     :host {
-      flex: 1 1 100%;
-      /* 行のハンドル幅 + gap。名前の左端にそろえる */
-      padding-left: calc(1.5rem + 0.75rem);
       display: grid;
       gap: 0.5rem;
       font-size: 0.85rem;

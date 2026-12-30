@@ -7,6 +7,7 @@ import { AuthSession } from './auth-session';
 import { ProjectMember } from './models';
 import { ProjectMembers } from './project-members';
 import { ProjectSession } from './project-session';
+import { hostCss } from './test/component-css';
 
 const creator = { id: 2, loginName: 'creator', displayName: '作成', isCreator: true };
 const member = { id: 3, loginName: 'member', displayName: '参加', isCreator: false };
@@ -279,5 +280,16 @@ describe('ProjectMembers', () => {
     await s.click('再読み込み');
     expect(s.alert()).toBeUndefined();
     expect(s.el.querySelectorAll('li')).toHaveLength(1);
+  });
+
+  it('does not assume parent flex layout or handle indent on :host (#450)', async () => {
+    const s = await setup({ canManage: false });
+    const host = hostCss(s.el);
+    expect(host('display')).toBe('grid');
+    expect(host('padding-left')).toBe('');
+    expect(host('flex')).toBe('');
+    expect(host('flex-basis')).toBe('');
+    expect(host('flex-grow')).toBe('');
+    expect(host('flex-shrink')).toBe('');
   });
 });
