@@ -1094,6 +1094,7 @@ describe('DescriptionBlocksEditor', () => {
     it('returns focus to the last edited block when the delete confirmation closes', async () => {
       const f = await mountEditing();
       inputs(f)[1]!.focus();
+      inputs(f)[1]!.setSelectionRange(2, 2);
       f.componentInstance.requestDeleteImage(4);
       f.detectChanges();
       button(f, 'キャンセル')!.focus();
@@ -1102,6 +1103,7 @@ describe('DescriptionBlocksEditor', () => {
       button(f, 'キャンセル')!.click();
       await settle(f);
       expect(document.activeElement).toBe(inputs(f)[1]);
+      expect(inputs(f)[1]!.selectionStart).toBe(2);
     });
   });
 

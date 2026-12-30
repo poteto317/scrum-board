@@ -393,7 +393,9 @@ export class DescriptionBlocksEditor {
    * ever end the edit: hand the focus back while editing.
    */
   resumeEditing(): void {
-    if (this.editMode.editing()) this.startEditing();
+    if (this.disabled() || !this.editMode.editing()) return;
+    const caret = this.areas()[this.focusedIndex]?.nativeElement.selectionEnd;
+    this.focusBlock(this.focusedIndex, caret ?? Number.MAX_SAFE_INTEGER);
   }
 
   onRenderedClick(event: MouseEvent): void {
