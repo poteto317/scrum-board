@@ -14,7 +14,7 @@ import {
   ChangeDetectionStrategy,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { NavigationStart, Router } from '@angular/router';
+import { NavigationCancel, NavigationCancellationCode, NavigationStart, Router } from '@angular/router';
 import { filter } from 'rxjs';
 import { Api } from './api';
 import { Project } from './models';
@@ -246,7 +246,8 @@ export class ProjectSwitcher {
   onProjectOptionSelect(id: number) {
     if (!Number.isFinite(id) || id <= 0) return;
     this.closeProjectMenu(true);
-    if (id === this.projectSession.activeId() && !this.projectSession.ephemeralActiveView()) {
+    const previous = this.projectSession.activeId();
+    if (id === previous && !this.projectSession.ephemeralActiveView()) {
       return;
     }
     // Skip URL sync if the path changed before switchTo finished (shouldSyncProjectQuery).
@@ -254,7 +255,7 @@ export class ProjectSwitcher {
     this.projectSession.switchTo(id).subscribe({
       next: (resolved) => {
         if (!shouldSyncProjectQuery(startUrl, this.router.url)) return;
-        this.syncProjectQueryToUrl(resolved);
+        this.syncProjectUrl(resolved, previous);
       },
       error: () => {
         /* activeId restored inside switchTo; trigger text follows triggerLabel */
@@ -359,12 +360,42 @@ export class ProjectSwitcher {
     }
   }
 
-  private syncProjectQueryToUrl(id: number) {
+  private syncProjectUrl(id: number, previous: number | null) {
     if (!Number.isFinite(id) || id <= 0) return;
+    const url = this.router.url;
+    // Item numbers are local to a project, including on the solution page.
+    if (previous !== id && urlPathOf(url).startsWith('/items/')) {
+      void this.leaveItemForBoard(id, previous);
+      return;
+    }
     const tree = this.router.parseUrl(this.router.url);
     tree.queryParams = withProjectQueryParam(tree.queryParams, id);
     // Merge into a UrlTree (pure) and navigateByUrl; navigate([], merge) does not update the URL from a non-routed host.
     // replaceUrl still emits NavigationStart → registerCloseOnNavigationStart closes an open listbox.
     void this.router.navigateByUrl(tree, { replaceUrl: true });
+  }
+
+  private async leaveItemForBoard(id: number, previous: number | null) {
+    const board = this.router.createUrlTree(['/'], { queryParams: { project: String(id) } });
+    const info = { previous };
+    // Only a guard refusal for this navigation should undo the settings PATCH.
+    const subscription = this.router.events.subscribe((event) => {
+      if (
+        event instanceof NavigationCancel &&
+        event.code === NavigationCancellationCode.GuardRejected &&
+        this.router.currentNavigation()?.extras.info === info &&
+        previous !== null &&
+        this.projectSession.activeId() === id
+      ) {
+        this.projectSession.switchTo(previous).subscribe({
+          error: () => { /* ProjectSession exposes the save error. */ },
+        });
+      }
+    });
+    try {
+      await this.router.navigateByUrl(board, { replaceUrl: true, info });
+    } finally {
+      subscription.unsubscribe();
+    }
   }
 }
