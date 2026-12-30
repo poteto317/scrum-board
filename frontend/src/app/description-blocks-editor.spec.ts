@@ -645,7 +645,7 @@ describe('DescriptionBlocksEditor', () => {
     f.componentRef.setInput('itemNumber', 140);
     f.componentRef.setInput('attachmentField', 'description');
     f.detectChanges();
-    expect(f.componentInstance.showRichPreview()).toBe(false);
+    expect(f.componentInstance.hasRichContent()).toBe(false);
     expect(f.nativeElement.querySelector('.blocks-preview')).toBeNull();
     expect(f.nativeElement.querySelectorAll('textarea.block-input').length).toBe(1);
   });
@@ -656,7 +656,7 @@ describe('DescriptionBlocksEditor', () => {
     f.componentRef.setInput('itemNumber', 140);
     f.componentRef.setInput('attachmentField', 'description');
     f.detectChanges();
-    expect(f.componentInstance.showRichPreview()).toBe(true);
+    expect(f.componentInstance.hasRichContent()).toBe(true);
     expect(f.nativeElement.querySelector('.blocks-preview')).not.toBeNull();
   });
 
@@ -669,7 +669,7 @@ describe('DescriptionBlocksEditor', () => {
     f.componentRef.setInput('itemNumber', 140);
     f.componentRef.setInput('attachmentField', 'description');
     f.detectChanges();
-    expect(f.componentInstance.showRichPreview()).toBe(true);
+    expect(f.componentInstance.hasRichContent()).toBe(true);
     expect(f.nativeElement.querySelector('.blocks-preview')).not.toBeNull();
   });
 
@@ -702,7 +702,7 @@ describe('DescriptionBlocksEditor', () => {
     f.componentRef.setInput('itemNumber', 140);
     f.componentRef.setInput('attachmentField', 'description');
     f.detectChanges();
-    expect(f.componentInstance.showRichPreview()).toBe(true);
+    expect(f.componentInstance.hasRichContent()).toBe(true);
     expect(f.nativeElement.querySelector('.blocks-preview')).not.toBeNull();
   });
 
@@ -763,14 +763,12 @@ describe('DescriptionBlocksEditor', () => {
     expect(next.observed).toBe(false);
   });
 
-  it('shows the screenshot and controls without duplicating the editable text', async () => {
+  it('shows the text, the screenshot and its controls once, without the raw markdown', () => {
     const text = '説明文\n\n![image.png](/api/items/by-number/354/attachments/12/content)';
     const f = mountPreview(text, 354, 'description');
-    await f.whenStable();
-    const inputs: NodeListOf<HTMLTextAreaElement> = f.nativeElement.querySelectorAll('.block-input');
-    expect(Array.from(inputs, (el) => el.value).join('\n')).toBe(text);
+    expect(f.nativeElement.querySelector('.block-input')).toBeNull();
     const preview = f.nativeElement.querySelector('.blocks-preview') as HTMLElement;
-    expect(preview.textContent).not.toContain('説明文');
+    expect(preview.textContent).toContain('説明文');
     expect(preview.querySelectorAll('img')).toHaveLength(1);
     expect(preview.querySelectorAll('.rich-image-size-btn')).toHaveLength(3);
     preview.querySelector<HTMLButtonElement>('.rich-image-delete')!.click();
@@ -803,6 +801,308 @@ describe('DescriptionBlocksEditor', () => {
   it('hides rich preview for block markup without an item number', () => {
     const f = mountPreview('# 見出し', 0, 'description');
     expect(f.nativeElement.querySelector('.blocks-preview')).toBeNull();
+  });
+
+  describe('switching between the rendered body and the textareas', () => {
+    const LINKED = '# 見出し\n[docs](https://example.com)';
+    type Fixture = ReturnType<typeof mountPreview>;
+    const inputs = (f: Fixture) => [
+      ...(f.nativeElement as HTMLElement).querySelectorAll<HTMLTextAreaElement>('.block-input'),
+    ];
+    const rendered = (f: Fixture) =>
+      (f.nativeElement as HTMLElement).querySelector<HTMLElement>('.blocks-preview');
+    const button = (f: Fixture, label: string) =>
+      [...(f.nativeElement as HTMLElement).querySelectorAll('button')].find(
+        (el) => el.textContent!.trim() === label,
+      );
+    const settle = async (f: Fixture) => {
+      f.detectChanges();
+      await f.whenStable();
+      await new Promise((resolve) => setTimeout(resolve));
+      f.detectChanges();
+      await f.whenStable();
+    };
+    /** Echo textChange back into `value`, as the parent screens do. */
+    const mountEchoed = (value: string, field: 'description' | 'solution' = 'description') => {
+      const f = mountPreview(value, 140, field);
+      f.componentInstance.textChange.subscribe((text) => f.componentRef.setInput('value', text));
+      return f;
+    };
+    const mountEditing = async (value = LINKED) => {
+      const f = mountEchoed(value);
+      button(f, '編集')!.click();
+      await settle(f);
+      return f;
+    };
+    const type = (el: HTMLTextAreaElement, value: string) => {
+      el.value = value;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    const expectRenderedOnly = (f: Fixture) => {
+      expect(rendered(f)).not.toBeNull();
+      expect(inputs(f)).toHaveLength(0);
+    };
+    const expectInputsOnly = (f: Fixture) => {
+      expect(rendered(f)).toBeNull();
+      expect(inputs(f).length).toBeGreaterThan(0);
+    };
+
+    it.each([
+      ['description', LINKED, '見出し'],
+      ['solution', '本文 [docs](https://example.com)', '本文'],
+    ] as const)('shows only the rendered %s until editing starts', (field, value, text) => {
+      const f = mountPreview(value, 140, field);
+      expectRenderedOnly(f);
+      expect(rendered(f)!.textContent).toContain(text);
+      expect(button(f, '編集')).toBeDefined();
+      expect(button(f, 'リンク')).toBeUndefined();
+    });
+
+    it('starts editing from the button, with the raw text and focus', async () => {
+      const f = await mountEditing();
+      expectInputsOnly(f);
+      expect(inputs(f).map((el) => el.value)).toEqual(LINKED.split('\n'));
+      expect(document.activeElement).toBe(inputs(f)[0]);
+      expect(inputs(f)[0]!.selectionStart).toBe('# 見出し'.length);
+      expect(button(f, '編集')).toBeUndefined();
+      expect(button(f, 'リンク')).toBeDefined();
+    });
+
+    it('starts editing from a click on the rendered text', async () => {
+      const f = mountEchoed(LINKED);
+      rendered(f)!.querySelector('h2')!.click();
+      await settle(f);
+      expectInputsOnly(f);
+    });
+
+    it('keeps the rendered body when a control in it is clicked', async () => {
+      const at = '/api/items/by-number/140/attachments';
+      const f = mountEchoed(
+        `[docs](https://example.com)\n![a](${at}/1/content)\n![b](${at}/2/content "video")`,
+      );
+      for (const selector of ['a', 'img', 'video', 'button', 'dialog']) {
+        const el = rendered(f)!.querySelector(selector)!;
+        el.addEventListener('click', (event) => event.preventDefault());
+        el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 2 }));
+        await settle(f);
+        expectRenderedOnly(f);
+      }
+    });
+
+    it('keeps the rendered body while text is selected', async () => {
+      const f = mountEchoed(LINKED);
+      const heading = rendered(f)!.querySelector('h2')!;
+      document.getSelection()!.selectAllChildren(heading);
+      heading.click();
+      await settle(f);
+      document.getSelection()!.removeAllRanges();
+      expectRenderedOnly(f);
+    });
+
+    it('does not edit while disabled', async () => {
+      const f = mountEchoed(LINKED);
+      f.componentRef.setInput('disabled', true);
+      f.detectChanges();
+      expect(button(f, '編集')!.disabled).toBe(true);
+      rendered(f)!.querySelector('h2')!.click();
+      await settle(f);
+      expectRenderedOnly(f);
+    });
+
+    it('returns to the rendered body when focus leaves, emitting blurLeave once', async () => {
+      const f = await mountEditing();
+      const left = vi.fn();
+      f.componentInstance.blurLeave.subscribe(left);
+      type(inputs(f)[0]!, '# 新しい見出し');
+      inputs(f)[0]!.blur();
+      await settle(f);
+      expectRenderedOnly(f);
+      expect(rendered(f)!.querySelector('h2')!.textContent!.trim()).toBe('新しい見出し');
+      expect(left).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the textareas when a plain body gains markup while typing', async () => {
+      const f = mountEchoed('本文');
+      inputs(f)[0]!.focus();
+      type(inputs(f)[0]!, '# 本文');
+      await settle(f);
+      expectInputsOnly(f);
+    });
+
+    it('keeps editing when Enter splits and Backspace merges blocks', async () => {
+      const f = await mountEditing();
+      f.componentInstance.onKeydown(0, {
+        key: 'Enter',
+        target: inputs(f)[0],
+        preventDefault: () => undefined,
+      } as unknown as KeyboardEvent);
+      await settle(f);
+      expect(document.activeElement).toBe(inputs(f)[1]);
+      f.componentInstance.onKeydown(1, {
+        key: 'Backspace',
+        target: inputs(f)[1],
+        preventDefault: () => undefined,
+      } as unknown as KeyboardEvent);
+      await settle(f);
+      expectInputsOnly(f);
+      expect(document.activeElement).toBe(inputs(f)[0]);
+    });
+
+    it.each([
+      ['itemNumber', 141],
+      ['projectId', 9],
+    ])('returns to the rendered body when %s changes', async (name, value) => {
+      const f = await mountEditing();
+      f.componentRef.setInput(name, value);
+      await settle(f);
+      expectRenderedOnly(f);
+    });
+
+    it('stays rendered after disabled is lifted', async () => {
+      const f = await mountEditing();
+      f.componentRef.setInput('disabled', true);
+      await settle(f);
+      expectRenderedOnly(f);
+      f.componentRef.setInput('disabled', false);
+      await settle(f);
+      expectRenderedOnly(f);
+    });
+
+    it('keeps the textarea when typing goes on in a plain body after an item switch', async () => {
+      const f = mountEchoed('本文\n二行目');
+      inputs(f)[1]!.focus();
+      f.componentRef.setInput('itemNumber', 141);
+      await settle(f);
+      type(inputs(f)[1]!, '- 二行目');
+      await settle(f);
+      expectInputsOnly(f);
+      const link = vi.fn();
+      f.componentInstance.linkRequest.subscribe(link);
+      f.componentInstance.requestLink();
+      expect(link).toHaveBeenCalledWith(expect.objectContaining({ blockIndex: 1 }));
+    });
+
+    it('keeps the textarea when IME text or a pasted link follows an item switch', async () => {
+      const f = mountEchoed('本文');
+      const area = inputs(f)[0]!;
+      const switchItem = async (itemNumber: number) => {
+        f.componentRef.setInput('itemNumber', itemNumber);
+        await settle(f);
+      };
+      area.focus();
+      await switchItem(141);
+      f.componentInstance.onComposition(true);
+      type(area, '本文 #12');
+      f.componentInstance.onComposition(false);
+      await settle(f);
+      expectInputsOnly(f);
+
+      f.componentRef.setInput('value', '本文');
+      await settle(f);
+      await switchItem(142);
+      area.setSelectionRange(0, 2);
+      f.componentInstance.onPaste(0, {
+        target: area,
+        preventDefault: () => undefined,
+        clipboardData: { files: [], items: [], types: [], getData: () => 'https://example.com' },
+      } as unknown as ClipboardEvent);
+      await settle(f);
+      expect(f.componentInstance.value()).toContain('](https://example.com');
+      expectInputsOnly(f);
+    });
+
+    it('keeps editing after an item switch during composition', async () => {
+      const f = mountEchoed('本文');
+      inputs(f)[0]!.focus();
+      f.componentInstance.onComposition(true);
+      f.componentRef.setInput('value', '別の本文');
+      f.componentRef.setInput('itemNumber', 141);
+      await settle(f);
+      type(inputs(f)[0]!, '# 別の本文');
+      await settle(f);
+      f.componentInstance.onKeydown(0, {
+        key: 'Enter',
+        target: inputs(f)[0],
+        preventDefault: () => undefined,
+      } as unknown as KeyboardEvent);
+      await settle(f);
+      expectInputsOnly(f);
+    });
+
+    it.each([
+      ['disabled', true],
+      ['projectId', 9],
+    ])('releases the composition when %s changes', async (name, value) => {
+      const f = await mountEditing();
+      const compositions: boolean[] = [];
+      f.componentInstance.compositionChange.subscribe((v) => compositions.push(v));
+      f.componentInstance.onComposition(true);
+      f.componentRef.setInput('value', '# 外からの更新');
+      await settle(f);
+      f.componentRef.setInput(name, value);
+      await settle(f);
+      expect(compositions).toEqual([true, false]);
+      expect(f.componentInstance.blocks()).toEqual(['# 外からの更新']);
+      expectRenderedOnly(f);
+    });
+
+    it.each([
+      ['disabled', true],
+      ['itemNumber', 141],
+      ['projectId', 9],
+    ])('drops unconfirmed text of a plain body when %s changes', async (name, value) => {
+      const f = mountEchoed('本文');
+      inputs(f)[0]!.focus();
+      f.componentInstance.onComposition(true);
+      inputs(f)[0]!.value = '本文みかくてい';
+      f.componentRef.setInput(name, value);
+      await settle(f);
+      expect(inputs(f)[0]!.value).toBe('本文');
+    });
+
+    it('focuses the last block when the last edited one is gone', async () => {
+      const f = await mountEditing('# 見出し\n二行目\n三行目');
+      inputs(f)[2]!.focus();
+      inputs(f)[2]!.blur();
+      await settle(f);
+      f.componentRef.setInput('value', '# 見出し\n二行目');
+      await settle(f);
+      button(f, '編集')!.click();
+      await settle(f);
+      expect(document.activeElement).toBe(inputs(f)[1]);
+    });
+
+    it('returns to the rendered body when an outside update removes the focused block', async () => {
+      const f = await mountEditing('# 見出し\n二行目');
+      inputs(f)[1]!.focus();
+      f.componentRef.setInput('value', '# 見出し');
+      await settle(f);
+      expectRenderedOnly(f);
+    });
+
+    it('focuses the block of a link added without touching the textarea first', async () => {
+      const f = mountEchoed('本文');
+      f.componentRef.setInput('value', '本文[docs](https://example.com)');
+      f.componentInstance.syncFromSerialized('本文[docs](https://example.com)');
+      f.componentInstance.focusBlock(0, 3);
+      await settle(f);
+      expectInputsOnly(f);
+      expect(document.activeElement).toBe(inputs(f)[0]);
+      expect(inputs(f)[0]!.selectionStart).toBe(3);
+    });
+
+    it('returns focus to the last edited block when the delete confirmation closes', async () => {
+      const f = await mountEditing();
+      inputs(f)[1]!.focus();
+      f.componentInstance.requestDeleteImage(4);
+      f.detectChanges();
+      button(f, 'キャンセル')!.focus();
+      await settle(f);
+      expectInputsOnly(f);
+      button(f, 'キャンセル')!.click();
+      await settle(f);
+      expect(document.activeElement).toBe(inputs(f)[1]);
+    });
   });
 
   describe('paste and multiple images', () => {
@@ -1224,7 +1524,7 @@ describe('DescriptionBlocksEditor', () => {
       const { f, editor } = mountWithImages(
         '![clip.mp4](/api/items/by-number/3/attachments/9/content "video")',
       );
-      expect(editor.showRichPreview()).toBe(true);
+      expect(editor.hasRichContent()).toBe(true);
       expect(f.nativeElement.querySelector('.blocks-preview video')).not.toBeNull();
       expect(editor.imageAccept).toContain('video/mp4');
       expect(editor.imageAccept).toContain('video/webm');

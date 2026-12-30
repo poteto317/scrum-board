@@ -5,15 +5,26 @@
   (drop)="onDrop($event)"
 >
   <div class="blocks-toolbar">
-    <button
-      type="button"
-      class="secondary blocks-link-btn"
-      [disabled]="disabled() || imageBusy()"
-      (mousedown)="$event.preventDefault()"
-      (click)="requestLink()"
-    >
-      リンク
-    </button>
+    @if (rendering()) {
+      <button
+        type="button"
+        class="secondary blocks-link-btn"
+        [disabled]="disabled()"
+        (click)="startEditing()"
+      >
+        編集
+      </button>
+    } @else {
+      <button
+        type="button"
+        class="secondary blocks-link-btn"
+        [disabled]="disabled() || imageBusy()"
+        (mousedown)="$event.preventDefault()"
+        (click)="requestLink()"
+      >
+        リンク
+      </button>
+    }
     @if (itemNumber() > 0 && attachmentField() && !trial.active()) {
       <button
         type="button"
@@ -34,70 +45,13 @@
       />
     }
   </div>
-  @for (gapIndex of gapIndexes(); track gapIndex) {
-    <div
-      class="block-gap"
-      role="button"
-      tabindex="-1"
-      [attr.aria-label]="gapAriaLabel(gapIndex)"
-      [attr.aria-disabled]="disabled() ? 'true' : null"
-      (mousedown)="onGapPointerDown($event)"
-      (click)="openInsertMenu(gapIndex, $event)"
-    ></div>
-    @if (insertMenuIndex() === gapIndex) {
-      <div class="block-insert-menu" role="menu" aria-label="ブロックを追加">
-        <button
-          type="button"
-          role="menuitem"
-          class="secondary"
-          (mousedown)="$event.preventDefault()"
-          (click)="insertTextAtMenu()"
-        >
-          テキスト
-        </button>
-        <button
-          type="button"
-          role="menuitem"
-          class="secondary"
-          (mousedown)="$event.preventDefault()"
-          (click)="insertLinkAtMenu()"
-        >
-          リンク
-        </button>
-      </div>
-    }
-    @if (gapIndex < blocks().length) {
-      <textarea
-        #blockArea
-        class="block-input"
-        rows="1"
-        [disabled]="disabled()"
-        [readOnly]="imageBusy()"
-        [attr.aria-label]="'説明ブロック ' + (gapIndex + 1)"
-        (focus)="onFocus(gapIndex)"
-        (blur)="onBlur($event)"
-        (input)="onInput(gapIndex, $event)"
-        (keydown)="onKeydown(gapIndex, $event)"
-        (paste)="onPaste(gapIndex, $event)"
-        (compositionstart)="onComposition(true)"
-        (compositionend)="onComposition(false)"
-      ></textarea>
-    }
-  }
-  @if (lengthError()) {
-    <p class="form-error" role="alert">{{ lengthError() }}</p>
-  }
-  @if (imageError()) {
-    <p class="form-error" role="alert">{{ imageError() }}</p>
-  }
-  @if (showRichPreview()) {
-    <div class="blocks-preview" aria-label="説明のプレビュー">
+  @if (rendering()) {
+    <div class="blocks-preview" (click)="onRenderedClick($event)">
       <app-description-rich-text
         [text]="value()"
         [itemNumber]="itemNumber()"
         [projectId]="projectId()"
         [blockSyntax]="blockSyntax()"
-        [editorPreview]="attachmentField() === 'description'"
         [promoteBookmarks]="promoteBookmarks"
         [linkTitles]="linkTitles()"
         [canDelete]="imagesEnabled()"
@@ -107,6 +61,63 @@
         (imageDisplaySize)="onImageDisplaySize($event)"
       />
     </div>
+  } @else {
+    @for (gapIndex of gapIndexes(); track gapIndex) {
+      <div
+        class="block-gap"
+        role="button"
+        tabindex="-1"
+        [attr.aria-label]="gapAriaLabel(gapIndex)"
+        [attr.aria-disabled]="disabled() ? 'true' : null"
+        (mousedown)="onGapPointerDown($event)"
+        (click)="openInsertMenu(gapIndex, $event)"
+      ></div>
+      @if (insertMenuIndex() === gapIndex) {
+        <div class="block-insert-menu" role="menu" aria-label="ブロックを追加">
+          <button
+            type="button"
+            role="menuitem"
+            class="secondary"
+            (mousedown)="$event.preventDefault()"
+            (click)="insertTextAtMenu()"
+          >
+            テキスト
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            class="secondary"
+            (mousedown)="$event.preventDefault()"
+            (click)="insertLinkAtMenu()"
+          >
+            リンク
+          </button>
+        </div>
+      }
+      @if (gapIndex < blocks().length) {
+        <textarea
+          #blockArea
+          class="block-input"
+          rows="1"
+          [disabled]="disabled()"
+          [readOnly]="imageBusy()"
+          [attr.aria-label]="'説明ブロック ' + (gapIndex + 1)"
+          (focus)="onFocus(gapIndex)"
+          (blur)="onBlur($event)"
+          (input)="onInput(gapIndex, $event)"
+          (keydown)="onKeydown(gapIndex, $event)"
+          (paste)="onPaste(gapIndex, $event)"
+          (compositionstart)="onComposition(true)"
+          (compositionend)="onComposition(false)"
+        ></textarea>
+      }
+    }
+  }
+  @if (lengthError()) {
+    <p class="form-error" role="alert">{{ lengthError() }}</p>
+  }
+  @if (imageError()) {
+    <p class="form-error" role="alert">{{ imageError() }}</p>
   }
   @if (attachments().length) {
     <ul class="attachment-list" aria-label="添付一覧">

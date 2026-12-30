@@ -43,6 +43,7 @@ import {
   parseDescriptionLinks,
   setAttachmentImageDisplaySize,
 } from './description-link';
+import { DescriptionEditMode } from './description-edit-mode';
 import { hasDescriptionBlockSyntax } from './description-markdown';
 import { buildDescriptionView, collectBookmarkUrls } from './description-view';
 import { DescriptionRichText } from './description-rich-text';
@@ -56,6 +57,9 @@ import { prepareAttachmentUploads } from './prepare-attachment-uploads';
 import { TRIAL_NO_FILES, Trial } from './trial';
 import { uploadImagesInOrder } from './upload-images-in-order';
 
+/** 整形表示の中で、押しても編集を始めないもの（それぞれの操作がある）。 */
+const RENDERED_CONTROLS = 'a, button, img, video, dialog';
+
 const DEFAULT_LENGTH_ERROR = `説明は${DESCRIPTION_MAX_LEN}文字以内で入力してください。`;
 
 @Component({
@@ -64,12 +68,14 @@ const DEFAULT_LENGTH_ERROR = `説明は${DESCRIPTION_MAX_LEN}文字以内で入�
   templateUrl: './description-blocks-editor.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './description-blocks-editor.css',
+  host: { '(focusout)': 'editMode.leaveIfUnfocused()' },
 })
 export class DescriptionBlocksEditor {
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
   private readonly host = inject(ElementRef<HTMLElement>);
   private readonly api = inject(Api);
+  protected readonly editMode = new DescriptionEditMode();
   protected readonly trial = inject(Trial);
   private readonly areas = viewChildren<ElementRef<HTMLTextAreaElement>>('blockArea');
   private readonly fileInput = viewChild<ElementRef<HTMLInputElement>>('imageFile');
@@ -126,11 +132,10 @@ export class DescriptionBlocksEditor {
   readonly blockSyntax = computed(() => this.attachmentField() === 'description');
 
   /**
-   * Rich preview under the textareas. Only when links/images (or, for the description,
-   * block markup) need rendering — plain text alone looked like a second, non-editable
-   * duplicate block.
+   * The body has something to render: links/images or, for the description, block markup.
+   * Plain text always stays in the textareas.
    */
-  readonly showRichPreview = computed(() => {
+  readonly hasRichContent = computed(() => {
     const number = this.itemNumber();
     const text = this.value();
     if (number <= 0 || text === '') return false;
@@ -144,6 +149,11 @@ export class DescriptionBlocksEditor {
         seg.kind === 'item-ref',
     );
   });
+
+  /** Rendered body and textareas are never shown together: the same text would appear twice. */
+  readonly rendering = computed(
+    () => this.hasRichContent() && (this.disabled() || !this.editMode.editing()),
+  );
 
   /** When set, skip the next value() update only if it equals this string (echo). */
   private pendingEcho: string | null = null;
@@ -190,16 +200,24 @@ export class DescriptionBlocksEditor {
       // Card switch only (itemNumber): end IME, drop restore/deferred, apply value now.
       // Same-item value() updates stay in the value() effect above.
       this.itemNumber();
-      if (this.composing) {
-        this.composing = false;
-        this.compositionChange.emit(false);
-      }
+      untracked(() => this.cancelComposition());
       this.restoreSelection = null;
       this.deferredExternalValue = null;
       this.pendingEcho = null;
       const next = untracked(() => this.value());
       const current = untracked(() => serializeDescriptionBlocks(this.blocks()));
       if (next !== current) this.applyExternalValue(next);
+    });
+    effect(() => {
+      this.itemNumber();
+      this.projectId();
+      untracked(() => {
+        this.stopEditing();
+        this.focusedIndex = Math.max(0, this.focusedAreaIndex());
+      });
+    });
+    effect(() => {
+      if (this.disabled()) untracked(() => this.stopEditing());
     });
     effect(() => {
       this.attachments.set([]);
@@ -215,6 +233,28 @@ export class DescriptionBlocksEditor {
       this.linkPreviewSub?.unsubscribe();
       this.linkPreviewSub = null;
     });
+  }
+
+  private focusedAreaIndex(): number {
+    return this.areas().findIndex((ref) => ref.nativeElement === document.activeElement);
+  }
+
+  /** Leave edit mode without waiting for blur, which may never reach a removed textarea. */
+  private stopEditing(): void {
+    this.editMode.end();
+    this.cancelComposition();
+  }
+
+  /** Drop the unconfirmed IME text and apply the external value deferred meanwhile. */
+  private cancelComposition(): void {
+    if (!this.composing) return;
+    this.composing = false;
+    this.compositionChange.emit(false);
+    const deferred = this.deferredExternalValue;
+    this.deferredExternalValue = null;
+    if (deferred !== null) this.applyExternalValue(deferred);
+    // The textareas of a plain body stay, still holding the unconfirmed text.
+    this.writeTextareaValuesFromBlocks({ force: true });
   }
 
   /** Snapshot caret on the actually focused textarea, if any. */
@@ -235,13 +275,15 @@ export class DescriptionBlocksEditor {
 
   /**
    * Apply a parent value that differs from current blocks (not an echo).
-   * Updates `blocks` only; the blocks() effect calls syncDomSoon for DOM.
+   * The blocks() effect calls syncDomSoon for DOM.
    */
   private applyExternalValue(next: string): void {
     this.captureRestoreSelection();
     this.blocks.set(parseDescriptionBlocks(next));
     this.lengthError.set('');
     this.closeInsertMenu();
+    // The focused textarea may be gone, and its focusout is not guaranteed.
+    this.editMode.leaveIfUnfocused();
   }
 
   private refreshLinkPreviews(itemNumber: number, text: string): void {
@@ -323,11 +365,14 @@ export class DescriptionBlocksEditor {
     this.lengthError.set('');
   }
 
+  /** Show the textareas and focus one (the last one when `blockIndex` no longer exists). */
   focusBlock(blockIndex: number, caret: number): void {
+    this.editMode.begin();
     afterNextRender(
       () => {
         this.syncTextareaDom();
-        const el = this.areas().at(blockIndex)?.nativeElement;
+        const areas = this.areas();
+        const el = areas[Math.min(blockIndex, areas.length - 1)]?.nativeElement;
         if (!el) return;
         el.focus();
         const at = Math.max(0, Math.min(caret, el.value.length));
@@ -338,11 +383,33 @@ export class DescriptionBlocksEditor {
     );
   }
 
+  startEditing(): void {
+    if (this.disabled()) return;
+    this.focusBlock(this.focusedIndex, Number.MAX_SAFE_INTEGER);
+  }
+
+  /**
+   * Call after closing a dialog. The focus was on a button that is gone, so no focusout would
+   * ever end the edit: hand the focus back while editing.
+   */
+  resumeEditing(): void {
+    if (this.editMode.editing()) this.startEditing();
+  }
+
+  onRenderedClick(event: MouseEvent): void {
+    if ((event.target as Element).closest(RENDERED_CONTROLS)) return;
+    if (document.getSelection()?.isCollapsed === false) return;
+    this.startEditing();
+  }
+
   onFocus(index: number): void {
     this.focusedIndex = index;
+    this.editMode.begin();
   }
 
   onInput(index: number, event: Event): void {
+    // Focus may have stayed here through an item switch, which ended the edit.
+    this.editMode.begin();
     // Match Angular DefaultValueAccessor: do not push to the form mid-IME (composition).
     if (this.composing) return;
     // Drop pending external caret restore — user input owns the caret now.
@@ -535,6 +602,7 @@ export class DescriptionBlocksEditor {
    */
   onPaste(index: number, event: ClipboardEvent): void {
     if (this.disabled()) return;
+    this.editMode.begin();
     const dt = event.clipboardData;
     if (!dt) return;
     const files = clipboardFilesToAttach(dt);
@@ -673,12 +741,13 @@ export class DescriptionBlocksEditor {
     return { caret: inserted.caret };
   }
 
-  /** ブロックの本文を差し替えて通知し、キャレットを `caret` へ移す（別の欄へ移っていたら、フォーカスは奪わない）。 */
+  /** ブロックの本文を差し替えて通知し、キャレットを `caret` へ移す（編集中でない・別の欄へ移っていたら、フォーカスは奪わない）。 */
   private replaceBlockText(index: number, text: string, caret: number): void {
     const next = [...this.blocks()];
     next[index] = text;
     this.blocks.set(normalizeDescriptionBlocks(next));
     this.emitText();
+    if (!this.editMode.editing()) return;
     const active = document.activeElement;
     if (!active || active === document.body || this.host.nativeElement.contains(active)) {
       this.focusBlock(index, caret);
@@ -691,7 +760,12 @@ export class DescriptionBlocksEditor {
   }
 
   cancelDeleteImage(): void {
+    this.closeDeleteConfirm();
+  }
+
+  private closeDeleteConfirm(): void {
     this.confirmDeleteId.set(null);
+    this.resumeEditing();
   }
 
   confirmDeleteImage(event?: MouseEvent | KeyboardEvent): void {
@@ -707,7 +781,7 @@ export class DescriptionBlocksEditor {
       next: () => {
         this.deleteGuard = false;
         this.imageBusy.set(false);
-        this.confirmDeleteId.set(null);
+        this.closeDeleteConfirm();
         this.reloadAttachments();
         this.attachmentDeleted.emit();
       },
@@ -715,7 +789,7 @@ export class DescriptionBlocksEditor {
         this.deleteGuard = false;
         this.imageBusy.set(false);
         this.imageError.set('添付の削除に失敗しました。');
-        this.confirmDeleteId.set(null);
+        this.closeDeleteConfirm();
       },
     });
   }
