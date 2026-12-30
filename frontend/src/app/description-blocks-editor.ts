@@ -676,8 +676,7 @@ export class DescriptionBlocksEditor {
     let caret = { start, end };
     const plan = await prepareAttachmentUploads(files);
     if (!plan.accepted.length) {
-      this.uploadGuard = false;
-      this.imageBusy.set(false);
+      this.finishUpload();
       this.imageError.set(imageUploadPlanNotice(plan));
       return;
     }
@@ -712,8 +711,7 @@ export class DescriptionBlocksEditor {
         onDone: (outcome) => {
           // 忙しい状態は、切り替えの後でも必ず解く。文言は、始めたときのアイテムのままのときだけ出す
           // （失敗のときは onUploaded を通らないので、ここで見直す）。
-          this.uploadGuard = false;
-          this.imageBusy.set(false);
+          this.finishUpload();
           if (stillSameItem()) {
             this.imageError.set(imageUploadDoneMessage(outcome, plan, stopError));
           }
@@ -721,6 +719,14 @@ export class DescriptionBlocksEditor {
         },
       });
     });
+  }
+
+  private finishUpload(): void {
+    this.uploadGuard = false;
+    this.imageBusy.set(false);
+    if (this.destroyRef.destroyed) return;
+    // アップロード中に無効になった「添付」からは focusout が届かない。挿入の後のフォーカスが済んでから判定する。
+    afterNextRender(() => this.editMode.leaveIfUnfocused(), { injector: this.injector });
   }
 
   /**

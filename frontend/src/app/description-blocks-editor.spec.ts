@@ -1091,6 +1091,36 @@ describe('DescriptionBlocksEditor', () => {
       expect(inputs(f)[0]!.selectionStart).toBe(3);
     });
 
+    describe('when the attach button loses focus silently because it is disabled', () => {
+      const upload = async (type: string) => {
+        const f = await mountEditing();
+        const done = f.componentInstance.uploadImages([new File(['x'], 'a', { type })]);
+        const root = f.nativeElement as HTMLElement;
+        const swallow = (event: Event) => event.stopImmediatePropagation();
+        root.addEventListener('focusout', swallow, { capture: true });
+        (document.activeElement as HTMLElement).blur();
+        root.removeEventListener('focusout', swallow, { capture: true });
+        await done;
+        await settle(f);
+        return f;
+      };
+
+      it('returns to the rendered body after a failed upload', async () => {
+        apiStub.uploadAttachment.mockReturnValueOnce(throwError(() => new Error('fail')));
+        expectRenderedOnly(await upload('application/pdf'));
+      });
+
+      it('returns to the rendered body when no file is accepted', async () => {
+        expectRenderedOnly(await upload('application/x-unknown'));
+      });
+
+      it('goes on editing after a successful upload', async () => {
+        const f = await upload('application/pdf');
+        expectInputsOnly(f);
+        expect(document.activeElement).toBe(inputs(f)[0]);
+      });
+    });
+
     it('returns focus to the last edited block when the delete confirmation closes', async () => {
       const f = await mountEditing();
       inputs(f)[1]!.focus();
