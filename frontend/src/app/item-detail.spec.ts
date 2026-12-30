@@ -2403,6 +2403,26 @@ describe('ItemDetail description text links', () => {
     f.destroy();
   });
 
+  it('hands the focus back when the link dialog is cancelled while editing', async () => {
+    const f = create();
+    const render = async () => {
+      f.detectChanges();
+      await vi.advanceTimersByTimeAsync(50);
+      f.detectChanges();
+    };
+    buttonByText(f.nativeElement, '編集')!.click();
+    await render();
+    buttonByText(f.nativeElement, 'リンク')!.click();
+    await render();
+    const dialog = f.nativeElement.querySelector('.description-link-dialog') as HTMLElement;
+    const cancel = buttonByText(dialog, 'キャンセル')!;
+    cancel.focus();
+    cancel.click();
+    await render();
+    expect(document.activeElement).toBe(f.nativeElement.querySelector('textarea.block-input'));
+    f.destroy();
+  });
+
   it('inserts a link into the second block without using absolute offsets', () => {
     api.itemByNumber.mockReturnValue(of({ ...card, description: 'first\nhello' }));
     const f = create();

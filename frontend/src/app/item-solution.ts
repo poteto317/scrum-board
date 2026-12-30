@@ -285,6 +285,11 @@ export class ItemSolution implements OnInit {
     editor?.focusBlock(result.blockIndex, result.caret);
   }
 
+  cancelDescriptionLink(): void {
+    this.descriptionEditor.cancel();
+    this.blocksEditor()?.resumeEditing();
+  }
+
   load() {
     this.reload$.next();
   }
