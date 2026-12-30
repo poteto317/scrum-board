@@ -955,4 +955,26 @@ describe('ProjectsPage', () => {
       expect(page.notice()).toBe('');
     }
   });
+
+  it('aligns project row content in a two-column grid without manual indent (#450)', () => {
+    const { f, session } = setup();
+    session.projects.set([{ ...projects[0], platforms: ['Web', 'iOS'] }, projects[1]]);
+    f.detectChanges();
+
+    const row = (f.nativeElement as HTMLElement).querySelector('.project-row')!;
+    const css = componentCss(row);
+    expect(css('.project-row', 'display')).toBe('grid');
+    expect(css('.project-row', 'grid-template-columns')).toBe('1.5rem minmax(0px, 1fr)');
+    expect(css('.project-row', 'align-items')).toBe('start');
+    expect(css('.drag-handle', 'grid-column')).toBe('1');
+    expect(css('.drag-handle', 'grid-row')).toBe('1');
+    expect(css('.project-main', 'grid-column')).toBe('2');
+    expect(css('.project-platform-labels', 'grid-column')).toBe('2');
+    expect(css('.project-platform-labels', 'padding')).toBe('0px');
+    expect(css('.project-platform-labels', 'padding-left')).toBe('0px');
+    expect(css('.project-actions', 'grid-column')).toBe('2');
+    expect(css('.project-actions', 'min-width')).toBe('0px');
+    expect(css('.project-row > app-project-members', 'grid-column')).toBe('2');
+    expect(css('.project-row > app-project-members', 'min-width')).toBe('0px');
+  });
 });
