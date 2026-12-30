@@ -8,7 +8,6 @@ import {
 import {
   buildDescriptionView,
   collectBookmarkUrls,
-  descriptionEditorPreview,
   itemReferenceNumbers,
 } from './description-view';
 
@@ -137,38 +136,6 @@ describe('buildDescriptionView', () => {
   });
 });
 
-describe('descriptionEditorPreview', () => {
-  const image = buildAttachmentMarkup(7, 3, 'pic');
-
-  it('keeps rich content in order without repeating ordinary paragraphs', () => {
-    const file = buildFileAttachmentMarkup(7, 5, 'doc.pdf');
-    const url = 'https://example.com/';
-    const blocks = buildDescriptionView(
-      [
-        '本文',
-        '# 見出し',
-        `前${image}中[link](${url})${file}${image}後`,
-        '- 箇条書き',
-        `[${url}](${url})`,
-      ].join('\n'),
-      7,
-      true,
-      { promoteBookmarks: true },
-    );
-    const preview = descriptionEditorPreview(blocks);
-    const kinds = preview.map((block) =>
-      block.kind === 'paragraph' ? block.segments.map((seg) => seg.kind) : block.kind,
-    );
-    expect(kinds).toEqual(['heading', ['image'], ['link'], ['file'], ['image'], 'bullet-list', ['bookmark']]);
-    expect(blocks[0]).toMatchObject({ segments: [{ text: '本文' }] });
-  });
-
-  it('keeps ordinary paragraphs when images occur only in lists or code', () => {
-    const blocks = buildDescriptionView(['本文', '- ' + image, '```', image, '```'].join('\n'), 7, true);
-    expect(descriptionEditorPreview(blocks)).toEqual(blocks);
-  });
-});
-
 describe('video segments', () => {
   const video = buildAttachmentMarkupForKind('video', 7, 3, 'clip.mp4');
 
@@ -176,28 +143,11 @@ describe('video segments', () => {
     const [block] = buildDescriptionView(`- [ ] ${video}`, 7, true);
     expect(block).toMatchObject({ kind: 'task-list', items: [{ label: 'clip.mp4' }] });
   });
-
-  it('keeps a video segment in the editor preview even though text is dropped', () => {
-    const blocks = buildDescriptionView(`説明\n\n${video}`, 7, true);
-    const preview = descriptionEditorPreview(blocks);
-    expect(preview).toEqual([
-      {
-        kind: 'paragraph',
-        segments: [{ kind: 'video', label: 'clip.mp4', src: expect.any(String), attachmentId: 3 }],
-      },
-    ]);
-  });
 });
 
 describe('itemReferenceNumbers', () => {
   it('collects from every block but code, ascending and unique', () => {
     const text = '#5\n\n# #4\n\n- #3\n\n1. #2\n\n- [ ] #1\n\n> #5\n\n```\n#9\n```';
     expect(itemReferenceNumbers(buildDescriptionView(text, 1, true))).toEqual([1, 2, 3, 4, 5]);
-  });
-
-  it('keeps the references in the preview of a description with media', () => {
-    const image = '![a](/api/items/by-number/1/attachments/2/content)';
-    const preview = descriptionEditorPreview(buildDescriptionView(`本文 #7\n${image}`, 1, true));
-    expect(itemReferenceNumbers(preview)).toEqual([7]);
   });
 });
