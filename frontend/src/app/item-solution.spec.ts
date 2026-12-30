@@ -111,6 +111,28 @@ describe('ItemSolution', () => {
     fixture.destroy();
   });
 
+  it('hands the focus back when the link dialog is cancelled while editing', async () => {
+    api.itemByNumber.mockReturnValue(of({ ...card, solution: '[Docs](https://example.com)' }));
+    const fixture = create();
+    await Promise.resolve();
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const press = async (label: string, within = root) => {
+      const button = [...within.querySelectorAll('button')].find(
+        (el) => el.textContent!.trim() === label,
+      )!;
+      button.focus();
+      button.click();
+      await vi.advanceTimersByTimeAsync(50);
+      fixture.detectChanges();
+    };
+    await press('編集');
+    await press('リンク');
+    await press('キャンセル', root.querySelector<HTMLElement>('.description-link-dialog')!);
+    expect(document.activeElement).toBe(root.querySelector('textarea.block-input'));
+    fixture.destroy();
+  });
+
   it('PATCHes only solution after debounce', async () => {
     const fixture = create();
     await Promise.resolve();

@@ -281,6 +281,11 @@ export class ItemDetail implements OnInit {
     editor?.focusBlock(result.blockIndex, result.caret);
   }
 
+  cancelDescriptionLink(): void {
+    this.descriptionEditor.cancel();
+    this.blocksEditor()?.resumeEditing();
+  }
+
   constructor() {
     this.prLinks.bind({
       item: () => this.item(),

@@ -831,7 +831,7 @@
     appModal
     class="modal-backdrop description-link-dialog"
     aria-labelledby="description-link-title"
-    (cancel)="$event.preventDefault(); descriptionEditor.cancel()"
+    (cancel)="$event.preventDefault(); cancelDescriptionLink()"
   >
     <section class="modal">
       <h2 id="description-link-title">リンクを追加</h2>
@@ -855,7 +855,7 @@
         <p class="form-error">{{ descriptionEditor.error() }}</p>
       }
       <div class="form-actions">
-        <button type="button" class="secondary" (click)="descriptionEditor.cancel()">
+        <button type="button" class="secondary" (click)="cancelDescriptionLink()">
           キャンセル
         </button>
         <button type="button" (click)="confirmDescriptionLink()">確定</button>
