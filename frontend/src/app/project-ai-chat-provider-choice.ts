@@ -12,7 +12,7 @@ function resolveChoice(models: readonly AIChatModel[] | undefined, saved: AIChat
   return { ...result, selected };
 }
 
-/** 「使うAI」の選択。利用者の選択を覚え、選べるものの一覧と突き合わせる */
+/** 「AIモデル」の選択。利用者の選択を覚え、選べるものの一覧と突き合わせる */
 export class ProjectAiProviderChoice {
   private userId: number | null = null;
   /** 利用者がこのブラウザーで選んだ AI。使えないときも書き換えない */

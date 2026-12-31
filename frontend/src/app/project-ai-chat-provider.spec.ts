@@ -242,7 +242,7 @@ describe('ProjectAiChat: choosing the AI', () => {
 
   it('asks for a new selection when the server no longer offers the model', async () => {
     const { f } = setup(() => of(credits([claude, openai])));
-    const message = '選んだモデルは使えません。使うAIを選び直してください。';
+    const message = '選んだモデルは使えません。AIモデルを選び直してください。';
     vi.stubGlobal('fetch', () => Promise.resolve(Response.json({ message }, { status: 400 })));
     await send(f);
     expect(text(f)).toContain(message);
@@ -336,6 +336,12 @@ describe('ProjectAiChat: choosing the AI', () => {
     user.set({ id: ME });
     f.detectChanges();
     expect(select(f)!.value).toBe('openai:' + openai.model);
+  });
+
+  it('names the model list 「AIモデル」', () => {
+    const { f } = setup(() => of(credits([claude, openai])));
+    const label = select(f)!.closest('label')!;
+    expect(label.firstChild!.textContent!.trim()).toBe('AIモデル');
   });
 
   it('can be changed for a Todo, and says where the draft goes', async () => {
