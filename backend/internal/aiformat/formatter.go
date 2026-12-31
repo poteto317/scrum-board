@@ -1,4 +1,5 @@
-// Package aiformat turns a card draft into a tidy title and description with the Claude API.
+// Package aiformat turns a card draft into a tidy title and description, with the Claude API or with
+// a project chat model.
 package aiformat
 
 import (
@@ -13,7 +14,8 @@ import (
 	"scrumboard/internal/kanban"
 )
 
-const maxOutputTokens = 8192
+// MaxOutputTokens is the most output of one proofreading call.
+const MaxOutputTokens = 8192
 
 // Formatter implements kanban.ItemFormatter on top of the official Anthropic SDK.
 type Formatter struct {
@@ -40,7 +42,7 @@ func (f *Formatter) Format(ctx context.Context, draft kanban.Draft) (kanban.Refi
 	}
 	message, err := f.client.Messages.New(ctx, anthropic.MessageNewParams{
 		Model:     anthropic.Model(f.model),
-		MaxTokens: maxOutputTokens,
+		MaxTokens: MaxOutputTokens,
 		System:    []anthropic.TextBlockParam{{Text: systemPrompt}},
 		Messages:  []anthropic.MessageParam{anthropic.NewUserMessage(anthropic.NewTextBlock(string(input)))},
 		OutputConfig: anthropic.OutputConfigParam{
