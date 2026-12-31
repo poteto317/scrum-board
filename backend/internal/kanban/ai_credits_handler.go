@@ -80,7 +80,8 @@ func (h handler) replyAICredits(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	view.AvailableChatModels = h.projectModels.views()
-	view.ChatModels, view.FormatConfigured = h.projectModels.visible(hidden).views(), h.formatter != nil
+	visible := h.projectModels.visible(hidden)
+	view.ChatModels, view.FormatConfigured = visible.views(), h.formatter != nil || visible.canFormat()
 	if view.Daily, err = h.aiDailyView(r.Context()); err != nil {
 		fail(w, err)
 		return
