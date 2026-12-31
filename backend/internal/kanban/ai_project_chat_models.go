@@ -2,6 +2,7 @@ package kanban
 
 import (
 	"cmp"
+	"context"
 	"net/http"
 	"slices"
 )
@@ -100,6 +101,24 @@ func WithProjectChatModels(models ...ProjectChatModel) Option {
 			h.projectModels = h.projectModels.with(m)
 		}
 	}
+}
+
+// chatModelsFor are the models the user has not hidden, among which a request that names provider
+// ("" for the default) is answered. Only the stored keys it may need are read. The returned handler
+// carries the stored Claude key unless provider is openai.
+func (h handler) chatModelsFor(ctx context.Context, userID int64, provider string) (handler, projectChatModels, error) {
+	hidden, err := h.repo.HiddenChatModels(ctx, userID)
+	if err != nil {
+		return h, nil, err
+	}
+	if provider != AIProviderOpenAI {
+		h = h.withStoredClaude(ctx)
+	}
+	visible := h.projectModels.visible(hidden)
+	if provider == AIProviderOpenAI || (provider == "" && len(visible) == 0) {
+		visible = h.withStoredOpenAI(ctx).projectModels.visible(hidden)
+	}
+	return h, visible, nil
 }
 
 // aiChatConfigured reports whether any chat can answer.
