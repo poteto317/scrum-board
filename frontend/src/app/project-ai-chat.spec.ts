@@ -3470,7 +3470,7 @@ describe('チャットからTodoを作成', () => {
       projectId: 1, columnId: 2, title: '校正後', description: '整えた説明',
     });
     f.detectChanges();
-    expect(text(f)).not.toContain('原文');
+    expect(text(f)).not.toContain('原文でTodo');
   });
 
   it.each(['dock', 'page'] as const)('%s でAI枠切れでも作成し、会話を変えない', (layout) => {
@@ -3493,11 +3493,11 @@ describe('チャットからTodoを作成', () => {
     expect(api.createItem).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ title: '整理', description: '整理' }),
     );
-    expect(text(f)).toContain('原文');
+    expect(text(f)).toContain('原文でTodo #348');
     expect(api.postProjectAIChatStream).not.toHaveBeenCalled();
     expect(c.messages()).toBe(messages);
     expect(c.draft()).toBe('');
-    expect(todoToggle(f).checked).toBe(false);
+    expect(todoToggle(f).checked).toBe(true);
     expect(text(f)).toContain('#348');
   });
 
@@ -3579,12 +3579,26 @@ describe('チャットからTodoを作成', () => {
       expect(text(f)).toContain('上限です。 チャット画像の添付に 1 件失敗しました。');
       expect(c.pendingImages()).toEqual([]);
       expect(revoke).toHaveBeenCalledTimes(2);
-      expect(todoToggle(f).checked).toBe(false);
+      expect(todoToggle(f).checked).toBe(true);
       expect(api.postProjectAIChatStream).not.toHaveBeenCalled();
     } finally {
       f.destroy();
       vi.unstubAllGlobals();
     }
+  });
+
+  it('チェックを入れ直さずに続けて作成できる (#454)', () => {
+    const { f, c, api } = setup();
+    todoToggle(f).click();
+    for (const title of ['1件目', '2件目']) {
+      c.draft.set(title);
+      c.send();
+      f.detectChanges();
+      expect(c.draft()).toBe('');
+      expect(todoToggle(f).checked).toBe(true);
+    }
+    expect(api.createItem).toHaveBeenCalledTimes(2);
+    expect(api.postProjectAIChatStream).not.toHaveBeenCalled();
   });
 
   it('空白・連打・会話変更を防ぎ、失敗後も入力を残す', () => {

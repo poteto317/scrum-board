@@ -843,7 +843,6 @@ export class ProjectAiChat implements OnChanges {
         this.creatingTodo.set(false);
         this.draft.set('');
         this.clearPendingImages();
-        this.todoMode.set(false);
         this.error.set(attachImagesFailureMessage(failed, imageIds.length, reason));
         this.todoNotice.set(todoCreatedMessage(item.number, proofread, this.trial.active()));
         this.loadCredits(scope, { keep: true });
