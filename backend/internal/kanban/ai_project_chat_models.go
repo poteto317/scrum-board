@@ -22,6 +22,8 @@ type ProjectChatModel struct {
 	Provider string // AIProviderClaude or AIProviderOpenAI
 	Model    string // shown to people; empty only for a chatter that came through WithAIChat
 	Chatter  ProjectChatter
+	// Formatter tidies a Todo draft with this model; nil when it cannot.
+	Formatter ItemFormatter
 }
 
 // projectChatModels holds the configured models, grouped by provider, in the order of projectChatProviders.
@@ -63,6 +65,11 @@ func (list projectChatModels) choose(provider string, name *string) (ProjectChat
 		return ProjectChatModel{}, false
 	}
 	return list[i], true
+}
+
+// canFormat reports whether any of the models can tidy a Todo draft.
+func (list projectChatModels) canFormat() bool {
+	return slices.ContainsFunc(list, func(m ProjectChatModel) bool { return m.Formatter != nil })
 }
 
 // ChatModelID identifies the same model in preferences and in the provider catalog.

@@ -11,7 +11,7 @@ func TestProjectChatExactModel(t *testing.T) {
 	for _, provider := range []string{"claude", "openai"} {
 		for _, name := range []string{"first", "second"} {
 			c := &fakeProjectChatter{fn: answers(provider+"-"+name, 1, 1)}
-			models = append(models, ProjectChatModel{provider, name, c})
+			models = append(models, ProjectChatModel{Provider: provider, Model: name, Chatter: c})
 		}
 	}
 	for _, m := range models {

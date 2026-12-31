@@ -66,7 +66,8 @@ type AICreditsView struct {
 	ChatModels          []AIChatModelView `json:"chatModels"`
 	CanSaveClaudeKey    bool              `json:"canSaveClaudeKey,omitempty"`
 	CanSaveOpenAIKey    bool              `json:"canSaveOpenAIKey,omitempty"`
-	// FormatConfigured reports whether proofreading and AI card creation can be used.
+	// FormatConfigured reports whether proofreading can be used: with the configured Claude key, or with
+	// a shown model that has a formatter. AI card creation (/api/items/refined) needs the Claude key.
 	FormatConfigured bool `json:"formatConfigured"`
 	// Daily is what the caller has left today; nil when the caller has no daily limit.
 	Daily *AIDailyView `json:"daily"`
