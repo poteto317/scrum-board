@@ -166,7 +166,7 @@ Goの環境変数（ホストで`go run`する場合、ルートの`.env`は自�
 | `DB_PASSWORD` | `scrum_dev`（ローカル専用。公開環境では変更必須） |
 | `DB_NAME` | `scrumboard` |
 | `LISTEN_ADDRESS` | `127.0.0.1:8080` |
-| `ANTHROPIC_API_KEY` | 空（未設定なら、AI 起票・校正・アイテム単位のチャットが 503。「AIに聞く」で Claude を選べない） |
+| `ANTHROPIC_API_KEY` | 空（未設定なら、AI 起票・アイテム単位のチャットと、`provider` を指定しない校正が 503。「AIに聞く」で Claude を選べない） |
 | `ANTHROPIC_MODEL` | 空（`claude-haiku-5-5`。`effort`に対応したモデルのみ） |
 | `OPENAI_API_KEY` | 空（未設定なら「AIに聞く」で OpenAI を選べない。[OpenAI を使う](#openai-を使う)） |
 | `OPENAI_MODEL` | 空（`gpt-6-luna`。画像の入力・ツール・`low`の推論に対応したモデルのみ） |
@@ -255,7 +255,7 @@ HTTP API の**契約正本**は [OpenAPI（`docs/openapi.yaml`）](docs/openapi.
 | POST | `/api/items` | アイテム追加 |
 | PUT | `/api/items/order` | アイテム並び替え・列間移動 |
 | PATCH | `/api/board/settings` | プロジェクトのボード設定の部分更新（`?projectId=` 任意） |
-| POST | `/api/items/proofread` | タイトルと説明（4000文字以内）をAIで校正し、保存せずに返す |
+| POST | `/api/items/proofread` | タイトルと説明（4000文字以内）をAIで校正し、保存せずに返す。任意の `provider`・`model` で AI を選べる（[docs/api.md](docs/api.md)） |
 | POST | `/api/items/refined` | AI 整形して Todo 起票 |
 | GET/POST/DELETE | `/api/projects/{id}/ai-chat` | プロジェクト単位の AI チャット（いちばん新しい会話の取得・質問・自分の会話を全部消す。AI はそのプロジェクトのアイテムを検索して答える） |
 | GET | `/api/projects/{id}/ai-conversations` | プロジェクト単位の AI チャットの会話の一覧（自分の会話だけ。更新の新しい順） |
@@ -794,7 +794,7 @@ WHERE a.provider = 'x' AND u.login_name = '<ログイン名>';
 
 **設定する前に決めること**
 
-- **送るもの:** OpenAI を選んだ質問では、質問、その会話のやりとり、添付した画像、答えるために読んだアイテムの内容が OpenAI へ送られます。画面にもその案内が出ます。`store: false` を付けて送りますが、不正利用の監視のための記録は、OpenAI に最大 30 日残ります。
+- **送るもの:** OpenAI を選んだ質問では、質問、その会話のやりとり、添付した画像、答えるために読んだアイテムの内容が OpenAI へ送られます。「Todoアイテムの作成」で OpenAI を選ぶと、校正する下書きが OpenAI へ送られます。画面にもその案内が出ます。`store: false` を付けて送りますが、不正利用の監視のための記録は、OpenAI に最大 30 日残ります。
 - **選べる人:** ログインした全員です（会員登録した人と、お試しの人を含みます）。1 日の件数（1 人 20 件。会員登録した人とお試しの人は、合計でも 200 件。どちらも既定）と利用上限は、Claude と共通です。
 - **費用:** アプリは件数とトークンを数えますが、料金は数えません。先に OpenAI の管理画面で費用の上限を決めてください（[docs/ai-ops-limits.md](docs/ai-ops-limits.md)）。
 
@@ -821,7 +821,7 @@ WHERE a.provider = 'x' AND u.login_name = '<ログイン名>';
 - 本番では、デプロイのたびに `OPENAI_API_KEY` と `OPENAI_MODEL` を渡します。渡さないと外れ、OpenAI は選べなくなります。
 - 差し替えるときは、新しい鍵を渡してデプロイし、答えが返ることを確かめてから、古い鍵を OpenAI の管理画面で消します。
 - やめるときは、渡さずにデプロイします。鍵が漏れたおそれがあるときは、先に OpenAI の管理画面で鍵を消してください（その間、OpenAI を選んだ質問は失敗し、Claude は使えます）。
-- `ANTHROPIC_API_KEY` が無く OpenAI の鍵だけのときも「AIに聞く」は使えますが、校正・AI での起票・アイテム単位のチャットは使えません。
+- `ANTHROPIC_API_KEY` が無く OpenAI の鍵だけのときも「AIに聞く」は使えます。「Todoアイテムの作成」の校正は OpenAI のモデルで行えますが、AI での起票・アイテム単位のチャットは使えません。
 
 ### 会員登録
 
