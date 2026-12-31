@@ -3725,6 +3725,19 @@ describe('チャットからTodoを作成', () => {
     expect(c.draft()).toBe('次の入力');
   });
 
+  it.each(['別の会話の選択', '利用者の切り替え'])('作成後も、%s ではチェックを外す (#454)', (change) => {
+    const { f, c, user } = setup();
+    todoToggle(f).click();
+    c.draft.set('整理');
+    c.send();
+    f.detectChanges();
+    expect(c.todoMode()).toBe(true);
+    if (change === '別の会話の選択') c.selectConversation(4);
+    else user.set(null);
+    f.detectChanges();
+    expect(c.todoMode()).toBe(false);
+  });
+
   it.each(['project', 'user', 'destroy'])('%s 変更後の列情報で起票しない', (change) => {
     const meta = new Subject<unknown>();
     const { f, c, user, api } = setup({ boardMeta: vi.fn(() => meta) });
