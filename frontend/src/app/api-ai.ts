@@ -146,7 +146,7 @@ export type AICredits = {
   /** 管理者が共有の OpenAI キーを保存できる場合だけ true */
   canSaveClaudeKey?: boolean;
   canSaveOpenAIKey?: boolean;
-  /** 校正と AI での起票が使えるか。前の版のサーバーの応答には無い */
+  /** 校正が使えるか（AI での起票には Claude の鍵が必要）。前の版のサーバーの応答には無い */
   formatConfigured?: boolean;
   /** 1 日の上限が掛からない人は null。前の版のサーバーの応答には無い */
   daily?: AIDaily | null;

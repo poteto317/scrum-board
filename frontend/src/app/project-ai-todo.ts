@@ -1,5 +1,6 @@
 import { catchError, EMPTY, map, type Observable, of, switchMap, take, throwError } from 'rxjs';
 import type { Api } from './api';
+import type { AIProvider } from './api-ai';
 import type { Item } from './models';
 import { serverErrorMessage } from './api-error';
 import { type AIDailyLimit, dailyLimitOf } from './ai-daily-quota';
@@ -13,6 +14,9 @@ export type CreatedTodo = {
   proofreadLimit: AIDailyLimit | null;
 };
 
+/** The AI that proofreads the draft. Without one the server uses its configured model. */
+export type TodoAI = { provider: AIProvider; model?: string };
+
 /**
  * The validated draft is preserved in full even if its first line exceeds the title limit.
  * Pass proofread = false when the server cannot proofread: the draft is then used as it is.
@@ -24,6 +28,7 @@ export function createChatTodo(
   isCurrent: () => boolean,
   imageOnlyTitle = '',
   proofread = true,
+  ai?: TodoAI,
 ): Observable<CreatedTodo> {
   const firstLine = text.split(/[\r\n]/, 1)[0].trim() || imageOnlyTitle;
   const title = Array.from(firstLine).slice(0, 200).join('').trimEnd();
@@ -35,7 +40,7 @@ export function createChatTodo(
       if (columnId == null) throw new Error(TODO_COLUMN_MISSING);
       const draft = { title, description: text };
       const prepared = text && proofread
-        ? api.proofreadItem(draft).pipe(
+        ? api.proofreadItem({ ...draft, ...ai }).pipe(
             take(1),
             map(({ title, description }) => ({
               title,
@@ -75,9 +80,10 @@ export function createChatTodoWithImages(
   imageIds: number[],
   isCurrent: () => boolean,
   proofread = true,
+  ai?: TodoAI,
 ): Observable<CreatedTodo & AttachChatImagesResult> {
   const fallback = imageIds.length ? '画像付きTodo' : '';
-  return createChatTodo(api, projectId, text, isCurrent, fallback, proofread).pipe(
+  return createChatTodo(api, projectId, text, isCurrent, fallback, proofread, ai).pipe(
     switchMap((created) => {
       if (!isCurrent()) return EMPTY;
       if (!imageIds.length) return of({ ...created, failed: 0 });

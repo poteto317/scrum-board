@@ -1,5 +1,6 @@
 import type { HttpClient } from '@angular/common/http';
 import { map, Observable } from 'rxjs';
+import type { AIProvider } from './api-ai';
 import { projectQuery } from './api-query';
 import { ConditionalGetResult, getJSONConditional } from './conditional-get';
 import { Item, ItemComment, ItemInput, ItemPatch, HistoryPage, normalizeComment } from './models';
@@ -144,8 +145,10 @@ export function itemApi(http: HttpClient) {
         previews: Record<string, { ok: boolean; title?: string }>;
       }>('/api/link-previews', { urls });
     },
-    proofreadItem(draft: { title: string; description: string }) {
-      return http.post<typeof draft>('/api/items/proofread', draft);
+    proofreadItem(
+      draft: { title: string; description: string; provider?: AIProvider; model?: string },
+    ) {
+      return http.post<{ title: string; description: string }>('/api/items/proofread', draft);
     },
     createItem(input: ItemInput) {
       return http.post<Item>('/api/items', input);
