@@ -172,6 +172,18 @@ const (
 	msgProjectChatProviderInvalid          = "provider は claude か openai を指定してください。"
 )
 
+// checkChatModelChoice checks the provider and model a request names. A non-empty result is the
+// 400 message.
+func checkChatModelChoice(provider, model *string) string {
+	if provider != nil && !slices.Contains(projectChatProviders, *provider) {
+		return msgProjectChatProviderInvalid
+	}
+	if model != nil && (provider == nil || *model == "") {
+		return msgChooseChatModel
+	}
+	return ""
+}
+
 // decodeProjectChatRequest reads and checks the body. It answers 415 or 400 itself.
 // The returned Message is the normalized one.
 func (h handler) decodeProjectChatRequest(w http.ResponseWriter, r *http.Request) (projectAIChatRequest, bool) {
@@ -183,12 +195,8 @@ func (h handler) decodeProjectChatRequest(w http.ResponseWriter, r *http.Request
 	if !decode(w, r, &req) {
 		return projectAIChatRequest{}, false
 	}
-	if req.Provider != nil && !slices.Contains(projectChatProviders, *req.Provider) {
-		invalid(w, msgProjectChatProviderInvalid)
-		return projectAIChatRequest{}, false
-	}
-	if req.Model != nil && (req.Provider == nil || *req.Model == "") {
-		invalid(w, msgChooseChatModel)
+	if problem := checkChatModelChoice(req.Provider, req.Model); problem != "" {
+		invalid(w, problem)
 		return projectAIChatRequest{}, false
 	}
 	ids, err := normalizeProjectChatImageIDs(req.ImageIds)
@@ -289,17 +297,10 @@ type projectChatAdmission struct {
 // limit, one running chat per user (429), rate limit, daily limit, a free slot (429). It answers a
 // rejection itself and then holds nothing. The caller must release an admission it got.
 func (h handler) admitProjectChat(w http.ResponseWriter, r *http.Request, userID int64, provider string, name *string) (*projectChatAdmission, bool) {
-	hidden, err := h.repo.HiddenChatModels(r.Context(), userID)
+	h, visible, err := h.chatModelsFor(r.Context(), userID, provider)
 	if err != nil {
 		fail(w, err)
 		return nil, false
-	}
-	if provider != AIProviderOpenAI {
-		h = h.withStoredClaude(r.Context())
-	}
-	visible := h.projectModels.visible(hidden)
-	if provider == AIProviderOpenAI || (provider == "" && len(visible) == 0) {
-		visible = h.withStoredOpenAI(r.Context()).projectModels.visible(hidden)
 	}
 	if len(visible) == 0 && name == nil {
 		projectChatNotConfigured(w)
