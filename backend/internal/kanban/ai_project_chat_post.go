@@ -168,7 +168,7 @@ const (
 	msgProjectChatReplaceNeedsConversation = "replaceFromMessageId を指定するときは conversationId が必要です。"
 	msgProjectChatReplaceInvalidID         = "replaceFromMessageId は正の整数を指定してください。"
 	msgProjectChatReplaceInvalid           = "編集対象のメッセージが不正です。"
-	msgChooseChatModel                     = "選んだモデルは使えません。使うAIを選び直してください。"
+	msgChooseChatModel                     = "選んだモデルは使えません。AIモデルを選び直してください。"
 	msgProjectChatProviderInvalid          = "provider は claude か openai を指定してください。"
 )
 

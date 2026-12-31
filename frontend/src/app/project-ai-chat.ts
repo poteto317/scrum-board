@@ -216,7 +216,7 @@ export class ProjectAiChat implements OnChanges {
   readonly deleting = signal(false);
   readonly credits = signal<AICredits | null>(null);
   readonly creditsLoading = signal(false);
-  /** 使う AI の選択 */
+  /** AIモデルの選択 */
   readonly aiChoice = new ProjectAiProviderChoice(() => {
     const credits = this.credits();
     // 一覧を返さない前の版のサーバーは provider を受け付けない。空の一覧にして、付けずに送る
