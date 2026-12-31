@@ -92,7 +92,8 @@ func openAIChatModels(getenv func(string) string, key string, maxTokens int64, o
 	_, first := openAIKeyAndModel(getenv)
 	var models []kanban.ProjectChatModel
 	for _, model := range chatModelNames(first, getenv("OPENAI_CHAT_MODELS")) {
-		models = append(models, kanban.ProjectChatModel{Provider: kanban.AIProviderOpenAI, Model: model, Chatter: openaichat.New(key, model, maxTokens, opts...)})
+		models = append(models, kanban.ProjectChatModel{Provider: kanban.AIProviderOpenAI, Model: model, Chatter: openaichat.New(key, model, maxTokens, opts...),
+			Formatter: aiformat.FromChatter(openaichat.New(key, model, aiformat.MaxOutputTokens, opts...))})
 	}
 	return models
 }
@@ -107,7 +108,13 @@ func projectChatModels(getenv func(string) string, claude kanban.ItemChatter, ma
 			if i > 0 {
 				chatter = aichat.New(key, model, maxTokens, claudeOpts...)
 			}
-			models = append(models, kanban.ProjectChatModel{Provider: kanban.AIProviderClaude, Model: model, Chatter: chatter})
+			// The configured model proofreads as newFormatter does (low effort, output schema). The added
+			// ones are only known to take what the chat sends.
+			var formatter kanban.ItemFormatter = aiformat.New(key, model, claudeOpts...)
+			if i > 0 {
+				formatter = aiformat.FromChatter(aichat.New(key, model, aiformat.MaxOutputTokens, claudeOpts...))
+			}
+			models = append(models, kanban.ProjectChatModel{Provider: kanban.AIProviderClaude, Model: model, Chatter: chatter, Formatter: formatter})
 		}
 	}
 	if key, _ := openAIKeyAndModel(getenv); key != "" && strings.TrimSpace(getenv("OPENAI_CHAT_SECRET")) == "" {
