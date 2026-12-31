@@ -222,10 +222,11 @@ export class ProjectAiChat implements OnChanges {
     // 一覧を返さない前の版のサーバーは provider を受け付けない。空の一覧にして、付けずに送る
     return credits ? (credits.chatModels ?? []) : undefined;
   });
-  /** 送り先の案内。Todo の作成では AI に聞かないので出さない */
-  readonly providerNotice = computed(() =>
-    this.todoMode() ? '' : providerNotice(this.aiChoice.resolved()),
-  );
+  /** 送り先の案内。校正できない Todo の作成は、どこへも送らないので出さない */
+  readonly providerNotice = computed(() => {
+    if (!this.todoMode()) return providerNotice(this.aiChoice.resolved());
+    return this.canProofread() ? providerNotice(this.aiChoice.resolved(), 'todo') : '';
+  });
   private todoRequest?: Subscription;
   readonly todoMode = signal(false);
   readonly creatingTodo = signal(false);
@@ -247,8 +248,14 @@ export class ProjectAiChat implements OnChanges {
   readonly composeBlocked = computed(() => isComposeBlocked(this.credits()));
   readonly lowRemaining = computed(() => isLowRemaining(this.credits()));
   readonly blockReason = computed(() => blockedReason(this.credits()));
-  /** サーバーが校正できるか。分からないときは、できるものとして頼む */
-  private readonly canProofread = computed(() => this.credits()?.formatConfigured !== false);
+  /**
+   * サーバーが校正できるか。分からないときは、できるものとして頼む。表示する AI が無いときは、
+   * 付けずに頼むと非表示にした AI が校正するので、頼まない
+   */
+  readonly canProofread = computed(() => {
+    const credits = this.credits();
+    return credits?.formatConfigured !== false && credits?.chatModels?.length !== 0;
+  });
   /** 今日の残り（1 人ごとの上限）。使えない理由を別に出しているときは出さない */
   readonly dailyMessage = computed(() =>
     this.blockReason() || (this.todoMode() && !this.canProofread())
@@ -824,8 +831,12 @@ export class ProjectAiChat implements OnChanges {
     this.creatingTodo.set(true);
     this.error.set('');
     const imageIds = this.pendingImages().map((img) => img.id);
+    const provider = this.aiChoice.provider();
+    const ai = provider
+      ? { provider, model: this.aiChoice.selected()?.model || undefined }
+      : undefined;
     this.todoRequest = createChatTodoWithImages(
-      this.api, scope.projectId, text, imageIds, isCurrent, this.canProofread(),
+      this.api, scope.projectId, text, imageIds, isCurrent, this.canProofread(), ai,
     ).subscribe({
       next: ({ item, failed, reason, ...proofread }) => {
         if (!isCurrent()) return;
@@ -1370,7 +1381,7 @@ export class ProjectAiChat implements OnChanges {
     writeCrossProjectSearch(on);
   }
 
-  /** Todo の作成は AI に聞かないので、横断検索は使えない。チェックを残さず外す（#442） */
+  /** Todo の作成は AI に校正を頼むだけなので、横断検索は使えない。チェックを残さず外す（#442） */
   setTodoMode(on: boolean) {
     this.todoMode.set(on);
     if (on) this.setCrossProjectSearch(false);

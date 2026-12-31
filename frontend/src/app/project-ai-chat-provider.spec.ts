@@ -10,7 +10,11 @@ import { AuthSession } from './auth-session';
 import { ProjectAiChat } from './project-ai-chat';
 import { ProjectAiProviderChoice } from './project-ai-chat-provider-choice';
 import { resolveProvider } from './project-ai-chat-provider';
-import { OPENAI_DESTINATION_NOTICE, chatModelLabel } from './project-ai-chat-provider-copy';
+import {
+  OPENAI_DESTINATION_NOTICE,
+  OPENAI_TODO_DESTINATION_NOTICE,
+  chatModelLabel,
+} from './project-ai-chat-provider-copy';
 import { aiProviderKey, readSavedProvider, saveProvider } from './project-ai-chat-provider-prefs';
 import { ProjectSession } from './project-session';
 
@@ -334,15 +338,51 @@ describe('ProjectAiChat: choosing the AI', () => {
     expect(select(f)!.value).toBe('openai:' + openai.model);
   });
 
-  it('is off while a Todo is created: that does not ask the chosen AI', () => {
-    saveProvider(ME, 'openai');
-    const { f } = setup(() => of(credits([claude, openai])));
-    todoMode(f);
-    expect(select(f)!.disabled).toBe(true);
-    expect(notice(f)).toBe('');
+  it('can be changed for a Todo, and says where the draft goes', async () => {
+    const { f, api } = setup(() => of(credits([claude, openai])));
     todoMode(f);
     expect(select(f)!.disabled).toBe(false);
-    expect(notice(f)).toBe(OPENAI_DESTINATION_NOTICE);
+    expect(notice(f)).toBe('');
+    choose(f, 'openai');
+    expect(notice(f)).toBe(OPENAI_TODO_DESTINATION_NOTICE);
+    await send(f, '原文');
+    expect(api.proofreadItem).toHaveBeenCalledExactlyOnceWith({
+      title: '原文',
+      description: '原文',
+      provider: 'openai',
+      model: openai.model,
+    });
+    expect(api.createItem.mock.calls[0]).toEqual([
+      expect.not.objectContaining({ provider: expect.anything() }),
+    ]);
+  });
+
+  it('cannot be changed while the Todo is being created', () => {
+    const { f, api } = setup(() => of(credits([claude, openai])));
+    api.proofreadItem.mockReturnValue(new Subject());
+    todoMode(f);
+    f.componentInstance.draft.set('原文');
+    f.componentInstance.send();
+    f.detectChanges();
+    expect(select(f)!.disabled).toBe(true);
+  });
+
+  it('sends no AI with a Todo to a server that lists none', async () => {
+    const { f, api } = setup(() => of(credits()));
+    todoMode(f);
+    await send(f, '原文');
+    expect(api.proofreadItem).toHaveBeenCalledExactlyOnceWith({
+      title: '原文',
+      description: '原文',
+    });
+  });
+
+  it('asks for no proofreading when no AI is shown', async () => {
+    const { f, api } = setup(() => of(credits([], { formatConfigured: true })));
+    todoMode(f);
+    expect(text(f)).toContain('校正は使えないため、入力したまま作ります。');
+    await send(f, '原文');
+    expect(api.proofreadItem).not.toHaveBeenCalled();
   });
 
   it('creates the Todo as written when the server cannot proofread', async () => {

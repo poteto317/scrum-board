@@ -285,7 +285,7 @@
                   使うAI
                   <select
                     name="provider"
-                    [disabled]="todoMode()"
+                    [disabled]="todoMode() && (!canProofread() || creatingTodo())"
                     (change)="aiChoice.choose(aiChoice.models()[model.selectedIndex])"
                     #model
                   >

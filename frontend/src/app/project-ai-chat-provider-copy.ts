@@ -10,15 +10,19 @@ export function chatModelLabel({ provider, model }: AIChatModel): string {
   return model ? `${name}（${model}）` : name;
 }
 
-/** 送り先の案内。知らせることが無ければ空文字 */
-export function providerNotice(resolved: {
-  provider: AIProvider | null;
-  unavailable: AIProvider | null;
-}): string {
+export const OPENAI_TODO_DESTINATION_NOTICE = '下書きを OpenAI へ送ります。';
+
+/** 送り先の案内。知らせることが無ければ空文字。Todo の作成では、校正で下書きだけを送る */
+export function providerNotice(
+  resolved: { provider: AIProvider | null; unavailable: AIProvider | null },
+  purpose: 'chat' | 'todo' = 'chat',
+): string {
   const { provider, unavailable } = resolved;
   const replaced =
     provider && unavailable
       ? `前に選んだ ${NAMES[unavailable]} は今は使えないため、${NAMES[provider] ?? provider} を使います。`
       : '';
-  return replaced + (provider === 'openai' ? OPENAI_DESTINATION_NOTICE : '');
+  const destination =
+    purpose === 'todo' ? OPENAI_TODO_DESTINATION_NOTICE : OPENAI_DESTINATION_NOTICE;
+  return replaced + (provider === 'openai' ? destination : '');
 }
