@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { of, Subject, throwError } from 'rxjs';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Api } from './api';
 import { Board } from './board';
 import { BoardData, Item } from './models';
@@ -67,6 +67,8 @@ async function setup(opts: {
 }
 
 describe('Board free card layout', () => {
+  afterEach(() => vi.restoreAllMocks());
+
   it('defaults to pack and disables the toggle while loading', async () => {
     const pending = new Subject<BoardData>();
     const { f, component } = await setup({
@@ -115,28 +117,12 @@ describe('Board free card layout', () => {
     expect(component.data().items.find((c) => c.id === 1)?.columnId).toBe(2);
   });
 
-  it('updates same-column free drops via computeFreeOffsetY', async () => {
+  it('moves a card of a free column by the distance it was dragged', async () => {
     const reorderItems = vi.fn(() => of({ items: [] }));
-    const { f, component } = await setup({
+    const { component } = await setup({
       initial: board('free', [card(1, 1, 0, 40), card(2, 1, 1, 120)]),
       reorderItems,
     });
-    const list = f.nativeElement.querySelector('#card-list-1') as HTMLElement;
-    list.getBoundingClientRect = () =>
-      ({
-        top: 100,
-        left: 0,
-        right: 200,
-        bottom: 400,
-        width: 200,
-        height: 300,
-        x: 0,
-        y: 100,
-        toJSON: () => ({}),
-      }) as DOMRect;
-    Object.defineProperty(list, 'scrollTop', { configurable: true, value: 0 });
-    // grabOffsetY captured on drag start; simulate pointer held 20px below card top.
-    (component as unknown as { itemDragGrabOffsetY: number }).itemDragGrabOffsetY = 20;
     component.onItemDrop(
       {
         previousContainer: { id: 'card-list-1' },
@@ -144,14 +130,74 @@ describe('Board free card layout', () => {
         previousIndex: 0,
         currentIndex: 0,
         dropPoint: { x: 10, y: 250 },
+        distance: { x: 0, y: 90 },
         item: { data: card(1, 1, 0, 40) },
       } as never,
       1,
     );
-    // pointer 250 - grab 20 - listTop 100 = 130
+    // 40 + 90 = 130
     expect(reorderItems).toHaveBeenCalledWith([
       { columnId: 1, itemIds: [2, 1], offsetYs: [120, 130] },
     ]);
+  });
+
+  // The placeholder is display: none here, so CDK measures the dragged card at the top and always reports index 0.
+  it('moves a card that is not the first of its column to another column', async () => {
+    const reorderItems = vi.fn(() => of({ items: [] }));
+    const { component } = await setup({
+      initial: board('free', [card(1, 1, 0, 0), card(2, 1, 1, 160)]),
+      reorderItems,
+    });
+    component.onItemDrop(
+      {
+        previousContainer: { id: 'card-list-1' },
+        container: { id: 'card-list-2' },
+        previousIndex: 0,
+        currentIndex: 0,
+        dropPoint: { x: 0, y: 0 },
+        distance: { x: 0, y: 0 },
+        item: { data: card(2, 1, 1, 160) },
+      } as never,
+      2,
+    );
+    expect(reorderItems).toHaveBeenCalledWith([
+      { columnId: 1, itemIds: [1], offsetYs: [0] },
+      { columnId: 2, itemIds: [2], offsetYs: [160] },
+    ]);
+  });
+
+  it('saves the height a card was really dragged to with the mouse', async () => {
+    const reorderItems = vi.fn(() => of({ items: [] }));
+    const { f } = await setup({
+      initial: board('free', [card(1, 1, 0, 40)]),
+      reorderItems,
+    });
+    const list = f.nativeElement.querySelector('#card-list-1') as HTMLElement;
+    let scrolled = 0;
+    const mouse = (type: string, y: number) => {
+      const e = new MouseEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+        buttons: 1,
+        detail: 1,
+        clientX: 10,
+        clientY: y,
+      });
+      Object.defineProperty(e, 'pageY', { value: y + scrolled }); // jsdom does not scroll
+      return e;
+    };
+    list.querySelector('.card-drag-handle')!.dispatchEvent(mouse('mousedown', 160));
+    document.dispatchEvent(mouse('mousemove', 175));
+    // The page scrolls by 40px while the card is held: the card goes 40px further down its list.
+    scrolled = 40;
+    vi.spyOn(document.documentElement, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, -40, 0, 0));
+    vi.spyOn(window, 'scrollY', 'get').mockReturnValue(40);
+    document.dispatchEvent(new Event('scroll'));
+    document.dispatchEvent(mouse('mousemove', 250));
+    document.dispatchEvent(mouse('mouseup', 250));
+    await vi.waitFor(() => expect(reorderItems).toHaveBeenCalledTimes(1));
+    expect(reorderItems).toHaveBeenCalledWith([{ columnId: 1, itemIds: [1], offsetYs: [170] }]);
   });
 
   it('disables CDK sorting in free mode but keeps connectedTo', async () => {
