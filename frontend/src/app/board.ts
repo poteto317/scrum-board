@@ -45,7 +45,7 @@ import {
   scheduleCardHeightMeasure,
 } from './board-layout-measure';
 import { switchFreeToPack, switchPackToFree } from './board-layout-switch';
-import { computeFreeOffsetY, freeListMinHeightPx, pointerClientY } from './board-layout-y';
+import { freeListMinHeightPx } from './board-layout-y';
 import {
   affectedColumnIds,
   applyFreeItemDrop,
@@ -194,7 +194,6 @@ export class Board implements OnInit {
   private dragPointer: { x: number; y: number } | null = null;
   private dragMovedSub: Subscription | null = null;
   private dragMovedSinceTick = false;
-  private itemDragGrabOffsetY = 0;
   private readonly cardHeights = signal<ReadonlyMap<number, number>>(new Map(), {
     equal: sameCardHeights,
   });
@@ -822,9 +821,6 @@ export class Board implements OnInit {
     // view dirty on every pointer move, and the whole board would be checked again each time.
     this.stopDragMoved();
     this.dragMovedSub = event.source.moved.subscribe((moved) => this.onItemDragMoved(moved));
-    const pointerY = pointerClientY(event.event);
-    const rect = event.source.element.nativeElement.getBoundingClientRect();
-    this.itemDragGrabOffsetY = pointerY == null ? 0 : pointerY - rect.top;
     this.stopAutoScrollTimer();
     this.dragMovedSinceTick = false;
     this.autoScrollTimer = setInterval(() => {
@@ -940,16 +936,18 @@ export class Board implements OnInit {
     if (!visible.some((c) => c.id === previousColumnId) || !visible.some((c) => c.id === columnId)) {
       return;
     }
-    // CDK's indexes refer to the list as it was when the drag began; if the card there is not the dragged one, the
-    // list changed underneath the drag and the indexes would move some other card.
     const dragged = event.item.data as Item | undefined;
-    const source = this.grouped().get(previousColumnId) ?? [];
-    if (!dragged || source[event.previousIndex]?.id !== dragged.id) return;
-
+    if (!dragged) return;
+    // The free layout goes by the card alone: its placeholder is not displayed, so CDK's indexes are wrong there.
     if (this.isFreeLayout()) {
       this.onFreeItemDrop(event, previousColumnId, columnId, dragged);
       return;
     }
+
+    // CDK's indexes refer to the list as it was when the drag began; if the card there is not the dragged one, the
+    // list changed underneath the drag and the indexes would move some other card.
+    const source = this.grouped().get(previousColumnId) ?? [];
+    if (source[event.previousIndex]?.id !== dragged.id) return;
 
     const updatedSortColumnId = this.updatedSortColumnId();
     if (previousColumnId === columnId && columnId === updatedSortColumnId) {
@@ -985,20 +983,8 @@ export class Board implements OnInit {
     dragged: Item,
   ) {
     const sameColumn = previousColumnId === columnId;
-    let nextOffsetY = dragged.offsetY ?? 0;
-    if (sameColumn) {
-      const listEl = this.columnsContainer()?.nativeElement?.querySelector<HTMLElement>(
-        `#${dropListIdForColumn(columnId)}`,
-      );
-      if (!listEl) return;
-      const listRect = listEl.getBoundingClientRect();
-      nextOffsetY = computeFreeOffsetY({
-        listTop: listRect.top,
-        pointerY: event.dropPoint.y,
-        grabOffsetY: this.itemDragGrabOffsetY,
-        scrollTop: listEl.scrollTop,
-      });
-    }
+    // CDK's distance already includes what the page scrolled during the drag.
+    const nextOffsetY = (dragged.offsetY ?? 0) + (sameColumn ? Math.round(event.distance.y) : 0);
     const next = applyFreeItemDrop(
       this.data().items,
       previousColumnId,
