@@ -68,7 +68,7 @@ describe('Board template CDK wiring', () => {
     expect(lists().every((l) => !l.disabled)).toBe(true);
     expect(drags().length).toBe(3);
     expect(drags().every((d) => !d.disabled)).toBe(true);
-    expect(handles().length).toBe(3);
+    expect(handles().length).toBe(6); // the handle and the body of each card
     expect(handles().every((h) => !h.disabled)).toBe(true);
     expect(
       handleEls().every(

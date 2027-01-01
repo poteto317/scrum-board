@@ -187,7 +187,7 @@ describe('Board free card layout', () => {
       Object.defineProperty(e, 'pageY', { value: y + scrolled }); // jsdom does not scroll
       return e;
     };
-    list.querySelector('.card-drag-handle')!.dispatchEvent(mouse('mousedown', 160));
+    list.querySelector('.task-card-body')!.dispatchEvent(mouse('mousedown', 160));
     document.dispatchEvent(mouse('mousemove', 175));
     // The page scrolls by 40px while the card is held: the card goes 40px further down its list.
     scrolled = 40;

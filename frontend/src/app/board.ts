@@ -870,6 +870,14 @@ export class Board implements OnInit {
     return this.location.prepareExternalUrl(itemAppPath(card.number, projectId));
   }
 
+  /**
+   * Keeps a Ctrl-press on the card body from arming a drag: on macOS it opens the context menu, and the mouseup that
+   * would disarm it may never come.
+   */
+  onItemBodyMouseDown(event: MouseEvent): void {
+    if (event.ctrlKey) event.stopPropagation();
+  }
+
   onItemClick(event: MouseEvent, card: Item) {
     // Ctrl/Cmd/Shift/Alt-click and non-primary buttons are the browser's: let the href do its job.
     if (!isUnmodifiedPrimaryClick(event)) {

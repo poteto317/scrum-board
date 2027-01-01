@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Guard: styles.css shared chrome + dialog flex; app.css header project switcher center (#225); list-filter-bar.css label margin reset (#253); styles.css .layout-toggle label margin/nowrap/input width (#254); styles.css .primary background and the shared button nowrap (#256); recurring.css .checkbox-row checkbox flex/width/margin, no-wrap and top margin (#257); recurring.css .recurring-main flex + wrap so the cron label wraps on narrow screens (#260); recurring.css .recurring-date-hint list margin/indent/wrap (#261); settings.css .reopen-mode options layout (#262); settings.css .unlimited-label white-space and .unlimited-label input width/margin (#263); item-templates.css list layout (#264); project-ai-chat.css .ai-chat-cross-project nowrap (#290); project-ai-chat.css .ai-chat-options column layout and checkbox margin/width resets (#371); app.css header lists above the AI chat dock (#372); styles.css breadcrumb, page heading and sr-only rules that the pages rely on (#385), and the page heading that wraps its buttons below the title (#431). */
+/** Guard: styles.css shared chrome + dialog flex; app.css header project switcher center (#225); list-filter-bar.css label margin reset (#253); styles.css .layout-toggle label margin/nowrap/input width (#254); styles.css .primary background and the shared button nowrap (#256); recurring.css .checkbox-row checkbox flex/width/margin, no-wrap and top margin (#257); recurring.css .recurring-main flex + wrap so the cron label wraps on narrow screens (#260); recurring.css .recurring-date-hint list margin/indent/wrap (#261); settings.css .reopen-mode options layout (#262); settings.css .unlimited-label white-space and .unlimited-label input width/margin (#263); item-templates.css list layout (#264); project-ai-chat.css .ai-chat-cross-project nowrap (#290); project-ai-chat.css .ai-chat-options column layout and checkbox margin/width resets (#371); app.css header lists above the AI chat dock (#372); styles.css breadcrumb, page heading and sr-only rules that the pages rely on (#385), and the page heading that wraps its buttons below the title (#431); styles.css .task-card-body touch-action (#455). */
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,6 +29,11 @@ const styleChecks = [
   [
     'board-page copy-card-link static',
     /\.board-page\s+\.task-card\s+\.card-quick-actions\s+\.copy-card-link\s*\{[^}]*position:\s*static/s,
+  ],
+  [
+    // CDK puts an inline touch-action: none on a drag handle; without !important a finger cannot scroll from a card.
+    'task-card-body keeps touch scrolling (#455)',
+    /\.task-card-body\s*\{[^}]*touch-action:\s*auto\s*!important/s,
   ],
   [
     'page-topbar breadcrumb ellipsis (#167)',

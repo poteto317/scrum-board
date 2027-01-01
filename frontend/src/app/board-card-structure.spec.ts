@@ -62,9 +62,10 @@ describe('Board card structure', () => {
     const drags = f.debugElement.queryAll(By.directive(CdkDrag));
     const handles = f.debugElement.queryAll(By.directive(CdkDragHandle));
     expect(drags.length).toBe(2);
-    expect(handles.length).toBe(2);
+    expect(handles.length).toBe(4); // the handle and the body of each card
     expect(drags[0].nativeElement).toBe(article);
     expect(handles[0].nativeElement).toBe(handle);
+    expect(handles[1].nativeElement).toBe(link);
     expect(article.tagName).toBe('ARTICLE');
     expect(article.getAttribute('data-card-id')).toBe('1');
     expect(handle.tagName).toBe('BUTTON');
