@@ -7,7 +7,8 @@ export const ITEM_DRAG_THRESHOLD_PX = 8;
 export const ITEM_AUTO_SCROLL_INTERVAL_MS = 50;
 /**
  * A finger must rest on a card's drag handle this long before a move drags it, so a quick swipe over the handle
- * scrolls the list or the board instead of starting a drag. A mouse drags from the handle once past the threshold.
+ * scrolls the list or the board instead of starting a drag. A mouse drags from the handle or the card body once past
+ * the threshold; a finger only from the handle.
  */
 export const ITEM_TOUCH_DRAG_DELAY_MS = 200;
 

@@ -149,6 +149,14 @@ describe('Board mobile columns', () => {
     expect(el.querySelector('.layout-toggle')).toBeTruthy();
   });
 
+  it('desktop: the free layout says how to move an item without the arrow keys', async () => {
+    const { board, help } = await open(false);
+    expect(board.isFreeLayout()).toBe(true);
+    expect(help()).toBe(
+      'アイテムをドラッグして位置やステータスを変えられます。指で操作するときは、左端のハンドルを長押ししてからドラッグしてください。自由配置中は上下矢印キーでの並べ替えはできません。キーボードだけで別ステータスへ移す場合は、アイテムを開いてステータスを変更してください。',
+    );
+  });
+
   it('mobile: all columns without a filter, no select, effective pack', async () => {
     const { board, el, drawn } = await open(true);
     expect(el.querySelector('select')).toBeNull();
@@ -192,9 +200,9 @@ describe('Board mobile columns', () => {
     ['mobile', true],
   ])('%s: while a column is hidden, the footer offers only what can be done', async (_, isMobile) => {
     const { footer, toggle } = await open(isMobile);
-    const all = '列の見出しはドラッグまたは左右矢印キー、アイテム左端のハンドルはドラッグで移動できます。上詰め配置ではハンドルの上下矢印キーでも並べ替えられます。';
+    const all = '列の見出しはドラッグまたは左右矢印キー、アイテムはドラッグ（指では左端のハンドルを長押し）で移動できます。上詰め配置ではハンドルの上下矢印キーでも並べ替えられます。';
     const column = '列は、すべてのステータスを表示しているときに移動できます。';
-    const item = 'アイテム左端のハンドルは、検索・ラベルで絞り込んでいないときにドラッグで移動できます。';
+    const item = 'アイテムは、検索・ラベルで絞り込んでいないときにドラッグで移動できます（指では左端のハンドルを長押し）。';
     expect(footer()).toContain(all);
     expect(footer()).not.toContain(column);
     expect(footer()).not.toContain(item);
@@ -278,7 +286,7 @@ describe('Board mobile columns', () => {
     const { board, help } = await open(true, { statusIds });
     expect(board.canReorderItems()).toBe(true);
     expect(help()).toBe(
-      '左端のハンドルをドラッグして別の位置やステータスへ移動できます。ハンドルで上下矢印キーを押すと列内を移動できます。キーボードだけで別ステータスへ移す場合は、アイテムを開いてステータスを変更してください。',
+      'アイテムをドラッグして別の位置やステータスへ移動できます。指で操作するときは、左端のハンドルを長押ししてからドラッグしてください。ハンドルで上下矢印キーを押すと列内を移動できます。キーボードだけで別ステータスへ移す場合は、アイテムを開いてステータスを変更してください。',
     );
   });
 

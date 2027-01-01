@@ -558,6 +558,9 @@ dialog.modal-backdrop::backdrop {
   transition: transform 200ms ease;
 }
 .task-card-body {
+  /* A mouse drag handle (#455), so CDK sets an inline touch-action: none. Fingers drag by .card-drag-handle only and
+     must still scroll from here. */
+  touch-action: auto !important;
   flex: 1;
   min-width: 0;
   display: block;

@@ -9,8 +9,8 @@ import { Board } from './board';
 import { ITEM_TOUCH_DRAG_DELAY_MS } from './item-order';
 import { itemFixture } from './test/item-fixture';
 
-// Dragging is restricted to the left-center handle (.card-drag-handle) so clicking or selecting the card body
-// never starts an accidental drag, while swiping quickly on the handle still lets the page/list scroll.
+// A mouse drags a card by its handle (.card-drag-handle) or by its body (.task-card-body, #455); a finger drags it
+// by the handle only, so a swipe or a long press on the body stays the browser's (scroll, link menu).
 describe('Board card drag start', () => {
   // CDK reads the pointer from touches[0].pageX/pageY and listens for touchmove on the document.
   function touch(type: string, x: number, y: number) {
@@ -22,6 +22,29 @@ describe('Board card drag start', () => {
     Object.defineProperty(e, 'changedTouches', { value: [point] });
     return e;
   }
+
+  function press(el: HTMLElement, init: MouseEventInit = {}) {
+    const e = new MouseEvent('mousedown', {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      buttons: 1,
+      detail: 1,
+      clientX: 100,
+      clientY: 100,
+      ...init,
+    });
+    el.dispatchEvent(e);
+    return e;
+  }
+
+  const moveTo = (x: number, y: number) =>
+    document.dispatchEvent(
+      new MouseEvent('mousemove', { bubbles: true, cancelable: true, clientX: x, clientY: y }),
+    );
+
+  const releaseAt = (x: number, y: number) =>
+    document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: x, clientY: y }));
 
   async function renderCard() {
     const board = {
@@ -56,13 +79,15 @@ describe('Board card drag start', () => {
     const drag = f.debugElement.query(By.directive(CdkDrag));
     drag.injector.get(CdkDrag).started.subscribe(started);
     const config = drag.injector.get(CDK_DRAG_CONFIG) as DragRefConfig;
-    return { target, started, config };
+    return { f, target, started, config };
   }
 
   const handleTargets = ['.card-drag-handle', '.card-drag-handle span'];
-  const nonHandleTargets = ['.task-card', '.task-card-body', '.copy-card-link'];
+  const bodyTargets = ['.task-card-body', '.task-card-body h3'];
+  const neverDragTargets = ['.task-card', '.copy-card-link', '.copy-command-button'];
+  const noTouchDragTargets = [...bodyTargets, ...neverDragTargets];
 
-  it.each([...handleTargets, ...nonHandleTargets])(
+  it.each([...handleTargets, ...noTouchDragTargets])(
     'does not start a drag when a quick swipe begins on %s, so the page and lists can scroll',
     async (selector) => {
       vi.useFakeTimers();
@@ -101,61 +126,49 @@ describe('Board card drag start', () => {
     },
   );
 
-  it.each(handleTargets)('starts a mouse drag at once from the handle (%s)', async (selector) => {
-    const { target, started } = await renderCard();
-    const el = target(selector);
-    el.dispatchEvent(
-      new MouseEvent('mousedown', {
-        bubbles: true,
-        cancelable: true,
-        button: 0,
-        buttons: 1,
-        detail: 1,
-        clientX: 100,
-        clientY: 100,
-      }),
-    );
-    document.dispatchEvent(
-      new MouseEvent('mousemove', { bubbles: true, cancelable: true, clientX: 100, clientY: 130 }),
-    );
-    expect(started).toHaveBeenCalledTimes(1);
-    document.dispatchEvent(
-      new MouseEvent('mouseup', { bubbles: true, clientX: 100, clientY: 130 }),
-    );
-  });
-
-  it.each(nonHandleTargets)(
-    'never starts a mouse drag from outside the handle (%s)',
+  it.each([...handleTargets, ...bodyTargets])(
+    'starts a mouse drag at once from the handle or the body (%s)',
     async (selector) => {
       const { target, started } = await renderCard();
-      const el = target(selector);
-      el.dispatchEvent(
-        new MouseEvent('mousedown', {
-          bubbles: true,
-          cancelable: true,
-          button: 0,
-          buttons: 1,
-          detail: 1,
-          clientX: 100,
-          clientY: 100,
-        }),
-      );
-      document.dispatchEvent(
-        new MouseEvent('mousemove', {
-          bubbles: true,
-          cancelable: true,
-          clientX: 100,
-          clientY: 130,
-        }),
-      );
-      expect(started).not.toHaveBeenCalled();
-      document.dispatchEvent(
-        new MouseEvent('mouseup', { bubbles: true, clientX: 100, clientY: 130 }),
-      );
+      press(target(selector));
+      moveTo(100, 130);
+      expect(started).toHaveBeenCalledTimes(1);
+      releaseAt(100, 130);
     },
   );
 
-  it.each(nonHandleTargets)(
+  it.each(neverDragTargets)(
+    'never starts a mouse drag from the card edge or its buttons (%s)',
+    async (selector) => {
+      const { target, started } = await renderCard();
+      press(target(selector));
+      moveTo(100, 130);
+      expect(started).not.toHaveBeenCalled();
+      releaseAt(100, 130);
+    },
+  );
+
+  // On macOS Ctrl-click opens the context menu, and the mouseup may never come.
+  it('does not start a mouse drag from the body while Ctrl is held', async () => {
+    const { target, started } = await renderCard();
+    press(target('.task-card-body'), { ctrlKey: true });
+    moveTo(100, 130);
+    expect(started).not.toHaveBeenCalled();
+    releaseAt(100, 130);
+  });
+
+  it('leaves the body a plain link while cards cannot be moved', async () => {
+    const { f, target, started } = await renderCard();
+    f.componentInstance.managingLabels.set(true);
+    f.detectChanges();
+    expect(f.componentInstance.canReorderItems()).toBe(false);
+    expect(press(target('.task-card-body')).defaultPrevented).toBe(false);
+    moveTo(100, 130);
+    expect(started).not.toHaveBeenCalled();
+    releaseAt(100, 130);
+  });
+
+  it.each(noTouchDragTargets)(
     'never starts a touch drag even after holding outside the handle (%s)',
     async (selector) => {
       vi.useFakeTimers();
@@ -175,34 +188,20 @@ describe('Board card drag start', () => {
     },
   );
 
-  // A click on the handle that wobbles a little must not start a drag until the pointer has travelled 8px.
-  it('starts a mouse drag from the handle only once the pointer has travelled the 8px threshold', async () => {
-    const { target, started, config } = await renderCard();
-    expect(config.dragStartThreshold).toBe(8);
-    const el = target('.card-drag-handle');
-    el.dispatchEvent(
-      new MouseEvent('mousedown', {
-        bubbles: true,
-        cancelable: true,
-        button: 0,
-        buttons: 1,
-        detail: 1,
-        clientX: 100,
-        clientY: 100,
-      }),
-    );
-    const moveTo = (x: number, y: number) =>
-      document.dispatchEvent(
-        new MouseEvent('mousemove', { bubbles: true, cancelable: true, clientX: x, clientY: y }),
-      );
-    moveTo(107, 100);
-    expect(started).not.toHaveBeenCalled();
-    moveTo(100, 107);
-    expect(started).not.toHaveBeenCalled();
-    moveTo(108, 100);
-    expect(started).toHaveBeenCalledTimes(1);
-    document.dispatchEvent(
-      new MouseEvent('mouseup', { bubbles: true, clientX: 108, clientY: 100 }),
-    );
-  });
+  // A click that wobbles a little must not start a drag until the pointer has travelled 8px.
+  it.each(['.card-drag-handle', '.task-card-body'])(
+    'starts a mouse drag only once the pointer has travelled the 8px threshold (%s)',
+    async (selector) => {
+      const { target, started, config } = await renderCard();
+      expect(config.dragStartThreshold).toBe(8);
+      press(target(selector));
+      moveTo(107, 100);
+      expect(started).not.toHaveBeenCalled();
+      moveTo(100, 107);
+      expect(started).not.toHaveBeenCalled();
+      moveTo(108, 100);
+      expect(started).toHaveBeenCalledTimes(1);
+      releaseAt(108, 100);
+    },
+  );
 });
