@@ -876,7 +876,11 @@ export class Board implements OnInit {
    * the mouseup that would disarm it may never come.
    */
   onItemBodyMouseDown(event: MouseEvent): void {
-    if (this.canReorderItems()) event.preventDefault();
+    if (this.canReorderItems()) {
+      event.preventDefault();
+      // A prevented press leaves the focus on the card or column focused before: drop it, as an ordinary press would.
+      (document.activeElement as HTMLElement | null)?.blur();
+    }
     if (event.ctrlKey) event.stopPropagation();
   }
 
