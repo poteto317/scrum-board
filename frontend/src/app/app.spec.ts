@@ -2,7 +2,7 @@ import { Location } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component, inject } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { DeferBlockBehavior, TestBed } from '@angular/core/testing';
 import { provideRouter, Router, Routes, UrlSerializer } from '@angular/router';
 import { urlProjects } from './project-url-names';
 import { resolveProjectUrl } from './project-url-resolve';
@@ -91,6 +91,8 @@ function setupApp(
     ...extra,
   };
   TestBed.configureTestingModule({
+    // ドックのチャット（@defer）は描画しない。読み込み済みかで結果が変わり、このモックではチャットが動かない。
+    deferBlockBehavior: DeferBlockBehavior.Manual,
     imports: [App],
     providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(routerRoutes), { provide: Api, useValue: api }],
   });
@@ -127,6 +129,11 @@ describe('App header and sidebar', () => {
     expect(body.classList).not.toContain('ai-chat-dock-open');
     click('.ai-chat-fab-entry');
     expect(body.classList).toContain('ai-chat-dock-open');
+    // @defer を置く場所まで描画されても、チャットは描画されない（setupApp の Manual 指定）。
+    await f.whenStable();
+    f.detectChanges();
+    expect(f.nativeElement.querySelector('.ai-chat-fab-body')).not.toBeNull();
+    expect(f.nativeElement.querySelector('app-project-ai-chat')).toBeNull();
     click('.ai-chat-fab-close');
     expect(body.classList).not.toContain('ai-chat-dock-open');
   });
