@@ -441,14 +441,9 @@ describe('Board task numbers', () => {
     expect(link.tagName).toBe('A');
     expect(link.getAttribute('href')).toBe('/items/2?project=1');
     expect(link.getAttribute('role')).toBeNull();
-    // The accessible name of the link stays the card's own text; the drag handle carries the move label and help.
+    // The accessible name of the link stays the card's own text; the help describes dragging and the arrow keys.
     expect(link.getAttribute('aria-label')).toBeNull();
-    expect(link.getAttribute('aria-describedby')).toBeNull();
-    const handle = card.querySelector('.card-drag-handle') as HTMLButtonElement;
-    expect(handle.getAttribute('aria-label')).toBe(
-      'ITEM-002 Taskを移動（ドラッグまたは上下矢印キー）',
-    );
-    const helpId = handle.getAttribute('aria-describedby') as string;
+    const helpId = link.getAttribute('aria-describedby') as string;
     expect(f.nativeElement.querySelector(`#${helpId}`)?.textContent).toContain('ドラッグ');
     expect(f.nativeElement.querySelector(`#${helpId}`)?.textContent).toContain('ステータス');
     const copyBtn = f.nativeElement.querySelector('.copy-card-link');
@@ -2004,7 +1999,7 @@ describe('Board card reordering', () => {
     await f.whenStable();
     const help = () =>
       f.nativeElement.querySelector(
-        '#' + f.nativeElement.querySelector('.card-drag-handle').getAttribute('aria-describedby'),
+        '#' + f.nativeElement.querySelector('.task-card-body').getAttribute('aria-describedby'),
       )?.textContent as string;
     expect(help()).toContain('上下矢印');
     f.componentInstance.onItemKeydown(
@@ -2056,9 +2051,7 @@ describe('Board card identity', () => {
     await f.whenStable();
     const links = (): HTMLAnchorElement[] =>
       Array.from(f.nativeElement.querySelectorAll('.task-card-body'));
-    const handles = (): HTMLButtonElement[] =>
-      Array.from(f.nativeElement.querySelectorAll('.card-drag-handle'));
-    return { f, links, handles };
+    return { f, links };
   }
 
   it('opens the card by its public number when its link is clicked, and links to that number', async () => {
@@ -2095,18 +2088,18 @@ describe('Board card identity', () => {
       { ...crossed().items[1], position: 0 },
       crossed().items[2],
     ];
-    const { f, handles } = await render(vi.fn(() => of({ items: answer })));
+    const { f, links } = await render(vi.fn(() => of({ items: answer })));
 
     // Item A (id 1, ITEM-002) moves down. Number 2 is card B's id, so a lookup by number lands on B.
-    handles()[0].dispatchEvent(
+    links()[0].dispatchEvent(
       new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }),
     );
     f.detectChanges();
     await f.whenStable();
     const active = document.activeElement as HTMLElement;
-    expect(active.classList.contains('card-drag-handle')).toBe(true);
+    expect(active.classList.contains('task-card-body')).toBe(true);
     expect(active.closest('[data-card-id]')?.getAttribute('data-card-id')).toBe('1');
-    expect(active.getAttribute('aria-label')).toContain('ITEM-002');
+    expect(active.textContent).toContain('ITEM-002');
     f.destroy();
   });
 });

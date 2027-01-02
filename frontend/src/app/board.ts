@@ -871,11 +871,19 @@ export class Board implements OnInit {
   }
 
   /**
-   * Keeps a Ctrl-press on the card body from arming a drag: on macOS it opens the context menu, and the mouseup that
-   * would disarm it may never come.
+   * A press must not focus the link while it moves the card by the arrow keys: an arrow pressed later to scroll would
+   * reorder the board for everyone. A Ctrl-press must not arm a drag either: on macOS it opens the context menu, and
+   * the mouseup that would disarm it may never come.
    */
   onItemBodyMouseDown(event: MouseEvent): void {
+    if (this.canReorderItems()) event.preventDefault();
     if (event.ctrlKey) event.stopPropagation();
+  }
+
+  /** A long press is the drag: keep the browser's link menu (Android) from opening over it. A right click keeps it. */
+  onItemContextMenu(event: MouseEvent): void {
+    const { pointerType } = event as PointerEvent;
+    if (this.canReorderItems() && (pointerType === 'touch' || pointerType === 'pen')) event.preventDefault();
   }
 
   onItemClick(event: MouseEvent, card: Item) {
@@ -906,8 +914,8 @@ export class Board implements OnInit {
   }
 
   /**
-   * Bound on the card's drag handle only (not the article, link, or copy button), so arrow keys pressed on the link
-   * or copy button never move the card. Enter on the link is its native click; only the arrow keys are handled here.
+   * Bound on the card's link only (not the article or the copy buttons), so arrow keys pressed on those never move
+   * the card. Enter on the link is its native click; only the arrow keys are handled here.
    * Keyboard column reorder is pack only (L-472).
    */
   onItemKeydown(event: KeyboardEvent, columnId: number, index: number) {
@@ -1114,7 +1122,7 @@ export class Board implements OnInit {
   }
 
   private focusItemAfterRender(itemId: number) {
-    this.focusAfterRender(`[data-card-id="${itemId}"] .card-drag-handle`);
+    this.focusAfterRender(`[data-card-id="${itemId}"] .task-card-body`);
   }
 
   applyReorder(fromIndex: number, toIndex: number, focusColumnId?: number) {
