@@ -197,6 +197,18 @@ describe('Board card drag start', () => {
     releaseAt(100, 100);
   });
 
+  // preventDefault also keeps the focus where it was: a press must drop it, as it does without preventDefault, or
+  // the arrow keys would go on moving the card (or column) focused before.
+  it('drops the focus held elsewhere when the card link is pressed', async () => {
+    const { target } = await renderCard();
+    const other = target('.copy-card-link');
+    other.focus();
+    expect(document.activeElement).toBe(other);
+    press(target('.task-card-body h3'));
+    expect(document.activeElement).toBe(document.body);
+    releaseAt(100, 100);
+  });
+
   it('leaves the body a plain link while cards cannot be moved', async () => {
     const { f, target, started } = await renderCard();
     f.componentInstance.managingLabels.set(true);
