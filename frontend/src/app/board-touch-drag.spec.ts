@@ -9,8 +9,8 @@ import { Board } from './board';
 import { ITEM_TOUCH_DRAG_DELAY_MS } from './item-order';
 import { itemFixture } from './test/item-fixture';
 
-// A mouse drags a card by its handle (.card-drag-handle) or by its body (.task-card-body, #455); a finger drags it
-// by the handle only, so a swipe or a long press on the body stays the browser's (scroll, link menu).
+// A card has no grip: its body (.task-card-body, which fills the card) is the drag handle (#457). A mouse drags at
+// once; a finger drags after a long press, so a swipe still scrolls.
 describe('Board card drag start', () => {
   // CDK reads the pointer from touches[0].pageX/pageY and listens for touchmove on the document.
   function touch(type: string, x: number, y: number) {
@@ -64,6 +64,8 @@ describe('Board card drag start', () => {
             board: () => of(board),
             reorderItems: vi.fn(),
             listCommandTemplates: () => of({ templates: [] }),
+            listItemTemplates: () => of({ templates: [] }),
+            listItemCommandTemplatesByNumber: () => of({ templates: [] }),
             listLabels: () => of({ labels: [] }),
             listFilter: () => of({ board: { query: '', statusIds: [] }, backlog: { query: '', statusIds: [] } }),
             putListFilter: (f: { board: { query: string; statusIds: number[] }; backlog: { query: string; statusIds: number[] } }) => of(f),
@@ -82,12 +84,18 @@ describe('Board card drag start', () => {
     return { f, target, started, config };
   }
 
-  const handleTargets = ['.card-drag-handle', '.card-drag-handle span'];
   const bodyTargets = ['.task-card-body', '.task-card-body h3'];
   const neverDragTargets = ['.task-card', '.copy-card-link', '.copy-command-button'];
-  const noTouchDragTargets = [...bodyTargets, ...neverDragTargets];
 
-  it.each([...handleTargets, ...noTouchDragTargets])(
+  /** The command menu is a sibling of the body too: nothing in it drags the card. */
+  async function openCommandMenu(f: { detectChanges(): void; whenStable(): Promise<unknown> }, button: HTMLElement) {
+    button.click();
+    f.detectChanges();
+    await f.whenStable();
+    f.detectChanges();
+  }
+
+  it.each([...bodyTargets, ...neverDragTargets])(
     'does not start a drag when a quick swipe begins on %s, so the page and lists can scroll',
     async (selector) => {
       vi.useFakeTimers();
@@ -106,8 +114,8 @@ describe('Board card drag start', () => {
     },
   );
 
-  it.each(handleTargets)(
-    'starts a touch drag after the finger has rested on the handle (%s)',
+  it.each(bodyTargets)(
+    'starts a touch drag after a long press on the card (%s)',
     async (selector) => {
       vi.useFakeTimers();
       try {
@@ -126,19 +134,16 @@ describe('Board card drag start', () => {
     },
   );
 
-  it.each([...handleTargets, ...bodyTargets])(
-    'starts a mouse drag at once from the handle or the body (%s)',
-    async (selector) => {
-      const { target, started } = await renderCard();
-      press(target(selector));
-      moveTo(100, 130);
-      expect(started).toHaveBeenCalledTimes(1);
-      releaseAt(100, 130);
-    },
-  );
+  it.each(bodyTargets)('starts a mouse drag at once from the card (%s)', async (selector) => {
+    const { target, started } = await renderCard();
+    press(target(selector));
+    moveTo(100, 130);
+    expect(started).toHaveBeenCalledTimes(1);
+    releaseAt(100, 130);
+  });
 
   it.each(neverDragTargets)(
-    'never starts a mouse drag from the card edge or its buttons (%s)',
+    'never starts a mouse drag from the card border or its buttons (%s)',
     async (selector) => {
       const { target, started } = await renderCard();
       press(target(selector));
@@ -148,6 +153,33 @@ describe('Board card drag start', () => {
     },
   );
 
+  it('never starts a drag from the open command menu', async () => {
+    const { f, target, started } = await renderCard();
+    await openCommandMenu(f, target('.copy-command-button'));
+    press(target('app-command-menu-list'));
+    moveTo(100, 130);
+    expect(started).not.toHaveBeenCalled();
+    releaseAt(100, 130);
+  });
+
+  // A long press makes Android show the link menu; a mouse right click must keep it (open in a new tab).
+  it.each([
+    ['touch', false, true],
+    ['pen', false, true],
+    ['mouse', false, false],
+    ['touch', true, false],
+  ] as const)('contextmenu by %s (cards locked: %s) is prevented: %s', async (pointerType, locked, prevented) => {
+    const { f, target } = await renderCard();
+    if (locked) {
+      f.componentInstance.managingLabels.set(true);
+      f.detectChanges();
+    }
+    const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'pointerType', { value: pointerType });
+    target('.task-card-body h3').dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(prevented);
+  });
+
   // On macOS Ctrl-click opens the context menu, and the mouseup may never come.
   it('does not start a mouse drag from the body while Ctrl is held', async () => {
     const { target, started } = await renderCard();
@@ -155,6 +187,14 @@ describe('Board card drag start', () => {
     moveTo(100, 130);
     expect(started).not.toHaveBeenCalled();
     releaseAt(100, 130);
+  });
+
+  // The link moves the card by the arrow keys while focused: a mouse press must not focus it, or a later arrow key
+  // meant to scroll would reorder the shared board.
+  it.each(bodyTargets)('does not let a mouse press focus the card link (%s)', async (selector) => {
+    const { target } = await renderCard();
+    expect(press(target(selector)).defaultPrevented).toBe(true);
+    releaseAt(100, 100);
   });
 
   it('leaves the body a plain link while cards cannot be moved', async () => {
@@ -168,8 +208,8 @@ describe('Board card drag start', () => {
     releaseAt(100, 130);
   });
 
-  it.each(noTouchDragTargets)(
-    'never starts a touch drag even after holding outside the handle (%s)',
+  it.each(neverDragTargets)(
+    'never starts a touch drag even after holding on the card border or its buttons (%s)',
     async (selector) => {
       vi.useFakeTimers();
       try {
@@ -189,7 +229,7 @@ describe('Board card drag start', () => {
   );
 
   // A click that wobbles a little must not start a drag until the pointer has travelled 8px.
-  it.each(['.card-drag-handle', '.task-card-body'])(
+  it.each(bodyTargets)(
     'starts a mouse drag only once the pointer has travelled the 8px threshold (%s)',
     async (selector) => {
       const { target, started, config } = await renderCard();

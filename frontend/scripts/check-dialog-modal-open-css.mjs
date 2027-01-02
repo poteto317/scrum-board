@@ -31,6 +31,10 @@ const styleChecks = [
     /\.board-page\s+\.task-card\s+\.card-quick-actions\s+\.copy-card-link\s*\{[^}]*position:\s*static/s,
   ],
   [
+    'task-card-body shows no iOS link preview over a long-press drag (#457)',
+    /\.task-card:not\(\.cdk-drag-disabled\) \.task-card-body\s*\{[^}]*-webkit-touch-callout:\s*none/s,
+  ],
+  [
     // CDK puts an inline touch-action: none on a drag handle; without !important a finger cannot scroll from a card.
     'task-card-body keeps touch scrolling (#455)',
     /\.task-card-body\s*\{[^}]*touch-action:\s*auto\s*!important/s,

@@ -87,7 +87,7 @@ function mouse(type: string, x: number, y: number, target: EventTarget = documen
 /** Holds card `cardId` with a real mouse drag on its handle: down, past CDK's 8px threshold, then a little further. */
 function grab(f: { nativeElement: HTMLElement }, cardId: number) {
   const handle = f.nativeElement.querySelector(
-    `[data-card-id="${cardId}"] .card-drag-handle`,
+    `[data-card-id="${cardId}"] .task-card-body`,
   ) as HTMLElement;
   mouse('mousedown', 300, 300, handle);
   mouse('mousemove', 320, 320);

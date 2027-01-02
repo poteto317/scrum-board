@@ -6,9 +6,8 @@ export const ITEM_DRAG_THRESHOLD_PX = 8;
 /** While a card is held at an edge, scroll once per this interval (a column drag's dragover repeats about as often). */
 export const ITEM_AUTO_SCROLL_INTERVAL_MS = 50;
 /**
- * A finger must rest on a card's drag handle this long before a move drags it, so a quick swipe over the handle
- * scrolls the list or the board instead of starting a drag. A mouse drags from the handle or the card body once past
- * the threshold; a finger only from the handle.
+ * A finger must rest on a card this long before a move drags it, so a quick swipe over the card scrolls the list or
+ * the board instead of starting a drag. A mouse drags once past the threshold.
  */
 export const ITEM_TOUCH_DRAG_DELAY_MS = 200;
 

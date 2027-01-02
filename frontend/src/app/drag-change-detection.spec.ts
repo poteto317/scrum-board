@@ -155,7 +155,7 @@ describe('Board drag does not re-check every card per pointer move', () => {
       height: 600,
     } as DOMRect);
     const counter = countCalls(f.componentInstance);
-    const handle = f.nativeElement.querySelector('.card-drag-handle') as HTMLElement;
+    const handle = f.nativeElement.querySelector('.task-card-body') as HTMLElement;
     handle.dispatchEvent(
       new MouseEvent('mousedown', {
         bubbles: true,

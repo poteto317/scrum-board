@@ -9,7 +9,7 @@ import { Board } from './board';
 import { BoardData, Item } from './models';
 import { itemFixture } from './test/item-fixture';
 
-// The card is `<article cdkDrag>` holding the drag handle, `.card-quick-actions` (command + copy), and the body link as siblings.
+// The card is `<article cdkDrag>` holding `.card-quick-actions` (command + copy) and the body link (the drag handle) as siblings.
 function card(id: number, position: number): Item {
   return itemFixture({ id, columnId: 1, title: `card ${id}`, position, backlogPosition: position });
 }
@@ -44,10 +44,9 @@ async function setup() {
   await f.whenStable();
   const root: HTMLElement = f.nativeElement;
   const article = root.querySelector('.task-card') as HTMLElement;
-  const handle = article.querySelector('.card-drag-handle') as HTMLButtonElement;
   const link = article.querySelector('.task-card-body') as HTMLAnchorElement;
   const copy = article.querySelector('.copy-card-link') as HTMLButtonElement;
-  return { f, root, article, handle, link, copy, reorderItems };
+  return { f, root, article, link, copy, reorderItems };
 }
 
 describe('Board card structure', () => {
@@ -56,41 +55,33 @@ describe('Board card structure', () => {
     vi.restoreAllMocks();
   });
 
-  it('places the drag handle, quick actions, and body link as siblings inside the draggable article', async () => {
-    const { f, root, article, handle, link, copy } = await setup();
+  it('places the quick actions and the body link as siblings inside the draggable article', async () => {
+    const { f, root, article, link, copy } = await setup();
     const actions = article.querySelector('.card-quick-actions') as HTMLElement;
     const drags = f.debugElement.queryAll(By.directive(CdkDrag));
     const handles = f.debugElement.queryAll(By.directive(CdkDragHandle));
     expect(drags.length).toBe(2);
-    expect(handles.length).toBe(4); // the handle and the body of each card
+    expect(handles.length).toBe(2); // the body of each card
     expect(drags[0].nativeElement).toBe(article);
-    expect(handles[0].nativeElement).toBe(handle);
-    expect(handles[1].nativeElement).toBe(link);
+    expect(handles[0].nativeElement).toBe(link);
     expect(article.tagName).toBe('ARTICLE');
     expect(article.getAttribute('data-card-id')).toBe('1');
-    expect(handle.tagName).toBe('BUTTON');
-    expect(handle.getAttribute('type')).toBe('button');
-    expect(handle.textContent?.trim()).toBe('⋮⋮');
-    expect(handle.getAttribute('aria-label')).toBe(
-      'ITEM-001 card 1を移動（ドラッグまたは上下矢印キー）',
-    );
-    expect(handle.getAttribute('aria-describedby')).toBe('card-drag-help');
+    expect(article.querySelector('.card-drag-handle')).toBeNull();
     expect(link.tagName).toBe('A');
     expect(link.hasAttribute('data-card-id')).toBe(false);
-    expect(link.hasAttribute('aria-describedby')).toBe(false);
+    expect(link.hasAttribute('aria-label')).toBe(false);
+    expect(link.getAttribute('aria-describedby')).toBe('card-drag-help');
     expect(link.getAttribute('href')).toBe('/items/1?project=1');
-    // The drag handle, quick-actions wrapper, and link are siblings. Copy stays inside quick actions, never inside the anchor.
-    expect(handle.parentElement).toBe(article);
+    // The quick-actions wrapper and the link are siblings. Copy stays inside quick actions, never inside the anchor.
     expect(actions.parentElement).toBe(article);
     expect(link.parentElement).toBe(article);
     expect(actions.contains(copy)).toBe(true);
-    expect(link.contains(handle)).toBe(false);
     expect(link.contains(copy)).toBe(false);
     expect(root.querySelectorAll('.task-card-body [data-card-id]').length).toBe(0);
   });
 
-  it('handles arrow keys from the drag handle only, never from the link or copy button', async () => {
-    const { handle, copy, link, reorderItems } = await setup();
+  it('handles arrow keys from the card link, never from the copy button', async () => {
+    const { copy, link, reorderItems } = await setup();
     const press = (el: HTMLElement) => {
       const ev = new KeyboardEvent('keydown', {
         key: 'ArrowDown',
@@ -105,21 +96,13 @@ describe('Board card structure', () => {
     expect(reorderItems).not.toHaveBeenCalled();
 
     const onLink = press(link);
-    expect(onLink.defaultPrevented).toBe(false);
-    expect(reorderItems).not.toHaveBeenCalled();
-
-    const onHandle = press(handle);
-    expect(onHandle.defaultPrevented).toBe(true);
+    expect(onLink.defaultPrevented).toBe(true);
     expect(reorderItems).toHaveBeenCalledTimes(1);
   });
 
-  it('navigates on a plain click of the link, leaves Ctrl-click to the browser, and does not navigate on handle click', async () => {
-    const { handle, link } = await setup();
+  it('navigates on a plain click of the link and leaves Ctrl-click to the browser', async () => {
+    const { link } = await setup();
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
-
-    const handleClick = new MouseEvent('click', { bubbles: true, cancelable: true });
-    handle.dispatchEvent(handleClick);
-    expect(navigate).not.toHaveBeenCalled();
 
     const ctrl = new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true });
     link.dispatchEvent(ctrl);

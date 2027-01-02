@@ -558,8 +558,8 @@ dialog.modal-backdrop::backdrop {
   transition: transform 200ms ease;
 }
 .task-card-body {
-  /* A mouse drag handle (#455), so CDK sets an inline touch-action: none. Fingers drag by .card-drag-handle only and
-     must still scroll from here. */
+  /* The card's drag handle (#457), so CDK sets an inline touch-action: none. A finger must still scroll from here:
+     only a long press drags, and CDK then stops touchmove itself. */
   touch-action: auto !important;
   flex: 1;
   min-width: 0;
@@ -567,6 +567,10 @@ dialog.modal-backdrop::backdrop {
   text-decoration: none;
   color: inherit;
   padding: 17px 44px 13px 8px;
+}
+/* While cards can be moved, a long press drags: no iOS link preview over it. */
+.task-card:not(.cdk-drag-disabled) .task-card-body {
+  -webkit-touch-callout: none;
 }
 .task-card .copy-card-link {
   position: absolute;
